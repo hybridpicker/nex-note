@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at iteration 10. Next: PG10 with PG17 (layout pass), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `82d52cb`. Next: WF9 (space bar), PG19, MU18, then PG10 with PG17 (layout pass); see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -118,6 +118,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF6 | Ornaments, tremolo and arpeggio have commands and no user interface | J2 | doc (mastery ledger K5b) | open |
 | WF7 | No context menu, no rectangle selection, palettes by click only, no search in them; mouse entry rejects values longer than the bar; ends of hairpins, slurs and lines cannot be dragged as surveyed | J1, J2, J4 by mouse | doc (mastery ledger M1, M2, M3, M4b, M5, M6) | open |
 | WF8 | `setTempo` writes to bar 1 only; gradual tempo changes are missing | J1, J6 | code; doc (matrix T4) | open |
+| WF9 | The space bar does not start playback in the packaged Mac app, reported by the owner on 2026-12-23 after opening `82d52cb`. Not reproduced yet; the browser tests of the key pass. Leads: a focused select or list box keeps the key, and a start whose sound is not ready ends without a word | J6 | owner's report | open |
 
 ### SP: speed
 
