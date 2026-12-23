@@ -104,7 +104,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG18 | System and page breaks set by the user are never drawn: the rules `NewSystemAtXMLNewSystemAttribute` and `NewPageAtXMLNewPageAttribute` are off, and the projected XML marks the breaks of our own plan as well | own loss | code | open |
 | PG19 | The page checks do not look at barlines, and in j5 the string number 2 touches a beam | page report | page report | open |
 | PG20 | Since OSMD 3.0.0 a grace note is drawn inside the group of its main note, and the app took the head of one for the head of the other: a click on a note with a grace note selected the grace note, and at 200 % a click with the preview on A5 entered nothing | own code; mapping of drawn notes | browser test | fixed: heads in the group of another note no longer count (`findNoteheadCandidates`); `e2e/grace-note-selection.spec.ts` |
-| PG21 | In Chrome on Linux `Ctrl+T` does not open the staff text field (R6 of `e2e/reference-tasks.spec.ts` fails there on all three layouts, and passes on the Mac). Not examined; the browser probably keeps the key for itself | own code; keys | browser test | open |
+| PG21 | Chrome on Linux opens a new browser tab with `Ctrl+T`, and the page never sees the key (key listener on the page: no event, one more tab). So staff text has no working key in the web surface there, and R6 of `e2e/reference-tasks.spec.ts` fails on all three layouts. Next step: a second key that no browser keeps, and a check of the Linux app | browser; keys | browser test | open |
 
 ### WF: missing steps
 
