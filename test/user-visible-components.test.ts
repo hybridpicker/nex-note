@@ -1775,8 +1775,8 @@ test('NoteInputToolbar exposes the localized input-audition preference', () => {
 });
 
 test('ScoreLibrary filters, favorites, opens, removes, and clears saved scores', async () => {
-  const alpha = saveLibraryScore({ name: 'alpha.musicxml', xml: SAMPLE_XML });
-  const beta = saveLibraryScore({ name: 'beta.mxl', xml: SAMPLE_XML.replace('C', 'D') });
+  const alpha = await saveLibraryScore({ name: 'alpha.musicxml', xml: SAMPLE_XML });
+  const beta = await saveLibraryScore({ name: 'beta.mxl', xml: SAMPLE_XML.replace('C', 'D') });
   let openedId: string | null = null;
 
   let renderer: ReturnType<typeof create> | null = null;
@@ -1837,7 +1837,7 @@ test('ScoreLibrary filters, favorites, opens, removes, and clears saved scores',
 });
 
 test('ScoreLibrary cards use cropped real embedded score previews', async () => {
-  const saved = saveLibraryScore({ name: 'preview.musicxml', xml: SAMPLE_XML });
+  const saved = await saveLibraryScore({ name: 'preview.musicxml', xml: SAMPLE_XML });
   const originalFetch = globalThis.fetch;
   const previewRequests: Array<{ url: string; body: { entryId: string; xml: string; filename: string } }> = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1907,7 +1907,7 @@ test('ScoreLibrary cards use cropped real embedded score previews', async () => 
 });
 
 test('RecentFiles opens saved library scores directly when available', async () => {
-  const saved = saveLibraryScore({ name: 'song.mxl', xml: SAMPLE_XML });
+  const saved = await saveLibraryScore({ name: 'song.mxl', xml: SAMPLE_XML });
   addRecentFile('song.mscz', 12345);
 
   let openedId: string | null = null;

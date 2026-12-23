@@ -240,9 +240,13 @@ nex-note supports Ollama, Claude, Gemini, and Benchmark mode. Ollama models can 
 
 ## Library and Recent Files
 
-The Library stores loaded scores locally in browser storage. You can open scores, mark favorites, filter by title or format, see score statistics, remove individual scores, or clear the library. Recent Files provides fast access to recently opened files.
+The Library keeps every score you open or create, complete and on this device, until you remove it. There is no limit on the number of scores. You can open scores, mark favorites, filter by title or format, see score statistics, remove individual scores, or clear the library. Recent Files provides fast access to recently opened files.
 
-For faster reopening, nex-note uses the `.nxn` working copy in the selected `nex-note-projects` folder. The Library stores only metadata and the working-copy filename; the actual `.nxn` project state lives as a file in the selected folder. If the project folder is moved or deleted, source files remain unchanged; nex-note will need to import or convert them again next time.
+Your work is stored while you edit, about twice a second, and always before a large score is drawn again. The dot beside the name of the score shows the state: green is saved, violet is being saved, red means the last changes could not be stored. In that case a message stays on screen; save the project as a file (`.nxn`) before you close the score, for example because the disk is full.
+
+Opening a file whose name is already in the Library never replaces an edited score: other music under the same name gets an entry of its own.
+
+If a project folder is in use, it receives an additional `.nxn` copy of each score. The Library does not depend on that folder.
 
 ## Export and Save
 

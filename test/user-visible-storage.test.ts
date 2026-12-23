@@ -5,10 +5,16 @@ import {
   clearLibraryScores,
   deleteLibraryScore,
   getLibraryScores,
+  hydrateLibrary,
+  readLibraryScoreXml,
+  resolveLibraryScoreId,
   saveLibraryScore,
+  setScoreStoreForTests,
   toggleLibraryFavorite,
   touchLibraryScore,
+  type LibraryScore,
 } from '../lib/score-library.ts';
+import type { ScoreStore } from '../lib/score-store.ts';
 import { buildChatScoreKey, readChatTaskState, writeChatTaskState } from '../lib/chat-task-state.ts';
 import { BUILT_IN_PRESETS, deleteUserPreset, getUserPresets, saveUserPreset } from '../lib/edit-presets.ts';
 import { addRecentFile, clearRecentFiles, getRecentFiles } from '../lib/recent-files.ts';
@@ -53,6 +59,7 @@ const storage = new MemoryStorage();
 
 test.beforeEach(() => {
   storage.clear();
+  setScoreStoreForTests(undefined);
   Object.assign(globalThis, {
     window: {},
     localStorage: storage,
@@ -85,9 +92,9 @@ test('library save, reopen touch, favorite toggle, delete, and clear behave like
   Date.now = () => now;
 
   try {
-    const first = saveLibraryScore({ name: 'first.musicxml', xml: SAMPLE_XML });
+    const first = await saveLibraryScore({ name: 'first.musicxml', xml: SAMPLE_XML });
     now = 2000;
-    const second = saveLibraryScore({ name: 'second.musicxml', xml: SAMPLE_XML.replace('C', 'D') });
+    const second = await saveLibraryScore({ name: 'second.musicxml', xml: SAMPLE_XML.replace('C', 'D') });
 
     let items = getLibraryScores();
     assert.equal(items.length, 2);
@@ -97,44 +104,137 @@ test('library save, reopen touch, favorite toggle, delete, and clear behave like
     assert.equal(items[0].format, 'musicxml');
 
     now = 3000;
-    touchLibraryScore(first.id);
+    await touchLibraryScore(first.id);
     items = getLibraryScores();
     assert.equal(items[0].id, first.id);
 
-    toggleLibraryFavorite(first.id);
+    await toggleLibraryFavorite(first.id);
     items = getLibraryScores();
     assert.equal(items.find((item) => item.id === first.id)?.favorite, true);
 
-    deleteLibraryScore(second.id);
+    await deleteLibraryScore(second.id);
     items = getLibraryScores();
     assert.deepEqual(items.map((item) => item.id), [first.id]);
 
-    clearLibraryScores();
+    await clearLibraryScores();
     assert.deepEqual(getLibraryScores(), []);
   } finally {
     Date.now = originalNow;
   }
 });
 
-test('library stores native .nxn metadata without putting the project payload in localStorage', () => {
-  const nativeProject = createNxnFile({
-    document: importMusicXmlToCore(SAMPLE_XML),
-    sourceMusicXml: SAMPLE_XML,
-  });
+/** In-memory score store that can refuse writes, as a full browser storage does. */
+function memoryStore() {
+  const entries = new Map<string, LibraryScore>();
+  const music = new Map<string, string>();
+  const control = { full: false };
+  const store: ScoreStore<LibraryScore> = {
+    async write(records) {
+      if (control.full) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+      for (const { entry, xml } of records) { entries.set(entry.id, entry); music.set(entry.id, xml); }
+    },
+    async writeEntries(next) { for (const entry of next) entries.set(entry.id, entry); },
+    async readXml(id) { return music.get(id) ?? null; },
+    async readEntries() { return [...entries.values()]; },
+    async remove(ids) { for (const id of ids) { entries.delete(id); music.delete(id); } },
+  };
+  return { store, control, entries, music };
+}
 
-  const saved = saveLibraryScore({
-    name: 'cached-score.musicxml',
-    xml: SAMPLE_XML,
-    nativeProject,
-  });
+const quotaError = () => Object.assign(new Error('full'), { name: 'QuotaExceededError' });
 
-  const [stored] = getLibraryScores();
-  assert.equal(stored.id, saved.id);
-  assert.equal(stored.name, 'cached-score.musicxml');
-  assert.equal(stored.nativeName, 'cached-score.nxn');
-  assert.equal(stored.format, 'musicxml');
-  assert.equal('nativeProject' in stored, false);
-  assert.equal(stored.xml, '');
+test('the store keeps the complete music, the list in localStorage holds none', async () => {
+  const { store, music } = memoryStore();
+  setScoreStoreForTests(store);
+  const big = SAMPLE_XML + ' '.repeat(2_000_000);
+  const saved = await saveLibraryScore({ name: 'big.musicxml', xml: big });
+  assert.equal(music.get(saved.id), big);
+  assert.equal(getLibraryScores()[0].xml, '');
+  assert.ok(storage.getItem('nex-note:score-library')!.length < 1_000);
+  assert.equal(await readLibraryScoreXml(getLibraryScores()[0]), big);
+});
+
+test('the library keeps more than thirty scores', async () => {
+  const { store } = memoryStore();
+  setScoreStoreForTests(store);
+  for (let index = 0; index < 40; index += 1) {
+    await saveLibraryScore({ name: `s${index}.musicxml`, xml: `${SAMPLE_XML}<!--${index}-->` });
+  }
+  assert.equal(getLibraryScores().length, 40);
+});
+
+test('a write the store refuses rejects and leaves the stored music alone', async () => {
+  const { store, control, music } = memoryStore();
+  setScoreStoreForTests(store);
+  const saved = await saveLibraryScore({ name: 'a.musicxml', xml: SAMPLE_XML });
+  control.full = true;
+  await assert.rejects(saveLibraryScore({ id: saved.id, name: 'a.musicxml', xml: `${SAMPLE_XML}<!--2-->` }));
+  assert.equal(music.get(saved.id), SAMPLE_XML);
+  assert.equal(getLibraryScores().length, 1);
+});
+
+test('without a store a full localStorage rejects instead of emptying the other scores', async () => {
+  const first = await saveLibraryScore({ name: 'a.musicxml', xml: SAMPLE_XML });
+  const setItem = storage.setItem;
+  storage.setItem = () => { throw quotaError(); };
+  try {
+    await assert.rejects(saveLibraryScore({ name: 'b.musicxml', xml: `${SAMPLE_XML}<!--b-->` }));
+  } finally {
+    storage.setItem = setItem;
+  }
+  assert.deepEqual(getLibraryScores().map((item) => [item.id, item.xml]), [[first.id, SAMPLE_XML]]);
+});
+
+test('a full localStorage does not hide a score the store has, not even after a restart', async () => {
+  const { store } = memoryStore();
+  setScoreStoreForTests(store);
+  const setItem = storage.setItem;
+  storage.setItem = () => { throw quotaError(); };
+  const saved = await saveLibraryScore({ name: 'a.musicxml', xml: SAMPLE_XML });
+  assert.deepEqual(getLibraryScores().map((item) => item.id), [saved.id]);
+  storage.setItem = setItem;
+  setScoreStoreForTests(store); // a new start: nothing in memory
+  assert.deepEqual(getLibraryScores(), []);
+  await hydrateLibrary();
+  assert.deepEqual(getLibraryScores().map((item) => item.id), [saved.id]);
+});
+
+test('entries of older versions move into the store with their music; a failed move keeps them', async () => {
+  const project = createNxnFile({ document: importMusicXmlToCore(SAMPLE_XML), sourceMusicXml: SAMPLE_XML });
+  const old = (id: string, extra: object) => ({
+    id, name: `${id}.musicxml`, format: 'musicxml', sizeBytes: 1, measures: 1, parts: 1,
+    favorite: false, createdAt: 1, updatedAt: 1, lastOpenedAt: 1, ...extra,
+  });
+  storage.setItem('nex-note:score-library', JSON.stringify([
+    old('plain', { xml: SAMPLE_XML }), old('project', { nativeProject: project }), old('lost', { xml: '' }),
+  ]));
+  const { store, control, music } = memoryStore();
+  setScoreStoreForTests(store);
+  control.full = true;
+  await assert.rejects(hydrateLibrary());
+  assert.equal(getLibraryScores().find((item) => item.id === 'plain')?.xml, SAMPLE_XML);
+  control.full = false;
+  await hydrateLibrary();
+  assert.equal(music.get('plain'), SAMPLE_XML);
+  assert.equal(music.get('project'), SAMPLE_XML);
+  assert.equal(getLibraryScores().find((item) => item.id === 'project')?.nativeName, 'project.nxn');
+  assert.deepEqual(getLibraryScores().map((item) => item.xml), ['', '', '']);
+  assert.equal(await readLibraryScoreXml(getLibraryScores().find((item) => item.id === 'lost')!), null);
+});
+
+test('opening another score under a taken name does not take over the edited one', async () => {
+  const { store, music } = memoryStore();
+  setScoreStoreForTests(store);
+  const original = SAMPLE_XML;
+  const id = resolveLibraryScoreId({ name: 'song.musicxml', xml: original });
+  await saveLibraryScore({ id, name: 'song.musicxml', xml: original });
+  assert.equal(resolveLibraryScoreId({ name: 'song.musicxml', xml: original }), id);
+  const edited = original.replace('<step>C</step>', '<step>D</step>');
+  await saveLibraryScore({ id, name: 'song.musicxml', xml: edited });
+  const again = resolveLibraryScoreId({ name: 'song.musicxml', xml: original });
+  assert.notEqual(again, id);
+  await saveLibraryScore({ id: again, name: 'song.musicxml', xml: original });
+  assert.equal(music.get(id), edited);
 });
 
 test('project directory permission probe does not request a prompt', async () => {
@@ -152,33 +252,6 @@ test('project directory permission probe does not request a prompt', async () =>
 
   assert.equal(await hasNxnProjectDirectoryPermission(handle), false);
   assert.equal(requested, false);
-});
-
-test('library read migration strips legacy native project payloads and xml bodies', () => {
-  const nativeProject = createNxnFile({
-    document: importMusicXmlToCore(SAMPLE_XML),
-    sourceMusicXml: SAMPLE_XML,
-  });
-  storage.setItem('nex-note:score-library', JSON.stringify([{
-    id: 'legacy-native',
-    name: 'legacy.musicxml',
-    nativeProject,
-    xml: SAMPLE_XML.repeat(20),
-    format: 'musicxml',
-    sizeBytes: 123,
-    measures: 1,
-    parts: 1,
-    favorite: false,
-    createdAt: 1,
-    updatedAt: 1,
-    lastOpenedAt: 1,
-  }]));
-
-  const [stored] = getLibraryScores();
-  assert.equal(stored.id, 'legacy-native');
-  assert.equal(stored.nativeName, 'legacy.nxn');
-  assert.equal('nativeProject' in stored, false);
-  assert.equal(stored.xml, '');
 });
 
 test('preset storage saves and removes user presets while keeping built-ins available', () => {

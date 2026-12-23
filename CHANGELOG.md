@@ -2,7 +2,11 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased - 2026-11-23
+## Unreleased - 2026-12-23
+
+### Fixed
+
+- Scores are stored completely and without a limit. Before, the music of a score of 96 KB or more was not kept in the library, a full browser storage emptied every stored score, and the 31st score removed the oldest one. The music now lives in IndexedDB, existing entries move there on the first start, and "Saved" appears only after the write has finished. Opening a file no longer replaces an edited score of the same name.
 
 ### Changed
 

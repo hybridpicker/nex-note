@@ -43,6 +43,11 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'save.unsaved': 'Unsaved changes',
+  'save.saving': 'Saving…',
+  'save.saved': 'Saved',
+  'save.failed': 'Not saved',
+  'save.failedDetail': 'Your last changes are not saved yet: they could not be stored here. Save the project as a file (.nxn) before you close the score.',
   'app.language': 'Language',
   'app.keyboardPreset': 'Keyboard shortcuts',
   'app.settings': 'Settings',
@@ -622,6 +627,11 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'save.unsaved': 'Nicht gespeichert',
+  'save.saving': 'Speichert …',
+  'save.saved': 'Gespeichert',
+  'save.failed': 'Speichern fehlgeschlagen',
+  'save.failedDetail': 'Die letzten Änderungen sind noch nicht gespeichert, sie ließen sich hier nicht ablegen. Sichere das Projekt als Datei (.nxn), bevor du die Partitur schließt.',
   'noteInputBar.label': 'Noteneingabe: gewählter Wert, Vorzeichen, Stimme und Modus',
   'noteInputBar.flat': 'Be',
   'noteInputBar.natural': 'Auflösungszeichen',
@@ -933,6 +943,11 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'save.unsaved': 'Modifications non enregistrées',
+  'save.saving': 'Enregistrement…',
+  'save.saved': 'Enregistré',
+  'save.failed': 'Non enregistré',
+  'save.failedDetail': 'Vos dernières modifications ne sont pas encore enregistrées : elles n’ont pas pu être stockées ici. Enregistrez le projet dans un fichier (.nxn) avant de fermer la partition.',
   'noteInputBar.label': 'Saisie de notes : valeur, altération, voix et mode actifs',
   'noteInputBar.flat': 'Bémol',
   'noteInputBar.natural': 'Bécarre',
@@ -1180,6 +1195,11 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'save.unsaved': 'Cambios sin guardar',
+  'save.saving': 'Guardando…',
+  'save.saved': 'Guardado',
+  'save.failed': 'No se ha guardado',
+  'save.failedDetail': 'Los últimos cambios aún no están guardados: no se han podido almacenar aquí. Guarda el proyecto como archivo (.nxn) antes de cerrar la partitura.',
   'noteInputBar.label': 'Entrada de notas: valor, alteración, voz y modo activos',
   'noteInputBar.flat': 'Bemol',
   'noteInputBar.natural': 'Becuadro',
@@ -1427,6 +1447,11 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'save.unsaved': '未保存的更改',
+  'save.saving': '正在保存…',
+  'save.saved': '已保存',
+  'save.failed': '保存失败',
+  'save.failedDetail': '最近的更改尚未保存，无法存储在此处。关闭乐谱前，请将项目保存为文件（.nxn）。',
   'app.language': '语言',
   'app.keyboardPreset': '键盘快捷键',
   'app.settings': '设置',

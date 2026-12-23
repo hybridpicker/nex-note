@@ -1,0 +1,256 @@
+# First-Class Editor: Ledger
+
+Program prompt: [first-class-editor-prompt.md](./first-class-editor-prompt.md). This ledger is
+the live work queue and the only record a new session resumes from.
+
+Status values: `open`, `reproduced`, `fixed`, `not reproduced`, `blocked`. There is no
+"partial". A row is `fixed` only with a test, page check or triptych that failed before the
+change.
+
+## Handoff (kept current after every iteration)
+
+Iteration 1 is done: the safety spec exists and the library stores every score in IndexedDB. Next:
+LW8 (reproduced), then LW4 to LW7, then the other instruments of Iteration 0 (corpus, triptych, page
+checks, baseline).
+
+## Gates
+
+| Gate | State | Evidence |
+| --- | --- | --- |
+| 1 Work is safe | Not met | LW1 and LW2 lose saved music |
+| 2 Music survives | Not met | MU1 to MU7 |
+| 3 The page | Not met | PG1 to PG12 |
+| 4 Speed | Not met | Numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency"; route decided by D1 |
+| 5 Jobs by keyboard | Not started | R1 to R6 of the mastery loop pass; J1 to J5 are not written |
+| 6 Jobs by mouse | Not started | |
+| 7 Parts and print | Not met | WF1, WF2, WF4 |
+| 8 A healthy build | Not measured | |
+| 9 Fresh eyes | Not started | |
+
+## Work queue
+
+Found on 2026-12-22 at `devel@f7edd81`. Each row is a lead to reproduce, not a proven
+diagnosis. Evidence labels:
+
+- **app**: seen in the running web app in headless Chrome
+- **script**: shown by calling the product's own functions with synthetic data
+- **picture**: seen by comparing drawings of one file by MuseScore 4.7.3, a bare OSMD 1.9.9 and
+  the app
+- **code**: read in the source, not run
+- **doc**: taken from an older document. "Matrix" is
+  [arrangement-feature-matrix.md](./arrangement-feature-matrix.md)
+
+### LW: lost work
+
+| ID | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| LW1 | A score of 96 KB of MusicXML or more (about 45 bars of plain piano) cannot be kept in the library. Open a 48-bar piece, change a note, `Cmd/Ctrl+S` ("Saved … to the library"), change another note: the autosave 1.6 s later replaces the stored music with an empty text. After a reload the library says "Could not open … Reimport the original file" and the work is gone. Before the first `Cmd/Ctrl+S` nothing is stored at all. By the same line a score begun in the app is emptied when it grows past that size (code, not run). What keeps the work today is Save Project (.nxn), a download. `persistXml: … !shouldDeferImportPipeline(xml)` in `components/NexNoteApp.tsx`, `DEFERRED_IMPORT_XML_BYTES` | app. **Fixed:** `e2e/work-is-safe.spec.ts` (100 KB and 2 MB, failed before: "Could not open"), `test/user-visible-storage.test.ts` | fixed |
+| LW2 | When browser storage is full, `persistLibrary` in `lib/score-library.ts` empties the music of every entry, the old ones too, and the app still reports success. At a 5 MB limit the fourth score of 1.5 MB left all four at 0 characters | script. **Fixed:** safety spec "full localStorage…" (failed before), `test/user-visible-storage.test.ts`: a refused write rejects and leaves the stored music alone | fixed |
+| LW3 | The 31st score silently removes the one opened longest ago, a favourite included (`MAX_LIBRARY_ITEMS`) | code. **Fixed:** safety spec "forty scores…" (failed before: the first was gone) | fixed |
+| LW4 | Nothing marks a score as unsaved. Closing it (`handleCloseScore`), opening another and quitting ask nothing and drop what the autosave has not written yet: up to about 3 s of edits, or everything where LW1 applies. No recovery after a crash | code | open |
+| LW5 | The Mac app has no way to write a score file from Save or Save As: `electron/main.cjs` writes PDFs only, Save goes to the same library, and Save As calls `window.prompt` (`handleSaveAs`), which throws "prompt() is not supported." in Electron 45.4.1. So Save As cannot work there; not tried in the packaged app itself | code; script for `prompt` | open |
+| LW6 | The `.nxn` project folder, the only complete automatic storage, cannot be chosen: nothing in the product calls `chooseNxnProjectDirectoryHandle` (`lib/nxn-project-directory.ts`), although `docs/user-manual.en.md` describes the dialog. On the iPad the browser function behind it, `showDirectoryPicker`, does not exist | code | open |
+| LW7 | "Clear all" in the library deletes every score on one click, without a question or Undo; "Remove" does the same for one score | code | open |
+| LW8 | The packaged app starts its server on a random free port (`findOpenPort` in `electron/main.cjs`). Browser storage belongs to one origin, port included, so every start of the Mac and Linux app begins with an empty library, and with default settings | script: two starts of the repository's Electron on random ports, the second read `null` | reproduced |
+| LW9 | Opening a file whose name is already in the library replaced the entry of that name, edits included (`findExistingScore` matched by name) | code. **Fixed:** `test/user-visible-storage.test.ts` "opening another score under a taken name…". The same music under the same name is still one entry | fixed |
+| LW10 | While a large score is drawn the page stands still, timers included; an edit made just before was not written until the drawing ended (2 MB: still missing 4 s later) | safety spec, 2 MB case on the first version of the new store. **Fixed:** the write is handed to the browser before the drawing starts, with an explicit `commit()` | fixed |
+
+### MU: music changed or lost
+
+| ID | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| MU1 | Chord alterations are lost on import: `C7♭9`, `D7♯9` and `E♭7♯11` become `C7`, `D7` and `E♭7`. The import does not read `<degree>`; the export can already write it (`splitHarmonySuffixDegrees`) | script: 3 `<degree>` in, 0 out; code | open |
+| MU2 | A chord symbol that stands between two notes moves to the start of its bar. MuseScore writes it with `<offset>`, and `directionTimestamp` in `src/musicxml-adapter/import/import-musicxml.ts` ignores that. Example: a dotted half with `Gm7` on beat 1 and `C7` on beat 3 shows both on beat 1. The rule is decided by D5; "files saved by earlier nex-note versions (cursor plus equal offset) keep their direction position" in `test/direction-staff-roundtrip.test.ts` has to stay green | script, on a file MuseScore exported | open |
+| MU3 | Changing the pitch of one note rewrites the beams of its voice in that bar. Eighths beamed in pairs by hand in 4/4 become groups of four; the 3+2 and 3+2+2 groups MuseScore writes in 5/8 and 7/8 disappear altogether. `rebuildDefaultBeams` counts pitch as a change of rhythm | script | open |
+| MU4 | A key change writes the same key signature into every part. In a score with B♭ clarinet and horn in F, a change to concert C major leaves both without accidentals; right is two sharps and one sharp. `case 'setKey'` in `src/score-core/commands/core-command-executor.ts` | script | open |
+| MU5 | `C7sus4` leaves the app as `<kind text="7sus4">other</kind>` instead of `suspended-fourth`, and the page shows `C` | script, picture | open |
+| MU6 | Changing one note strips bold and italic from every tempo and staff text of the score: the export writes `<words>` without its attributes | script | open |
+| MU7 | `<multiple-rest>` is neither imported nor exported | doc (matrix T7) | open |
+| MU8 | From session 5 of the mastery loop: an event moved into a bar with other `divisions` keeps its number; `changeNoteDuration` beside a tuplet can leave overlapping events; a fermata on the first note halves the first tempo of the fallback MIDI; a fast second click is dropped on very large scores | doc | open |
+
+### PG: the page
+
+"Source" says whether the app spoils it (own loss) or OSMD draws it like that from the untouched
+file with the app's options (engraver), and where the repair probably lies.
+
+| ID | Finding | Source, repair | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| PG1 | Metronome marks are never drawn or printed. `sanitizeXmlForOsmdRender` in `components/ScoreEditor.tsx` removes every direction that has one, with the tempo word in it. OSMD 1.9.9 draws `♩ = 96` from the untouched file. `test/render-bridge.test.ts` "sanitizeXmlForOsmdRender removes metronome and empty direction-type nodes that break OSMD" pins the removal; the empty `<direction-type>` is the half worth keeping | own loss | picture, code | open |
+| PG2 | A file without `<beam>` tags opens with a flag on every eighth: 0 beams and 111 flags in a 12-bar piano study, and the README screenshots show the same. Typing four eighths beamed that voice in that bar only | engraver; beams from the core in the render XML | app, picture | open |
+| PG3 | Default beam groups differ from MuseScore. Sixteenths in 4/4 are joined over two beats (MuseScore: one beat). Eighths in 3/8, 5/8 and 7/8 get no beams unless the meter carries explicit groups (MuseScore: 3, 3+2 and 3+2+2). `resolveBeamGroupUnitDivisions` | own loss | script | open |
+| PG4 | A hairpin or octave line that ends at the end of a bar is drawn over its first beat only; the rest of an 8va passage then stands an octave higher without the line. The export writes the stop as `forward`, stop, `backup` before the notes. MuseScore reads that, OSMD does not. This is row E1 of the mastery loop | own loss; order in the export or render XML | picture, script | open |
+| PG5 | In two-voice bars an upper-voice note gets its stem down where the lower voice has no note at the same time. Example: soprano dotted quarter and eighth over two alto quarters, and the eighth points down. Voices cannot be told apart | engraver; `<stem>` in the render XML | picture | open |
+| PG6 | Bar numbers stand at every second bar instead of at the start of each system | engraver; option `drawMeasureNumbersOnlyAtSystemStart` | picture | open |
+| PG7 | Chord symbols use the letters `b` and `#` instead of ♭ and ♯, and `F6` is drawn as `Fmaj6` | engraver; rule `resetChordAccidentalTexts` for the accidentals | picture | open |
+| PG8 | The tempo in the transport bar is 120 for every score until the slider is moved (`tempoOverride ?? 120` in `components/NotationToolbar.tsx`), also for one marked `♩ = 96` | own loss | app, code | open |
+| PG9 | Collisions: a rehearsal mark lies on the chord symbol, the bar number and a tie; "D.S. al Coda" lies on a chord symbol | engraver; layout pass | picture | open |
+| PG10 | Uneven systems: the 12-bar lead sheet with two verses breaks into 2, 2, 6 and 2 bars | engraver; system breaks of our own | picture | open |
+| PG11 | Dynamics and hairpins of one staff stand at different heights, and a hairpin runs past the dynamic it leads to (`docs/screenshots/editor-piano.png`) | not known | picture | open |
+| PG12 | The app draws with OSMD 1.9.9 of May 2026; 3.0.0 came out on 2026-11-21. Its changelog names repairs that may touch PG2 (`autoBeam` beams each voice on its own, 3.0.0), PG9 (marks lying on chord symbols and on each other, 2.2.1 and 2.3.1) and PG11 (dynamics and hairpins at one height, 2.2.1), and faster drawing in 2.1.2, 2.2.0 and 2.3.0. Nothing of it has been tried here. The traps are listed under "Tools". The update stays in when no triptych got worse and `e2e/entry-mouse-corpus.spec.ts` passes; repair what it breaks, and where that fails go back to 1.9.9 and record why. Afterwards look at every PG row again and take the latency table again | engraver; update in an iteration of its own, version pinned | doc (OSMD changelog); code | open |
+
+### WF: missing steps
+
+| ID | Finding | Jobs | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| WF1 | Instruments can be chosen only in the New Score dialog. There is no command to add, remove, reorder or replace a part, and no control over brackets and braces | J3, J4 | code; doc (matrix S1, S5) | open |
+| WF2 | An extracted part is a copy (`lib/part-extraction.ts`): a later correction in the score does not reach it. No layout of its own, no collected rests, no PDF of all parts | J4 | code; doc (matrix S4, W6) | open |
+| WF3 | No switch between concert and transposed pitch | J4 | doc (matrix S2) | open |
+| WF4 | The page is A4 portrait with fixed margins (`@page` in `app/globals.css`, `A4_P` in `components/ScoreEditor.tsx`). Paper size, orientation, margins and staff size cannot be set | J4, J6 | code | open |
+| WF5 | Beams cannot be broken or joined by the user | J1, J2 | doc (mastery ledger K7b) | open |
+| WF6 | Ornaments, tremolo and arpeggio have commands and no user interface | J2 | doc (mastery ledger K5b) | open |
+| WF7 | No context menu, no rectangle selection, palettes by click only, no search in them; mouse entry rejects values longer than the bar; ends of hairpins, slurs and lines cannot be dragged as surveyed | J1, J2, J4 by mouse | doc (mastery ledger M1, M2, M3, M4b, M5, M6) | open |
+| WF8 | `setTempo` writes to bar 1 only; gradual tempo changes are missing | J1, J6 | code; doc (matrix T4) | open |
+
+### SP: speed
+
+| ID | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| SP1 | Every edit except a typed note waits until the whole score is drawn again: p95 314, 1,234 and 2,767 ms at 512, 2,048 and 4,096 notes. Budgets: gate 4 | doc (mastery ledger S1, S2) | open |
+| SP2 | A typed note at 4,096 notes: p95 151 ms against 150; an export of the changed bars only would settle it | doc | open |
+| SP3 | Pointer preview p95 34 to 36 ms against 33. The stage is taken one frame after the preview is visible: settle first whether the code or the measurement is late | doc | open |
+
+### SW: people who come from MuseScore, Sibelius or Finale
+
+Added on 2026-12-22 at the owner's request. Selected like `WF` rows, after those that J1 to J5 need.
+The presets of November 2026 (`src/score-input/keyboard-preset.ts`: Nex Note, Sibelius, Sibelius
+laptop, Finale) cover note entry only. A preset maps onto existing semantic commands and owns no
+editing behaviour. Every reference key is read in the maker's own documentation before it is built.
+
+| ID | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| SW1 | There is no preset called MuseScore: the default is only "close to MuseScore", and nobody has compared it key by key with the MuseScore 4 defaults. Do that; then either name the default after it or add a preset for the differences | code | open |
+| SW2 | The Sibelius preset lacks the keypad layouts behind F7 to F12, intervals below (`Shift`+digit) and all keys with Cmd/Ctrl (`translateSibelius` returns early), so the program's own keys for text, lyrics, chord symbols, expression, clef, key, time signature, lines and instruments do nothing or do something else | code, doc (keyboard-shortcuts.md) | open |
+| SW3 | The Finale preset covers part of Simple Entry; Speedy Entry and the keys for articulations, expressions, clef, key and time signature are missing | code, doc (keyboard-shortcuts.md) | open |
+| SW4 | Tooltips, Command Center and the shortcut overview show Nex Note's keys whichever preset is active | doc (keyboard-shortcuts.md); not run | open |
+| SW5 | The choice is a small select in the header. Ask on first start "Which program do you come from?", with a way to skip it, and keep it changeable in the settings | code | open |
+| SW6 | Functions are hard to find under the names people know. The Command Center finds an action by the MuseScore, Sibelius and Finale term too, in every language, and shows its key in the active preset | not checked | open |
+| SW7 | Single keys cannot be reassigned (K9 of the mastery ledger). Own keys on top of a preset, with a warning for a key already in use, reset, and export and import as a file | doc (mastery ledger K9) | open |
+| SW8 | Nothing measures a switcher's work. Play J1 and J2 with the documented Sibelius and Finale keys on US and QWERTZ layouts, with and without a number pad; a key that does something other than in the source program is a row | not run | open |
+
+### DS: the interface follows the design board
+
+Added on 2026-12-22 at the owner's request: function first, then the design. Selected after all LW,
+MU, PG, WF, SW and SP rows. UI that those rows touch is built in the new look at once.
+
+| ID | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| DS1 | Start screen: library, templates and trash do not look like board screen 01 | not compared | open |
+| DS2 | Score view: header, toolbar, palettes and status bar do not look like board screen 02 | not compared | open |
+| DS3 | Note entry panel, keyboard and MIDI state do not look like board screen 03 | not compared | open |
+| DS4 | Page layout panel and page view do not look like board screen 04 | not compared | open |
+
+### Taken over from other ledgers
+
+Open there and part of this loop. Their text stays where it is.
+
+- [Mastery ledger](./note-entry-mastery-ledger.md): F55, K7b (exchange voices, select similar,
+  selection filter), K9, K10, K11.
+- [Mastery prompt](./note-entry-mastery-prompt.md), "Reference tasks": R7 and R8, not built yet.
+- [Arrangement matrix](./arrangement-feature-matrix.md), where a job needs it: T3 (clef change
+  inside a bar), P1 (double dots), P8, E3 (breath mark, caesura), E4 (trill line), L4 (cue notes),
+  X3 (bar repeats). The matrix is of 2026-11-04 and partly overtaken: look at the code before you
+  trust a row.
+
+## Engraver limits
+
+None yet. A row comes here with its triptych after render XML, engraving rules and our own layout
+pass have each been tried (D2).
+
+## Tools
+
+Built:
+
+- **Safety spec** `e2e/work-is-safe.spec.ts` with `test/support/safety-fixtures.ts`. Fast and closest
+  to the shipped app on the production build: `npm run build`, `npx next start --hostname 127.0.0.1
+  --port 3101`, then `NEX_E2E_REUSE=1 NEX_E2E_NO_ARTIFACTS=1 npx playwright test
+  e2e/work-is-safe.spec.ts --workers=3 --fully-parallel` (about one minute). It is one Playwright run
+  with several workers, so the rule on port 3101 holds. `e2e/app.spec.ts`, `e2e/embed.spec.ts` and the
+  safety spec together take under three minutes that way.
+- **Unit tests in shards**: `npx tsx --test --test-shard=1/4 test/**/*.test.ts` to `4/4` side by side
+  take about one minute together.
+
+What the first day taught, so that it need not be found out again:
+
+- **Load a score in the browser**: put `{ xml, filename }` as JSON into `localStorage` under
+  `nex-note:e2e-boot` before opening `/nex-note-app/?locale=en`, or set the file on the first
+  `input[type="file"]`. The second way takes the same path as a user and is the one for LW rows.
+- **Page view**: the select labelled "Score view mode", value `page`. Wait until the "Rendering…"
+  note is gone; a picture taken earlier shows the score faded.
+- **MuseScore panel**: `lib/musescore-cli.ts` finds the program.
+  `mscore -r 110 -o out.png in.musicxml` draws, `-o out.musicxml` gives the export. It can end with
+  exit code 134 after it has written the file, so judge by the file.
+- **Engraver panel**: a blank page with `opensheetmusicdisplay.min.js` from `node_modules`, the
+  untouched file and the options of `initializeOsmd` in `components/ScoreEditor.tsx`. Drawing the
+  app's own export there as well tells whether import and export or the later steps spoil the page;
+  that is how PG4 was found.
+- **Electron in Playwright**: `e2e/playback-sync.spec.ts` already launches it, a pattern for the
+  safety spec.
+- **`autoBeam` is not the repair for PG2.** In 1.9.9 it drew 56 beams in the piano study and looked
+  right there, and in a choir on two staves it joined notes of different voices.
+- **Traps of the OSMD update (PG12)**, read from its
+  [changelog](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay/blob/develop/CHANGELOG.md)
+  and our code, not tried:
+  - `components/EngravedNoteGlyph.tsx` imports `vexflow`, which OSMD no longer installs from 3.0.0
+    on. `package.json` then needs `vexflow` 1.2.93 itself. The package is in the tree today, so D6
+    does not apply.
+  - Single shapes lose the group around them (`SVGMergeSingleChildGroups`, 2.3.0). The pointer maps
+    search for `.vf-notehead` and read its box.
+  - `render()` removes only the pages of its own instance (3.0.0). The editor makes a new instance
+    for every drawing and empties the container before it, so look for doubled pages when two
+    drawings overlap.
+  - `load()` keeps the zoom (3.0.0); the comment beside `osmd.Zoom` in `components/ScoreEditor.tsx`
+    says it resets it.
+  - Our own glyph cache (`src/render-bridge/osmd/glyph-bounds-cache.ts`) does part of what 2.1.2
+    does. Measure with and without it.
+- **MuseScore's default groups**, read from its export (4.7.3). Eighths: 4+4 in 4/4, 2+2+2 in 3/4,
+  2+2 in 2/4, 3+3 in 6/8, 3 in 3/8, 3+2 in 5/8,
+  3+2+2 in 7/8. Sixteenths: one group for each beat in 4/4 and
+  3/4.
+- **The four studies of 2026-12-22** were scratch files and are not kept. They were: a 12-bar piano
+  study with two voices, tuplets, 8va, pedal and hairpins; a 12-bar lead sheet with two verses and
+  two endings; a 12-bar quartet of flute, B♭ clarinet, horn in F and cello; an 8-bar choir on two
+  staves. The page corpus replaces them.
+
+## Decisions
+
+The standing decisions D1 to D6 are in the prompt. Decisions made during the loop follow here,
+with date and reason.
+
+- **2026-12-22, owner: look of the interface.** UI that this loop builds or changes follows the
+  owner's design board (four desktop screens, kept outside the repository). The engraving follows
+  D4, not the drawings of music on the board. Function first, then the design: the DS rows bring the rest of the interface to the board.
+- **2026-12-22, owner: switchers.** Users of MuseScore, Sibelius and Finale shall find their own
+  keys and functions: the SW rows. Of the source programs we take keys, terms and working order,
+  not their names for our product, their icons or their artwork.
+- **2026-12-22, background to D2: why update OSMD and not replace it.** The engraver's `load` and
+  `render` take 46 % of an edit at 4,096 notes (2.4 s, mastery ledger), so even an engraver that
+  needs no time leaves about 1.3 s. Of PG1 to PG11 four are our own losses and four more can be
+  repaired by input or options. No LW or MU row depends on the engraver. The pointer maps, the
+  preview and the selection read OSMD's drawing and would have to be written anew. The candidates:
+  - Verovio 6.5.0 (LGPL-3.0, maintained): the strongest one for a later ADR. It works on MEI, its
+    [documentation](https://book.verovio.org/toolkit-reference/toolkit-methods.html) marks the edit
+    methods as experimental, and it names no way to lay out only a part of a score again.
+  - [webmscore](https://www.npmjs.com/package/webmscore) 1.2.1 (GPL), MuseScore's own engraver in
+    the browser: last release January 2023; it gives positions of bars and segments, and its readme
+    names none for single notes.
+
+## Behaviour changes
+
+One line per change the owner may want to revert.
+
+- The library has no limit of 30 scores any more, and opening a file under a taken name makes a second entry.
+- Between 1200 and 1600 px the header shows icons without labels, so that the name of the score is readable. A dot beside the name shows whether the score is saved.
+- Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
+
+## Assertion changes
+
+Test, old assertion, new assertion, reason.
+
+- `test/user-visible-storage.test.ts` "library stores native .nxn metadata without putting the project payload in localStorage" and "library read migration strips legacy native project payloads and xml bodies": both asserted that the music of such entries is dropped (`xml === ''` with no other copy). Replaced by "the store keeps the complete music, the list in localStorage holds none" and "entries of older versions move into the store with their music": the pinned behaviour was the loss itself.
+- `e2e/app.spec.ts` "assistant workflow…": the Save button of the preset form is looked up beside its field. On this machine the AI connection card shows a second Save button; the test failed on the unchanged commit too.
+
+## Iteration log
+
+| # | Date | Row | What changed | Evidence | Commit |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-23 | LW1, LW2, LW3, LW9, LW10 | Music in IndexedDB through one write path (`lib/score-store.ts`, `lib/score-library.ts`, `lib/score-autosave.ts`), migration of old entries, save state beside the name. One commit for five rows: they are one store | Safety spec: 5 of 6 cases failed before, all pass; `e2e/app.spec.ts` and `e2e/embed.spec.ts` pass with it (82); unit tests, build | this commit |

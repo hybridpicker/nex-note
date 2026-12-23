@@ -101,6 +101,8 @@ function coreDocumentsDifferIgnoringRevision(
 interface UseScoreDocumentOptions {
   buildXmlState?: (xml: string, options?: { sourceMusicXml?: string }) => DocumentState;
   buildCoreState?: (coreDocument: ScoreDocumentModel | null, options: { sourceMusicXml: string; xml?: string }) => DocumentState;
+  /** Called with every new state of the document at once, before React renders it. */
+  onDocumentChange?: (state: DocumentState) => void;
 }
 
 interface LoadXmlOptions {
@@ -148,6 +150,8 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
   const [session, setSession] = useState<ScoreDocumentSessionState>(DEFAULT_SCORE_DOCUMENT_SESSION);
   const baseDocumentRef = useRef(baseDocument);
   const documentRef = useRef(document);
+  const onDocumentChangeRef = useRef(options?.onDocumentChange);
+  onDocumentChangeRef.current = options?.onDocumentChange;
   const undoStackRef = useRef<HistoryEntry[]>([]);
   const redoStackRef = useRef<HistoryEntry[]>([]);
 
@@ -196,6 +200,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
 
   const setDocumentLive = useCallback((next: DocumentState) => {
     documentRef.current = next;
+    onDocumentChangeRef.current?.(next);
     setDocument(next);
   }, []);
 
@@ -392,6 +397,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
       previousRevision: null,
       revision: loaded.revision,
     });
+    return loaded;
   }, [buildCoreState, clearHistoryStacks, replaceSession, setBaseDocumentLive, setDocumentLive]);
 
   const applyCommands = useCallback((commands: ScoreCommand[], meta?: {

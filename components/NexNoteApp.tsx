@@ -79,7 +79,16 @@ import { isTextEntryTarget, isTypingTarget, useNoteEditor, type ArticulationKind
 import { useScoreDocument, type ScoreDocumentSelectionAnchor } from '@/hooks/useScoreDocument';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { buildExtractedPartFilename, extractPartMusicXml } from '@/lib/part-extraction';
-import { saveLibraryScore, touchLibraryScore, type LibraryScore } from '@/lib/score-library';
+import {
+  hydrateLibrary,
+  readLibraryScoreXml,
+  resolveLibraryScoreId,
+  saveLibraryScore,
+  touchLibraryScore,
+  type LibraryScore,
+} from '@/lib/score-library';
+import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
+import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
 import {
   buildImportPolishMessage,
@@ -775,10 +784,11 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     window.localStorage.setItem(INPUT_AUDITION_STORAGE_KEY, String(inputAuditionEnabled));
   }, [inputAuditionEnabled]);
+  const offerToLibraryRef = useRef<(music: string) => void>(() => {});
   const {
     xml, sourceMusicXml, coreDocument, diagnostics, session, updateSession, loadXml, hydrateCurrentXml, loadFromNxn, replaceXml, applyCommands, undo, redo, reset,
     canUndo, canRedo, lastCommands, historyMeta,
-  } = useScoreDocument('');
+  } = useScoreDocument('', { onDocumentChange: (state) => offerToLibraryRef.current(state.xml) });
 
   // Single benchmark
   const [benchmarkResults, setBenchmarkResults] = useState<BenchmarkResult[]>([]);
@@ -1653,6 +1663,57 @@ export default function Home({ searchParams }: HomeProps) {
     xml,
   ]);
 
+  // The write path to the library: every change of the open score goes through `scoreAutosave`, and
+  // nothing is called saved before the library has written it. The .nxn project folder gets a copy.
+  const openDocumentRef = useRef({ xml, coreDocument, session, sourceMusicXml, nativeProjectCacheEnabled });
+  openDocumentRef.current = { xml, coreDocument, session, sourceMusicXml, nativeProjectCacheEnabled };
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const scoreIdentityRef = useRef<{ id: string; name: string } | null>(null);
+  scoreIdentityRef.current = currentScoreId && filename ? { id: currentScoreId, name: filename } : null;
+  const [scoreAutosave] = useState(() => new ScoreAutosave({
+    write: async ({ id, name, xml: music }) => {
+      const directory = nxnProjectDirectoryRef.current;
+      const open = openDocumentRef.current;
+      const copy = directory && open.nativeProjectCacheEnabled && open.coreDocument && open.xml === music
+        ? { document: open.coreDocument, session: open.session, sourceMusicXml: open.sourceMusicXml || music }
+        : null;
+      await saveLibraryScore({ id, name, xml: music, nativeName: copy ? buildNxnFilename(name) : undefined });
+      if (!directory || !copy) return;
+      try {
+        await writeNxnProjectFile(directory, name, copy);
+        setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(directory));
+      } catch (error) {
+        // The library has the music; only the additional copy is missing.
+        setScoreOpenStatus(`Could not write the .nxn copy: ${String(error)}`);
+      }
+    },
+    onStateChange: (state) => setSaveState(state),
+  }));
+
+  offerToLibraryRef.current = (music) => {
+    // While another score is being loaded the identity is null; the load offers its music itself.
+    if (music && scoreIdentityRef.current) scoreAutosave.offer({ ...scoreIdentityRef.current, xml: music });
+  };
+
+  useEffect(() => {
+    if (embedConfig.enabled) return;
+    void hydrateLibrary().catch((error) => {
+      console.error('The score library could not be read:', error);
+    });
+  }, [embedConfig.enabled]);
+
+  useEffect(() => {
+    const flush = () => { void scoreAutosave.flush(); };
+    const onVisibilityChange = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flush();
+    };
+  }, [scoreAutosave]);
+
   const handleXmlFileLoaded = useCallback((newXml: string, name: string, options: { cacheNativeProject?: boolean } = {}) => {
     const deferred = shouldDeferImportPipeline(newXml);
     const startedAt = performance.now();
@@ -1668,14 +1729,10 @@ export default function Home({ searchParams }: HomeProps) {
     setNativeProjectCacheEnabled(Boolean(options.cacheNativeProject));
     setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed);
     setSidebarCollapsed(initialWorkspaceCollapsed);
-    const saved = saveLibraryScore({
-      name,
-      xml: newXml,
-      nativeProject: options.cacheNativeProject ? undefined : null,
-      nativeName: options.cacheNativeProject ? buildNxnFilename(name) : null,
-      format: name.split('.').pop()?.toLowerCase(),
-      persistXml: !deferred,
-    });
+    const saved = { id: resolveLibraryScoreId({ name, xml: newXml }), name };
+    scoreAutosave.offer({ ...saved, xml: newXml });
+    void scoreAutosave.flush();
+    scoreIdentityRef.current = null;
     loadXml(newXml, { deferCoreHydration: deferred });
     setImportLifecycle((current) => current.xml === newXml
       ? { ...current, phase: deferred ? 'parsedXml' : 'coreBuilt' }
@@ -1703,7 +1760,7 @@ export default function Home({ searchParams }: HomeProps) {
       format: 'xml',
     });
     return saved;
-  }, [hydrateCurrentXml, initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadXml, stop, t]);
+  }, [hydrateCurrentXml, initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadXml, scoreAutosave, stop, t]);
 
   const handleEmbeddedXmlLoaded = useCallback((newXml: string, name: string) => {
     const deferred = shouldDeferImportPipeline(newXml);
@@ -1717,6 +1774,7 @@ export default function Home({ searchParams }: HomeProps) {
       osmdRenderedAt: null,
     });
     setNativeProjectCacheEnabled(false);
+    scoreIdentityRef.current = null;
     loadXml(newXml, { deferCoreHydration: deferred });
     setImportLifecycle((current) => current.xml === newXml
       ? { ...current, phase: deferred ? 'parsedXml' : 'coreBuilt' }
@@ -1810,15 +1868,13 @@ export default function Home({ searchParams }: HomeProps) {
   const handleNxnFileLoaded = useCallback((fileData: Awaited<ReturnType<typeof readNxnFile>>, name: string, options: { cacheNativeProject?: boolean } = {}) => {
     setScoreOpenStatus(`${t('library.rendering')} score…`);
     const nativeName = buildNxnFilename(name);
-    const saved = saveLibraryScore({
-      name: nativeName,
-      xml: fileData.sourceMusicXml,
-      nativeProject: options.cacheNativeProject ? fileData : null,
-      nativeName: options.cacheNativeProject ? nativeName : null,
-      format: 'nxn',
-    });
     setNativeProjectCacheEnabled(Boolean(options.cacheNativeProject));
-    loadFromNxn(fileData);
+    // The edited document is the music of a project file; its source MusicXML is the import it began with.
+    scoreIdentityRef.current = null;
+    const loaded = loadFromNxn(fileData);
+    const saved = { id: resolveLibraryScoreId({ name: nativeName, xml: loaded.xml }), name: nativeName };
+    scoreAutosave.offer({ ...saved, xml: loaded.xml });
+    void scoreAutosave.flush();
     setFilename(nativeName);
     setCurrentScoreId(saved.id);
     setBenchmarkResults([]);
@@ -1832,7 +1888,7 @@ export default function Home({ searchParams }: HomeProps) {
       format: 'nxn',
     });
     return saved;
-  }, [loadFromNxn, stop, t]);
+  }, [loadFromNxn, scoreAutosave, stop, t]);
 
   const polishImportedScore = useCallback(async (input: {
     xml: string;
@@ -2296,47 +2352,43 @@ export default function Home({ searchParams }: HomeProps) {
   const handleLibraryOpen = useCallback(async (score: LibraryScore) => {
     setScoreOpenStatus(`${t('library.opening')} ${score.name}…`);
     await waitForUiPaint();
-    touchLibraryScore(score.id);
-    let nativeProjectHandle: FileSystemDirectoryHandle | null = null;
-    if (score.nativeName) {
-      try {
-        nativeProjectHandle = nxnProjectDirectoryRef.current ?? await getSavedNxnProjectDirectoryHandle();
-        if (nativeProjectHandle && !(await hasNxnProjectDirectoryPermission(nativeProjectHandle))) {
-          nativeProjectHandle = null;
-        }
-      } catch {
-        nativeProjectHandle = null;
-      }
+    let storedXml: string | null = null;
+    try {
+      storedXml = await readLibraryScoreXml(score);
+    } catch (error) {
+      setScoreOpenStatus('');
+      setImportError(`Could not read ${score.name} from the library: ${String(error)}`);
+      return;
     }
-    if (score.nativeName && nativeProjectHandle) {
+    setImportError('');
+    if (storedXml) {
+      scoreIdentityRef.current = null;
+      loadXml(storedXml);
+      setFilename(score.name);
+      setNativeProjectCacheEnabled(Boolean(nxnProjectDirectoryRef.current));
+    } else {
+      // Entries of older versions kept their music only in the .nxn project folder.
       try {
-        const nativeProject = await readNxnProjectFile(nativeProjectHandle, score.nativeName);
-        nxnProjectDirectoryRef.current = nativeProjectHandle;
-        setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(nativeProjectHandle));
+        const directory = nxnProjectDirectoryRef.current ?? await getSavedNxnProjectDirectoryHandle();
+        if (!score.nativeName || !directory || !(await hasNxnProjectDirectoryPermission(directory))) {
+          throw new Error('no project folder');
+        }
+        const nativeProject = await readNxnProjectFile(directory, score.nativeName);
+        nxnProjectDirectoryRef.current = directory;
+        setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(directory));
+        scoreIdentityRef.current = null;
         loadFromNxn(nativeProject);
         setFilename(score.nativeName);
         setNativeProjectCacheEnabled(true);
       } catch {
-        if (score.xml) {
-          loadXml(score.xml);
-          setFilename(score.name);
-          setNativeProjectCacheEnabled(false);
-        } else {
-          setScoreOpenStatus(`Could not find ${score.nativeName}. Choose the project folder or reimport the original file.`);
-          return;
-        }
-      }
-    } else {
-      if (!score.xml) {
-        setScoreOpenStatus(score.nativeName
+        setScoreOpenStatus('');
+        setImportError(score.nativeName
           ? `Could not access ${score.nativeName}. Choose the project folder or reimport the original file.`
           : `Could not open ${score.name}. Reimport the original file.`);
         return;
       }
-      loadXml(score.xml);
-      setFilename(score.name);
-      setNativeProjectCacheEnabled(false);
     }
+    void touchLibraryScore(score.id).catch(() => {});
     setCurrentScoreId(score.id);
     setBenchmarkResults([]);
     setSuiteResults([]);
@@ -2428,48 +2480,24 @@ export default function Home({ searchParams }: HomeProps) {
   const handleSave = useCallback(async () => {
     if (!xml) return;
 
-    const nativeProjectInput = coreDocument && nativeProjectCacheEnabled
-      ? {
-          document: coreDocument,
-          session,
-          sourceMusicXml: sourceMusicXml || xml,
-        }
-      : null;
-    const nativeProject = nativeProjectInput ? createNxnFile(nativeProjectInput) : null;
-    const saved = saveLibraryScore({
-      id: currentScoreId ?? undefined,
-      name: filename || 'score.musicxml',
-      xml,
-      nativeProject,
-      nativeName: nativeProject ? buildNxnFilename(filename || 'score.nxn') : null,
-      format: nativeProject ? (isNxnFilename(filename) ? 'nxn' : filename.split('.').pop()?.toLowerCase()) : undefined,
-    });
+    const name = filename || 'score.musicxml';
+    const id = currentScoreId ?? resolveLibraryScoreId({ name, xml });
+    setFilename(name);
+    setCurrentScoreId(id);
+    scoreAutosave.offer({ id, name, xml });
+    const written = await scoreAutosave.flush();
+    recordBugReportEvent('library', written ? 'save' : 'save-failed', { filename: name, scoreId: id });
+    if (!written) return;
+    setImportError('');
+    addRecentFile(name, measureXmlBytes(xml), { libraryScoreId: id, importedName: name });
+    const directory = nativeProjectCacheEnabled ? nxnProjectDirectoryRef.current : null;
+    setScoreOpenStatus(directory
+      ? `Saved ${buildNxnFilename(name)} in ${formatNxnProjectDirectoryLabel(directory)}.`
+      : `Saved ${name} to the library.`);
+    window.setTimeout(() => setScoreOpenStatus(''), 1200);
+  }, [currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, xml]);
 
-    setFilename(saved.name);
-    setCurrentScoreId(saved.id);
-    addRecentFile(saved.name, saved.sizeBytes, {
-      libraryScoreId: saved.id,
-      importedName: saved.name,
-    });
-
-    if (nativeProjectInput && nxnProjectDirectoryRef.current) {
-      await writeNxnProjectFile(nxnProjectDirectoryRef.current, saved.name, nativeProjectInput);
-      setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(nxnProjectDirectoryRef.current));
-      setScoreOpenStatus(`Saved ${buildNxnFilename(saved.name)} in ${formatNxnProjectDirectoryLabel(nxnProjectDirectoryRef.current)}.`);
-      window.setTimeout(() => setScoreOpenStatus(''), 1200);
-    } else {
-      setScoreOpenStatus(`Saved ${saved.name} to the library.`);
-      window.setTimeout(() => setScoreOpenStatus(''), 1200);
-    }
-
-    recordBugReportEvent('library', 'save', {
-      filename: saved.name,
-      scoreId: saved.id,
-      nativeProject: Boolean(nativeProjectInput),
-    });
-  }, [coreDocument, currentScoreId, filename, nativeProjectCacheEnabled, session, sourceMusicXml, xml]);
-
-  const handleSaveAs = useCallback(() => {
+  const handleSaveAs = useCallback(async () => {
     if (!xml) return;
 
     const currentBaseName = filename.replace(/\.[^.]+$/, '') || 'score';
@@ -2483,7 +2511,9 @@ export default function Home({ searchParams }: HomeProps) {
       ? '.musicxml'
       : (filename.match(/\.[^.]+$/)?.[0] ?? '.musicxml');
     const normalizedName = /\.[^.]+$/.test(trimmedName) ? trimmedName : `${trimmedName}${extension}`;
-    const saved = saveLibraryScore({ name: normalizedName, xml });
+    const saved = { id: createRandomId(), name: normalizedName };
+    scoreAutosave.offer({ ...saved, xml });
+    if (!(await scoreAutosave.flush())) return;
 
     startTransition(() => {
       setFilename(saved.name);
@@ -2495,12 +2525,13 @@ export default function Home({ searchParams }: HomeProps) {
       nextFilename: saved.name,
       scoreId: saved.id,
     });
-  }, [filename, t, xml]);
+  }, [filename, scoreAutosave, t, xml]);
 
   const handleCloseScore = useCallback(() => {
     if (!xml) return;
 
     stop();
+    scoreIdentityRef.current = null;
     reset();
     clearSelection();
     setFilename('');
@@ -2556,7 +2587,7 @@ export default function Home({ searchParams }: HomeProps) {
         event.preventDefault();
         event.stopPropagation();
         if (event.shiftKey) {
-          handleSaveAs();
+          void handleSaveAs();
         } else {
           void handleSave();
         }
@@ -2585,76 +2616,12 @@ export default function Home({ searchParams }: HomeProps) {
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [handleCloseScore, handleOpenFilePicker, handleOpenNewScoreDialog, handleSave, handleSaveAs]);
 
-  const xmlPersistRef = useRef<ReturnType<typeof setTimeout>>(null);
-  const idlePersistRef = useRef<number | null>(null);
-  const lastPersistedRef = useRef<{ id: string | null; name: string; xml: string; revision: number; session: string } | null>(null);
+  // Edits are offered by `onDocumentChange`; this covers a new name and the first save of a score.
+  // Embedded scores have no id and are not in the library.
   useEffect(() => {
-    if (!xml || !filename || !coreDocument) return;
-    if (xmlPersistRef.current) clearTimeout(xmlPersistRef.current);
-    const sessionSignature = JSON.stringify(session);
-    if (
-      lastPersistedRef.current
-      && lastPersistedRef.current.id === currentScoreId
-      && lastPersistedRef.current.name === filename
-      && lastPersistedRef.current.xml === xml
-      && lastPersistedRef.current.revision === coreDocument.revision
-      && lastPersistedRef.current.session === sessionSignature
-    ) {
-      return;
-    }
-    xmlPersistRef.current = setTimeout(() => {
-      const persist = async () => {
-        const nativeProjectInput = nativeProjectCacheEnabled
-          ? {
-              document: coreDocument,
-              session,
-              sourceMusicXml: sourceMusicXml || xml,
-            }
-          : null;
-        const nativeProject = nativeProjectInput ? createNxnFile(nativeProjectInput) : null;
-        const saved = saveLibraryScore({
-          id: currentScoreId ?? undefined,
-          name: filename,
-          xml,
-          nativeProject,
-          nativeName: nativeProject ? buildNxnFilename(filename) : null,
-          format: nativeProject ? (isNxnFilename(filename) ? 'nxn' : filename.split('.').pop()?.toLowerCase()) : undefined,
-          persistXml: Boolean(nativeProject) || !shouldDeferImportPipeline(xml),
-        });
-        lastPersistedRef.current = {
-          id: saved.id,
-          name: saved.name,
-          xml,
-          revision: coreDocument.revision,
-          session: sessionSignature,
-        };
-        if (!currentScoreId) setCurrentScoreId(saved.id);
-        if (nativeProjectInput && nxnProjectDirectoryRef.current) {
-          await writeNxnProjectFile(nxnProjectDirectoryRef.current, filename, nativeProjectInput);
-          setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(nxnProjectDirectoryRef.current));
-        }
-      };
-      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        idlePersistRef.current = window.requestIdleCallback(() => {
-          idlePersistRef.current = null;
-          void persist().catch((error) => {
-            setScoreOpenStatus(`Could not save .nxn project: ${String(error)}`);
-          });
-        }, { timeout: 1200 });
-        return;
-      }
-      void persist().catch((error) => {
-        setScoreOpenStatus(`Could not save .nxn project: ${String(error)}`);
-      });
-    }, 1600);
-    return () => {
-      if (xmlPersistRef.current) clearTimeout(xmlPersistRef.current);
-      if (idlePersistRef.current != null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idlePersistRef.current);
-        idlePersistRef.current = null;
-      }
-    };
-  }, [coreDocument, currentScoreId, filename, nativeProjectCacheEnabled, session, sourceMusicXml, xml]);
+    if (!xml || !filename || !currentScoreId) return;
+    scoreAutosave.offer({ id: currentScoreId, name: filename, xml });
+  }, [currentScoreId, filename, scoreAutosave, xml]);
 
   const scoreStats = useMemo(() => ({
     measures: (xml.match(/<measure\b/g) ?? []).length,
@@ -2669,20 +2636,23 @@ export default function Home({ searchParams }: HomeProps) {
   const scoreRevision = coreDocument?.revision ?? 0;
   const deferredXml = useDeferredValue(xml);
   const deferredCoreDocument = useDeferredValue(coreDocument);
-  const activeStatus = importError || importStatus || embedStartup.message || scoreOpenStatus;
-  const activeStatusIsError = Boolean(importError) || (!importStatus && embedStartup.phase === 'error');
+  const saveError = saveState === 'failed' ? t('save.failedDetail') : '';
+  const activeStatus = saveError || importError || importStatus || embedStartup.message || scoreOpenStatus;
+  const activeStatusIsError = Boolean(saveError || importError) || (!importStatus && embedStartup.phase === 'error');
   const activeStatusIsLoading = !activeStatusIsError;
   const scoreSessionReady = Boolean(chatScoreKey && scoreSessionRevision === scoreRevision);
   const doctorAutoReportSignatureRef = useRef('');
 
   const handleScoreRenderStart = useCallback(() => {
+    // Drawing blocks the page; hand over what is not written yet first.
+    void scoreAutosave.flush();
     if (!embedConfig.enabled) return;
     setEmbedStartup((current) => (
       current.phase === 'ready' || current.phase === 'error'
         ? current
         : { phase: 'rendering', message: 'Rendering embedded score...' }
     ));
-  }, [embedConfig.enabled]);
+  }, [scoreAutosave, embedConfig.enabled]);
 
   const handleScoreRenderError = useCallback((message: string) => {
     setScoreOpenStatus('');
@@ -2756,6 +2726,7 @@ export default function Home({ searchParams }: HomeProps) {
     const target = window as typeof window & {
       __NEX_NOTE_SELECTION_CONFIDENCE__?: unknown;
       __NEX_NOTE_E2E_STATE__?: {
+        saveState: SaveState;
         xml: string;
         filename: string;
         noteInputMode: boolean;
@@ -2869,6 +2840,7 @@ export default function Home({ searchParams }: HomeProps) {
     target.__NEX_NOTE_E2E_STATE__ = {
       xml,
       filename,
+      saveState,
       noteInputMode,
       chordInputMode,
       selectedDuration,
@@ -3002,7 +2974,7 @@ export default function Home({ searchParams }: HomeProps) {
         historyCount: doctorState?.history.length ?? 0,
       },
     });
-  }, [benchmarkLoading, benchmarkResults.length, canRedo, canUndo, chatScoreKey, chordInputMode, clipboardCount, currentBeat, currentMeasure, currentScoreId, filename, hasMidi, historyMeta, lastCommands, lastOperations, metronomeEnabled, midiLoading, noteInputMode, ollamaModel, ollamaSuiteRows.length, ollamaSuiteRunning, playbackError, playbackState, printView, provider, scoreRevision, scoreStats, selectedDuration, selectedMeasureNumbers, selectedNote, selectedVoice, selection.selectionCount, sidebarCollapsed, suiteResults.length, suiteRunning, tempoOverride, totalBeats, workspaceTab]);
+  }, [saveState, benchmarkLoading, benchmarkResults.length, canRedo, canUndo, chatScoreKey, chordInputMode, clipboardCount, currentBeat, currentMeasure, currentScoreId, filename, hasMidi, historyMeta, lastCommands, lastOperations, metronomeEnabled, midiLoading, noteInputMode, ollamaModel, ollamaSuiteRows.length, ollamaSuiteRunning, playbackError, playbackState, printView, provider, scoreRevision, scoreStats, selectedDuration, selectedMeasureNumbers, selectedNote, selectedVoice, selection.selectionCount, sidebarCollapsed, suiteResults.length, suiteRunning, tempoOverride, totalBeats, workspaceTab]);
 
   useEffect(() => {
     setScoreSessionRevision(null);
@@ -5134,9 +5106,21 @@ export default function Home({ searchParams }: HomeProps) {
         {xml && filename && (
           <>
             <div className="w-px h-5 bg-nex-border shrink-0" />
-            <span className="text-[13px] font-semibold text-nex-ink min-w-0 max-w-[240px] truncate" title={filename}>
+            <span className="text-[13px] font-semibold text-nex-ink nex-score-name max-w-[240px] truncate" title={filename}>
               {filename}
             </span>
+            {currentScoreId && saveState !== 'idle' && (
+              <span
+                role="img"
+                aria-label={t(`save.${saveState}`)}
+                data-testid="save-state"
+                data-save-state={saveState}
+                title={t(`save.${saveState}`)}
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  saveState === 'failed' ? 'bg-red-600' : saveState === 'saved' ? 'bg-emerald-500' : 'bg-nex-accent'
+                }`}
+              />
+            )}
           </>
         )}
 

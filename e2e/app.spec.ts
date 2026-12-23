@@ -1485,8 +1485,10 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
 
   await page.getByRole('button', { name: 'AI', exact: true }).click();
   await page.getByRole('button', { name: 'Library' }).last().click();
-  await page.getByPlaceholder('Preset name…').fill('restore-ai-title');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const presetName = page.getByPlaceholder('Preset name…');
+  await presetName.fill('restore-ai-title');
+  // The AI connection card, open while no provider is connected, has a Save button of its own.
+  await presetName.locator('xpath=..').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved')).toBeVisible();
   await expect(page.getByRole('button', { name: /restore-ai-title/ })).toBeVisible();
 

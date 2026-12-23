@@ -857,6 +857,11 @@ summary {
   min-width: 0;
 }
 
+/* The name of the open score never gives way to a tool. */
+.nex-brand-toolbar > .nex-score-name {
+  min-width: 5.5rem;
+}
+
 .nex-brand-toolbar > .shrink-0,
 .nex-brand-toolbar > button,
 .nex-brand-toolbar > [role="menubar"],
@@ -876,8 +881,9 @@ summary {
   display: contents;
 }
 
-/* Below ~1300 px the secondary labels become icon-only: still in the accessibility tree. */
-@media (max-width: 1299px) {
+/* Below 1600 px the secondary labels become icon-only: still in the accessibility tree. With them
+   the name of the score had no room left at 1280 and 1440 px. */
+@media (max-width: 1599px) {
   .nex-brand-toolbar .nex-header-action-label {
     position: absolute;
     width: 1px;
@@ -905,8 +911,8 @@ summary {
   }
 }
 
-/* 1200-1599 px: provider and language stay in the header; the Manual link (and, while the
-   action labels are still shown, the model tag) step aside so the right-hand actions are not clipped. */
+/* 1200-1599 px: provider and language stay in the header; the Manual link steps aside and the
+   model tag is cut short so the name of the score is readable and the right-hand actions are not clipped. */
 @media (min-width: 1200px) and (max-width: 1599px) {
   .nex-brand-toolbar a.nex-chip--link {
     display: none;
@@ -916,6 +922,18 @@ summary {
 @media (min-width: 1300px) and (max-width: 1599px) {
   .nex-brand-toolbar [data-testid="provider-selector"] span {
     display: none;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1599px) {
+  .nex-brand-toolbar [data-testid="provider-selector"] span {
+    max-width: 4.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nex-brand-toolbar #nex-note-keyboard-preset {
+    max-width: 6rem;
   }
 }
 

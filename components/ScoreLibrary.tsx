@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   clearLibraryScores,
   deleteLibraryScore,
   getLibraryScores,
+  hydrateLibrary,
+  readLibraryScoreXml,
+  subscribeToLibrary,
   toggleLibraryFavorite,
   type LibraryScore,
 } from '@/lib/score-library';
@@ -54,11 +57,14 @@ export const SCORE_LIBRARY_PREVIEW_IFRAME_STYLE = {
   pointerEvents: 'none',
 } satisfies CSSProperties;
 
-export function buildLibraryScorePreviewPayload(score: LibraryScore) {
-  if (!score.xml) return null;
+/** Previews draw a whole score in an iframe; larger ones cost more than the picture is worth. */
+const SCORE_LIBRARY_PREVIEW_MAX_BYTES = 96 * 1024;
+
+export function buildLibraryScorePreviewPayload(score: Pick<LibraryScore, 'name'>, xml: string | null) {
+  if (!xml) return null;
   return {
     success: true,
-    xml: score.xml,
+    xml,
     filename: score.name,
   };
 }
@@ -72,9 +78,10 @@ export function buildLibraryScorePreviewDataSource(previewId: string, entryId: s
 }
 
 export async function createLibraryScorePreviewDataSource(score: LibraryScore, signal?: AbortSignal) {
-  const payload = buildLibraryScorePreviewPayload(score);
-  if (!payload) return null;
+  if (score.sizeBytes >= SCORE_LIBRARY_PREVIEW_MAX_BYTES) return null;
   try {
+    const payload = buildLibraryScorePreviewPayload(score, await readLibraryScoreXml(score));
+    if (!payload) return null;
     const response = await fetch(SCORE_LIBRARY_PREVIEW_DATA_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -114,7 +121,11 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
   const [openingItemId, setOpeningItemId] = useState<string | null>(null);
 
   useEffect(() => {
-    setItems(getLibraryScores());
+    const refresh = () => setItems(getLibraryScores());
+    refresh();
+    const unsubscribe = subscribeToLibrary(refresh);
+    void hydrateLibrary().then(refresh, () => {});
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -122,27 +133,22 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
   }, [currentScoreId]);
 
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  /** Music each preview was requested for; the list changes with every autosave, the previews need not. */
+  const previewedMusicRef = useRef(new Map<string, string>());
 
   useEffect(() => {
-    const controller = new AbortController();
-    let cancelled = false;
-
-    async function registerPreviewDataSources() {
-      const nextPreviewUrls: Record<string, string> = {};
-      await Promise.all(items.map(async (item) => {
-        const dataSourceUrl = await createLibraryScorePreviewDataSource(item, controller.signal);
+    const previewed = previewedMusicRef.current;
+    for (const item of items) {
+      const music = `${item.contentHash ?? ''}:${item.sizeBytes}`;
+      // The open score changes while it is edited; its preview is made when the library shows it again.
+      if (previewed.get(item.id) === music || (item.id === currentScoreId && previewed.has(item.id))) continue;
+      previewed.set(item.id, music);
+      void createLibraryScorePreviewDataSource(item).then((dataSourceUrl) => {
         if (!dataSourceUrl) return;
-        nextPreviewUrls[item.id] = buildEmbeddedScorePreviewUrl(item, dataSourceUrl);
-      }));
-      if (!cancelled) setPreviewUrls(nextPreviewUrls);
+        setPreviewUrls((current) => ({ ...current, [item.id]: buildEmbeddedScorePreviewUrl(item, dataSourceUrl) }));
+      });
     }
-
-    void registerPreviewDataSources();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [items]);
+  }, [currentScoreId, items]);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -164,21 +170,15 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
     };
   }, [items]);
 
-  function refresh() {
-    setItems(getLibraryScores());
-  }
-
   function handleFavorite(id: string) {
-    toggleLibraryFavorite(id);
-    refresh();
+    void toggleLibraryFavorite(id);
   }
 
   function handleDelete(id: string) {
-    deleteLibraryScore(id);
+    void deleteLibraryScore(id);
     if (activeItemId === id) {
       setActiveItemId(currentScoreId && currentScoreId !== id ? currentScoreId : null);
     }
-    refresh();
   }
 
   async function handleOpenScore(item: LibraryScore) {
@@ -213,8 +213,7 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
         </div>
         <button
           onClick={() => {
-            clearLibraryScores();
-            refresh();
+            void clearLibraryScores();
           }}
           className="text-xs text-gray-400 transition-colors hover:text-gray-700"
         >
