@@ -80,7 +80,8 @@ import {
   resolveGhostPlacementIntent,
   type GhostPlacementMode,
 } from '@/src/score-input/smart-ghost-note';
-import { fretForMidiOnString, resolveGuitarTuning } from '@/src/score-input/guitar-fretboard';
+import { fretForMidiOnString } from '@/src/score-input/guitar-fretboard';
+import { tuningForPart } from '@/src/score-core/tab-tuning';
 import { resolveDragTransposePitch, type DragTransposeMode } from '@/src/score-input/transpose-logic';
 import { captureZoomAnchor, resolveAnchoredScroll, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
@@ -12594,7 +12595,9 @@ export default function ScoreEditor({
           1,
           Math.min(staffDetail.lineCount, 6),
         ) as 1 | 2 | 3 | 4 | 5 | 6;
-        const tuning = resolveGuitarTuning(dragSession.note.guitar.tuning);
+        const { note } = dragSession;
+        const part = coreDocument?.score.parts.find((entry) => entry.id === note.corePartId) ?? coreDocument?.score.parts[0];
+        const tuning = tuningForPart(part, note.guitar?.tuning);
         const noteMidi = notePitchToMidi(dragSession.note.step, dragSession.note.alter, dragSession.note.octave);
         const fret = fretForMidiOnString(noteMidi, targetString, tuning);
         if (fret == null) {

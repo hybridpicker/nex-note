@@ -1,7 +1,8 @@
 import type { DocumentState } from '@/src/score-core/commands/apply-document-commands';
 import type { MeasureNode, NoteEvent, ScoreDocumentModel } from '@/src/score-core/model/types';
 import { notationToTabPitch } from '@/src/score-core/guitar-octave';
-import { MAX_GUITAR_FRET, STANDARD_GUITAR_TUNING } from '@/src/score-input/guitar-fretboard';
+import { tuningForPart } from '@/src/score-core/tab-tuning';
+import { MAX_GUITAR_FRET } from '@/src/score-input/guitar-fretboard';
 
 type ScorePart = ScoreDocumentModel['score']['parts'][number];
 
@@ -95,7 +96,8 @@ export function guitarPlacementForPitch(
   const sourceString = sourceGuitar?.string;
   const sourceFret = sourceGuitar?.fret;
   const sourceTuning = sourceGuitar?.tuning;
-  const sourceStringTuning = sourceString ? STANDARD_GUITAR_TUNING.find((entry) => entry.string === sourceString) : null;
+  const strings = tuningForPart(part, sourceTuning).strings;
+  const sourceStringTuning = sourceString ? strings.find((entry) => entry.string === sourceString) : null;
   if (sourceString && sourceStringTuning) {
     const fret = targetMidi - sourceStringTuning.openMidi;
     if (fret >= 0 && fret <= MAX_GUITAR_FRET) {
@@ -108,7 +110,7 @@ export function guitarPlacementForPitch(
     }
   }
 
-  const candidates = STANDARD_GUITAR_TUNING
+  const candidates = strings
     .map((stringTuning) => ({
       string: stringTuning.string,
       fret: targetMidi - stringTuning.openMidi,
@@ -131,8 +133,9 @@ export function guitarPlacementForPitch(
 
 export function describeGuitarPlacementFailure(part: ScorePart | null | undefined, pitch: { step: string; alter: number; octave: number }) {
   const targetMidi = writtenPitchToMidi(notationToTabPitch(part, pitch));
-  const minMidi = Math.min(...STANDARD_GUITAR_TUNING.map((entry) => entry.openMidi));
-  const maxMidi = Math.max(...STANDARD_GUITAR_TUNING.map((entry) => entry.openMidi + MAX_GUITAR_FRET));
+  const { strings } = tuningForPart(part);
+  const minMidi = Math.min(...strings.map((entry) => entry.openMidi));
+  const maxMidi = Math.max(...strings.map((entry) => entry.openMidi + MAX_GUITAR_FRET));
   if (targetMidi < minMidi) {
     return `below standard guitar range (${pitch.step}${pitch.alter === 1 ? '#' : pitch.alter === -1 ? 'b' : ''}${pitch.octave})`;
   }

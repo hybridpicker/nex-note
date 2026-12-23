@@ -4,7 +4,8 @@ export interface GuitarStringTuning {
   openMidi: number;
 }
 
-export type GuitarTuningId = 'standard' | 'drop-d' | 'dadgad' | 'open-g';
+/** `score`: the strings the score states for its tablature, when they are none of the guitar tunings. */
+export type GuitarTuningId = 'standard' | 'drop-d' | 'dadgad' | 'open-g' | 'score';
 
 export interface GuitarTuningPreset {
   id: GuitarTuningId;

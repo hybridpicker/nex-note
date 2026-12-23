@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { type ArticulationKind, type DynamicKind, type BarlineKind } from '@/lib/note-editor';
 import type { ScoreCommand } from '@/lib/score-commands';
 import { dbg } from '@/lib/debug';
@@ -32,6 +32,7 @@ import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-tim
 import { buildDurationCandidates, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
+import { tuningForPart, tuningOfPart, openStringsOf } from '@/src/score-core/tab-tuning';
 import { resolveGuitarFretPitch, resolveGuitarTuning, type GuitarFretPitch, type GuitarTuningId } from '@/src/score-input/guitar-fretboard';
 import { resolveQwertyPianoKeyEvent } from '@/src/score-input/repitch-mode';
 import { inspectResolvedEditTarget } from '@/src/score-input/note-entry-validator';
@@ -1225,6 +1226,14 @@ export function useNoteEditor(
 
   const preparedCommandsRef = useRef<PreparedDocumentCommands | undefined>(undefined);
   const pointerEntryRef = useRef(false);
+  /** The part a note stands in; without one, the only part of the score with tablature. */
+  const partOfNote = useCallback((note: SelectedNote | null | undefined) => {
+    const parts = coreDocument?.score.parts ?? [];
+    const own = note?.corePartId ? parts.find((part) => part.id === note.corePartId) : null;
+    if (own) return own;
+    const tabParts = parts.filter((part) => part.tabTunings?.length);
+    return tabParts.length === 1 ? tabParts[0]! : null;
+  }, [coreDocument]);
   const applyEditorCommands = useCallback((commands: ScoreCommand[]) => {
     const prepared = prepareDocumentCommands({ xml, coreDocument }, commands);
     preparedCommandsRef.current = prepared;
@@ -1572,10 +1581,10 @@ export function useNoteEditor(
       if (selectedNote.guitar) {
         setSelectedGuitarStringLive(selectedNote.guitar.string);
         setSelectedGuitarFretLive(selectedNote.guitar.fret);
-        if (selectedNote.guitar.tuning) setSelectedGuitarTuningLive(resolveGuitarTuning(selectedNote.guitar.tuning).id);
+        if (selectedNote.guitar.tuning) setSelectedGuitarTuningLive(tuningForPart(partOfNote(selectedNote), selectedNote.guitar.tuning).id);
       }
     }
-  }, [noteInputMode, selectedNote, setIsDottedLive, setSelectedAccidentalLive, setSelectedDurationLive, setSelectedGuitarFretLive, setSelectedGuitarStringLive, setSelectedGuitarTuningLive, setSelectedVoiceLive]);
+  }, [noteInputMode, partOfNote, selectedNote, setIsDottedLive, setSelectedAccidentalLive, setSelectedDurationLive, setSelectedGuitarFretLive, setSelectedGuitarStringLive, setSelectedGuitarTuningLive, setSelectedVoiceLive]);
 
   const handleNoteClick = useCallback((incoming: SelectedNote | null, clickOptions?: NoteClickOptions) => {
     beyondScoreRef.current = null;
@@ -3942,8 +3951,35 @@ export function useNoteEditor(
     return true;
   }, [applyEditorCommands, beyondScoreCursor, commitNoteInputUpdate, coreDocument, enterBeyondScore, selectedNote, warnNoOpEdit, warnRejectedEdit, xml]);
 
-  const insertGuitarFret = useCallback((string: GuitarStringNumber, fret: number, tuningId = selectedGuitarTuningRef.current) => {
+  // The tablature under the cursor, or the only one of the score, says how its strings are tuned.
+  const tabPart = partOfNote(selectedNote);
+  const scoreTuning = useMemo(() => tuningOfPart(tabPart), [tabPart]);
+  const scoreTuningKey = scoreTuning ? `${tabPart?.id} ${scoreTuning.label}` : '';
+  useEffect(() => {
+    if (!scoreTuning) return;
+    setSelectedGuitarTuningLive(scoreTuning.id);
+    if (!scoreTuning.strings.some((entry) => entry.string === selectedGuitarStringRef.current)) setSelectedGuitarStringLive(1);
+  }, [scoreTuningKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const guitarTuning = useMemo(() => tuningForPart(tabPart, selectedGuitarTuning), [selectedGuitarTuning, tabPart]);
+  const chooseGuitarTuning = useCallback((tuningId: GuitarTuningId) => {
+    if (tuningId === 'score') return;
     const tuning = resolveGuitarTuning(tuningId);
+    const hasTab = tabPart?.staves.some((staff) => staff.measures.some((measure) => measure.attributes.some((attribute) => (
+      attribute.clefs.some((clef) => clef.staffIndex === staff.staffIndex && clef.sign?.toUpperCase() === 'TAB')
+    ))));
+    if (tabPart && hasTab) {
+      const command: ScoreCommand = { type: 'setTabTuning', partId: tabPart.sourcePartId, strings: openStringsOf(tuning) };
+      const next = applyEditorCommands([command]);
+      if (next.xml === xml) return;
+      const anchor = selectedNoteRef.current ?? selectedNote;
+      onApplyCommands([command], { selectionAnchor: anchor ? toSelectionAnchor(anchor, selectedNotesRef.current) : null });
+    }
+    setSelectedGuitarTuningLive(tuning.id);
+  }, [applyEditorCommands, onApplyCommands, selectedNote, setSelectedGuitarTuningLive, tabPart, xml]);
+
+  const insertGuitarFret = useCallback((string: GuitarStringNumber, fret: number, tuningId = selectedGuitarTuningRef.current) => {
+    const tuning = tuningForPart(partOfNote(selectedNoteRef.current ?? selectedNote), tuningId);
+    if (!tuning.strings.some((entry) => entry.string === string)) return;
     const pitch: GuitarFretPitch = resolveGuitarFretPitch(string, fret, tuning);
     const targetNote = selectedNoteRef.current ?? selectedNote;
     const replaceSelectedTabNote = Boolean(targetNote && !targetNote.isRest && targetNote.guitar);
@@ -4011,11 +4047,11 @@ export function useNoteEditor(
         techniques: preservedTechniques,
       },
     });
-  }, [applyEditorCommands, insertNote, onApplyCommands, selectedNote, setGuitarFretBufferLive, setGuitarInputModeLive, setSelectedGuitarFretLive, setSelectedGuitarStringLive, setSelectedGuitarTuningLive, setSelectedNoteLive, warnNoOpEdit, xml]);
+  }, [applyEditorCommands, insertNote, onApplyCommands, partOfNote, selectedNote, setGuitarFretBufferLive, setGuitarInputModeLive, setSelectedGuitarFretLive, setSelectedGuitarStringLive, setSelectedGuitarTuningLive, setSelectedNoteLive, warnNoOpEdit, xml]);
 
   const setGuitarFretAtNote = useCallback((targetNote: SelectedNote, fret: number, tuningId?: GuitarTuningId) => {
     if (!targetNote.guitar || targetNote.isRest) return;
-    const tuning = resolveGuitarTuning(targetNote.guitar.tuning ?? tuningId ?? selectedGuitarTuningRef.current);
+    const tuning = tuningForPart(partOfNote(targetNote), targetNote.guitar.tuning ?? tuningId ?? selectedGuitarTuningRef.current);
     const commandTuning = targetNote.guitar.tuning || tuningId ? tuning.id : undefined;
     const pitch = resolveGuitarFretPitch(targetNote.guitar.string, fret, tuning);
     const commands: ScoreCommand[] = [{
@@ -4072,6 +4108,7 @@ export function useNoteEditor(
   }, [
     applyEditorCommands,
     onApplyCommands,
+    partOfNote,
     setSelectedNoteLive,
     setGuitarFretBufferLive,
     setGuitarInputModeLive,
@@ -5218,7 +5255,7 @@ export function useNoteEditor(
       timestampDen: note.timestampDen,
       string: target.string,
       fret: target.fret,
-      tuning: note.guitar.tuning ? resolveGuitarTuning(note.guitar.tuning).id : undefined,
+      tuning: note.guitar.tuning ? tuningForPart(partOfNote(note), note.guitar.tuning).id : undefined,
       techniques: note.guitar.techniques,
     };
     const commands = [command];
@@ -5241,7 +5278,7 @@ export function useNoteEditor(
     setSelectedNotes([updated]);
     lastSelectedRef.current = updated;
     options?.onActiveNotePreview?.(updated);
-  }, [applyEditorCommands, onApplyCommands, options, warnNoOpEdit, xml]);
+  }, [applyEditorCommands, partOfNote, onApplyCommands, options, warnNoOpEdit, xml]);
 
   // Select all notes in the current staff+voice across all measures.
   const selectAllInVoice = useCallback(() => {
@@ -6131,7 +6168,8 @@ export function useNoteEditor(
       }
       setGuitarInputModeLive(next);
     },
-    setGuitarTuning: setSelectedGuitarTuningLive,
+    setGuitarTuning: chooseGuitarTuning,
+    guitarTuning,
     handleNoteClick,
     handleKeyDown,
     setDuration,

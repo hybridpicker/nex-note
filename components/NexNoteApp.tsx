@@ -1158,7 +1158,7 @@ export default function Home({ searchParams }: HomeProps) {
   // Note editor
   const {
     selection, noteInputAnchor, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
-    isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarFretBuffer,
+    isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
@@ -5666,6 +5666,7 @@ export default function Home({ searchParams }: HomeProps) {
                     selectedGuitarString={selectedGuitarString}
                     selectedGuitarFret={selectedGuitarFret}
                     selectedGuitarTuning={selectedGuitarTuning}
+                    guitarTuning={guitarTuning}
                     guitarFretBuffer={guitarFretBuffer}
                     selectedDuration={selectedDuration}
                     selectedAccidental={selectedAccidental}
@@ -5840,6 +5841,7 @@ export default function Home({ searchParams }: HomeProps) {
                         selectedGuitarString={selectedGuitarString}
                         selectedGuitarFret={selectedGuitarFret}
                         selectedGuitarTuning={selectedGuitarTuning}
+                        guitarTuning={guitarTuning}
                         guitarFretBuffer={guitarFretBuffer}
                         selectedDuration={selectedDuration}
                         selectedAccidental={selectedAccidental}

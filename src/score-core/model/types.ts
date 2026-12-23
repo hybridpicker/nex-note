@@ -43,6 +43,8 @@ export interface PartNode {
   diatonicTranspose?: number;
   /** MusicXML `<transpose><octave-change>`: whole octaves between written and sounding pitch. */
   transposeOctaveChange?: number;
+  /** Open strings of a tablature staff (`<staff-tuning>`) as MIDI keys, from the lowest line up. */
+  tabTunings?: Array<{ staffIndex: number; strings: number[] }>;
   staves: StaffNode[];
 }
 

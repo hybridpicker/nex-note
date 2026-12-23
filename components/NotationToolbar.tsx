@@ -12,7 +12,7 @@ import { describePosition, durationLabelKey } from '@/src/score-input/position-l
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import type { PlaybackState, PlaybackTransport } from '@/hooks/usePlayback';
 import type { NoteDuration, AccidentalChoice, NoteEntryMode, SelectedNote, ArticulationKind, BarlineKind, DynamicKind, GuitarTechniqueKind, TupletNumber } from '@/hooks/useNoteEditor';
-import type { GuitarTuningId } from '@/src/score-input/guitar-fretboard';
+import type { GuitarTuningId, GuitarTuningPreset } from '@/src/score-input/guitar-fretboard';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { MidiInputStatus } from '@/hooks/useMidiInput';
 import type {
@@ -74,6 +74,7 @@ interface Props {
   selectedGuitarString: 1 | 2 | 3 | 4 | 5 | 6;
   selectedGuitarFret: number;
   selectedGuitarTuning: GuitarTuningId;
+  guitarTuning?: GuitarTuningPreset;
   guitarFretBuffer: string;
   selectedDuration: NoteDuration;
   selectedAccidental: AccidentalChoice;
@@ -315,7 +316,7 @@ export default function NotationToolbar({
   playbackState, currentMeasure, totalBeats, currentBeat, playbackTransport = null, midiLoading,
   playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, onMixerChange,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, microphoneInputEnabled, microphoneInputStatus, microphoneDetectedPitchLabel, microphoneDetectedSoundingPitchLabel, microphoneSignalLevelDb, microphoneSignalQuality, microphoneInputDevices, microphoneSelectedDeviceId, microphoneDetectionMode, microphoneInstrumentMode, microphoneInputProfile = 'microphone', microphoneAmpInputChoice = null, leadsheetMode, selectedDuration, selectedAccidental, isDotted, selectedVoice,
-  guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarFretBuffer,
+  guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
   entryMode, selectedNote, selectedBarlineMeasureNumber = null, onChangeActivePitch, onChangeActiveOctave, onToggleNoteInput, onToggleEntryMode, onToggleChordInputMode, onToggleStepInputKeyboardMode, onToggleInputByDurationMode, onToggleMidiInput, onToggleInputAudition, onToggleMicrophoneInput, onSelectMicrophoneInput, onSelectMicrophoneDetectionMode, onSelectMicrophoneInstrumentMode, onSelectMicrophoneInputProfile, onToggleLeadsheetMode, onToggleGuitarInputMode, onInsertGuitarFret, onGuitarTuningChange, onToggleGuitarTechnique, onDurationChange, onAccidentalChange,
   onToggleDotted, onVoiceChange, onInsertRest, onInsertSlash, onFillSlashMeasure, onInsertStepInputPitch, onSetChordSymbol, onDeleteNote,
   onCopySelection, onCutSelection, onPasteClipboard, clipboardCount,
@@ -731,6 +732,7 @@ export default function NotationToolbar({
           selectedGuitarString={selectedGuitarString}
           selectedGuitarFret={selectedGuitarFret}
           selectedGuitarTuning={selectedGuitarTuning}
+          guitarTuning={guitarTuning}
           guitarFretBuffer={guitarFretBuffer}
           selectedDuration={selectedDuration}
           selectedAccidental={selectedAccidental}

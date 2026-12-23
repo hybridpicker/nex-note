@@ -142,7 +142,7 @@ The guitar view lives in the note input toolbar. Enable `Note Input` or press `N
 
 | Feature | Description |
 | --- | --- |
-| Tuning | Standard, Drop D, DADGAD, and Open G are available directly. |
+| Tuning | The strings of the score count: a bass or ukulele with tablature is entered with its own. For six strings Standard, Drop D, DADGAD, and Open G are available directly; the choice is written into the score, the notes keep their pitch and move to new frets. |
 | Strings | String buttons or `Alt/Option+1...6` choose the active string. |
 | Frets | Fret buttons or number keys set the fret; two digits are accepted as a two-digit fret. |
 | Mini TAB | Shows the active note's stored string/fret data as a compact TAB grid. |

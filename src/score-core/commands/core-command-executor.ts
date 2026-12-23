@@ -1,18 +1,19 @@
 import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
+import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
 import { rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
 import { noteTypeToDivisions } from '@/lib/note-editor';
 import { buildEffectiveMeasureTimingsFromStaff, getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
 import { buildDurationCandidates, buildNotatableDurations, decomposeDurationDivisions, describeDuration, describeDurationStrict, isRepresentableDuration } from '@/src/score-core/duration-utils';
-import type { MeasureAttributes, ScoreDocumentModel, ScoreIndex, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
+import type { MeasureAttributes, PartNode, ScoreDocumentModel, ScoreIndex, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import {
   chooseDistinctGuitarFingeringsForPitches,
   chooseGuitarFingeringForPitch,
+  fretForMidiOnString,
   pitchToMidi,
   resolveGuitarFretPitch,
-  resolveGuitarTuning,
 } from '@/src/score-input/guitar-fretboard';
 import { timestampsEqual } from '@/src/shared/music/timestamp-match';
 import type { ClipboardAbsoluteEvent, ClipboardTargetOffset, ClipboardTimedDirection, ScoreClipboardPayload } from '@/src/shared/schemas/clipboard';
@@ -36,6 +37,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setPartAbbreviation',
   'setInstrumentName',
   'setPartTranspose',
+  'setTabTuning',
   'fitRangeOctaves',
   'fitPartToInstrument',
   'applyPracticeProfile',
@@ -826,6 +828,7 @@ type CommandGuitarMetadata = {
 };
 
 function resolveSyncedGuitarFingering(input: {
+  part: PartNode;
   pitch: { step: string; alter?: number; octave: number };
   requested?: CoreGuitarMetadata | CommandGuitarMetadata;
   existing?: CoreGuitarMetadata;
@@ -840,7 +843,7 @@ function resolveSyncedGuitarFingering(input: {
     if (input.requested.techniques) requested.techniques = [...input.requested.techniques] as CoreGuitarMetadata['techniques'];
     return requested;
   }
-  const tuning = resolveGuitarTuning(input.existing?.tuning);
+  const tuning = tuningForPart(input.part, input.existing?.tuning);
   const generated = chooseGuitarFingeringForPitch(
     input.pitch,
     tuning,
@@ -1766,6 +1769,7 @@ function mirrorGuitarInsertionToPairedStaff(input: {
 
   let guitar = paired.isTab
     ? resolveSyncedGuitarFingering({
+      part: input.part,
       pitch: pairedPitch,
       requested: 'guitar' in input.command ? input.command.guitar : undefined,
       preferredFret,
@@ -1777,7 +1781,7 @@ function mirrorGuitarInsertionToPairedStaff(input: {
       event.kind === 'note'
       && event.timestampNum === pairedInsertionOffset
     ));
-    const tuning = resolveGuitarTuning(existingChordNotes.find((event) => event.guitar?.tuning)?.guitar?.tuning);
+    const tuning = tuningForPart(input.part, existingChordNotes.find((event) => event.guitar?.tuning)?.guitar?.tuning);
     const fingerings = chooseDistinctGuitarFingeringsForPitches(
       [...existingChordNotes.map((event) => event.pitch), pairedPitch],
       tuning,
@@ -4397,6 +4401,42 @@ export function executeCoreCommands(
         }
         break;
       }
+      case 'setTabTuning': {
+        const part = nextDocument.score.parts.find((entry) => entry.sourcePartId === command.partId);
+        const tabStaves = part?.staves.filter((staff) => isTabStaff(part, staff.staffIndex)) ?? [];
+        if (!part || tabStaves.length === 0) {
+          diagnostics.push({ level: 'warning', code: 'tuning_command_rejected', message: 'This part has no tablature.' });
+          break;
+        }
+        const tabTunings = tabStaves.map((staff) => ({ staffIndex: staff.staffIndex, strings: [...command.strings] }));
+        const tuning = tuningOfPart({ tabTunings })!;
+        // Every note keeps its pitch and, where the pitch is on it, its string.
+        const chords = tabStaves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => {
+          const byOnset = new Map<string, Array<Extract<TimedEvent, { kind: 'note' }>>>();
+          voice.events.forEach((event, index) => {
+            if (event.kind !== 'note' || !event.guitar) return;
+            const key = event.durationDivisions === 0 ? `grace ${index}` : String(event.timestampNum);
+            byOnset.set(key, [...(byOnset.get(key) ?? []), event]);
+          });
+          return [...byOnset.values()].map((notes) => ({ notes, measureNumber: measure.measureNumber }));
+        })));
+        const fingerings = chords.map(({ notes }) => {
+          const kept = notes.map((note) => ({ string: note.guitar!.string, fret: fretForMidiOnString(pitchMidiNumber(note.pitch), note.guitar!.string, tuning) }));
+          if (kept.every((entry) => entry.fret != null)) return kept as Array<{ string: CoreGuitarMetadata['string']; fret: number }>;
+          return chooseDistinctGuitarFingeringsForPitches(notes.map((note) => note.pitch), tuning, notes.map((note) => note.guitar!.string));
+        });
+        const unplayable = fingerings.findIndex((entry) => !entry);
+        if (unplayable >= 0) {
+          diagnostics.push({ level: 'warning', code: 'tuning_command_rejected', message: `Bar ${chords[unplayable]!.measureNumber} holds a note this tuning cannot play. Nothing was changed.` });
+          break;
+        }
+        part.tabTunings = tabTunings;
+        chords.forEach(({ notes }, index) => notes.forEach((note, member) => {
+          note.guitar = { ...note.guitar!, ...fingerings[index]![member]! };
+          delete note.guitar.tuning;
+        }));
+        break;
+      }
       case 'fitRangeOctaves': {
         nextDocument.score.parts.forEach((part) => {
           part.staves.forEach((staff) => {
@@ -4641,6 +4681,7 @@ export function executeCoreCommands(
             const sourceIsTab = isTabStaff(found.part, command.staffIndex);
             if (sourceIsTab && !soundingPitchUnchanged) {
               noteEvent.guitar = resolveSyncedGuitarFingering({
+                part: found.part,
                 pitch: nextPitch,
                 existing: noteEvent.guitar,
               });
@@ -4668,6 +4709,7 @@ export function executeCoreCommands(
               }
               if (paired.isTab && !pairedSoundingPitchUnchanged) {
                 pairedNote.guitar = resolveSyncedGuitarFingering({
+                  part: found.part,
                   pitch: pairedPitch,
                   existing: pairedNote.guitar,
                 });
@@ -4926,7 +4968,7 @@ export function executeCoreCommands(
           alter: command.alter,
         })];
         if (event && event.kind === 'note') {
-          const tuning = resolveGuitarTuning(command.tuning ?? event.guitar?.tuning);
+          const tuning = tuningForPart(found?.part, command.tuning ?? event.guitar?.tuning);
           const pitch = resolveGuitarFretPitch(command.string, command.fret, tuning);
           const sourceIsTab = found ? isTabStaff(found.part, command.staffIndex) : Boolean(event.guitar);
           const sourcePitch = sourceIsTab ? pitch : tabToNotationPitch(found?.part, pitch);
@@ -5124,6 +5166,7 @@ export function executeCoreCommands(
             paired.event.accidentalEnclosure = undefined;
             if (paired.isTab) {
               paired.event.guitar = resolveSyncedGuitarFingering({
+                part: found!.part,
                 pitch: pairedPitch,
                 existing: paired.event.guitar,
               });
@@ -5172,6 +5215,7 @@ export function executeCoreCommands(
             paired.event.accidentalEnclosure = undefined;
             if (paired.isTab) {
               paired.event.guitar = resolveSyncedGuitarFingering({
+                part,
                 pitch: pairedPitch,
                 existing: paired.event.guitar,
               });

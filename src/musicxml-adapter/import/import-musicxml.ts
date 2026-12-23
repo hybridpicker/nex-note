@@ -1210,6 +1210,24 @@ function readTransposition(transpose: XmlElement | undefined, names: string[]) {
   };
 }
 
+const STEP_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** The open strings each tablature staff begins with. */
+function readTabTunings(part: XmlElement): Pick<PartNode, 'tabTunings'> {
+  const tunings = new Map<number, number[]>();
+  for (const details of Array.from(part.getElementsByTagName('staff-details'))) {
+    const staffIndex = parseIntSafe(details.getAttribute('number'), 1);
+    if (tunings.has(staffIndex)) continue;
+    const strings = Array.from(details.getElementsByTagName('staff-tuning')).map((tuning) => {
+      const read = (tag: string) => tuning.getElementsByTagName(tag)[0]?.textContent?.trim();
+      const octave = parseIntSafe(read('tuning-octave'), Number.NaN);
+      return { line: parseIntSafe(tuning.getAttribute('line'), 0), midi: (octave + 1) * 12 + (STEP_SEMITONES[read('tuning-step') ?? ''] ?? Number.NaN) + parseIntSafe(read('tuning-alter'), 0) };
+    }).sort((left, right) => left.line - right.line);
+    if (strings.length > 0 && strings.every((string) => Number.isFinite(string.midi))) tunings.set(staffIndex, strings.map((string) => string.midi));
+  }
+  return tunings.size > 0 ? { tabTunings: [...tunings].map(([staffIndex, strings]) => ({ staffIndex, strings })) } : {};
+}
+
 function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[] {
   const scoreParts = Array.from(doc.getElementsByTagName('score-part'));
   const parts = Array.from(doc.getElementsByTagName('part'));
@@ -1227,6 +1245,7 @@ function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[
       abbreviation: scorePart?.getElementsByTagName('part-abbreviation')[0]?.textContent ?? undefined,
       instrumentName: scorePart?.getElementsByTagName('instrument-name')[0]?.textContent ?? undefined,
       ...readTransposition(transpose, names),
+      ...readTabTunings(part),
       staves: buildStaffs(part, collectors, offsetsRepeatCursor),
     };
   });

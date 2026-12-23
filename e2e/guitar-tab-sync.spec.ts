@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
+
 const EMPTY_MIDI = Buffer.from('TVRoZAAAAAYAAQABAGBNVHJrAAAABAD/LwA=', 'base64');
 
 test.beforeEach(async ({ page }) => {
@@ -312,3 +314,35 @@ for (const key of ['Delete', 'Backspace']) {
     await expect.poll(readXml).toBe(after);
   });
 }
+
+test('the fret tools count by the strings of the score, and a guitar tuning is written into it', async ({ page }) => {
+  const open = async (instrument: string) => {
+    const xml = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: [instrument], measureCount: 2 });
+    await page.addInitScript((score) => {
+      localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml: score, filename: 'strings.musicxml' }));
+    }, xml);
+    await page.goto('/');
+    await expect(page.locator('[data-testid="score-canvas"] svg')).toBeVisible({ timeout: 15_000 });
+    const showTools = page.getByRole('button', { name: 'Show notation tools' });
+    if (await showTools.isVisible()) await showTools.click();
+    await page.evaluate(() => (window as typeof window & { __NEX_NOTE_E2E_SELECT_NOTE__?: (locator: object) => boolean })
+      .__NEX_NOTE_E2E_SELECT_NOTE__?.({ measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 4 }));
+    await page.getByTitle('Guitar tab input (TAB button)').first().click({ timeout: 8_000 });
+  };
+  const xml = () => page.evaluate(() => (window as typeof window & { __NEX_NOTE_E2E_STATE__?: { xml?: string } }).__NEX_NOTE_E2E_STATE__?.xml ?? '');
+  const tools = page.getByLabel('Guitar fret input').first();
+
+  await open('electric-bass-tab');
+  await expect(tools.getByTitle('Guitar tuning')).toHaveValue('score');
+  await expect(tools.getByTitle('Guitar tuning').locator('option')).toHaveText(['E1 A1 D2 G2']);
+  await expect(tools.getByTitle(/^String \d/)).toHaveCount(4);
+  await tools.getByTitle(/^String 4 E1/).click();
+  await expect.poll(async () => /<step>E<\/step>\s*<octave>1<\/octave>[\s\S]*<string>4<\/string>\s*<fret>0<\/fret>/.test(await xml())).toBe(true);
+
+  await open('guitar-tab');
+  await expect(tools.getByTitle('Guitar tuning')).toHaveValue('standard');
+  await tools.getByTitle('Guitar tuning').selectOption('drop-d');
+  await expect.poll(async () => /<staff-tuning line="1">\s*<tuning-step>D<\/tuning-step>/.test(await xml())).toBe(true);
+  await expect(tools.getByTitle('Guitar tuning')).toHaveValue('drop-d');
+  await expect(tools.getByTitle(/^String 6 D2/)).toBeVisible();
+});

@@ -7,7 +7,7 @@ import { describePosition } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
-import { GUITAR_TUNINGS, resolveGuitarFretPitch, resolveGuitarTuning, type GuitarTuningId } from '@/src/score-input/guitar-fretboard';
+import { GUITAR_TUNINGS, resolveGuitarFretPitch, resolveGuitarTuning, type GuitarTuningId, type GuitarTuningPreset } from '@/src/score-input/guitar-fretboard';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { QWERTY_PIANO_KEYS } from '@/src/score-input/repitch-mode';
 import type { MidiInputStatus } from '@/hooks/useMidiInput';
@@ -208,6 +208,8 @@ interface Props {
   selectedGuitarString: 1 | 2 | 3 | 4 | 5 | 6;
   selectedGuitarFret: number;
   selectedGuitarTuning: GuitarTuningId;
+  /** The strings frets are counted by: those of the score, or the chosen guitar tuning. */
+  guitarTuning?: GuitarTuningPreset;
   guitarFretBuffer: string;
   selectedDuration: NoteDuration;
   selectedAccidental: AccidentalChoice;
@@ -419,7 +421,7 @@ export default function NoteInputToolbar({
   placement = 'toolbar',
   pencilFocus = false,
   coreDocument,
-  noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarFretBuffer,
+  noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
   selectedDuration, selectedAccidental, isDotted, selectedVoice,
   entryMode, selectedNote, selectedBarlineMeasureNumber = null, onChangeActivePitch, onChangeActiveOctave,
   onToggleEntryMode, onToggleChordInputMode, onToggleStepInputKeyboardMode, onToggleInputByDurationMode, onToggleMidiInput, onToggleInputAudition, onToggleLeadsheetMode, onToggleGuitarInputMode, onInsertGuitarFret, onGuitarTuningChange, onToggleGuitarTechnique,
@@ -436,7 +438,7 @@ export default function NoteInputToolbar({
   const isRest = selectedNote?.isRest ?? false;
   const pitchSteps = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
   const fretRange = Array.from({ length: 25 }, (_, index) => index);
-  const activeTuning = resolveGuitarTuning(selectedGuitarTuning);
+  const activeTuning = guitarTuning ?? resolveGuitarTuning(selectedGuitarTuning);
   const activeGuitarPitch = resolveGuitarFretPitch(selectedGuitarString, selectedGuitarFret, activeTuning);
   const selectedGuitar = selectedNote?.guitar;
   const selectedTechniqueSet = new Set(selectedGuitar?.techniques ?? []);
@@ -946,12 +948,13 @@ export default function NoteInputToolbar({
       aria-label="Guitar fret input"
     >
       <select
-        value={selectedGuitarTuning}
+        value={activeTuning.id}
         onChange={(event) => onGuitarTuningChange(event.target.value as GuitarTuningId)}
         title="Guitar tuning"
         className="h-7 rounded border border-nex-border bg-white px-1.5 text-[11px] font-semibold text-slate-600 outline-none"
       >
-        {GUITAR_TUNINGS.map((tuning) => (
+        {activeTuning.id === 'score' && <option value="score">{activeTuning.label}</option>}
+        {(activeTuning.id === 'score' && activeTuning.strings.length !== 6 ? [] : GUITAR_TUNINGS).map((tuning) => (
           <option key={tuning.id} value={tuning.id}>{tuning.label}</option>
         ))}
       </select>

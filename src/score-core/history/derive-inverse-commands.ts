@@ -159,6 +159,10 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         diatonic: part.diatonicTranspose,
       }) : null;
     }
+    case 'setTabTuning': {
+      const strings = findPart(document, command.partId)?.tabTunings?.[0]?.strings;
+      return strings ? stripEnvelopeMeta({ type: 'setTabTuning', partId: command.partId, strings: [...strings] }) : null;
+    }
     case 'setKey': {
       const targetMeasure = command.measureNumber ?? 1;
       const matches = findMeasures(document, targetMeasure);

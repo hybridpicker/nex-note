@@ -143,7 +143,7 @@ Die Gitarrenansicht sitzt in der Note Input Toolbar. Aktiviere `Note Input` oder
 
 | Funktion | Beschreibung |
 | --- | --- |
-| Tuning | Standard, Drop D, DADGAD und Open G sind direkt waehlbar. |
+| Tuning | Es gelten die Saiten der Partitur: Bass und Ukulele mit Tabulatur werden mit ihren eigenen eingegeben. Fuer sechs Saiten sind Standard, Drop D, DADGAD und Open G direkt waehlbar; die Wahl steht danach in der Partitur, die Noten behalten ihre Tonhoehe und bekommen neue Buende. |
 | Saiten | Saitenbuttons oder `Alt/Option+1...6` waehlen die aktive Saite. |
 | Buende | Bundbuttons oder Zifferntasten setzen den Bund; zwei Ziffern werden als zweistelliger Bund uebernommen. |
 | Mini-TAB | Zeigt die gespeicherten String/Fret-Daten der aktiven Note als TAB-Grid an. |

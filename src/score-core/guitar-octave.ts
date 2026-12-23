@@ -4,8 +4,12 @@ import type { PartNode } from '@/src/score-core/model/types';
  * How the pitches of a guitar's notation staff relate to its tablature, which always holds sounding
  * pitches. Under a treble clef with an 8 below (MuseScore's guitar) a pitch in the file is the
  * sounding one. Under a plain treble clef, as in files of older versions, the notation is an octave
- * above.
+ * above. Small instruments such as ukulele and mandolin, known by their open strings, are written
+ * where they sound.
  */
+
+/** G3, the lowest string of a mandolin; guitars and basses reach far below it. */
+const LOWEST_STRING_OF_SMALL_INSTRUMENTS = 55;
 
 type Pitch = { step: string; alter?: number; octave: number };
 
@@ -15,6 +19,8 @@ function isNotationClef(sign: string | undefined) {
 
 /** Octaves from the tablature up to the notation staff of a part: 1, or 0 under an octave clef. */
 export function notationOctavesAboveTab(part: PartNode | null | undefined) {
+  const strings = part?.tabTunings?.[0]?.strings;
+  if (strings?.length && Math.min(...strings) >= LOWEST_STRING_OF_SMALL_INSTRUMENTS) return 0;
   for (const staff of part?.staves ?? []) {
     for (const measure of staff.measures) {
       for (const attribute of measure.attributes) {

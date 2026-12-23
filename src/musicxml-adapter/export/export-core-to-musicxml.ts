@@ -3,6 +3,8 @@ import type { DirectionNode, MeasureNode, PartNode, ScoreDocumentModel, TimedEve
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
 import { parseChordSuffix } from '../chord-symbol';
+import { openStringName } from '@/src/score-core/tab-tuning';
+import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
 import { writtenAccidentalToMusicXml } from '@/src/shared/music/accidentals';
 
 type XmlEl = ReturnType<XmlDocument['createElement']>;
@@ -431,6 +433,56 @@ function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     }
     others.forEach((child) => transpose.appendChild(child));
   }
+}
+
+/** The open strings of the tablature; what the file says already stays as it is. */
+function updateTabTunings(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  for (const partNode of coreDocument.score.parts) {
+    if (!partNode.tabTunings?.length) continue;
+    const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId);
+    const firstBar = findCanonicalMeasures(partNode)[0];
+    const measure = xmlPart && firstBar ? getMeasureForCoreMeasure(xmlPart as XmlEl, firstBar) : null;
+    if (!measure) continue;
+    const attributes = getOrCreateDirectChild(doc, measure as XmlEl, 'attributes');
+    for (const { staffIndex, strings } of partNode.tabTunings) {
+      let details = Array.from(attributes.getElementsByTagName('staff-details')).find((entry) => (entry.getAttribute('number') ?? '1') === String(staffIndex)) as XmlEl | undefined;
+      if (!details) {
+        details = doc.createElement('staff-details') as XmlEl;
+        details.setAttribute('number', String(staffIndex));
+        setOrCreateTextElement(doc, details, 'staff-type', 'tab');
+        setOrCreateTextElement(doc, details, 'staff-lines', String(strings.length));
+        insertAttributesChildInOrder(attributes, details);
+      }
+      const written = strings.map((midi, index) => {
+        const name = openStringName(midi);
+        const tuning = doc.createElement('staff-tuning');
+        tuning.setAttribute('line', String(index + 1));
+        const parts = [['tuning-step', name[0]!], ...(name[1] === '#' ? [['tuning-alter', '1']] : []), ['tuning-octave', name.replace(/^[A-G]#?/, '')]];
+        for (const [tag, value] of parts) {
+          const child = doc.createElement(tag!);
+          child.textContent = value!;
+          tuning.appendChild(child);
+        }
+        return tuning;
+      });
+      const old = Array.from(details.getElementsByTagName('staff-tuning'));
+      if (sameStrings(old, strings)) continue;
+      const lines = getDirectChild(details, 'staff-lines');
+      if (lines) lines.textContent = String(strings.length);
+      const after = old.at(-1)?.nextSibling ?? lines?.nextSibling ?? null;
+      written.forEach((tuning) => details!.insertBefore(tuning, after));
+      old.forEach((tuning) => details!.removeChild(tuning));
+    }
+  }
+}
+
+function sameStrings(tunings: ArrayLike<XmlEl> | XmlEl[], strings: number[]) {
+  const read = Array.from(tunings).map((tuning) => {
+    const text = (tag: string) => tuning.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '';
+    return pitchToMidi({ step: text('tuning-step'), alter: Number(text('tuning-alter') || 0), octave: Number(text('tuning-octave')) });
+  });
+  return read.join() === strings.join();
 }
 
 function updateMetadata(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
@@ -1657,6 +1709,7 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
 
   updatePartList(doc, coreDocument);
   updateTranspose(doc, coreDocument);
+  updateTabTunings(doc, coreDocument);
   updateAttributes(doc, coreDocument);
   writtenBeamIndex = null;
   updateMeasureContent(doc, coreDocument);

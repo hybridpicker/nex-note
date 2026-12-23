@@ -109,6 +109,8 @@ export type LegacyScoreOperation =
   | { type: 'setPartAbbreviation'; partId: string; abbreviation: string }
   | { type: 'setInstrumentName'; partId: string; instrumentName: string }
   | { type: 'setPartTranspose'; partId: string; chromatic: number; diatonic?: number }
+  /** Open strings of the tablature of a part, as MIDI keys from the lowest line up. The pitches stay. */
+  | { type: 'setTabTuning'; partId: string; strings: number[] }
   | { type: 'fitRangeOctaves'; minMidi: number; maxMidi: number; staffIndex?: number; voiceId?: number; startMeasureNumber?: number; endMeasureNumber?: number }
   | { type: 'fitPartToInstrument'; instrument: 'voice' | 'flute' | 'violin' | 'clarinet-bb' | 'trumpet-bb' | 'alto-sax-eb' | 'cello'; partId?: string }
   | { type: 'applyPracticeProfile'; profile: 'rehearsal' | 'roomy' | 'compact'; startMeasureNumber?: number; endMeasureNumber?: number }
@@ -387,7 +389,7 @@ function ensureMeasureSpan(record: Record<string, unknown>, issues: string[], op
 }
 
 function getCategory(type: string): ScoreCommandCategory {
-  if (['setKey', 'setTimeSignature', 'setClef', 'removeClefChange', 'setPartTranspose'].includes(type)) return 'attributes';
+  if (['setKey', 'setTimeSignature', 'setClef', 'removeClefChange', 'setPartTranspose', 'setTabTuning'].includes(type)) return 'attributes';
   if (['setSystemBreak', 'setPageBreak', 'setMeasureLayoutHint', 'applyPracticeProfile'].includes(type)) return 'layoutHints';
   if (['insertMeasureAfter', 'insertMeasureBefore', 'deleteMeasure', 'addStartRepeat', 'addEndRepeat', 'addVolta2', 'setEnding', 'setMeasureRepeat'].includes(type)) return 'structure';
   if (['addSegno', 'addCoda', 'addDacapo', 'addDalsegno', 'addFine', 'addToCoda', 'addTempoText', 'setCueNote'].includes(type)) return 'notation';
@@ -826,6 +828,14 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'chromatic', issues, { min: -24, max: 24 });
       if (command.diatonic != null) ensureNumber(command, 'diatonic', issues, { min: -14, max: 14 });
       break;
+    case 'setTabTuning': {
+      ensureString(command, 'partId', issues);
+      const strings = command.strings;
+      if (!Array.isArray(strings) || strings.length < 3 || strings.length > 12 || strings.some((midi) => !Number.isInteger(midi) || midi < 0 || midi > 127)) {
+        issues.push('strings must hold 3 to 12 MIDI keys.');
+      }
+      break;
+    }
     case 'fitRangeOctaves':
       ensureNumber(command, 'minMidi', issues, { min: 0, max: 127 });
       ensureNumber(command, 'maxMidi', issues, { min: 0, max: 127 });
