@@ -59,15 +59,23 @@ test('K5: dynamics and hairpins', () => {
   assert.match(wrong.ok ? '' : wrong.message, /not a dynamic/);
 });
 
+test('WF16: segno, coda and jumps are typed like repeats', () => {
+  assert.deepEqual(commands('repeat', 'segno'), [{ type: 'addSegno', measureNumber: 9 }]);
+  assert.deepEqual(commands('repeat', 'D.S. al Coda'), [{ type: 'addDalsegno', al: 'coda', measureNumber: 10 }]);
+  assert.deepEqual(commands('repeat', 'dc al fine'), [{ type: 'addDacapo', al: 'fine', measureNumber: 10 }]);
+  assert.deepEqual(commands('repeat', 'to coda'), [{ type: 'addToCoda', measureNumber: 10 }]);
+  assert.deepEqual(commands('repeat', 'Fine'), [{ type: 'addFine', measureNumber: 10 }]);
+});
+
 test('K5: repeats, barlines and endings cover the selected bars', () => {
   assert.deepEqual(commands('repeat', '|:'), [{ type: 'addStartRepeat', measureNumber: 9 }]);
   assert.deepEqual(commands('repeat', ':|'), [{ type: 'addEndRepeat', measureNumber: 10 }]);
-  assert.deepEqual(commands('repeat', '||'), [{ type: 'setBarline', measureNumber: 10, barline: 'light-light' }]);
+  assert.deepEqual(commands('repeat', '||'), [{ type: 'setBarline', measureNumber: 10, barline: 'double' }]);
   assert.deepEqual(commands('repeat', '1.'), [
     { type: 'setEnding', measureNumber: 9, number: '1', endingType: 'start' },
     { type: 'setEnding', measureNumber: 10, number: '1', endingType: 'stop' },
   ]);
-  assert.equal(parseInlineEntry('repeat', 'da capo', range).ok, false);
+  assert.equal(parseInlineEntry('repeat', 'da coda', range).ok, false);
 });
 
 test('K5: lines span the selection; text kinds keep what was typed', () => {

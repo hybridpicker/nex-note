@@ -1,6 +1,7 @@
 import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { readPartLayout } from '@/src/layout/part-layout';
+import { barlineKind } from '@/src/score-core/barlines';
 import { arrangeParts } from '@/src/score-core/part-arrangement';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import type { NoteMark } from '@/lib/note-marks';
@@ -10,7 +11,7 @@ import { midiNoteToPitch } from '@/src/score-input/midi-input';
 import { noteTypeToDivisions } from '@/lib/note-editor';
 import { buildEffectiveMeasureTimingsFromStaff, getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
 import { buildDurationCandidates, buildNotatableDurations, decomposeDurationDivisions, describeDuration, describeDurationStrict, isRepresentableDuration } from '@/src/score-core/duration-utils';
-import type { MeasureAttributes, PartNode, ScoreDocumentModel, ScoreIndex, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
+import type { MeasureAttributes, MeasureNode, PartNode, ScoreDocumentModel, ScoreIndex, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import {
   chooseDistinctGuitarFingeringsForPitches,
   chooseGuitarFingeringForPitch,
@@ -1560,6 +1561,13 @@ function ensureNotationFragment(event: TimedEvent, containerTag: string, innerXm
     ...event.preservedXml,
     notationChildren: fragments,
   };
+}
+
+/** Where the last note or rest of a bar begins: a jump is obeyed at the end of its bar and stands there. */
+function lastOnsetOf(measure: MeasureNode) {
+  const last = measure.voices.flatMap((voice) => voice.events).filter((event) => event.durationDivisions > 0)
+    .reduce<TimedEvent | null>((late, event) => (late && late.timestampNum / late.timestampDen >= event.timestampNum / event.timestampDen ? late : event), null);
+  return last && last.timestampNum > 0 ? { timestampNum: last.timestampNum, timestampDen: last.timestampDen } : {};
 }
 
 const ORNAMENT_ELEMENT = /<(trill-mark|mordent|inverted-mordent|turn|inverted-turn)\b[^>]*?(?:\/>|>[^<]*<\/\1>)/g;
@@ -4688,7 +4696,9 @@ export function executeCoreCommands(
               if (command.endingType === 'start') {
                 measure.leftEnding = { number: command.number, type: 'start' };
               } else {
-                measure.rightEnding = { number: command.number, type: command.endingType };
+                // The last ending leads on: without a repeat its bracket stays open, as MuseScore draws it.
+                const open = command.endingType === 'stop' && !/^1\b/.test(command.number) && measure.rightBarline !== 'repeat-end';
+                measure.rightEnding = { number: command.number, type: open ? 'discontinue' : command.endingType };
               }
             }
           });
@@ -5680,7 +5690,7 @@ export function executeCoreCommands(
         nextDocument.score.parts.forEach((part) => {
           part.staves.forEach((staff) => {
             const measure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber);
-            if (measure) measure.rightBarline = command.barline;
+            if (measure) measure.rightBarline = barlineKind(command.barline);
           });
         });
         break;
@@ -6983,13 +6993,14 @@ export function executeCoreCommands(
         const staff = part?.staves.find((s) => s.staffIndex === (command.staffIndex ?? 1));
         const measure = staff?.measures.find((m) => m.measureNumber === command.measureNumber);
         if (measure) {
-          measure.directions = measure.directions.filter((d) => d.kind !== 'words' || d.value !== 'D.C.');
+          measure.directions = measure.directions.filter((d) => d.kind !== 'words' || !/^D\.?\s?[CS]\b/i.test(d.value ?? ''));
           measure.directions.push({
             id: `dacapo:${command.measureNumber}`,
             kind: 'words',
-            value: 'D.C.',
+            value: `D.C.${command.al ? ` al ${command.al === 'coda' ? 'Coda' : 'Fine'}` : ''}`,
             measureNumber: command.measureNumber,
             staffIndex: command.staffIndex,
+            ...lastOnsetOf(measure),
           });
         }
         break;
@@ -6999,13 +7010,14 @@ export function executeCoreCommands(
         const staff = part?.staves.find((s) => s.staffIndex === (command.staffIndex ?? 1));
         const measure = staff?.measures.find((m) => m.measureNumber === command.measureNumber);
         if (measure) {
-          measure.directions = measure.directions.filter((d) => d.kind !== 'words' || d.value !== 'D.S.');
+          measure.directions = measure.directions.filter((d) => d.kind !== 'words' || !/^D\.?\s?[CS]\b/i.test(d.value ?? ''));
           measure.directions.push({
             id: `dalsegno:${command.measureNumber}`,
             kind: 'words',
-            value: 'D.S.',
+            value: `D.S.${command.al ? ` al ${command.al === 'coda' ? 'Coda' : 'Fine'}` : ''}`,
             measureNumber: command.measureNumber,
             staffIndex: command.staffIndex,
+            ...lastOnsetOf(measure),
           });
         }
         break;
@@ -7022,6 +7034,7 @@ export function executeCoreCommands(
             value: 'Fine',
             measureNumber: command.measureNumber,
             staffIndex: command.staffIndex,
+            ...lastOnsetOf(measure),
           });
         }
         break;
@@ -7038,6 +7051,7 @@ export function executeCoreCommands(
             value: 'To Coda',
             measureNumber: command.measureNumber,
             staffIndex: command.staffIndex,
+            ...lastOnsetOf(measure),
           });
         }
         break;

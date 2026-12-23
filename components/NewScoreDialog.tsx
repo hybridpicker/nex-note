@@ -134,6 +134,31 @@ export default function NewScoreDialog({
     [allTemplates, templateCategory],
   );
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const keysRef = useRef({ close: onClose, create: () => {} });
+  keysRef.current = { close: onClose, create: () => { if (selectedInstruments.length > 0) onCreate(draft); } };
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    const frame = window.requestAnimationFrame?.(() => panelRef.current?.querySelector<HTMLElement>('input, select')?.focus());
+    // The score behind the dialog listens on the window; what is typed here stays here.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        keysRef.current.close();
+      } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        keysRef.current.create();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const canCreate = selectedInstruments.length > 0;
@@ -190,7 +215,7 @@ export default function NewScoreDialog({
 
   return (
     <div className="nex-score-studio-backdrop fixed inset-0 z-50 flex items-center justify-center px-3 py-3 sm:px-5 sm:py-5">
-      <div className="nex-score-studio flex max-h-[96vh] w-full max-w-[1380px] flex-col overflow-hidden rounded-[1.75rem] border border-white/20 shadow-[0_38px_140px_-30px_rgba(0,0,0,0.72)]">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={t('newScore.title')} className="nex-score-studio flex max-h-[96vh] w-full max-w-[1380px] flex-col overflow-hidden rounded-[1.75rem] border border-white/20 shadow-[0_38px_140px_-30px_rgba(0,0,0,0.72)]">
         <div className="flex items-center justify-between border-b border-slate-200/80 bg-white/75 px-5 py-4 backdrop-blur-md sm:px-7">
           <div className="flex items-center gap-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-nex-ink text-lg font-light text-white">♩</div>
@@ -264,6 +289,13 @@ export default function NewScoreDialog({
                       id="instrument-search"
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
+                      onKeyDown={(event) => {
+                        // Enter takes the first instrument found and is ready for the next name.
+                        if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || !search.trim() || !visibleInstruments[0]) return;
+                        event.preventDefault();
+                        addInstrument(visibleInstruments[0].id);
+                        setSearch('');
+                      }}
                       placeholder={t('newScore.searchPlaceholder')}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"
                     />

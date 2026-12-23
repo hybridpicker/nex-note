@@ -116,6 +116,28 @@ test('WF8: a tempo mark stands on any beat, counts any note value and leaves the
   assert.deepEqual(midi.header.tempos.map((tempo) => [tempo.ticks / midi.header.ppq, Math.round(tempo.bpm)]), [[0, 120], [6, 45]]);
 });
 
+test('MU21: every barline that is typed or read comes back from the file', () => {
+  const xml = scoreXml({ beats: 4, beatType: 4, measures: 3, parts: [{ ...TREBLE }] });
+  for (const [barline, right] of [['double', 'double'], ['final', 'final'], ['dashed', 'dashed'], ['light-light', 'double']] as const) {
+    assert.deepEqual(run(xml, [{ type: 'setBarline', measureNumber: 2, barline } as ScoreCommand]).filter((line) => / right /.test(line)), [`m2 right ${right}`]);
+  }
+  for (const style of ['dotted', 'heavy-heavy', 'tick', 'none']) {
+    const foreign = xml.replace('</measure><measure number="3"', `<barline location="right"><bar-style>${style}</bar-style></barline></measure><measure number="3"`);
+    assert.notEqual(foreign, xml);
+    assert.ok(run(foreign, [{ type: 'setTitle', title: 'x' } as ScoreCommand]).includes(`m2 right ${style}`), style);
+  }
+  assert.throws(() => run(xml, [{ type: 'setBarline', measureNumber: 2, barline: 'wavy' } as never]), /Invalid command/);
+});
+
+test('WF16: a jump stands at the last note of its bar, and a second ending stays open', () => {
+  const xml = scoreXml({ beats: 4, beatType: 4, measures: 3, parts: [{ ...TREBLE, content: { '2:1': quarters('CDEF') } }] });
+  const lines = run(xml, [
+    { type: 'addDalsegno', al: 'coda', measureNumber: 2 }, { type: 'addToCoda', measureNumber: 1 },
+    { type: 'setEnding', measureNumber: 3, number: '2', endingType: 'start' }, { type: 'setEnding', measureNumber: 3, number: '2', endingType: 'stop' },
+  ] as ScoreCommand[]);
+  assert.deepEqual(lines.filter((line) => /words|ending/.test(line)), ['m1 @0 words To Coda', 'm2 @3 words D.S. al Coda', 'm3 ending 2 start', 'm3 ending 2 discontinue']);
+});
+
 test('F54: a slur over a selection that crosses a barline is written', () => {
   const xml = scoreXml({ beats: 4, beatType: 4, measures: 2, parts: [{ ...TREBLE, content: { '1:1': quarters('CDEF'), '2:1': quarters('GABC') } }] });
   const state = buildDocumentState(xml);

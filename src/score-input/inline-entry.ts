@@ -120,6 +120,20 @@ export function parseTempoText(text: string): TempoText | null {
   };
 }
 
+/** Signs and jumps of a repeat structure; what a player obeys at the end of a bar goes there. */
+function jumpFromText(text: string): { name: string; atEnd: boolean; command: { type: string; al?: 'fine' | 'coda' } } | null {
+  const plain = text.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  if (plain === 'segno' || plain === '%') return { name: 'Segno', atEnd: false, command: { type: 'addSegno' } };
+  if (plain === 'coda') return { name: 'Coda', atEnd: false, command: { type: 'addCoda' } };
+  if (plain === 'to coda') return { name: 'To Coda', atEnd: true, command: { type: 'addToCoda' } };
+  if (plain === 'fine') return { name: 'Fine', atEnd: true, command: { type: 'addFine' } };
+  const jump = /^(d ?c|da capo|d ?s|dal segno)(?: al (fine|coda))?$/.exec(plain);
+  if (!jump) return null;
+  const segno = /s/.test(jump[1]!);
+  const al = jump[2] as 'fine' | 'coda' | undefined;
+  return { name: `${segno ? 'D.S.' : 'D.C.'}${al ? ` al ${al === 'coda' ? 'Coda' : 'Fine'}` : ''}`, atEnd: true, command: { type: segno ? 'addDalsegno' : 'addDacapo', ...(al ? { al } : {}) } };
+}
+
 function spanOf(context: InlineEntryContext) {
   const { anchor, rangeStop } = context;
   if (!rangeStop) return null;
@@ -178,8 +192,8 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
       if (value === ':|:' || value === ':||:') {
         return { ok: true, summary: `End repeat after bar ${lastMeasure}, start repeat at bar ${lastMeasure + 1}`, commands: [{ type: 'addEndRepeat', measureNumber: lastMeasure }, { type: 'addStartRepeat', measureNumber: lastMeasure + 1 } as ScoreCommand] };
       }
-      const barline = value === '||' ? 'light-light' : value === '|]' ? 'light-heavy' : value === '|' ? 'regular' : value === ':' || value === '...' ? 'dashed' : null;
-      if (barline) return { ok: true, summary: `${barline === 'light-light' ? 'Double' : barline === 'light-heavy' ? 'Final' : barline === 'dashed' ? 'Dashed' : 'Normal'} barline after bar ${lastMeasure}`, commands: [{ type: 'setBarline', measureNumber: lastMeasure, barline } as ScoreCommand] };
+      const barline = value === '||' ? 'double' : value === '|]' ? 'final' : value === '|' ? 'regular' : value === ':' || value === '...' ? 'dashed' : null;
+      if (barline) return { ok: true, summary: `${barline === 'double' ? 'Double' : barline === 'final' ? 'Final' : barline === 'dashed' ? 'Dashed' : 'Normal'} barline after bar ${lastMeasure}`, commands: [{ type: 'setBarline', measureNumber: lastMeasure, barline } as ScoreCommand] };
       const ending = /^([1-9](?:[,.-]\s*[1-9])*)\.?$/.exec(value);
       if (ending) {
         const number = ending[1]!.replace(/[.-]/g, ',').replace(/\s+/g, '');
@@ -192,7 +206,9 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
           ],
         };
       }
-      return fail(`"${value}" is not a repeat or barline. Try |: :| || |] 1. or 2.`);
+      const jump = jumpFromText(value);
+      if (jump) return { ok: true, summary: `${jump.name} at bar ${jump.atEnd ? lastMeasure : anchor.measureNumber}`, commands: [{ ...jump.command, measureNumber: jump.atEnd ? lastMeasure : anchor.measureNumber } as ScoreCommand] };
+      return fail(`"${value}" is not a repeat or barline. Try |: :| || |] 1. or 2., segno, coda, D.S. al Coda or Fine.`);
     }
     case 'line': {
       const span = spanOf(context);

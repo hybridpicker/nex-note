@@ -12496,8 +12496,19 @@ export default function ScoreEditor({
       ? scrollToPageNumber(Number.parseInt(target.value, 10))
       : scrollToMeasureNumber(target.measureNumber);
     setFindStatus(moved ? `${target.mode} ${target.value}` : `No match for ${trimmed}`);
+    // As in MuseScore the first note or rest of the bar is selected, in the staff one was working in.
+    if (moved && target.mode !== 'page' && coreDocument) {
+      const from = selectedNote;
+      const part = coreDocument.score.parts.find((entry) => entry.id === from?.corePartId) ?? coreDocument.score.parts[0];
+      const staff = part?.staves.find((entry) => entry.staffIndex === from?.staffIndex) ?? part?.staves[0];
+      const measure = staff?.measures.find((entry) => entry.measureNumber === target.measureNumber);
+      const [first] = (measure?.voices ?? []).flatMap((voice) => voice.events.filter((event) => !event.hidden).map((event) => ({ voice, event })))
+        .sort((left, right) => left.event.timestampNum / left.event.timestampDen - right.event.timestampNum / right.event.timestampDen || left.voice.voiceId - right.voice.voiceId);
+      const note = part && measure && first ? selectedNoteFromTimedEvent(first.event, first.voice.id, measure.id, part.id) : null;
+      if (note) onNoteClick(note);
+    }
     return moved;
-  }, [coreDocument, pageCount, scrollToMeasureNumber, scrollToPageNumber]);
+  }, [coreDocument, onNoteClick, pageCount, scrollToMeasureNumber, scrollToPageNumber, selectedNote]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const initializeOsmd = useCallback((OpenSheetMusicDisplay: any, candidateXml: string) => {

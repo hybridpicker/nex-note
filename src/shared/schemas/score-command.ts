@@ -1,3 +1,4 @@
+import { barlineKind } from '@/src/score-core/barlines';
 import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
 import { pageSetupProblem, type PageSetup } from '@/src/layout/page-setup';
 import type { ArrangedGroup, ArrangedPart } from '@/src/score-core/part-arrangement';
@@ -216,8 +217,9 @@ export type LegacyScoreOperation =
   | ({ type: 'addArpeggio'; direction?: 'up' | 'down'; nonArpeggiate?: boolean } & NoteLocatorLike)
   | { type: 'addSegno'; measureNumber: number; staffIndex?: number; placement?: 'above' | 'below' }
   | { type: 'addCoda'; measureNumber: number; staffIndex?: number; placement?: 'above' | 'below' }
-  | { type: 'addDacapo'; measureNumber: number; staffIndex?: number }
-  | { type: 'addDalsegno'; measureNumber: number; staffIndex?: number }
+  /** `al`: where the jump leads to in the end. */
+  | { type: 'addDacapo'; measureNumber: number; staffIndex?: number; al?: 'fine' | 'coda' }
+  | { type: 'addDalsegno'; measureNumber: number; staffIndex?: number; al?: 'fine' | 'coda' }
   | { type: 'addFine'; measureNumber: number; staffIndex?: number }
   | { type: 'addToCoda'; measureNumber: number; staffIndex?: number }
   | { type: 'setMeasureRepeat'; measureNumber: number; repeatCount: number }
@@ -736,6 +738,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'setBarline':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
       ensureString(command, 'barline', issues);
+      if (command.barline !== 'regular' && !barlineKind(String(command.barline))) issues.push('barline must be a known kind of barline');
       break;
     case 'setTimeSignature':
       if (command.beatGroups != null && (!Array.isArray(command.beatGroups)

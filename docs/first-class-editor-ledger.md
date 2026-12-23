@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Iteration 18 closed MU18, the last MU row. Iteration 19 closed PG10, PG17 and PG24. Iteration 20 closed WF6, WF8 and MU20, iteration 21 WF5, iteration 22 WF1, iteration 23 WF4, iteration 24 WF2. Next: WF3, PG25; see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Iteration 18 closed MU18, the last MU row. Iteration 19 closed PG10, PG17 and PG24. Iteration 20 closed WF6, WF8 and MU20, iteration 21 WF5, iteration 22 WF1, iteration 23 WF4, iteration 24 WF2. Iteration 25 played job J1 by keys in the app and closed what it found (MU21, WF16, WF18). Next: WF3, WF17, PG25; see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -20,7 +20,7 @@ differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7
 | 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU18 is open |
 | 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. After iteration 5 (20 scores): 29, 0, 12, 19, 16, 25, 31, 25; spellings rose because altered chords are drawn now, with letters (PG7). PG1 to PG16 |
 | 4 Speed | Not met | Baseline: the production numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency" (the drawing code has not changed since; on 2026-12-23 the load never fell below 4). Route decided by D1 |
-| 5 Jobs by keyboard | Not started | R1 to R6 of the mastery loop pass; J1 to J5 are not written |
+| 5 Jobs by keyboard | Not met | R1 to R6 of the mastery loop pass. J1 reaches its end score by keys alone from the empty app on the US layout (`e2e/job-lead-sheet.spec.ts`); keys not counted against MuseScore, UK and QWERTZ not run; J2 to J5 are not written |
 | 6 Jobs by mouse | Not started | |
 | 7 Parts and print | Not met | WF1, WF2, WF4 |
 | 8 A healthy build | Not met: rows are open | 2026-12-23: unit tests, `npm run build`, `ipad:sync`, `ipad:doctor` pass; quality cycle, fuzzer and `electron:refresh` not run |
@@ -78,6 +78,7 @@ diagnosis. Evidence labels:
 | MU18 | Tablature of bass and ukulele is entered with the strings of a guitar, and the notation of a bass with tablature sounds an octave too high (its part cannot transpose while the tablature holds sounding pitches) | code. **Fixed:** The open strings are part of the model (`tabTunings`, read from and written to `<staff-tuning>`), and entry, repitch, chords, dragging, arrangements and the fret tools count by them (`src/score-core/tab-tuning.ts`). Choosing a guitar tuning is an edit of the score (`setTabTuning`): pitches stay, frets move, a tuning that cannot play a note is refused. A new bass with tablature has a bass clef with an 8 below instead of a transposition: MuseScore 4.7.3 reads either wrong frets or a wrong octave from a transposing part with tablature. Ukulele notation is written where it sounds. MuseScore plays and frets bass, ukulele and guitar as entered; `test/tab-tuning.test.ts`, `e2e/guitar-tab-sync.spec.ts`. Tablature with seven strings and more still counts six | fixed |
 | MU19 | The app's own MIDI rendering, which the iPad and every Mac without MuseScore use, left out chord symbols: 70 of 294 notes of j1 | script. **Fixed:** the keys MuseScore 4.7.3 plays for a symbol, each held until the next one (`lib/chord-symbol-playback.ts`); 49 of 50 chord types are the same key for key, `13sus4` lacks one doubled tone. j1 294 of 294, pg7 45 of 45 | fixed |
 | MU20 | Every tremolo was written outside `<ornaments>`, where no other program reads it, and a file that had one beside an ornament got it twice after an edit | picture (MuseScore drew none). **Fixed:** written as an ornament, read from both places; `test/note-marks.test.ts` | fixed |
+| MU21 | Double, final and dashed barlines typed in the entry field stood in the document but were written with an empty `<bar-style>`, so they were gone after a save; dashed, dotted, heavy, tick and hidden barlines of other programs were lost on the first edit | job J1; script. **Fixed:** one list of barlines for typing, reading and writing (`src/score-core/barlines.ts`); `test/inline-entry-core.test.ts` | fixed |
 
 ### PG: the page
 
@@ -113,6 +114,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG25 | The PDF of j2 needs a second page for its last two bars, where MuseScore fills one: our systems stand further apart, and the fifth just misses the foot of the page. The last system is also not stretched, as MuseScore does from 30 % of the width on | engraver; rules for distances | picture | open |
 | PG26 | A bracket whose barlines run through all its staves (`<group-barline>yes`) is drawn, but the barlines stop at every staff | engraver | picture | open |
 | PG27 | The author of the words (`<creator type="lyricist">`) is never drawn in a score (`drawLyricist: false` in `lib/musicxml-metadata-display.ts`) | own loss | code | open |
+| PG28 | Dashed, dotted, heavy, tick and short barlines are drawn as plain ones; they are kept in the file since MU21 | engraver (`addMeasureLine`) | code | open |
 
 ### WF: missing steps
 
@@ -133,6 +135,9 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF13 | The Developer App rebuilds itself for two to four minutes at its next start after any commit, also one that changed only documents, and after an untracked file appeared in the checkout. The window says "Refreshing the local devel app…" meanwhile | all | app. **Fixed:** The fingerprint of a build is made of the files of the commit without `docs/` and `*.md` (`electron/build-state.cjs`); `test/electron-launch-helpers.test.ts`. The next start after this change still rebuilds once | fixed |
 | WF14 | The Ctrl+wheel zoom of `e2e/score-navigation.spec.ts` stayed at 100 % in 1 of 8 runs on the Linux machine. On the Mac 16 of 16 pass under load, and the code shows no way to lose a turn of the wheel; to be settled on Linux, which was not reachable in the night of 2026-12-23 | J1 | run | open |
 | WF15 | "rit." and "accel." are words without effect on playback, and there is no line for them with a range as in MuseScore (gradual tempo change) | J1, J2 | code | open |
+| WF16 | Segno, coda, D.S., D.C. and Fine could only be set by the assistant | J1 | job J1 | fixed: typed in the field of `Alt+Shift+R`; a jump stands at the last note of its bar, and the bracket of a last ending stays open |
+| WF17 | Playback does not follow D.C., D.S., Fine and coda, neither with MuseScore's rendering nor with our own (j1: 52.7 s in both) | J1 | script | open |
+| WF18 | The New Score dialog had no focus of its own and knew neither Enter nor Escape, and "Find/Go to" scrolled to a bar without selecting anything there | J1 | job J1 | fixed: the search field has the focus, Enter adds the first instrument found, `Cmd/Ctrl+Enter` creates the score, Escape closes; going to a bar selects its first note or rest, as in MuseScore |
 
 ### SP: speed
 
@@ -325,6 +330,7 @@ Test, old assertion, new assertion, reason.
 - `test/render-bridge.test.ts` "engravedXml keeps the metronome mark…": the mark stays, where the old test wanted it removed (PG1).
 - `test/layout-render-xml.test.ts` and `test/perf-document-index.test.ts`: the projection no longer writes the breaks of our own plan; new tests ask for exactly the breaks of the user (PG18).
 - `e2e/work-is-safe.spec.ts`, `e2e/work-is-safe-electron.spec.ts`, `e2e/app.spec.ts`, `e2e/ai-settings-popover.spec.ts`: they find a score, the file menu and the settings where the new start screen has them; the start file menu leaves out what needs a score instead of listing it as unavailable (DS1).
+- `test/inline-entry.test.ts` "K5: repeats, barlines…": "da capo" is a jump now, so another wrong text is refused; a typed double barline is `double`, the name the document uses, not `light-light`, which was MU21.
 - `test/support/reference-tasks.ts`: R2 expects `G7b9` as a chord symbol, not as words (MU1).
 - `e2e/inline-chord-visibility.spec.ts`: the page shows `F♯m7♭5`, not `F#m7b5` (PG7), and `B♭7♯11` is stored as a chord, not as words (MU1).
 - `test/new-score.test.ts` "combined notation and TAB staves…": the staff details now also state the open strings (MU15).
@@ -360,3 +366,4 @@ Test, old assertion, new assertion, reason.
 | 22 | 2026-12-23 | WF1 | Instruments of an open score | `test/part-arrangement.test.ts`, `e2e/instruments.spec.ts` by mouse and by keys, dialog and page looked at | this commit |
 | 23 | 2026-12-24 | WF4 | Page setup; page view is the page of the PDF | All browser suites on the Mac 304 of 306, the two others pass alone; page report 0 findings; PDF size read from the file | this commit |
 | 24 | 2026-12-24 | WF2 | Parts as views with a layout of their own | Unit and browser tests, PDF of the four parts of j4 looked at page by page | this commit |
+| 25 | 2026-12-24 | MU21, WF16, WF18 | Job J1 played from the empty app | `e2e/job-lead-sheet.spec.ts`: notes, chords, two verses, tempo, marks, endings and jumps equal to the fixture; unit tests | this commit |

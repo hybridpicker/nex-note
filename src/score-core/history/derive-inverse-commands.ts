@@ -1,7 +1,7 @@
 import { concertKey } from '@/src/score-core/part-key';
 import type { ScoreCommand } from '@/lib/score-commands';
 import type { MeasureAttributes, PartNode, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
-import type { BarlineKind } from '@/lib/note-editor';
+import { barlineKind, type BarlineKind } from '@/src/score-core/barlines';
 import { timestampsEqual } from '@/src/shared/music/timestamp-match';
 
 export interface InverseDerivationIssue {
@@ -87,10 +87,7 @@ function stripEnvelopeMeta<T extends ScoreCommand>(command: T): T {
   return plain as T;
 }
 
-function normalizeBarlineKind(value: string | undefined): BarlineKind {
-  if (value === 'double' || value === 'final' || value === 'repeat-start' || value === 'repeat-end') return value;
-  return 'regular';
-}
+const normalizeBarlineKind = (value: string | undefined): BarlineKind => barlineKind(value) ?? 'regular';
 
 function deriveMeasureLayoutHintInverse(
   document: ScoreDocumentModel,

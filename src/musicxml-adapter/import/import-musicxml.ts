@@ -1,3 +1,4 @@
+import { barlineKind } from '@/src/score-core/barlines';
 import { readPageSetup } from '../page-defaults';
 import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
 import { readPartGroups } from '../part-groups';
@@ -1151,13 +1152,8 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
           : Array.from(measure.getElementsByTagName('barline')).find((barline) => barline.getAttribute('location') === 'right')
             ?.getElementsByTagName('repeat')[0]?.getAttribute('direction') === 'forward'
             ? 'repeat-start'
-            : Array.from(measure.getElementsByTagName('barline')).find((barline) => barline.getAttribute('location') === 'right')
-              ?.getElementsByTagName('bar-style')[0]?.textContent === 'light-light'
-              ? 'double'
-              : Array.from(measure.getElementsByTagName('barline')).find((barline) => barline.getAttribute('location') === 'right')
-                ?.getElementsByTagName('bar-style')[0]?.textContent === 'light-heavy'
-                ? 'final'
-                : undefined,
+            : barlineKind(Array.from(measure.getElementsByTagName('barline')).find((barline) => barline.getAttribute('location') === 'right')
+              ?.getElementsByTagName('bar-style')[0]?.textContent?.trim()),
         leftEnding: (() => {
           const leftBarlineEl = Array.from(measure.getElementsByTagName('barline'))
             .find((barline) => barline.getAttribute('location') === 'left');

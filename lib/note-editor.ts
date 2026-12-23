@@ -8,8 +8,8 @@ export type ArticulationKind =
 export type DynamicKind =
   | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff' | 'sfz';
 
-export type BarlineKind =
-  | 'regular' | 'double' | 'final' | 'repeat-start' | 'repeat-end';
+export type { BarlineKind } from '@/src/score-core/barlines';
+import type { BarlineKind } from '@/src/score-core/barlines';
 
 export interface NoteLocator {
   coreEntityId?: string | null;

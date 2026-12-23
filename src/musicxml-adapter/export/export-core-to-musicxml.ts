@@ -4,6 +4,7 @@ import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-tim
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
 import { parseChordSuffix } from '../chord-symbol';
 import { resolveMidiInstrumentSound } from '@/lib/midi-instruments';
+import { barStyleOf } from '@/src/score-core/barlines';
 import { pageDefaults, readPageSetup } from '../page-defaults';
 import { readPartGroups } from '../part-groups';
 import { openStringName } from '@/src/score-core/tab-tuning';
@@ -1642,9 +1643,7 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
         barline.setAttribute('location', 'right');
         if (rightBarline && rightBarline !== 'regular') {
           const barStyle = doc.createElement('bar-style');
-          if (rightBarline === 'double') barStyle.textContent = 'light-light';
-          else if (rightBarline === 'final' || rightBarline === 'repeat-end') barStyle.textContent = 'light-heavy';
-          else if (rightBarline === 'repeat-start') barStyle.textContent = 'heavy-light';
+          barStyle.textContent = barStyleOf(rightBarline);
           barline.appendChild(barStyle);
         }
         if (measureRef.rightEnding) {

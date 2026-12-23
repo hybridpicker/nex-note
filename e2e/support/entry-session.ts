@@ -186,6 +186,16 @@ export class EntrySession {
     return session;
   }
 
+  /** Boot the empty app, as a job begins; the caller makes or opens the score and then calls `waitForScore`. */
+  static async empty(page: Page, testInfo: TestInfo, options: Pick<EntrySessionOptions, 'layout'> = {}) {
+    await pinKeyboardLayout(page, options.layout ?? 'us');
+    await installPlaybackStubs(page);
+    await mockStableRoutes(page);
+    await page.goto('/nex-note-app/?locale=en');
+    await expect(page.getByTestId('welcome-screen')).toBeVisible({ timeout: 15_000 });
+    return new EntrySession(page, testInfo, { screenshots: true, xml: '', ...options });
+  }
+
   async waitForScore() {
     await expect(this.page.locator('[data-testid="score-canvas"] [data-measure-number], [data-measure-number]').first()).toBeVisible({ timeout: 15_000 });
     await expect(this.page.getByTestId('score-canvas')).toHaveAttribute('data-edit-map-measure-count', /^[1-9]\d*$/, { timeout: 15_000 });

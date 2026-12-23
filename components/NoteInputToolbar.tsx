@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NoteDuration, AccidentalChoice, NoteEntryMode, SelectedNote, ArticulationKind, BarlineKind, DynamicKind, GuitarTechniqueKind, TupletNumber } from '@/hooks/useNoteEditor';
-import { AccidentalGlyph, BarlineGlyph, NoteDurationGlyph, RestGlyph } from '@/components/NotationGlyphs';
+import { AccidentalGlyph, BarlineGlyph, NoteDurationGlyph, RestGlyph, type NotationBarline } from '@/components/NotationGlyphs';
 import { describePosition } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
@@ -172,7 +172,7 @@ const DYNAMICS_QUICK: { kind: DynamicKind; label: string; title: string }[] = [
   { kind: 'sfz', label: 'sfz', title: 'Sforzando' },
 ];
 
-const BARLINES_QUICK: { kind: BarlineKind; title: string }[] = [
+const BARLINES_QUICK: { kind: BarlineKind & NotationBarline; title: string }[] = [
   { kind: 'regular', title: 'Regular barline' },
   { kind: 'double', title: 'Double barline' },
   { kind: 'final', title: 'Final barline' },
