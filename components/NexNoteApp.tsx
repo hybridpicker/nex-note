@@ -79,7 +79,7 @@ import {
   useMicrophonePitchInput,
   type MicrophoneDetectionMode,
 } from '@/hooks/useMicrophonePitchInput';
-import { isTextEntryTarget, isTypingTarget, useNoteEditor, type ArticulationKind, type BarlineKind, type DynamicKind, type SelectedNote } from '@/hooks/useNoteEditor';
+import { isTextEntryTarget, ownsSpaceKey, isTypingTarget, useNoteEditor, type ArticulationKind, type BarlineKind, type DynamicKind, type SelectedNote } from '@/hooks/useNoteEditor';
 import { useScoreDocument, type ScoreDocumentSelectionAnchor } from '@/hooks/useScoreDocument';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { buildExtractedPartFilename, extractPartMusicXml } from '@/lib/part-extraction';
@@ -913,6 +913,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [ollamaModels, setOllamaModels] = useState<OllamaModelOption[]>(OLLAMA_MODELS);
   const [ollamaSuiteMode, setOllamaSuiteMode] = useState<'smart' | 'all'>('smart');
   const e2eBootRef = useRef(false);
+  const listUsedWithMouseRef = useRef<HTMLSelectElement | null>(null);
   const embedBootAttemptedRef = useRef(false);
   const nxnProjectDirectoryRef = useRef<FileSystemDirectoryHandle | null>(null);
   const userTemplateContentRef = useRef(new Map<string, string>());
@@ -1617,7 +1618,7 @@ export default function Home({ searchParams }: HomeProps) {
         redo();
         return;
       }
-      if (e.key === ' ' && !isTextEntry) {
+      if (e.key === ' ' && !ownsSpaceKey(target, listUsedWithMouseRef.current)) {
         e.preventDefault();
         if (e.repeat) return;
         if (playbackState === 'playing') pause();
@@ -1633,7 +1634,8 @@ export default function Home({ searchParams }: HomeProps) {
           void (async () => {
             const [ready] = await Promise.all([
               ensureMidiLoaded(xml),
-              prewarm(),
+              // `play` meets the same fault again and shows it.
+              prewarm().catch(() => {}),
             ]);
             if (!ready) return;
             markMidiReady(xml);
@@ -2145,6 +2147,29 @@ export default function Home({ searchParams }: HomeProps) {
     });
     return input.xml;
   }, [aiProviderRequestSettings, locale, ollamaModel, provider, t]);
+
+  // A list used with the mouse gives the keys back to the score after a choice; with Tab it keeps them.
+  // (`:focus-visible` cannot tell: the browser sets it with the first key pressed in the list.)
+  useEffect(() => {
+    const press = ({ target }: Event) => {
+      listUsedWithMouseRef.current = target instanceof Element ? target.closest('select') : null;
+    };
+    const focus = ({ target }: Event) => {
+      if (target !== listUsedWithMouseRef.current) listUsedWithMouseRef.current = null;
+    };
+    const release = ({ target }: Event) => {
+      const list = listUsedWithMouseRef.current;
+      if (list && target === list && !list.closest('[role="dialog"]')) list.blur();
+    };
+    document.addEventListener('pointerdown', press, true);
+    document.addEventListener('focusin', focus);
+    document.addEventListener('change', release);
+    return () => {
+      document.removeEventListener('pointerdown', press, true);
+      document.removeEventListener('focusin', focus);
+      document.removeEventListener('change', release);
+    };
+  }, []);
 
   useEffect(() => {
     if (e2eBootRef.current || xml) return;

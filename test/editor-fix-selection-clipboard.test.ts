@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { act } from 'react-test-renderer';
 
-import { isTextEntryTarget, isTypingTarget } from '../hooks/useNoteEditor.ts';
+import { isTextEntryTarget, isTypingTarget, ownsSpaceKey } from '../hooks/useNoteEditor.ts';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score.ts';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { buildClipboardPayloadFromSelection } from '../src/score-core/query/clipboard.ts';
@@ -309,4 +309,17 @@ test('text-entry targets: fields, selects, listboxes and comboboxes; typing targ
   assert.equal(isTypingTarget({ ...div, isContentEditable: true } as unknown as EventTarget), true);
   assert.equal(isTypingTarget({ ...div, tagName: 'SELECT' } as unknown as EventTarget), false);
   assert.equal(isTypingTarget(div as unknown as EventTarget), false);
+});
+
+test('Space belongs to text fields and to a list reached with Tab, not to sliders, numbers or a list used with the mouse', () => {
+  const control = (tagName: string, type = '') => ({ tagName, type, isContentEditable: false, closest: () => null, getAttribute: () => null }) as unknown as EventTarget;
+  const list = control('SELECT');
+  assert.equal(ownsSpaceKey(control('INPUT', 'text')), true);
+  assert.equal(ownsSpaceKey(control('INPUT', 'checkbox')), true);
+  assert.equal(ownsSpaceKey(control('TEXTAREA')), true);
+  assert.equal(ownsSpaceKey(list), true);
+  assert.equal(ownsSpaceKey(list, list), false);
+  assert.equal(ownsSpaceKey(control('INPUT', 'range')), false);
+  assert.equal(ownsSpaceKey(control('INPUT', 'number')), false);
+  assert.equal(ownsSpaceKey(null), false);
 });

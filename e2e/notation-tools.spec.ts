@@ -1817,6 +1817,42 @@ test('held space does not restart playback through key repeat', async ({ page })
 });
 
 
+test('space plays after a list, a slider or a number field was used with the mouse', async ({ page }) => {
+  await bootWithScore(page);
+  const view = page.getByLabel('Score view mode');
+  const playsAndStops = async () => {
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('playing');
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('paused');
+  };
+  // A list that was opened and closed again.
+  await view.click();
+  await page.keyboard.press('Escape');
+  await expect(view).toBeFocused();
+  await playsAndStops();
+  // A list with a new choice gives the keys back to the score.
+  await view.click();
+  await view.selectOption('page');
+  await expect(view).not.toBeFocused();
+  await playsAndStops();
+  for (const type of ['range', 'number']) {
+    await page.evaluate((type) => {
+      const field = Object.assign(document.createElement('input'), { type, id: 'space-focus-probe' });
+      document.body.append(field);
+      field.focus();
+    }, type);
+    await playsAndStops();
+    await page.locator('#space-focus-probe').evaluate((element) => element.remove());
+  }
+  // Someone who walks through the controls with Tab still opens the list with Space.
+  await page.keyboard.press('Tab');
+  await view.focus();
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(500);
+  expect((await readE2EState(page))?.playbackState).toBe('paused');
+});
+
 test('typing spaces in editable text preserves text and transport', async ({ page }) => {
   await bootWithScore(page);
   const initialXml = await readCurrentXml(page);

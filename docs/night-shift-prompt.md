@@ -7,14 +7,8 @@ Read both first, the Handoff section above all, and read the Rules again after e
 
 ## Order for this night
 
-1. **WF9, the space bar**: the owner opened the packaged Mac app and the space bar did not
-   start playback. Reproduce it before you change anything, in the packaged app and in the browser:
-   nothing selected, a note selected, after a click on the toolbar, after a change in a select or the
-   zoom field (`isTextEntryTarget` in `hooks/useNoteEditor.ts` hands the key to a focused select or list
-   box), in note input, right after a file was opened, and on the very first start with an empty profile.
-   The handler is in `components/NexNoteApp.tsx` (`e.key === ' '`). It says nothing when the sound is not
-   ready: a start that fails must show a visible reason. Compare with MuseScore, where space plays from
-   the selection. Test what you find in the browser and in the packaged app.
+1. WF9, the space bar, is done (see the ledger). Only check that the last commit on `devel` holds it and that the
+   packaged app was built from it; then go on.
 2. PG19: the page checks look at barlines; the string number on a beam in j5.
 3. MU18: the tuning belongs to the score, so that tablature of bass and ukulele is entered with its own
    strings and a bass with tablature sounds in its octave.

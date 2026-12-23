@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `82d52cb`. Next: WF9 (space bar), PG19, MU18, then PG10 with PG17 (layout pass); see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Next: PG19, MU18, then PG10 with PG17 (layout pass); see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -118,7 +118,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF6 | Ornaments, tremolo and arpeggio have commands and no user interface | J2 | doc (mastery ledger K5b) | open |
 | WF7 | No context menu, no rectangle selection, palettes by click only, no search in them; mouse entry rejects values longer than the bar; ends of hairpins, slurs and lines cannot be dragged as surveyed | J1, J2, J4 by mouse | doc (mastery ledger M1, M2, M3, M4b, M5, M6) | open |
 | WF8 | `setTempo` writes to bar 1 only; gradual tempo changes are missing | J1, J6 | code; doc (matrix T4) | open |
-| WF9 | The space bar does not start playback in the packaged Mac app, reported by the owner on 2026-12-23 after opening `82d52cb`. Not reproduced yet; the browser tests of the key pass. Leads: a focused select or list box keeps the key, and a start whose sound is not ready ends without a word | J6 | owner's report | open |
+| WF9 | The space bar does not start playback in the packaged Mac app, reported by the owner on 2026-12-23 after opening `82d52cb`. Reproduced in the package: after a list such as the view mode was used with the mouse, the list kept the key, and so did sliders and number fields. It played in six other cases (nothing selected, note selected, after a toolbar button, note input, after a click into the score, right after opening) | J6 | app | fixed: space plays unless a text field, a check box or a list reached with Tab has the focus; a list used with the mouse gives the focus back after a choice (`ownsSpaceKey`). A sound output that fails while warming up is now reported by `play`. Test in `e2e/notation-tools.spec.ts`. Left: the first start right after opening a score took 2.5 s once; the owner has to confirm that this was the case met |
 
 ### SP: speed
 
@@ -331,3 +331,4 @@ Test, old assertion, new assertion, reason.
 | 11 | 2026-12-23 | PG21 | Second keys for staff and system text | R6 on three layouts and the new test in `e2e/entry-popover.spec.ts` on Linux and on the Mac; 2,356 unit tests | this commit |
 | 12 | 2026-12-23 | PG18 | System and page breaks are drawn | Triptychs of j1 and pg9 break where MuseScore does; page report still 1 finding (j5). 2,358 unit tests. The browser suites on Linux ran on the state before `keepBreaksOfXml`: three tests of `e2e/snap-ghost-debug.spec.ts` ran out of time under load and pass alone on the idle machine with the final state | this commit |
 | 13 | 2026-12-23 | DS1 | The start screen follows the board | 2,359 unit tests, browser suites on Linux; three tests of `e2e/score-navigation.spec.ts` ran out of time under load, and pass 12 of 12 on the idle machine, as fast as before | this commit |
+| 14 | 2026-12-23 | WF9 | Space plays after lists, sliders and number fields | New browser test failed before and passes after; unit tests and browser suites on Linux | this commit |

@@ -309,6 +309,17 @@ export function isTextEntryTarget(target: EventTarget | null | undefined) {
   return typeof element.closest === 'function' && Boolean(element.closest('[role="listbox"], [role="combobox"]'));
 }
 
+/**
+ * Whether Space belongs to the control in focus instead of playback. Sliders and number fields have no
+ * use for it, and a list that was used with the mouse is done; one reached with Tab opens with Space.
+ */
+export function ownsSpaceKey(target: EventTarget | null | undefined, listUsedWithMouse: EventTarget | null = null) {
+  const element = target as (KeyTargetLike & { type?: string }) | null | undefined;
+  if (element?.tagName === 'INPUT' && (element.type === 'range' || element.type === 'number')) return false;
+  if (target && target === listUsedWithMouse) return false;
+  return isTextEntryTarget(target);
+}
+
 function announceSemanticSelectionNavigation() {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('nex-note:semantic-selection-navigation'));
