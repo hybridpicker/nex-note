@@ -148,7 +148,7 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
 
 const SYSTEM_KINDS = new Set(['metronome', 'rehearsal', 'segno', 'coda']);
 const SYSTEM_WORDS = /^(d\.? ?[cs]\.?\b|da capo|dal segno|fine\b|to coda)/i;
-const isForTheSystem = (direction: DirectionNode) => SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
+export const isForTheSystem = (direction: DirectionNode) => SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
 
 /** Tempo, rehearsal marks and jumps stand over the system: they stay at the top when another part gets there. */
 function keepSystemMarksOnTop(oldTop: PartNode, newTop: PartNode) {
@@ -226,6 +226,7 @@ export function arrangeParts(document: ScoreDocumentModel, wanted: ArrangedPart[
     })
     : groupsThatStillHold(document.score.partGroups ?? [], old, parts);
   const names = new Set(parts.map((part) => part.sourcePartId));
+  if (document.partLayouts) document.partLayouts = Object.fromEntries(Object.entries(document.partLayouts).filter(([id]) => names.has(id)));
   document.layoutHints = document.layoutHints.filter((hint) => !hint.partId || names.has(hint.partId));
   forgetMissingEvents(document);
   return null;

@@ -388,6 +388,22 @@ function syncPartMeasures(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   }
 }
 
+/** Sets a field of our own in `<miscellaneous>`, or takes it away. */
+function writeMiscellaneousField(doc: XmlDocument, name: string, value: string | null) {
+  const find = () => Array.from(doc.getElementsByTagName('miscellaneous-field')).find((field) => field.getAttribute('name') === name);
+  const old = find();
+  if (value === null) {
+    old?.parentNode?.removeChild(old);
+    return;
+  }
+  if (!doc.documentElement || old?.textContent === value) return;
+  const identification = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'identification');
+  const misc = getDirectChild(identification, 'miscellaneous') ?? identification.appendChild(doc.createElement('miscellaneous')) as XmlEl;
+  const field = old ?? misc.appendChild(doc.createElement('miscellaneous-field')) as XmlEl;
+  field.setAttribute('name', name);
+  field.textContent = value;
+}
+
 /** Writes the page of the score where the file states another one. */
 function updatePageSetup(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   const { pageSetup } = coreDocument;
@@ -649,7 +665,8 @@ function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
       for (const measure of staff.measures) {
         const xmlMeasure = getMeasureForCoreMeasure(xmlPart as XmlEl, measure);
         if (!xmlMeasure) continue;
-        const attributeSource = measure.attributes[0];
+        // A collected rest is told in `<attributes>`, also in a bar that states nothing else.
+        const attributeSource: MeasureNode['attributes'][number] | undefined = measure.attributes[0] ?? (collectedRestBars(partNode, measure) > 1 ? { id: '', clefs: [] } : undefined);
         if (!attributeSource) continue;
         const attributes = getOrCreateDirectChild(doc, xmlMeasure as XmlEl, 'attributes');
         if (attributeSource.divisions != null) {
@@ -1820,14 +1837,9 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   syncParts(doc, coreDocument);
   syncPartMeasures(doc, coreDocument);
   updateMetadata(doc, coreDocument);
-  if (coreDocument.accidentalPolicy && doc.documentElement) {
-    const identification = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'identification');
-    const misc = getDirectChild(identification, 'miscellaneous') ?? doc.createElement('miscellaneous');
-    if (!misc.parentNode) identification.appendChild(misc);
-    let field = Array.from(misc.getElementsByTagName('miscellaneous-field')).find(field => field.getAttribute('name') === 'nex-note:accidental-policy');
-    if (!field) { field = doc.createElement('miscellaneous-field'); field.setAttribute('name', 'nex-note:accidental-policy'); misc.appendChild(field); }
-    field.textContent = coreDocument.accidentalPolicy;
-  }
+  if (coreDocument.accidentalPolicy) writeMiscellaneousField(doc, 'nex-note:accidental-policy', coreDocument.accidentalPolicy);
+  const layouts = coreDocument.partLayouts && Object.keys(coreDocument.partLayouts).length > 0 ? JSON.stringify(coreDocument.partLayouts) : null;
+  writeMiscellaneousField(doc, 'nex-note:part-layouts', layouts);
 
   updatePageSetup(doc, coreDocument);
   updatePartList(doc, coreDocument);

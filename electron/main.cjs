@@ -443,6 +443,7 @@ function buildApplicationMenuTemplate() {
       scoreMenuCommand('file:exportMxl', { label: 'Export MusicXML / .mxl' }),
       scoreMenuCommand('file:exportAbc', { label: 'Export ABC' }),
       scoreMenuCommand('file:exportParts', { label: 'Export All Parts (ZIP)' }),
+      scoreMenuCommand('file:printAllParts', { label: 'Export All Parts as PDF…' }),
       scoreMenuCommand('file:pageSetup', { label: 'Page Setup…' }),
       scoreMenuCommand('file:exportPdf', { label: 'Export PDF...', accelerator: 'Shift+CommandOrControl+E' }),
       scoreMenuCommand('file:exportPracticePack', { label: 'Export Practice Pack' }),

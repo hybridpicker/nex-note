@@ -1,5 +1,7 @@
 'use client';
 
+import { breaksForPart } from '@/src/layout/part-layout';
+import { partViewOf } from '@/src/score-core/part-view';
 import { prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 import { refreshActiveKeyboardLayout, shortcutLetter } from '@/src/score-input/keyboard-layout';
 import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/score-input/inline-entry';
@@ -800,6 +802,9 @@ export default function Home({ searchParams }: HomeProps) {
   const [pendingAutoNoteInput, setPendingAutoNoteInput] = useState(false);
   const [instrumentsOpen, setInstrumentsOpen] = useState(false);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
+  // One part of the score, looked at and printed alone; the music is that of the score.
+  const [viewedPartId, setViewedPartId] = useState('');
+  const [printAllParts, setPrintAllParts] = useState(false);
   const [bugReportDialogOpen, setBugReportDialogOpen] = useState(false);
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
   const [transposeMode, setTransposeMode] = useState<DragTransposeMode>('chromatic');
@@ -2251,21 +2256,6 @@ export default function Home({ searchParams }: HomeProps) {
   }, [handleCreateNewScore]);
 
   useEffect(() => {
-    if (!pendingPrint || !printView || printReadyXml !== xml) return;
-    const frame = window.requestAnimationFrame(() => {
-      const electronApi = getNexNoteElectronApi();
-      if (pendingPdfExport && electronApi?.exportPdf) {
-        void electronApi.exportPdf(filename || 'score');
-      } else {
-        window.print();
-      }
-      setPendingPrint(false);
-      setPendingPdfExport(false);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [filename, pendingPdfExport, pendingPrint, printReadyXml, printView, xml]);
-
-  useEffect(() => {
     if (!pendingAutoNoteInput || !xml) return;
     setPendingAutoNoteInput(false);
     if (!noteInputMode) toggleNoteInput();
@@ -2629,6 +2619,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [filename, handleXmlFileLoaded, mayLeaveScore, xml]);
 
   const handlePrintViewToggle = useCallback(() => {
+    setPrintAllParts(false);
     setPrintReadyXml(null);
     setPrintView((current) => !current);
     recordBugReportEvent('workspace', 'toggle-print-view');
@@ -2636,6 +2627,10 @@ export default function Home({ searchParams }: HomeProps) {
 
   const handlePrintScore = useCallback(() => {
     if (!xml) return;
+    if (printAllParts) {
+      setPrintAllParts(false);
+      setPrintReadyXml(null);
+    }
     if (!printView) {
       setPrintReadyXml(null);
       setPrintView(true);
@@ -2646,7 +2641,17 @@ export default function Home({ searchParams }: HomeProps) {
     recordBugReportEvent('workspace', 'print-score', {
       fromPrintView: printView,
     });
-  }, [printView, xml]);
+  }, [printAllParts, printView, xml]);
+
+  const handlePrintAllParts = useCallback(() => {
+    if (!xml) return;
+    if (!printView || !printAllParts) setPrintReadyXml(null);
+    setPrintAllParts(true);
+    setPrintView(true);
+    // The desktop app writes a file; a browser opens its print dialog.
+    if (getNexNoteElectronApi()?.exportPdf) setPendingPdfExport(true);
+    setPendingPrint(true);
+  }, [printAllParts, printView, xml]);
 
   const handleExportPdf = useCallback(() => {
     if (!xml) return;
@@ -2880,6 +2885,51 @@ export default function Home({ searchParams }: HomeProps) {
   const scoreRevision = coreDocument?.revision ?? 0;
   const deferredXml = useDeferredValue(xml);
   const deferredCoreDocument = useDeferredValue(coreDocument);
+  // Bars collected into one rest cannot be written into: note input shows them one by one.
+  const partView = useMemo(() => (viewedPartId && deferredCoreDocument
+    ? partViewOf(deferredCoreDocument, deferredXml, viewedPartId, { collectRests: !noteInputMode || printView })
+    : null), [deferredCoreDocument, deferredXml, noteInputMode, printView, viewedPartId]);
+  const shownXml = partView?.xml ?? deferredXml;
+  const shownDocument = partView?.document ?? deferredCoreDocument;
+  const partChoices = useMemo(() => [
+    { id: '', name: t('partView.score') },
+    ...(coreDocument?.score.parts ?? []).map((part) => ({ id: part.sourcePartId, name: part.name || part.sourcePartId })),
+  ], [coreDocument, t]);
+  const allPartViews = useMemo(() => (printView && printAllParts && deferredCoreDocument
+    ? deferredCoreDocument.score.parts.flatMap((part) => {
+      const view = partViewOf(deferredCoreDocument, deferredXml, part.sourcePartId, { collectRests: true });
+      return view ? [{ id: part.sourcePartId, xml: view.xml }] : [];
+    })
+    : []), [deferredCoreDocument, deferredXml, printAllParts, printView]);
+  const printedXml = allPartViews.length > 0 ? allPartViews.map((view) => view.xml).join('') : shownXml;
+  const printedPartsRef = useRef(new Map<string, string>());
+  const handlePartPrinted = useCallback((id: string, drawn: string) => {
+    printedPartsRef.current.set(id, drawn);
+    if (allPartViews.every((view) => printedPartsRef.current.get(view.id) === view.xml)) setPrintReadyXml(allPartViews.map((view) => view.xml).join(''));
+  }, [allPartViews]);
+  const handlePartChoice = useCallback((id: string) => {
+    clearSelection();
+    setViewedPartId(id);
+  }, [clearSelection]);
+  useEffect(() => {
+    if (viewedPartId && coreDocument && !coreDocument.score.parts.some((part) => part.sourcePartId === viewedPartId)) setViewedPartId('');
+  }, [coreDocument, viewedPartId]);
+  useEffect(() => { setViewedPartId(''); }, [currentScoreId]);
+  useEffect(() => {
+    if (!pendingPrint || !printView || deferredXml !== xml || printReadyXml !== printedXml) return;
+    const frame = window.requestAnimationFrame(() => {
+      const electronApi = getNexNoteElectronApi();
+      if (pendingPdfExport && electronApi?.exportPdf) {
+        const part = printAllParts ? t('partView.printAll') : coreDocument?.score.parts.find((entry) => entry.sourcePartId === viewedPartId)?.name;
+        void electronApi.exportPdf(`${(filename || 'score').replace(/\.[^.]+$/, '')}${part ? ` - ${part}` : ''}.pdf`);
+      } else {
+        window.print();
+      }
+      setPendingPrint(false);
+      setPendingPdfExport(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [coreDocument, deferredXml, filename, pendingPdfExport, pendingPrint, printAllParts, printReadyXml, printView, printedXml, t, viewedPartId, xml]);
   const saveError = saveState === 'failed' ? t('save.failedDetail') : '';
   const activeStatus = saveError || importError || importStatus || embedStartup.message || scoreOpenStatus;
   const activeStatusIsError = Boolean(saveError || importError) || (!importStatus && embedStartup.phase === 'error');
@@ -3522,7 +3572,8 @@ export default function Home({ searchParams }: HomeProps) {
   }, []);
 
   const handleApplyCommands = useCallback((commands: ScoreCommand[], label?: string) => {
-    const result = applyCommands(commands, {
+    const targeted = viewedPartId ? breaksForPart(commands, viewedPartId, coreDocument?.partLayouts?.[viewedPartId]) : commands;
+    const result = applyCommands(targeted, {
       label,
       selectionAnchor: currentSelectionAnchor,
     });
@@ -3536,7 +3587,7 @@ export default function Home({ searchParams }: HomeProps) {
       result: result ?? null,
     });
     return result;
-  }, [applyCommands, currentSelectionAnchor]);
+  }, [applyCommands, coreDocument, currentSelectionAnchor, viewedPartId]);
 
   const currentDocumentRef = useRef(coreDocument);
   currentDocumentRef.current = coreDocument;
@@ -3845,6 +3896,9 @@ export default function Home({ searchParams }: HomeProps) {
           break;
         case 'edit:deleteSelectedNote':
           handleDeleteSelection();
+          break;
+        case 'file:printAllParts':
+          handlePrintAllParts();
           break;
         case 'file:pageSetup':
           setPageSetupOpen(true);
@@ -4487,6 +4541,23 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => focusInspectorTarget('selection'),
       },
       {
+        id: 'print-all-parts',
+        title: t('partView.printAll'),
+        description: t('partView.printAllDescription'),
+        group: t('command.group.layout'),
+        disabled: !hasScore || partChoices.length < 3,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: handlePrintAllParts,
+      },
+      ...(partChoices.length > 2 ? partChoices : []).map((choice) => ({
+        id: `view-part-${choice.id || 'score'}`,
+        title: choice.id ? t('partView.show', { name: choice.name }) : t('partView.score'),
+        description: t('partView.label'),
+        group: t('command.group.layout'),
+        disabled: choice.id === viewedPartId,
+        onRun: () => handlePartChoice(choice.id),
+      })),
+      {
         id: 'page-setup',
         title: t('pageSetup.menu'),
         description: t('pageSetup.changed'),
@@ -5006,6 +5077,13 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: handlePrintScore,
       },
       {
+        id: 'print-all-parts',
+        label: t('partView.printAll'),
+        disabled: !hasScore || partChoices.length < 3,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: handlePrintAllParts,
+      },
+      {
         id: 'close',
         label: 'Close score',
         shortcut: 'Cmd W',
@@ -5277,8 +5355,11 @@ export default function Home({ searchParams }: HomeProps) {
   const scoreOnlyEmbed = embedConfig.enabled && embedConfig.scoreOnly;
   const renderScoreEditor = (viewOnly = false) => (
     <ScoreEditor
-      xml={deferredXml}
-      coreDocument={deferredCoreDocument}
+      xml={shownXml}
+      coreDocument={shownDocument}
+      partChoices={viewOnly ? undefined : partChoices}
+      partChoiceLabel={t('partView.label')}
+      onPartChoice={handlePartChoice}
       diagnostics={diagnostics}
       editorError={editorError}
       noteInputAnchor={viewOnly ? null : noteInputAnchor}
@@ -5401,10 +5482,12 @@ export default function Home({ searchParams }: HomeProps) {
       {appDialog}
       {pageSetupOpen && coreDocument && (
         <PageSetupDialog
-          setup={coreDocument.pageSetup}
+          setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
           onClose={() => setPageSetupOpen(false)}
           onApply={(setup) => {
-            handleApplyCommands([{ type: 'setPageSetup', setup }], t('pageSetup.changed'));
+            handleApplyCommands([viewedPartId
+              ? { type: 'setPartLayout', partId: viewedPartId, layout: { ...coreDocument.partLayouts?.[viewedPartId], pageSetup: setup } }
+              : { type: 'setPageSetup', setup }], t('pageSetup.changed'));
             setPageSetupOpen(false);
           }}
         />
@@ -5860,7 +5943,11 @@ export default function Home({ searchParams }: HomeProps) {
                         {t('app.printViewTitle')}
                       </div>
                       <div className="overflow-auto px-6 py-8">
-                        <ScorePreview xml={deferredXml} className="nex-print-preview" onRendered={setPrintReadyXml} />
+                        {allPartViews.length > 0
+                          ? allPartViews.map((view) => (
+                            <ScorePreview key={view.id} xml={view.xml} ofPart={view.id} className="nex-print-preview" onRendered={(drawn) => handlePartPrinted(view.id, drawn)} />
+                          ))
+                          : <ScorePreview xml={shownXml} ofPart={partView ? viewedPartId : undefined} className="nex-print-preview" onRendered={setPrintReadyXml} />}
                       </div>
                     </div>
                   </div>

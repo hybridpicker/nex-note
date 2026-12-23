@@ -1,4 +1,5 @@
 import { readPageSetup } from '../page-defaults';
+import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
 import { readPartGroups } from '../part-groups';
 import { DOMParser, XMLSerializer, type Document as XmlDocument } from '@xmldom/xmldom';
 import { describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
@@ -1231,6 +1232,21 @@ function readTabTunings(part: XmlElement): Pick<PartNode, 'tabTunings'> {
   return tunings.size > 0 ? { tabTunings: [...tunings].map(([staffIndex, strings]) => ({ staffIndex, strings })) } : {};
 }
 
+export const PART_LAYOUTS_FIELD = 'nex-note:part-layouts';
+
+/** MusicXML knows one layout per file; those of the parts are kept in a field of our own. */
+function readPartLayouts(doc: XmlDocument): Record<string, PartLayout> | undefined {
+  const field = Array.from(doc.getElementsByTagName('miscellaneous-field')).find((entry) => entry.getAttribute('name') === PART_LAYOUTS_FIELD);
+  if (!field) return undefined;
+  try {
+    const layouts = Object.entries(JSON.parse(field.textContent ?? '') as Record<string, unknown>)
+      .flatMap(([id, value]) => { const layout = readPartLayout(value); return layout ? [[id, layout] as const] : []; });
+    return layouts.length > 0 ? Object.fromEntries(layouts) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[] {
   const scoreParts = Array.from(doc.getElementsByTagName('score-part'));
   const parts = Array.from(doc.getElementsByTagName('part'));
@@ -1295,11 +1311,13 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
 
   const partGroups = readPartGroups(doc);
   const pageSetup = readPageSetup(doc);
+  const partLayouts = readPartLayouts(doc);
   const document: ScoreDocumentModel = {
     score: { id: 'score:root', parts, ...(partGroups.length > 0 ? { partGroups } : {}) },
     accidentalPolicy: (() => { const value = Array.from(doc.getElementsByTagName('miscellaneous-field')).find(field => field.getAttribute('name') === 'nex-note:accidental-policy')?.textContent; return value === 'always' || value === 'barline' || value === 'none' ? value : undefined; })(),
     metadata,
     ...(pageSetup ? { pageSetup } : {}),
+    ...(partLayouts ? { partLayouts } : {}),
     index: { measureIds, voiceIds, eventIds },
     slurs: collectors.slurs,
     beams: collectors.beams,

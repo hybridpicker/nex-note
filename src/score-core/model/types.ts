@@ -1,4 +1,5 @@
 import type { PageSetup } from '@/src/layout/page-setup';
+import type { PartLayout } from '@/src/layout/part-layout';
 import type { AccidentalEnclosure, WrittenAccidental } from '@/src/shared/music/accidentals';
 
 export interface ScoreDocumentModel {
@@ -6,6 +7,10 @@ export interface ScoreDocumentModel {
   metadata: ScoreMetadata;
   /** Paper, margins and staff size; without it the score takes the default page. */
   pageSetup?: PageSetup;
+  /** Layouts of single parts, by `sourcePartId`. */
+  partLayouts?: Record<string, PartLayout>;
+  /** Set in the view of one part (`part-view.ts`), never in the score itself. */
+  viewOfPart?: string;
   index: ScoreIndex;
   slurs: SlurSpan[];
   beams: BeamGroup[];

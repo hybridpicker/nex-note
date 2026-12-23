@@ -230,6 +230,10 @@ interface Props {
   onMeasureSelectionChange?: (selection: { measureIds: string[]; measureNumbers: number[] }) => void;
   clearMeasureSelectionSignal?: number;
   sessionViewMode?: ScoreViewMode;
+  /** The parts one can look at alone; the first entry is the whole score, with an empty id. */
+  partChoices?: Array<{ id: string; name: string }>;
+  partChoiceLabel?: string;
+  onPartChoice?: (id: string) => void;
   sessionZoomPercent?: number;
   onSessionViewModeChange?: (viewMode: ScoreViewMode) => void;
   onSessionZoomPercentChange?: (zoomPercent: number) => void;
@@ -11907,6 +11911,9 @@ export default function ScoreEditor({
   onMeasureSelectionChange,
   clearMeasureSelectionSignal = 0,
   sessionViewMode,
+  partChoices,
+  partChoiceLabel = 'Part',
+  onPartChoice,
   sessionZoomPercent,
   onSessionViewModeChange,
   onSessionZoomPercentChange,
@@ -12503,6 +12510,7 @@ export default function ScoreEditor({
     const osmd = new OpenSheetMusicDisplay(containerRef.current, {
       autoResize: false,
       ...resolveMusicXmlMetadataDrawOptions(candidateXml, coreDocument),
+      ...(coreDocument?.viewOfPart ? { drawPartNames: false, drawPartAbbreviations: false, drawLyricist: true } : {}),
       drawingParameters: 'default',
       zoom: zoomPercent / 100,
       pageFormat: 'Endless',
@@ -17771,6 +17779,17 @@ export default function ScoreEditor({
           </div>
 
           <div className="flex min-w-0 items-center gap-2">
+            {partChoices && partChoices.length > 2 && (
+              <select
+                aria-label={partChoiceLabel}
+                title={partChoiceLabel}
+                className="nex-select nex-view-select min-w-0"
+                value={coreDocument?.viewOfPart ?? ''}
+                onChange={(event) => onPartChoice?.(event.target.value)}
+              >
+                {partChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
+              </select>
+            )}
             <span className="nex-view-label font-medium text-slate-600">View</span>
             <select
               aria-label="Score view mode"

@@ -43,6 +43,11 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'partView.label': 'Score or part',
+  'partView.score': 'Full score',
+  'partView.show': 'Show part: {name}',
+  'partView.printAll': 'Print all parts',
+  'partView.printAllDescription': 'All parts one after another, each with its own layout',
   'pageSetup.title': 'Page setup',
   'pageSetup.menu': 'Page Setup…',
   'pageSetup.paper': 'Paper size',
@@ -769,6 +774,11 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'partView.label': 'Partitur oder Stimme',
+  'partView.score': 'Partitur',
+  'partView.show': 'Stimme zeigen: {name}',
+  'partView.printAll': 'Alle Stimmen drucken',
+  'partView.printAllDescription': 'Alle Stimmen nacheinander, jede mit eigenem Layout',
   'pageSetup.title': 'Seite einrichten',
   'pageSetup.menu': 'Seite einrichten…',
   'pageSetup.paper': 'Papierformat',
@@ -1229,6 +1239,11 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'partView.label': 'Partition ou partie',
+  'partView.score': 'Partition complète',
+  'partView.show': 'Afficher la partie : {name}',
+  'partView.printAll': 'Imprimer toutes les parties',
+  'partView.printAllDescription': 'Toutes les parties à la suite, chacune avec sa mise en page',
   'pageSetup.title': 'Mise en page',
   'pageSetup.menu': 'Mise en page…',
   'pageSetup.paper': 'Format du papier',
@@ -1635,6 +1650,11 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'partView.label': 'Partitura o parte',
+  'partView.score': 'Partitura completa',
+  'partView.show': 'Mostrar la parte: {name}',
+  'partView.printAll': 'Imprimir todas las partes',
+  'partView.printAllDescription': 'Todas las partes seguidas, cada una con su diseño',
   'pageSetup.title': 'Configurar página',
   'pageSetup.menu': 'Configurar página…',
   'pageSetup.paper': 'Tamaño del papel',
@@ -2041,6 +2061,11 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'partView.label': '总谱或分谱',
+  'partView.score': '总谱',
+  'partView.show': '显示分谱：{name}',
+  'partView.printAll': '打印所有分谱',
+  'partView.printAllDescription': '依次输出所有分谱，每份使用各自的版面',
   'pageSetup.title': '页面设置',
   'pageSetup.menu': '页面设置…',
   'pageSetup.paper': '纸张大小',

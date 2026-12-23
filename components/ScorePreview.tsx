@@ -18,9 +18,11 @@ interface Props {
   xml: string;
   className?: string;
   onRendered?: (xml: string) => void;
+  /** The page of a single part: its name stands at the head and not beside the staves. */
+  ofPart?: string;
 }
 
-export default function ScorePreview({ xml, className = '', onRendered }: Props) {
+export default function ScorePreview({ xml, className = '', onRendered, ofPart }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onRenderedRef = useRef(onRendered);
   onRenderedRef.current = onRendered;
@@ -55,6 +57,7 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
         const osmd = new OpenSheetMusicDisplay(container, {
             autoResize: false,
             ...metadataDrawOptions,
+            ...(ofPart ? { drawPartNames: false, drawPartAbbreviations: false, drawLyricist: true } : {}),
             drawingParameters: 'default',
         });
         applyNotationFont(osmd);
@@ -100,7 +103,10 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
 
     render();
     return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [xml]);
+  }, [ofPart, xml]);
+
+  // Parts printed in one go can differ in paper: each names its page.
+  const pageName = `nex-${(ofPart ?? 'score').replace(/[^\w-]/g, '_')}`;
 
   if (!xml) {
     return (
@@ -121,8 +127,8 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
         <div className="p-4 text-red-600 text-sm bg-red-50 rounded">{error}</div>
       )}
       {/* The paper of this score: `@page` takes no variables. */}
-      <style>{`@media print { @page { size: ${page.width}mm ${page.height}mm; margin: 0; } }`}</style>
-      <div ref={containerRef} className="w-full" style={{ '--nex-page-width': `${page.width}mm`, '--nex-page-height': `${page.height}mm` } as CSSProperties} />
+      <style>{`@media print { @page ${pageName} { size: ${page.width}mm ${page.height}mm; margin: 0; } }`}</style>
+      <div ref={containerRef} className="w-full" style={{ '--nex-page-width': `${page.width}mm`, '--nex-page-height': `${page.height}mm`, page: pageName } as CSSProperties} />
     </div>
   );
 }

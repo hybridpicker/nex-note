@@ -61,6 +61,7 @@ const CORE_SAFE_WITH_UNSAFE_ROUNDTRIP_TAGS = new Set([
   'setTabTuning',
   'arrangeParts',
   'setPageSetup',
+  'setPartLayout',
   'toggleNoteMark',
   'setBeam',
   // Linked notation/TAB deletion needs the same core pairing as insertion.

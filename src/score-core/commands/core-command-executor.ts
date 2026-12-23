@@ -1,5 +1,6 @@
 import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
+import { readPartLayout } from '@/src/layout/part-layout';
 import { arrangeParts } from '@/src/score-core/part-arrangement';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import type { NoteMark } from '@/lib/note-marks';
@@ -42,6 +43,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setTabTuning',
   'arrangeParts',
   'setPageSetup',
+  'setPartLayout',
   'fitRangeOctaves',
   'fitPartToInstrument',
   'applyPracticeProfile',
@@ -4442,6 +4444,16 @@ export function executeCoreCommands(
           part.chromaticTranspose = command.chromatic;
           part.diatonicTranspose = command.diatonic;
         }
+        break;
+      }
+      case 'setPartLayout': {
+        if (!nextDocument.score.parts.some((part) => part.sourcePartId === command.partId)) {
+          diagnostics.push({ level: 'warning', code: 'parts_command_rejected', message: `The part ${command.partId} is not in the score.` });
+          break;
+        }
+        const layout = readPartLayout(command.layout) ?? {};
+        const { [command.partId]: _old, ...others } = nextDocument.partLayouts ?? {};
+        nextDocument.partLayouts = Object.keys(layout).length > 0 ? { ...others, [command.partId]: layout } : others;
         break;
       }
       case 'setPageSetup':
