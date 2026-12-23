@@ -204,7 +204,7 @@ Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. 
 | `Alt/Option+Shift+K` | Tonart ab dem Takt der Auswahl | `D`, `Bb`, `f#m`, `2#`, `3b`, `0` |
 | `Alt/Option+Shift+M` | Taktart ab dem Takt | `3/4`, `6/8`, `c`, `3+2/8` |
 | `Alt/Option+Shift+C` | Schlüssel ab dem Takt, nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor` (auch `g`, `f`, `c3`, `c4`) |
-| `Alt/Option+Shift+R` | Wiederholungen, Taktstriche, Voltenklammern | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (Klammern über die gewählten Takte), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (auch `al Fine`) |
+| `Alt/Option+Shift+R` | Wiederholungen, Taktstriche, Voltenklammern | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (Klammern über die gewählten Takte; `2.-` bleibt am Ende offen), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (auch `al Fine`) |
 | `Alt/Option+Shift+O` | Linien über die Auswahl | `8va`, `8vb`, `15ma`, `15mb`, `ped` |
 
 MuseScore hat für Tonart, Taktart, Schlüssel, Wiederholungen und Linien keinen Standard-Shortcut (Palettensuche `Ctrl+F9`); nex-note folgt hier dem Muster von MuseScores Tempo-Taste `Alt+Shift+T`. Ohne Auswahl öffnen `Cmd/Ctrl+T` und `Cmd/Ctrl+M` weiterhin das Inspector-Feld. MuseScores `Ctrl+D` (Dynamik) bleibt in nex-note „Auswahl duplizieren“ (siehe „Dynamics from the keyboard“); das Dynamikfeld liegt deshalb auf `Alt/Option+Shift+D`.

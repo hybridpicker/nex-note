@@ -110,7 +110,7 @@ test('J1: a lead sheet from the empty app to its last bar, by keys alone', async
   await mark('Alt+Shift+R', ':|');
   await goTo(11);
   await session.keys('Cmd+Shift+ArrowRight');
-  await mark('Alt+Shift+R', '2.');
+  await mark('Alt+Shift+R', '2.-');
   const rest = /metronome|rehearsal|segno|coda|words|left|right|ending/i;
   expect(facts(await session.xml(), rest)).toEqual(facts(J1, rest));
 });

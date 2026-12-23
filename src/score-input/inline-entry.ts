@@ -194,7 +194,8 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
       }
       const barline = value === '||' ? 'double' : value === '|]' ? 'final' : value === '|' ? 'regular' : value === ':' || value === '...' ? 'dashed' : null;
       if (barline) return { ok: true, summary: `${barline === 'double' ? 'Double' : barline === 'final' ? 'Final' : barline === 'dashed' ? 'Dashed' : 'Normal'} barline after bar ${lastMeasure}`, commands: [{ type: 'setBarline', measureNumber: lastMeasure, barline } as ScoreCommand] };
-      const ending = /^([1-9](?:[,.-]\s*[1-9])*)\.?$/.exec(value);
+      // "2.-" leaves the bracket open at its end: the music leads on.
+      const ending = /^([1-9](?:[,.-]\s*[1-9])*)\.?(-)?$/.exec(value);
       if (ending) {
         const number = ending[1]!.replace(/[.-]/g, ',').replace(/\s+/g, '');
         return {
@@ -202,7 +203,7 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
           summary: `Ending ${number}. over bar${lastMeasure > anchor.measureNumber ? `s ${anchor.measureNumber} to ${lastMeasure}` : ` ${anchor.measureNumber}`}`,
           commands: [
             { type: 'setEnding', measureNumber: anchor.measureNumber, number, endingType: 'start' },
-            { type: 'setEnding', measureNumber: lastMeasure, number, endingType: 'stop' },
+            { type: 'setEnding', measureNumber: lastMeasure, number, endingType: ending[2] ? 'discontinue' : 'stop' },
           ],
         };
       }

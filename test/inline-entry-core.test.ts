@@ -129,13 +129,12 @@ test('MU21: every barline that is typed or read comes back from the file', () =>
   assert.throws(() => run(xml, [{ type: 'setBarline', measureNumber: 2, barline: 'wavy' } as never]), /Invalid command/);
 });
 
-test('WF16: a jump stands at the last note of its bar, and a second ending stays open', () => {
+test('WF16: a jump stands at the last note of its bar', () => {
   const xml = scoreXml({ beats: 4, beatType: 4, measures: 3, parts: [{ ...TREBLE, content: { '2:1': quarters('CDEF') } }] });
   const lines = run(xml, [
     { type: 'addDalsegno', al: 'coda', measureNumber: 2 }, { type: 'addToCoda', measureNumber: 1 },
-    { type: 'setEnding', measureNumber: 3, number: '2', endingType: 'start' }, { type: 'setEnding', measureNumber: 3, number: '2', endingType: 'stop' },
   ] as ScoreCommand[]);
-  assert.deepEqual(lines.filter((line) => /words|ending/.test(line)), ['m1 @0 words To Coda', 'm2 @3 words D.S. al Coda', 'm3 ending 2 start', 'm3 ending 2 discontinue']);
+  assert.deepEqual(lines.filter((line) => /words/.test(line)), ['m1 @0 words To Coda', 'm2 @3 words D.S. al Coda']);
 });
 
 test('F54: a slur over a selection that crosses a barline is written', () => {

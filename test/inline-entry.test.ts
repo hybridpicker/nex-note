@@ -65,6 +65,8 @@ test('WF16: segno, coda and jumps are typed like repeats', () => {
   assert.deepEqual(commands('repeat', 'dc al fine'), [{ type: 'addDacapo', al: 'fine', measureNumber: 10 }]);
   assert.deepEqual(commands('repeat', 'to coda'), [{ type: 'addToCoda', measureNumber: 10 }]);
   assert.deepEqual(commands('repeat', 'Fine'), [{ type: 'addFine', measureNumber: 10 }]);
+  assert.deepEqual(commands('repeat', '2.-').map((command) => command.endingType), ['start', 'discontinue']);
+  assert.deepEqual(commands('repeat', '2.').map((command) => command.endingType), ['start', 'stop']);
 });
 
 test('K5: repeats, barlines and endings cover the selected bars', () => {

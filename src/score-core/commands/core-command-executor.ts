@@ -4696,9 +4696,7 @@ export function executeCoreCommands(
               if (command.endingType === 'start') {
                 measure.leftEnding = { number: command.number, type: 'start' };
               } else {
-                // The last ending leads on: without a repeat its bracket stays open, as MuseScore draws it.
-                const open = command.endingType === 'stop' && !/^1\b/.test(command.number) && measure.rightBarline !== 'repeat-end';
-                measure.rightEnding = { number: command.number, type: open ? 'discontinue' : command.endingType };
+                measure.rightEnding = { number: command.number, type: command.endingType };
               }
             }
           });
