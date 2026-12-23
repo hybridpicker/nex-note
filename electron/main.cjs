@@ -25,6 +25,10 @@ const {
 } = require('./channel.cjs');
 const { createReleaseUpdateController } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
+const { appPort, waitForFreePort } = require('./app-origin.cjs');
+const { createCloseGuard } = require('./close-guard.cjs');
+const { createScoreFiles } = require('./score-files.cjs');
+const { createLibraryRescue } = require('./library-rescue.cjs');
 const {
   DEVELOPER_SYNC_INTERVAL_MS,
   developerRefreshCommand,
@@ -434,6 +438,7 @@ function buildApplicationMenuTemplate() {
       scoreMenuCommand('file:save', { label: 'Save', accelerator: 'CommandOrControl+S' }),
       scoreMenuCommand('file:saveAs', { label: 'Save As...', accelerator: 'Shift+CommandOrControl+S' }),
       coreScoreMenuCommand('file:saveProject', { label: 'Save Project (.nxn)' }),
+      menuCommand('file:projectFolder', { label: 'Project Folder...' }),
       { type: 'separator' },
       scoreMenuCommand('file:exportMxl', { label: 'Export MusicXML / .mxl' }),
       scoreMenuCommand('file:exportAbc', { label: 'Export ABC' }),
@@ -570,7 +575,9 @@ function buildApplicationMenuTemplate() {
 }
 
 function isElectronDevRuntime() {
-  return process.env.NEX_NOTE_ELECTRON_DEV === '1' || !app.isPackaged;
+  if (process.env.NEX_NOTE_ELECTRON_DEV === '1') return true;
+  // `NEX_NOTE_ELECTRON_STANDALONE=1` runs the checkout as the packaged app does, for tests.
+  return !app.isPackaged && process.env.NEX_NOTE_ELECTRON_STANDALONE !== '1';
 }
 
 function getRootDir() {
@@ -671,7 +678,7 @@ function createLocalRefreshWindow(buildInfo, localBuildState) {
 }
 
 async function ensurePackagedBuildMatchesLocalDevel() {
-  if (localRefreshStarted || isElectronDevRuntime() || IS_RELEASE) return false;
+  if (localRefreshStarted || !app.isPackaged || isElectronDevRuntime() || IS_RELEASE) return false;
 
   try {
     const repoRoot = await findRepoRootForPackagedApp();
@@ -763,7 +770,7 @@ async function ensurePackagedBuildMatchesLocalDevel() {
 // While the Developer App runs, pick up new devel commits every hour and offer the rebuild; the
 // next start then rebuilds through ensurePackagedBuildMatchesLocalDevel().
 function startDeveloperSyncTimer() {
-  if (IS_RELEASE || isElectronDevRuntime()) return;
+  if (IS_RELEASE || !app.isPackaged || isElectronDevRuntime()) return;
   const timer = setInterval(async () => {
     if (localRefreshStarted) return;
     const repoRoot = await findRepoRootForPackagedApp();
@@ -927,7 +934,24 @@ async function startPackagedServer() {
   if (nextProcess && isProcessAlive(nextProcess.pid) && packagedServerUrl) {
     return packagedServerUrl;
   }
-  return launchPackagedServer(await findOpenPort());
+  const port = appPort(APP_CHANNEL);
+  while (!(await waitForFreePort(port))) {
+    // Never another port: the app would open with an empty library.
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      message: `${APP_NAME} cannot start yet`,
+      detail: `Another program uses port ${port} on this computer. ${APP_NAME} needs it to open your library. `
+        + 'Quit that program, or wait a moment, and try again. Your scores are not affected.',
+      buttons: ['Try Again', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 1) {
+      app.quit();
+      throw new Error(`Port ${port} is in use.`);
+    }
+  }
+  return launchPackagedServer(port);
 }
 
 async function startDevServer() {
@@ -1028,6 +1052,7 @@ async function createWindow() {
     },
   });
   mainWindow = browserWindow;
+  closeGuard.attach(browserWindow);
   browserWindow.on('closed', () => {
     // Only forget the window that closed; a newer window may already have replaced it.
     if (mainWindow !== browserWindow) return;
@@ -1089,6 +1114,25 @@ ipcMain.on('nex-note:open-file-ready', (event) => {
 
 // Saved AI provider keys live in the OS keychain (safeStorage), never in localStorage.
 registerSecureKeyIpc(ipcMain, { app, safeStorage });
+
+const closeGuard = createCloseGuard({ app, dialog, ipcMain });
+
+const scoreFiles = createScoreFiles({
+  dialog,
+  getWindow: () => (hasLiveMainWindow() ? mainWindow : null),
+  userDataPath: app.getPath('userData'),
+  documentsPath: app.getPath('documents'),
+});
+ipcMain.handle('nex-note:choose-score-file', (_event, payload) => scoreFiles.choose(payload));
+ipcMain.handle('nex-note:write-score-file', (_event, payload) => scoreFiles.write(payload));
+
+// Scores that versions with a random port left behind (electron/library-rescue.cjs).
+const libraryRescue = createLibraryRescue({
+  userDataPath: app.getPath('userData'),
+  currentPort: appPort(APP_CHANNEL),
+});
+ipcMain.handle('nex-note:former-libraries', () => (isElectronDevRuntime() ? [] : libraryRescue.collect()));
+ipcMain.handle('nex-note:former-libraries-stored', () => libraryRescue.markDone());
 
 ipcMain.handle('nex-note:open-file-dialog', async () => {
   await openFilesWithNativeDialog();
@@ -1200,7 +1244,8 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => {
+// Not on `before-quit`: the page may still keep the app open, and then it needs its server.
+app.on('will-quit', () => {
   quitting = true;
   if (packagedServerRestartTimer) {
     clearTimeout(packagedServerRestartTimer);

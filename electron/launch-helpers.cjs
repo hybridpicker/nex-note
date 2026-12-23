@@ -111,7 +111,7 @@ function isAllowedRendererPermission(permission, requestingUrl, rendererUrl, det
   // Chromium performs both MIDI permission checks even when the renderer asks
   // for non-SysEx access. The renderer still requests `sysex: false`, so the
   // Web MIDI API does not expose system-exclusive access to the app.
-  if (!['midi', 'midiSysex', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)) return false;
+  if (!['midi', 'midiSysex', 'media', 'clipboard-sanitized-write', 'fullscreen', 'fileSystem'].includes(permission)) return false;
   if (
     permission === 'media'
     && Array.isArray(details.mediaTypes)

@@ -88,6 +88,14 @@ export async function setSavedNxnProjectDirectoryHandle(handle: FileSystemDirect
   });
 }
 
+export async function clearSavedNxnProjectDirectoryHandle() {
+  await withStore<void>('readwrite', (store, resolve, reject) => {
+    const request = store.delete(HANDLE_KEY);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
 export async function ensureNxnProjectDirectoryPermission(handle: FileSystemDirectoryHandle) {
   const permissionHandle = handle as PermissionAwareDirectoryHandle;
   const options = { mode: 'readwrite' as const };

@@ -2,13 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  clearLibraryScores,
-  deleteLibraryScore,
+  addFormerLibrary,
+  deleteLibraryScores,
   getLibraryScores,
+  getTrashedScores,
   hydrateLibrary,
   readLibraryScoreXml,
   resolveLibraryScoreId,
   saveLibraryScore,
+  setLibraryScoreFile,
+  setLibraryScoresTrashed,
   setScoreStoreForTests,
   toggleLibraryFavorite,
   touchLibraryScore,
@@ -66,6 +69,53 @@ test.beforeEach(() => {
   });
 });
 
+test('the trash keeps the music until it is deleted for good', async () => {
+  const { store, music, entries } = memoryStore();
+  setScoreStoreForTests(store);
+  const one = await saveLibraryScore({ name: 'one.musicxml', xml: SAMPLE_XML });
+  const two = await saveLibraryScore({ name: 'two.musicxml', xml: SAMPLE_XML });
+  await setLibraryScoresTrashed([one.id, two.id], true);
+  assert.deepEqual(getLibraryScores(), []);
+  assert.equal(getTrashedScores().length, 2);
+  assert.ok(entries.get(one.id)!.trashedAt, 'a rebuilt list knows about the trash');
+  await setLibraryScoresTrashed([one.id], false);
+  assert.deepEqual(getLibraryScores().map((entry) => entry.id), [one.id]);
+  assert.equal(await readLibraryScoreXml(one), SAMPLE_XML);
+  // Editing a score that was thrown away while it was open brings it back.
+  await saveLibraryScore({ id: two.id, name: 'two.musicxml', xml: `${SAMPLE_XML}<!-- edited -->` });
+  assert.equal(getTrashedScores().length, 0);
+  await setLibraryScoresTrashed([two.id], true);
+  await deleteLibraryScores([two.id]);
+  assert.equal(music.has(two.id), false);
+  assert.equal(getTrashedScores().length, 0);
+});
+
+test('the file chosen with Save As stays with the score', async () => {
+  setScoreStoreForTests(memoryStore().store);
+  const saved = await saveLibraryScore({ name: 'one.musicxml', xml: SAMPLE_XML });
+  const file = { id: 'file-1', name: 'one.mxl', format: 'mxl' };
+  await setLibraryScoreFile(saved.id, file);
+  await saveLibraryScore({ id: saved.id, name: 'one.musicxml', xml: `${SAMPLE_XML} ` });
+  assert.deepEqual(getLibraryScores()[0].file, file);
+});
+
+test('scores of a former library are added without touching what is here', async () => {
+  setScoreStoreForTests(memoryStore().store);
+  const mine = await saveLibraryScore({ name: 'song.musicxml', xml: SAMPLE_XML });
+  const other = SAMPLE_XML.replace('<step>C</step>', '<step>D</step>');
+  const former = [
+    { ...mine, id: 'same-music', xml: SAMPLE_XML },
+    { ...mine, id: mine.id, xml: other },
+    { ...mine, id: 'empty', name: 'lost.musicxml', xml: '' },
+  ];
+  assert.equal(await addFormerLibrary(former), 1);
+  assert.equal(await addFormerLibrary(former), 0, 'a second run adds nothing');
+  assert.equal(getLibraryScores().length, 2);
+  assert.equal(await readLibraryScoreXml(mine), SAMPLE_XML);
+  const added = getLibraryScores().find((entry) => entry.id !== mine.id)!;
+  assert.equal(await readLibraryScoreXml(added), other);
+});
+
 test('recent files stay deduplicated and capped at eight items', () => {
   for (let index = 0; index < 10; index++) {
     addRecentFile(`score-${index}.musicxml`, index);
@@ -112,11 +162,11 @@ test('library save, reopen touch, favorite toggle, delete, and clear behave like
     items = getLibraryScores();
     assert.equal(items.find((item) => item.id === first.id)?.favorite, true);
 
-    await deleteLibraryScore(second.id);
+    await deleteLibraryScores([second.id]);
     items = getLibraryScores();
     assert.deepEqual(items.map((item) => item.id), [first.id]);
 
-    await clearLibraryScores();
+    await deleteLibraryScores([first.id]);
     assert.deepEqual(getLibraryScores(), []);
   } finally {
     Date.now = originalNow;

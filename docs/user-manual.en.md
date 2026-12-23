@@ -46,7 +46,7 @@ The welcome screen provides these entry points:
 
 Supported import formats include `.musicxml`, `.xml`, `.mxl`, `.pdf`, image files (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif`), `.mscz` and `.mscx`, GuitarPro files (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), MIDI (`.mid`, `.midi`, `.kar`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`), and `.nxn` project files. PDF/image import needs Audiveris; a PDF with several pages is read completely, and if that fails the first page is imported with a notice. Pages without staves, such as a title page, are skipped and named in a notice. Password-protected PDFs are refused with a reason. MSCZ, GuitarPro, MIDI, the other notation formats, and best-effort ABC workflows depend on MuseScore CLI. Sibelius, Finale and Dorico files cannot be opened directly; export MusicXML from those programs.
 
-When importing, nex-note shows where editable `.nxn` project files will be stored. You confirm the suggested folder or deliberately choose a different location. It creates or reuses a `nex-note-projects` folder there and saves every opened or converted file as an additional `.nxn` working copy. Original files are not modified and continue to appear in Recent Files and the Library with their original format.
+Opening a file never changes it: nex-note works on its own copy in the Library. Use Save As to write a file. Opened files appear in Recent Files and the Library with their original format.
 
 ## Creating a New Score
 
@@ -240,19 +240,22 @@ nex-note supports Ollama, Claude, Gemini, and Benchmark mode. Ollama models can 
 
 ## Library and Recent Files
 
-The Library keeps every score you open or create, complete and on this device, until you remove it. There is no limit on the number of scores. You can open scores, mark favorites, filter by title or format, see score statistics, remove individual scores, or clear the library. Recent Files provides fast access to recently opened files.
+The Library keeps every score you open or create, complete and on this device, until you remove it. There is no limit on the number of scores. You can open scores, mark favorites, filter by title or format, see score statistics, remove individual scores, or clear the library. Removed scores go to the Trash, where you can restore them; only `Delete for good` and `Empty trash` delete, and both ask first. Recent Files provides fast access to recently opened files.
 
-Your work is stored while you edit, about twice a second, and always before a large score is drawn again. The dot beside the name of the score shows the state: green is saved, violet is being saved, red means the last changes could not be stored. In that case a message stays on screen; save the project as a file (`.nxn`) before you close the score, for example because the disk is full.
+Your work is stored while you edit, about twice a second, and always before a large score is drawn again. The dot beside the name of the score shows the state: green is saved, violet is being saved, red means the last changes could not be stored. In that case, for example because the disk is full, a message stays on screen, and closing the score, opening another one or quitting asks first: save the score as a file, discard the changes, or cancel.
+
+The Mac and Linux app shows the same Library after every restart. Scores that version 0.1.0 stored and no longer showed are added on the first start.
 
 Opening a file whose name is already in the Library never replaces an edited score: other music under the same name gets an entry of its own.
 
-If a project folder is in use, it receives an additional `.nxn` copy of each score. The Library does not depend on that folder.
+`File > Project folder…` chooses a folder that receives an additional `.nxn` copy of every score you edit, in a subfolder `nex-note-projects`. The same dialog changes the folder or stops using it. The Library does not depend on that folder. Browsers may ask you to allow access again after a restart; Safari, Firefox and the iPad app cannot write into a folder.
 
 ## Export and Save
 
 | Feature | Result |
 | --- | --- |
-| Save as library score | Stores the current score in the local library. |
+| Save (`Cmd/Ctrl+S`) | Stores the current score in the local library. In the Mac and Linux app it also writes the file chosen with Save As. |
+| Save As (`Cmd/Ctrl+Shift+S`) | Mac and Linux app: asks for a name, a folder and a format (`.musicxml`, `.mxl`, `.nxn`) and writes the file. Browser and iPad: stores a copy under a new name in the Library. |
 | Save project `.nxn` | Downloads an editable nex-note project. |
 | Export compressed MusicXML | Downloads `.mxl`. |
 | Export ABC notation | Downloads `.abc` using MuseScore CLI or fallback exporter. |

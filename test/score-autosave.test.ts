@@ -26,15 +26,16 @@ test('saved is reported after the write has finished, not before', async () => {
   assert.deepEqual(states, ['unsaved', 'saving', 'saved']);
 });
 
-test('steady editing is written again and again, never more often than the gap allows', async () => {
+test('steady editing is written again and again, never more often than the gap allows', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const written: string[] = [];
   const { saver } = autosave(async (snapshot) => { written.push(snapshot.xml); });
   for (let index = 0; index < 20; index += 1) {
     saver.offer(snap('a', String(index)));
-    await wait(10);
+    t.mock.timers.tick(10);
   }
-  assert.equal(written[0], '0');
-  assert.ok(written.length >= 3 && written.length <= 6, `written ${written.length} times during 200 ms of edits`);
+  // Every 50 ms the state of that moment: 200 ms of edits, one every 10 ms.
+  assert.deepEqual(written, ['0', '5', '10', '15']);
   saver.dispose();
 });
 

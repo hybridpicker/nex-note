@@ -10,6 +10,12 @@ import { createIndexedDbScoreStore, type ScoreStore } from '@/lib/score-store';
  * rejects when it has not, so nothing may be called saved before that.
  */
 
+export interface LibraryScoreFile {
+  id: string;
+  name: string;
+  format: string;
+}
+
 export interface LibraryScore {
   id: string;
   name: string;
@@ -27,6 +33,10 @@ export interface LibraryScore {
   measures: number;
   parts: number;
   favorite: boolean;
+  /** The file of the desktop app that Save writes to, chosen with Save As. */
+  file?: LibraryScoreFile;
+  /** Set while the entry is in the trash. */
+  trashedAt?: number;
   createdAt: number;
   updatedAt: number;
   lastOpenedAt: number;
@@ -39,6 +49,7 @@ export interface SaveLibraryScoreInput {
   nativeName?: string | null;
   format?: string;
   favorite?: boolean;
+  file?: LibraryScoreFile;
 }
 
 const KEY = 'nex-note:score-library';
@@ -143,7 +154,15 @@ function summarizeXml(xml: string) {
 }
 
 export function getLibraryScores(): LibraryScore[] {
-  return readList().sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+  return readList().filter((item) => !item.trashedAt).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+}
+
+export function getTrashedScores(): LibraryScore[] {
+  return readList().filter((item) => item.trashedAt).sort((a, b) => b.trashedAt! - a.trashedAt!);
+}
+
+export function getLibraryScore(id: string) {
+  return readList().find((item) => item.id === id) ?? null;
 }
 
 /** Called after every change of the list in this window. Returns the function that stops it. */
@@ -180,6 +199,7 @@ export async function saveLibraryScore(input: SaveLibraryScoreInput): Promise<Li
     format: input.format?.toLowerCase() ?? getFormatFromName(input.name, existing?.format),
     ...summarizeXml(input.xml),
     favorite: input.favorite ?? existing?.favorite ?? false,
+    ...((input.file ?? existing?.file) ? { file: input.file ?? existing?.file } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     lastOpenedAt: now,
@@ -229,6 +249,33 @@ export function hydrateLibrary(): Promise<void> {
   return hydration;
 }
 
+/**
+ * Add scores another library of this device held. Nothing that is already here changes: the same music
+ * under the same name is skipped, and an id that is taken gets a new one. Returns how many were added.
+ */
+export async function addFormerLibrary(raw: unknown): Promise<number> {
+  await hydrateLibrary();
+  const scoreStore = getStore();
+  if (!scoreStore) return 0;
+  const signature = (name: string, contentHash?: string) => `${contentHash}\n${name}`;
+  const known = readList();
+  const ids = new Set(known.map((item) => item.id));
+  const signatures = new Set(known.map((item) => signature(item.name, item.contentHash)));
+  const added: Array<{ entry: LibraryScore; xml: string }> = [];
+  for (const item of parseLibrary(JSON.stringify(raw ?? []))) {
+    const contentHash = hashScoreXml(item.xml);
+    if (!item.xml || signatures.has(signature(item.name, contentHash))) continue;
+    const id = ids.has(item.id) ? createRandomId() : item.id;
+    ids.add(id);
+    signatures.add(signature(item.name, contentHash));
+    added.push({ entry: { ...item, id, xml: '', contentHash }, xml: item.xml });
+  }
+  if (added.length === 0) return 0;
+  await scoreStore.write(added);
+  persistList([...readList(), ...added.map(({ entry }) => entry)]);
+  return added.length;
+}
+
 async function updateEntry(id: string, change: (entry: LibraryScore) => LibraryScore) {
   const items = readList();
   const existing = items.find((item) => item.id === id);
@@ -246,16 +293,22 @@ export function toggleLibraryFavorite(id: string) {
   return updateEntry(id, (entry) => ({ ...entry, favorite: !entry.favorite }));
 }
 
-export async function deleteLibraryScore(id: string) {
-  await getStore()?.remove([id]);
-  persistList(readList().filter((item) => item.id !== id));
+export function setLibraryScoreFile(id: string, file: LibraryScoreFile) {
+  return updateEntry(id, (entry) => ({ ...entry, file }));
 }
 
-export async function clearLibraryScores() {
-  if (!canUseStorage()) return;
-  const scoreStore = getStore();
-  if (scoreStore) await scoreStore.remove((await scoreStore.readEntries()).map((entry) => entry.id));
-  localStorage.removeItem(KEY);
-  unsavedList = null;
-  for (const listener of listeners) listener();
+/** Into the trash or back. The music stays; saving a score that is in the trash brings it back too. */
+export async function setLibraryScoresTrashed(ids: string[], trashed: boolean) {
+  const wanted = new Set(ids);
+  const trashedAt = trashed ? Date.now() : undefined;
+  const next = readList().map((item) => (wanted.has(item.id) ? { ...item, trashedAt } : item));
+  await getStore()?.writeEntries(next.filter((item) => wanted.has(item.id) && !item.xml));
+  persistList(next);
+}
+
+/** Delete for good. Only from the trash, after the user has said so. */
+export async function deleteLibraryScores(ids: string[]) {
+  const gone = new Set(ids);
+  await getStore()?.remove(ids);
+  persistList(readList().filter((item) => !gone.has(item.id)));
 }

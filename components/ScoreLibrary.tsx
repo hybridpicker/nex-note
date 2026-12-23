@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  clearLibraryScores,
-  deleteLibraryScore,
+  deleteLibraryScores,
   getLibraryScores,
+  getTrashedScores,
   hydrateLibrary,
   readLibraryScoreXml,
+  setLibraryScoresTrashed,
   subscribeToLibrary,
   toggleLibraryFavorite,
   type LibraryScore,
 } from '@/lib/score-library';
+import { useAppDialog } from '@/components/AppDialog';
 import { useI18n } from '@/lib/i18n';
 
 interface Props {
@@ -114,14 +116,20 @@ export function buildEmbeddedScorePreviewUrl(score: LibraryScore, scoreDataUrl: 
 
 export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScore }: Props) {
   const { t } = useI18n();
+  const { ask, dialog } = useAppDialog();
   const [items, setItems] = useState<LibraryScore[]>([]);
+  const [trashed, setTrashed] = useState<LibraryScore[]>([]);
+  const [showTrash, setShowTrash] = useState(false);
   const [query, setQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [activeItemId, setActiveItemId] = useState<string | null>(currentScoreId ?? null);
   const [openingItemId, setOpeningItemId] = useState<string | null>(null);
 
   useEffect(() => {
-    const refresh = () => setItems(getLibraryScores());
+    const refresh = () => {
+      setItems(getLibraryScores());
+      setTrashed(getTrashedScores());
+    };
     refresh();
     const unsubscribe = subscribeToLibrary(refresh);
     void hydrateLibrary().then(refresh, () => {});
@@ -175,10 +183,30 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
   }
 
   function handleDelete(id: string) {
-    void deleteLibraryScore(id);
+    void setLibraryScoresTrashed([id], true);
     if (activeItemId === id) {
       setActiveItemId(currentScoreId && currentScoreId !== id ? currentScoreId : null);
     }
+  }
+
+  async function handleMoveAll() {
+    const answer = await ask({
+      title: t('trash.moveAllTitle', { count: items.length }),
+      body: t('trash.moveAllBody'),
+      actions: [{ id: 'cancel', label: t('dialog.cancel') }, { id: 'move', label: t('trash.moveAll'), kind: 'primary' }],
+    });
+    if (answer) await setLibraryScoresTrashed(items.map((item) => item.id), true);
+  }
+
+  async function handleDeleteForGood(entries: LibraryScore[]) {
+    const answer = await ask({
+      title: entries.length === 1
+        ? t('trash.deleteTitle', { name: entries[0].name })
+        : t('trash.emptyTitle', { count: entries.length }),
+      body: t('trash.deleteBody'),
+      actions: [{ id: 'delete', label: t('trash.delete'), kind: 'danger' }, { id: 'cancel', label: t('dialog.cancel') }],
+    });
+    if (answer) await deleteLibraryScores(entries.map((entry) => entry.id));
   }
 
   async function handleOpenScore(item: LibraryScore) {
@@ -193,6 +221,56 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
     }
   }
 
+  if (showTrash) {
+    return (
+      <div className={`rounded-xl border border-nex-border bg-white ${dense ? 'p-4' : 'p-5'}`} data-testid="library-trash">
+        {dialog}
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold text-nex-ink">{t('trash.title')}</h3>
+          <button type="button" onClick={() => setShowTrash(false)} className="text-xs font-medium text-nex-accent hover:underline">
+            {t('trash.back')}
+          </button>
+        </div>
+        {trashed.length === 0 && <p className="mt-4 text-sm text-slate-500">{t('trash.empty')}</p>}
+        <ul className="mt-4 divide-y divide-nex-border">
+          {trashed.map((item) => (
+            <li key={item.id} className="py-3">
+              <p className="truncate text-sm font-semibold text-nex-ink" title={item.name}>{item.name}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{formatRelativeTime(item.trashedAt ?? item.updatedAt, t)}</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { void setLibraryScoresTrashed([item.id], false); }}
+                  className="rounded-lg bg-nex-accent px-3 py-2 text-xs font-semibold text-white"
+                >
+                  {t('trash.restore')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handleDeleteForGood([item]); }}
+                  className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                >
+                  {t('trash.delete')}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {trashed.length > 1 && (
+          <button type="button" onClick={() => { void handleDeleteForGood(trashed); }} className="mt-3 text-xs font-medium text-red-700 hover:underline">
+            {t('trash.emptyAction')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const trashButton = trashed.length > 0 && (
+    <button type="button" onClick={() => setShowTrash(true)} className="text-xs font-medium text-slate-600 transition-colors hover:text-nex-accent">
+      {t('trash.show', { count: trashed.length })}
+    </button>
+  );
+
   if (items.length === 0) {
     return (
       <div className="rounded-3xl border border-dashed border-gray-200 bg-white/80 p-6 text-center">
@@ -200,25 +278,29 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
         <p className="mt-2 text-xs leading-5 text-gray-500">
           {t('library.emptyDescription')}
         </p>
+        {trashButton && <div className="mt-3">{trashButton}</div>}
       </div>
     );
   }
 
   return (
     <div className={`rounded-3xl border border-gray-200 bg-white ${dense ? 'p-4' : 'p-5'}`}>
+      {dialog}
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-gray-400">{t('library.title')}</p>
           <h3 className="mt-1 text-lg font-semibold text-gray-900">{t('library.heading')}</h3>
         </div>
-        <button
-          onClick={() => {
-            void clearLibraryScores();
-          }}
-          className="text-xs text-gray-400 transition-colors hover:text-gray-700"
-        >
-          {t('library.clearAll')}
-        </button>
+        <div className="flex flex-col items-end gap-2">
+          {trashButton}
+          <button
+            type="button"
+            onClick={() => { void handleMoveAll(); }}
+            className="text-xs text-slate-500 transition-colors hover:text-slate-800"
+          >
+            {t('library.clearAll')}
+          </button>
+        </div>
       </div>
 
       <div className={`grid gap-2 ${dense ? 'mt-4 grid-cols-2' : 'mt-5 grid-cols-4'}`}>

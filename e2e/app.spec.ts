@@ -1016,14 +1016,19 @@ test('file menu supports keyboard navigation and skips unavailable commands @smo
   await expect(downloadMxl).toHaveAttribute('aria-disabled', 'true');
   await expect(downloadMxl).toContainText('Open or create a score first');
 
+  const projectFolder = page.getByRole('menuitem', { name: 'Project folder…' });
   await page.keyboard.press('ArrowDown');
   await expect(openFile).toBeFocused();
+
+  // Save, Save As and Save project need a score and are skipped.
+  await page.keyboard.press('ArrowDown');
+  await expect(projectFolder).toBeFocused();
 
   await page.keyboard.press('ArrowDown');
   await expect(newFile).toBeFocused();
 
   await page.keyboard.press('End');
-  await expect(openFile).toBeFocused();
+  await expect(projectFolder).toBeFocused();
 
   await page.keyboard.press('Home');
   await expect(newFile).toBeFocused();
@@ -1251,11 +1256,10 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   }
   await bootWithScore(page);
 
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('Save as');
-    await dialog.accept('renamed-score');
-  });
   await page.getByTitle('Save as').click();
+  const saveAs = page.getByRole('dialog', { name: 'Save as' });
+  await saveAs.getByLabel('Name').fill('renamed-score');
+  await saveAs.getByRole('button', { name: 'Save', exact: true }).click();
 
   const appFrame = page.mainFrame();
   const appHeader = appFrame.locator('.nex-app-shell > header');

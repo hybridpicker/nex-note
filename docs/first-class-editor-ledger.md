@@ -9,9 +9,8 @@ change.
 
 ## Handoff (kept current after every iteration)
 
-Iteration 1 is done: the safety spec exists and the library stores every score in IndexedDB. Next:
-LW8 (reproduced), then LW4 to LW7, then the other instruments of Iteration 0 (corpus, triptych, page
-checks, baseline).
+Every LW row is fixed; gate 1 lacks only Save As on the iPad simulator. Next: the other instruments
+of Iteration 0 (corpus, triptych, page checks, baseline).
 
 ## Gates
 
@@ -47,11 +46,11 @@ diagnosis. Evidence labels:
 | LW1 | A score of 96 KB of MusicXML or more (about 45 bars of plain piano) cannot be kept in the library. Open a 48-bar piece, change a note, `Cmd/Ctrl+S` ("Saved … to the library"), change another note: the autosave 1.6 s later replaces the stored music with an empty text. After a reload the library says "Could not open … Reimport the original file" and the work is gone. Before the first `Cmd/Ctrl+S` nothing is stored at all. By the same line a score begun in the app is emptied when it grows past that size (code, not run). What keeps the work today is Save Project (.nxn), a download. `persistXml: … !shouldDeferImportPipeline(xml)` in `components/NexNoteApp.tsx`, `DEFERRED_IMPORT_XML_BYTES` | app. **Fixed:** `e2e/work-is-safe.spec.ts` (100 KB and 2 MB, failed before: "Could not open"), `test/user-visible-storage.test.ts` | fixed |
 | LW2 | When browser storage is full, `persistLibrary` in `lib/score-library.ts` empties the music of every entry, the old ones too, and the app still reports success. At a 5 MB limit the fourth score of 1.5 MB left all four at 0 characters | script. **Fixed:** safety spec "full localStorage…" (failed before), `test/user-visible-storage.test.ts`: a refused write rejects and leaves the stored music alone | fixed |
 | LW3 | The 31st score silently removes the one opened longest ago, a favourite included (`MAX_LIBRARY_ITEMS`) | code. **Fixed:** safety spec "forty scores…" (failed before: the first was gone) | fixed |
-| LW4 | Nothing marks a score as unsaved. Closing it (`handleCloseScore`), opening another and quitting ask nothing and drop what the autosave has not written yet: up to about 3 s of edits, or everything where LW1 applies. No recovery after a crash | code | open |
-| LW5 | The Mac app has no way to write a score file from Save or Save As: `electron/main.cjs` writes PDFs only, Save goes to the same library, and Save As calls `window.prompt` (`handleSaveAs`), which throws "prompt() is not supported." in Electron 45.4.1. So Save As cannot work there; not tried in the packaged app itself | code; script for `prompt` | open |
-| LW6 | The `.nxn` project folder, the only complete automatic storage, cannot be chosen: nothing in the product calls `chooseNxnProjectDirectoryHandle` (`lib/nxn-project-directory.ts`), although `docs/user-manual.en.md` describes the dialog. On the iPad the browser function behind it, `showDirectoryPicker`, does not exist | code | open |
-| LW7 | "Clear all" in the library deletes every score on one click, without a question or Undo; "Remove" does the same for one score | code | open |
-| LW8 | The packaged app starts its server on a random free port (`findOpenPort` in `electron/main.cjs`). Browser storage belongs to one origin, port included, so every start of the Mac and Linux app begins with an empty library, and with default settings | script: two starts of the repository's Electron on random ports, the second read `null` | reproduced |
+| LW4 | Nothing marks a score as unsaved. Closing it (`handleCloseScore`), opening another and quitting ask nothing and drop what the autosave has not written yet: up to about 3 s of edits, or everything where LW1 applies. No recovery after a crash | code. **Fixed:** every way out writes first and asks only when that fails (`mayLeaveScore`, `electron/close-guard.cjs`, `components/AppDialog.tsx`). Safety specs: "an edit that could not be stored…", "…quitting asks…", SIGKILL | fixed |
+| LW5 | The Mac app has no way to write a score file from Save or Save As: `electron/main.cjs` writes PDFs only, Save goes to the same library, and Save As calls `window.prompt` (`handleSaveAs`), which throws "prompt() is not supported." in Electron 45.4.1. So Save As cannot work there; not tried in the packaged app itself | code; script for `prompt`. **Fixed:** `electron/score-files.cjs`; safety spec "Save As writes a file, Save writes it again…" | fixed |
+| LW6 | The `.nxn` project folder, the only complete automatic storage, cannot be chosen: nothing in the product calls `chooseNxnProjectDirectoryHandle` (`lib/nxn-project-directory.ts`), although `docs/user-manual.en.md` describes the dialog. On the iPad the browser function behind it, `showDirectoryPicker`, does not exist | code. **Fixed:** `File > Project folder…`. The folder dialog itself is a system dialog and was not driven by a test | fixed |
+| LW7 | "Clear all" in the library deletes every score on one click, without a question or Undo; "Remove" does the same for one score | code. **Fixed:** trash with Restore; safety spec "a removed score comes back from the trash…" | fixed |
+| LW8 | The packaged app starts its server on a random free port (`findOpenPort` in `electron/main.cjs`). Browser storage belongs to one origin, port included, so every start of the Mac and Linux app begins with an empty library, and with default settings | script: two starts of the repository's Electron on random ports, the second read `null`. **Fixed:** fixed ports (`electron/app-origin.cjs`: 27417 Release, 27418 Developer App); libraries of former ports come back once (`electron/library-rescue.cjs`). `e2e/work-is-safe-electron.spec.ts` (restart, SIGKILL, former library), `test/electron-library-rescue.test.ts` | fixed |
 | LW9 | Opening a file whose name is already in the library replaced the entry of that name, edits included (`findExistingScore` matched by name) | code. **Fixed:** `test/user-visible-storage.test.ts` "opening another score under a taken name…". The same music under the same name is still one entry | fixed |
 | LW10 | While a large score is drawn the page stands still, timers included; an edit made just before was not written until the drawing ended (2 MB: still missing 4 s later) | safety spec, 2 MB case on the first version of the new store. **Fixed:** the write is handed to the browser before the drawing starts, with an explicit `commit()` | fixed |
 
@@ -166,8 +165,15 @@ Built:
   e2e/work-is-safe.spec.ts --workers=3 --fully-parallel` (about one minute). It is one Playwright run
   with several workers, so the rule on port 3101 holds. `e2e/app.spec.ts`, `e2e/embed.spec.ts` and the
   safety spec together take under three minutes that way.
+- **Safety spec for the desktop app** `e2e/work-is-safe-electron.spec.ts`: starts the checkout as the
+  packaged app does (`NEX_NOTE_ELECTRON_STANDALONE=1`, port from `NEX_NOTE_APP_PORT`, profile in a
+  temporary folder). Needs `npm run build`; `--workers=3`, about 35 seconds.
 - **Unit tests in shards**: `npx tsx --test --test-shard=1/4 test/**/*.test.ts` to `4/4` side by side
   take about one minute together.
+
+Known to fail only on an overloaded machine (load far above the number of cores), each passes alone:
+`test/playback-scheduler.test.ts` "starting from a note keeps the AudioContext…" (reads a running
+clock) and pointer cases of `e2e/app.spec.ts` (:2595, :3179; time limits). Unchanged by this loop.
 
 What the first day taught, so that it need not be found out again:
 
@@ -240,6 +246,10 @@ One line per change the owner may want to revert.
 
 - The library has no limit of 30 scores any more, and opening a file under a taken name makes a second entry.
 - Between 1200 and 1600 px the header shows icons without labels, so that the name of the score is readable. A dot beside the name shows whether the score is saved.
+- The desktop app serves itself at a fixed port. If another program holds that port, the app waits six seconds and then asks to try again or quit, instead of opening with an empty library.
+- "Unsaved edits" in gate 1 means edits the library could not store: every way out writes first and asks only when that fails. A question after every edit would ask about work that is safe.
+- "Remove" and "Clear all" in the library move scores to a trash.
+- Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 
 ## Assertion changes
@@ -247,6 +257,8 @@ One line per change the owner may want to revert.
 Test, old assertion, new assertion, reason.
 
 - `test/user-visible-storage.test.ts` "library stores native .nxn metadata without putting the project payload in localStorage" and "library read migration strips legacy native project payloads and xml bodies": both asserted that the music of such entries is dropped (`xml === ''` with no other copy). Replaced by "the store keeps the complete music, the list in localStorage holds none" and "entries of older versions move into the store with their music": the pinned behaviour was the loss itself.
+- `test/user-visible-components.test.ts` "ScoreLibrary filters…": "Clear all" now asks first; the test answers. `e2e/app.spec.ts` "file lifecycle…": Save As is a dialog of the app, not `window.prompt`.
+- `e2e/app.spec.ts` "file menu supports keyboard navigation…": "Project folder…" is a third entry that works without a score; the arrow keys and End reach it.
 - `e2e/app.spec.ts` "assistant workflow…": the Save button of the preset form is looked up beside its field. On this machine the AI connection card shows a second Save button; the test failed on the unchanged commit too.
 
 ## Iteration log
@@ -254,3 +266,5 @@ Test, old assertion, new assertion, reason.
 | # | Date | Row | What changed | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-23 | LW1, LW2, LW3, LW9, LW10 | Music in IndexedDB through one write path (`lib/score-store.ts`, `lib/score-library.ts`, `lib/score-autosave.ts`), migration of old entries, save state beside the name. One commit for five rows: they are one store | Safety spec: 5 of 6 cases failed before, all pass; `e2e/app.spec.ts` and `e2e/embed.spec.ts` pass with it (82); unit tests, build | this commit |
+| 2 | 2026-12-23 | LW8 | Fixed port per app instead of a random one; scores stranded at former ports are read from the profile (own LevelDB reader, no dependency) and added to the library once | Electron: restart, kill and rescue pass (3), unit tests | this commit |
+| 3 | 2026-12-23 | LW4, LW5, LW6, LW7 | One leave check for close, open, new, part and quit; score files through the native dialog; project folder in the File menu; trash. Committed with iteration 2 | Safety specs 14 of 14 in browser and Electron, unit tests, build | this commit |

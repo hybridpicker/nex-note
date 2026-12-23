@@ -1829,6 +1829,10 @@ test('ScoreLibrary filters, favorites, opens, removes, and clears saved scores',
   await act(async () => {
     root.findAllByType('button').find((button) => button.children.includes('Clear all'))?.props.onClick();
   });
+  assert.equal(root.findAll((node) => node.children?.includes?.('No scores in the library yet')).length, 0, 'a question comes first');
+  await act(async () => {
+    root.findAllByType('button').find((button) => button.children.includes('Move to trash'))?.props.onClick();
+  });
   assert.ok(root.findAll((node) => node.children?.includes?.('No scores in the library yet')).length > 0);
 
   await act(async () => {

@@ -90,6 +90,37 @@ contextBridge.exposeInMainWorld('nexNoteElectron', {
   readUserTemplateSample(payload) {
     return ipcRenderer.invoke('nex-note:read-user-template-sample', payload);
   },
+  formerLibraries() {
+    return ipcRenderer.invoke('nex-note:former-libraries');
+  },
+  formerLibrariesStored() {
+    return ipcRenderer.invoke('nex-note:former-libraries-stored');
+  },
+  onCloseRequest(callback) {
+    if (typeof callback !== 'function') return () => {};
+    const listener = async (_event, id) => {
+      ipcRenderer.send('nex-note:close-seen', id);
+      let close = false;
+      try {
+        close = (await callback()) === true;
+      } finally {
+        ipcRenderer.send('nex-note:close-answer', { id, close });
+      }
+    };
+    ipcRenderer.on('nex-note:close-request', listener);
+    ipcRenderer.send('nex-note:close-guard-ready');
+    return () => ipcRenderer.removeListener('nex-note:close-request', listener);
+  },
+  chooseScoreFile(payload) {
+    return ipcRenderer.invoke('nex-note:choose-score-file', {
+      suggestedName: String(payload?.suggestedName || 'score'),
+      format: String(payload?.format || ''),
+      fileId: String(payload?.fileId || ''),
+    });
+  },
+  writeScoreFile(fileId, data) {
+    return ipcRenderer.invoke('nex-note:write-score-file', { fileId: String(fileId), data });
+  },
   exportPdf(suggestedName) {
     return ipcRenderer.invoke('nex-note:export-pdf', { suggestedName: String(suggestedName || 'score') });
   },

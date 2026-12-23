@@ -161,3 +161,74 @@ test('full localStorage loses neither the old scores nor the new one', async ({ 
   await openFromLibrary(page, 'older.musicxml');
   await expectMusic(page, pitches(older));
 });
+
+/** From here on the library cannot store anything, as on a full disk. */
+async function breakLibrary(page: Page) {
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  });
+}
+
+test('an edit that could not be stored is asked about before the score goes', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await openFile(page, 'unsaved.musicxml', pianoScoreOfSize(20 * KB));
+  await selectFirstNote(page);
+  await breakLibrary(page);
+  const edited = await editOnce(page);
+  await expect(page.getByTestId('save-state')).toHaveAttribute('data-save-state', 'failed');
+
+  const question = page.getByTestId('app-dialog');
+  await page.keyboard.press('Control+w');
+  await expect(question).toContainText('unsaved.musicxml');
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expectMusic(page, edited);
+
+  // Another file asks as well.
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'other.musicxml', mimeType: 'application/vnd.recordare.musicxml+xml', buffer: Buffer.from(pianoScoreOfSize(8 * KB, 4)),
+  });
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expectMusic(page, edited);
+
+  await page.keyboard.press('Control+w');
+  const download = page.waitForEvent('download');
+  await question.getByRole('button', { name: 'Save as file' }).click();
+  const stream = await (await download).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk as Buffer));
+  expect(pitches(Buffer.concat(chunks).toString('utf8'))).toBe(edited);
+  await expect.poll(async () => (await state(page))?.xml ?? '').toBe('');
+});
+
+test('a stored score closes without a question', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'stored.musicxml', pianoScoreOfSize(20 * KB));
+  await selectFirstNote(page);
+  const edited = await editOnce(page);
+  await page.keyboard.press('Control+w');
+  await expect.poll(async () => (await state(page))?.xml ?? '').toBe('');
+  await expect(page.getByTestId('app-dialog')).toHaveCount(0);
+  await openFromLibrary(page, 'stored.musicxml');
+  await expectMusic(page, edited);
+});
+
+test('a removed score comes back from the trash, and nothing is deleted without a question', async ({ page }) => {
+  await openApp(page);
+  const xml = pianoScoreOfSize(8 * KB, 5);
+  await openFile(page, 'thrown.musicxml', xml);
+  await page.getByTitle('Library', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('button', { name: 'Trash (1)' }).click();
+  const trash = page.getByTestId('library-trash');
+  await trash.getByRole('button', { name: 'Delete for good' }).click();
+  await page.getByTestId('app-dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(trash).toContainText('thrown.musicxml');
+  await trash.getByRole('button', { name: 'Restore' }).click();
+  await trash.getByRole('button', { name: 'Back to the library' }).click();
+  await reload(page);
+  await openFromLibrary(page, 'thrown.musicxml');
+  await expectMusic(page, pitches(xml));
+});

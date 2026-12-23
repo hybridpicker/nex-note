@@ -52,6 +52,9 @@ import {
 } from '@/lib/bug-report-directory';
 import {
   formatNxnProjectDirectoryLabel,
+  chooseNxnProjectDirectoryHandle,
+  clearSavedNxnProjectDirectoryHandle,
+  ensureNxnProjectDirectoryPermission,
   getSavedNxnProjectDirectoryHandle,
   hasNxnProjectDirectoryPermission,
   readNxnProjectFile,
@@ -80,13 +83,18 @@ import { useScoreDocument, type ScoreDocumentSelectionAnchor } from '@/hooks/use
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { buildExtractedPartFilename, extractPartMusicXml } from '@/lib/part-extraction';
 import {
+  addFormerLibrary,
+  getLibraryScore,
   hydrateLibrary,
   readLibraryScoreXml,
   resolveLibraryScoreId,
   saveLibraryScore,
+  setLibraryScoreFile,
   touchLibraryScore,
   type LibraryScore,
+  type LibraryScoreFile,
 } from '@/lib/score-library';
+import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
@@ -172,6 +180,13 @@ type NexNoteElectronApi = {
     filename: string;
   }) => Promise<ArrayBuffer | Uint8Array>;
   performNativeEditCommand: (command: NativeEditCommand) => Promise<void>;
+  onCloseRequest?: (callback: () => Promise<boolean>) => () => void;
+  chooseScoreFile?: (request: { suggestedName: string; format?: string; fileId?: string }) => Promise<
+    { ok: true; fileId: string; name: string; format: string } | { ok: false; reason: string }
+  >;
+  writeScoreFile?: (fileId: string, data: string | Uint8Array) => Promise<{ ok: boolean; reason?: string }>;
+  formerLibraries?: () => Promise<unknown>;
+  formerLibrariesStored?: () => Promise<void>;
   exportPdf?: (suggestedName: string) => Promise<{ ok: boolean; reason?: string }>;
   updateMenuState: (state: {
     hasScore: boolean;
@@ -1690,6 +1705,129 @@ export default function Home({ searchParams }: HomeProps) {
     onStateChange: (state) => setSaveState(state),
   }));
 
+  const { ask, dialog: appDialog } = useAppDialog();
+
+  /** The open score in the format of a file the user chose. */
+  const buildScoreFile = useCallback(async (format: string): Promise<string | Uint8Array> => {
+    const open = openDocumentRef.current;
+    if (format === 'nxn' && open.coreDocument) {
+      const project = createNxnFile({ document: open.coreDocument, session: open.session, sourceMusicXml: open.sourceMusicXml || open.xml });
+      return JSON.stringify(project, null, 2);
+    }
+    if (format !== 'mxl') return open.xml;
+    const response = await fetch('/api/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ xml: open.xml, filename: 'score.mxl' }),
+    });
+    if (!response.ok) throw new Error('The compressed file could not be built.');
+    return new Uint8Array(await response.arrayBuffer());
+  }, []);
+
+  /** Desktop app: ask where to save and write the file. Null when the user cancels. */
+  const saveToChosenFile = useCallback(async (suggestedName: string, currentFile?: LibraryScoreFile) => {
+    const electron = getNexNoteElectronApi();
+    if (!electron?.chooseScoreFile || !electron.writeScoreFile) return null;
+    const chosen = await electron.chooseScoreFile({ suggestedName, format: currentFile?.format, fileId: currentFile?.id });
+    if (!chosen.ok) return null;
+    const result = await electron.writeScoreFile(chosen.fileId, await buildScoreFile(chosen.format));
+    if (!result.ok) throw new Error(t('saveAs.fileFailed', { name: chosen.name }));
+    return { id: chosen.fileId, name: chosen.name, format: chosen.format } satisfies LibraryScoreFile;
+  }, [buildScoreFile, t]);
+
+  /**
+   * Before the open score goes away: store what is not stored, and ask only when that fails.
+   * True when the score may go.
+   */
+  const mayLeaveScore = useCallback(async (): Promise<boolean> => {
+    if (await scoreAutosave.flush()) return true;
+    const identity = scoreIdentityRef.current;
+    // Music of a score that is closed already keeps being tried in the background.
+    if (!identity) return true;
+    const answer = await ask({
+      title: t('unsaved.title', { name: identity.name }),
+      body: t('unsaved.body'),
+      actions: [
+        { id: 'discard', label: t('unsaved.discard'), kind: 'danger' },
+        { id: 'cancel', label: t('dialog.cancel') },
+        { id: 'file', label: t('unsaved.file'), kind: 'primary' },
+      ],
+    });
+    if (!answer) return false;
+    if (answer.action === 'file') {
+      if (getNexNoteElectronApi()?.chooseScoreFile) {
+        try {
+          if (!(await saveToChosenFile(identity.name))) return false;
+        } catch (error) {
+          setImportError(error instanceof Error ? error.message : String(error));
+          return false;
+        }
+      } else {
+        const music = new Blob([openDocumentRef.current.xml], { type: 'application/vnd.recordare.musicxml+xml' });
+        const url = URL.createObjectURL(music);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${identity.name.replace(/\.[^.]+$/, '')}.musicxml`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+    }
+    scoreAutosave.discard(identity.id);
+    return true;
+  }, [ask, saveToChosenFile, scoreAutosave, t]);
+  const mayLeaveScoreRef = useRef(mayLeaveScore);
+  mayLeaveScoreRef.current = mayLeaveScore;
+
+  useEffect(() => {
+    if (embedConfig.enabled) return;
+    const electron = getNexNoteElectronApi();
+    if (electron?.onCloseRequest) return electron.onCloseRequest(() => mayLeaveScoreRef.current());
+    // A browser asks with a text of its own, and only when the last write has failed: a write that is
+    // under way finishes without the page.
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const failed = scoreAutosave.state === 'failed';
+      void scoreAutosave.flush();
+      if (failed) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [embedConfig.enabled, scoreAutosave]);
+
+  const handleProjectFolder = useCallback(async () => {
+    const cancel = { id: 'cancel', label: t('dialog.cancel') };
+    if (!supportsNxnProjectDirectoryStorage()) {
+      await ask({ title: t('projectFolder.title'), body: t('projectFolder.unsupported'), actions: [{ ...cancel, kind: 'primary' }] });
+      return;
+    }
+    const saved = nxnProjectDirectoryRef.current;
+    const allowed = saved ? await hasNxnProjectDirectoryPermission(saved).catch(() => false) : false;
+    const name = formatNxnProjectDirectoryLabel(saved);
+    const answer = await ask({
+      title: t('projectFolder.title'),
+      body: !saved ? t('projectFolder.none') : t(allowed ? 'projectFolder.current' : 'projectFolder.reconnect', { name }),
+      actions: [
+        cancel,
+        ...(saved ? [{ id: 'stop', label: t('projectFolder.stop') }] : []),
+        { id: 'choose', label: t('projectFolder.choose'), kind: saved && !allowed ? 'plain' as const : 'primary' as const },
+        ...(saved && !allowed ? [{ id: 'allow', label: t('projectFolder.allow'), kind: 'primary' as const }] : []),
+      ],
+    });
+    if (!answer) return;
+    try {
+      let handle: FileSystemDirectoryHandle | null = null;
+      if (answer.action === 'stop') await clearSavedNxnProjectDirectoryHandle();
+      else if (answer.action === 'allow') handle = saved && await ensureNxnProjectDirectoryPermission(saved) ? saved : null;
+      else handle = await chooseNxnProjectDirectoryHandle();
+      if (!handle && answer.action !== 'stop') return;
+      nxnProjectDirectoryRef.current = handle;
+      setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(handle));
+      setNativeProjectCacheEnabled(Boolean(handle));
+    } catch (error) {
+      // Closing the folder dialog is an answer, not an error.
+      if ((error as { name?: string })?.name !== 'AbortError') setImportError(t('projectFolder.failed'));
+    }
+  }, [ask, t]);
+
   offerToLibraryRef.current = (music) => {
     // While another score is being loaded the identity is null; the load offers its music itself.
     if (music && scoreIdentityRef.current) scoreAutosave.offer({ ...scoreIdentityRef.current, xml: music });
@@ -1697,7 +1835,13 @@ export default function Home({ searchParams }: HomeProps) {
 
   useEffect(() => {
     if (embedConfig.enabled) return;
-    void hydrateLibrary().catch((error) => {
+    void (async () => {
+      await hydrateLibrary();
+      const electron = getNexNoteElectronApi();
+      if (!electron?.formerLibraries) return;
+      await addFormerLibrary(await electron.formerLibraries());
+      await electron.formerLibrariesStored?.();
+    })().catch((error) => {
       console.error('The score library could not be read:', error);
     });
   }, [embedConfig.enabled]);
@@ -2025,7 +2169,8 @@ export default function Home({ searchParams }: HomeProps) {
     handleOpenNewScoreDialog('templates');
   }, [handleOpenNewScoreDialog]);
 
-  const handleCreateNewScore = useCallback((draft: NewScoreDraft) => {
+  const handleCreateNewScore = useCallback(async (draft: NewScoreDraft) => {
+    if (!(await mayLeaveScore())) return;
     const xml = createNewScoreXml(draft);
     handleXmlFileLoaded(xml, buildNewScoreFilename(draft.title));
     setPrintView(false);
@@ -2033,13 +2178,13 @@ export default function Home({ searchParams }: HomeProps) {
     setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed);
     setSidebarCollapsed(initialWorkspaceCollapsed);
     setNewScoreDialogOpen(false);
-  }, [handleXmlFileLoaded, initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed]);
+  }, [handleXmlFileLoaded, initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, mayLeaveScore]);
 
   const handleStartBlankScore = useCallback(() => {
     const draft = createDefaultNewScoreDraft();
     draft.instrumentIds = ['piano'];
     setPendingAutoNoteInput(true);
-    handleCreateNewScore(draft);
+    void handleCreateNewScore(draft);
   }, [handleCreateNewScore]);
 
   useEffect(() => {
@@ -2071,6 +2216,7 @@ export default function Home({ searchParams }: HomeProps) {
     const files = isMultiImageImport ? sortScoreImagePages(receivedFiles) : receivedFiles;
     const file = files[0];
     if (!file) return;
+    if (!(await mayLeaveScore())) return;
 
     const originalFilename = isMultiImageImport ? getBrowserImageBatchName(files) : file.name;
     const originalSize = totalFileSize(files);
@@ -2302,7 +2448,7 @@ export default function Home({ searchParams }: HomeProps) {
     } finally {
       setImportStatus('');
     }
-  }, [aiProviderRequestSettings, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, ollamaModel, polishImportedScore, provider, t]);
+  }, [aiProviderRequestSettings, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, mayLeaveScore, ollamaModel, polishImportedScore, provider, t]);
 
   const handleSelectedFile = useCallback(async (file: File) => {
     await handleSelectedFiles([file]);
@@ -2350,6 +2496,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [handleSelectedFiles]);
 
   const handleLibraryOpen = useCallback(async (score: LibraryScore) => {
+    if (!(await mayLeaveScore())) return;
     setScoreOpenStatus(`${t('library.opening')} ${score.name}…`);
     await waitForUiPaint();
     let storedXml: string | null = null;
@@ -2402,10 +2549,10 @@ export default function Home({ searchParams }: HomeProps) {
       filename: score.name,
       format: score.nativeName ? 'nxn' : 'xml',
     });
-  }, [initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadFromNxn, loadXml, stop, t]);
+  }, [initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadFromNxn, loadXml, mayLeaveScore, stop, t]);
 
-  const handleOpenExtractedPart = useCallback((partId: string, partName: string) => {
-    if (!xml) return;
+  const handleOpenExtractedPart = useCallback(async (partId: string, partName: string) => {
+    if (!xml || !(await mayLeaveScore())) return;
     const extractedXml = extractPartMusicXml(xml, partId);
     const extractedName = buildExtractedPartFilename(filename || 'score.musicxml', partName);
     handleXmlFileLoaded(extractedXml, extractedName);
@@ -2415,7 +2562,7 @@ export default function Home({ searchParams }: HomeProps) {
       partName,
       extractedName,
     });
-  }, [filename, handleXmlFileLoaded, xml]);
+  }, [filename, handleXmlFileLoaded, mayLeaveScore, xml]);
 
   const handlePrintViewToggle = useCallback(() => {
     setPrintReadyXml(null);
@@ -2490,30 +2637,63 @@ export default function Home({ searchParams }: HomeProps) {
     if (!written) return;
     setImportError('');
     addRecentFile(name, measureXmlBytes(xml), { libraryScoreId: id, importedName: name });
+    const file = getLibraryScore(id)?.file;
+    const electron = getNexNoteElectronApi();
+    if (file && electron?.writeScoreFile) {
+      const result = await electron.writeScoreFile(file.id, await buildScoreFile(file.format)).catch(() => ({ ok: false }));
+      if (!result.ok) {
+        setImportError(t('saveAs.fileFailed', { name: file.name }));
+        return;
+      }
+      setScoreOpenStatus(t('saveAs.saved', { name: file.name }));
+      window.setTimeout(() => setScoreOpenStatus(''), 1200);
+      return;
+    }
     const directory = nativeProjectCacheEnabled ? nxnProjectDirectoryRef.current : null;
     setScoreOpenStatus(directory
       ? `Saved ${buildNxnFilename(name)} in ${formatNxnProjectDirectoryLabel(directory)}.`
       : `Saved ${name} to the library.`);
     window.setTimeout(() => setScoreOpenStatus(''), 1200);
-  }, [currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, xml]);
+  }, [buildScoreFile, currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, t, xml]);
 
   const handleSaveAs = useCallback(async () => {
     if (!xml) return;
 
     const currentBaseName = filename.replace(/\.[^.]+$/, '') || 'score';
-    const nextName = window.prompt(t('app.saveAs'), currentBaseName);
-    if (!nextName) return;
-
-    const trimmedName = nextName.trim();
-    if (!trimmedName) return;
+    let file: LibraryScoreFile | null = null;
+    let trimmedName: string;
+    if (getNexNoteElectronApi()?.chooseScoreFile) {
+      try {
+        file = await saveToChosenFile(currentBaseName, currentScoreId ? getLibraryScore(currentScoreId)?.file : undefined);
+      } catch (error) {
+        setImportError(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      if (!file) return;
+      trimmedName = file.name;
+    } else {
+      const answer = await ask({
+        title: t('app.saveAs'),
+        input: { label: t('saveAs.name'), value: currentBaseName },
+        actions: [
+          { id: 'cancel', label: t('dialog.cancel') },
+          { id: 'save', label: t('saveAs.save'), kind: 'primary' },
+        ],
+      });
+      if (!answer?.value) return;
+      trimmedName = answer.value;
+    }
 
     const extension = isNxnFilename(filename)
       ? '.musicxml'
       : (filename.match(/\.[^.]+$/)?.[0] ?? '.musicxml');
     const normalizedName = /\.[^.]+$/.test(trimmedName) ? trimmedName : `${trimmedName}${extension}`;
-    const saved = { id: createRandomId(), name: normalizedName };
+    // The same file again is the same score; anything else is a copy with an entry of its own.
+    const sameFile = file && currentScoreId && getLibraryScore(currentScoreId)?.file?.id === file.id;
+    const saved = { id: sameFile ? currentScoreId : createRandomId(), name: normalizedName };
     scoreAutosave.offer({ ...saved, xml });
     if (!(await scoreAutosave.flush())) return;
+    if (file) await setLibraryScoreFile(saved.id, file);
 
     startTransition(() => {
       setFilename(saved.name);
@@ -2525,10 +2705,10 @@ export default function Home({ searchParams }: HomeProps) {
       nextFilename: saved.name,
       scoreId: saved.id,
     });
-  }, [filename, scoreAutosave, t, xml]);
+  }, [ask, currentScoreId, filename, saveToChosenFile, scoreAutosave, t, xml]);
 
-  const handleCloseScore = useCallback(() => {
-    if (!xml) return;
+  const handleCloseScore = useCallback(async () => {
+    if (!xml || !(await mayLeaveScore())) return;
 
     stop();
     scoreIdentityRef.current = null;
@@ -2556,7 +2736,7 @@ export default function Home({ searchParams }: HomeProps) {
       filename,
       scoreId: currentScoreId,
     });
-  }, [clearSelection, currentScoreId, filename, reset, stop, xml]);
+  }, [clearSelection, currentScoreId, filename, mayLeaveScore, reset, stop, xml]);
 
   const handleSaveProject = useCallback(() => {
     if (!coreDocument) return;
@@ -3564,6 +3744,9 @@ export default function Home({ searchParams }: HomeProps) {
         case 'file:exportPracticePack':
           void handleDownloadPracticePack();
           break;
+        case 'file:projectFolder':
+          void handleProjectFolder();
+          break;
         case 'file:closeScore':
           handleCloseScore();
           break;
@@ -3822,6 +4005,13 @@ export default function Home({ searchParams }: HomeProps) {
         disabled: !coreDocument,
         disabledReason: !coreDocument ? coreScoreRequired : undefined,
         onRun: handleSaveProject,
+      },
+      {
+        id: 'project-folder',
+        title: t('projectFolder.menu'),
+        description: t('projectFolder.none'),
+        group: t('command.group.file'),
+        onRun: () => { void handleProjectFolder(); },
       },
       {
         id: 'close-score',
@@ -4662,6 +4852,11 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: handleSaveProject,
       },
       {
+        id: 'project-folder',
+        label: t('projectFolder.menu'),
+        onRun: handleProjectFolder,
+      },
+      {
         id: 'export-mxl',
         label: t('app.downloadMxl'),
         disabled: !hasScore,
@@ -4711,6 +4906,7 @@ export default function Home({ searchParams }: HomeProps) {
     handleOpenFilePicker,
     handleOpenNewScoreDialog,
     handlePrintScore,
+    handleProjectFolder,
     handleSave,
     handleSaveAs,
     handleSaveProject,
@@ -5040,6 +5236,7 @@ export default function Home({ searchParams }: HomeProps) {
         onClose={() => { setCommandCenterOpen(false); setShortcutsOnlyMode(false); }}
         onSubmitQuery={handleCommandCenterQuerySubmit}
       />
+      {appDialog}
       <NewScoreDialog
         open={newScoreDialogOpen}
         initialTab={newScoreInitialTab}

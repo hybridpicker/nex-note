@@ -11,7 +11,7 @@ Stand: 2026-11-11. Diese Liste dokumentiert die im Code tatsächlich verdrahtete
 | `Cmd/Ctrl+N` | New-Score-Dialog öffnen | global, außer in Texteingabefeldern (Chat, Inspector) |
 | `Cmd/Ctrl+O` | Datei öffnen | global |
 | `Cmd/Ctrl+S` | aktuelle Partitur in der lokalen Library speichern | globale Partituransicht |
-| `Cmd/Ctrl+Shift+S` | Save As in der lokalen Library | globale Partituransicht |
+| `Cmd/Ctrl+Shift+S` | Save As: Datei in der Mac-/Linux-App, sonst Kopie in der lokalen Library | globale Partituransicht |
 | `Cmd/Ctrl+W` | aktuelle Partitur schließen | globale Partituransicht, außer in Texteingabefeldern |
 | `Cmd/Ctrl+Z` | Undo; in der Noteneingabe springt der Cursor an die Stelle der rueckgaengig gemachten Eingabe | global |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo | global |
