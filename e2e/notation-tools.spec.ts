@@ -1853,6 +1853,22 @@ test('space plays after a list, a slider or a number field was used with the mou
   expect((await readE2EState(page))?.playbackState).toBe('paused');
 });
 
+test('the first playback does not wait for the server, and a key does not call the preparation off', async ({ page }) => {
+  // The server starts MuseScore for the MIDI file, which takes seconds; here it never answers.
+  let requests = 0;
+  await page.route('**/api/midi', () => { requests += 1; });
+  await bootWithScore(page);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await readE2EState(page))?.playbackState, { timeout: 2_000 }).toBe('playing');
+  await page.getByRole('button', { name: /^Stop/ }).first().click();
+  await clickRenderedNotehead(page, 5);
+  const before = requests;
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => requests, { timeout: 6_000 }).toBeGreaterThan(before);
+});
+
 test('typing spaces in editable text preserves text and transport', async ({ page }) => {
   await bootWithScore(page);
   const initialXml = await readCurrentXml(page);

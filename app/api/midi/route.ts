@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { spawn } from 'child_process';
-import { writeFile, readFile, unlink, mkdir } from 'fs/promises';
+import { writeFile, readFile, mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { dbg } from '@/lib/debug';
@@ -67,8 +67,8 @@ export async function POST(req: NextRequest) {
   const { xml } = await req.json() as { xml: string };
   if (!xml) return NextResponse.json({ error: 'No XML provided' }, { status: 400 });
 
-  const tmpDir = join(/* turbopackIgnore: true */ tmpdir(), `nex-note-midi-${Date.now()}`);
-  await mkdir(tmpDir, { recursive: true });
+  // A folder of its own for each request: two in the same millisecond must not share their files.
+  const tmpDir = await mkdtemp(join(/* turbopackIgnore: true */ tmpdir(), 'nex-note-midi-'));
   const inputPath = join(/* turbopackIgnore: true */ tmpDir, 'input.xml');
   const outputMid = join(/* turbopackIgnore: true */ tmpDir, 'output.mid');
   const startedAt = Date.now();
@@ -112,7 +112,6 @@ export async function POST(req: NextRequest) {
     dbg.error('midi', `export failed after ${Date.now() - startedAt}ms`, err);
     return NextResponse.json({ error: String(err) }, { status: 500 });
   } finally {
-    await unlink(inputPath).catch(() => {});
-    await unlink(outputMid).catch(() => {});
+    await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 }

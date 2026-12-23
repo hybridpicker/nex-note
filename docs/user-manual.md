@@ -276,7 +276,7 @@ Die Playback-Leiste bietet:
 | Progress bar | Zeigt Fortschritt und erlaubt Seek per Klick. |
 | Cursor | Der Score zeigt waehrend Playback die aktuelle Position. |
 
-MIDI- und Soundfont-Ladevorgaenge koennen beim ersten Start kurz dauern.
+Die Wiedergabe beginnt sofort, auch gleich nach einer Aenderung; nur die Klaenge eines zum ersten Mal benutzten Instruments brauchen einen Moment, und der Play-Knopf zeigt das an. Ist MuseScore installiert, uebernimmt dessen Fassung beim naechsten Start. Akkordsymbole klingen mit, der Bass tief und der Akkord ab dem mittleren C.
 
 Klang: Jede Stimme hat ihren eigenen Platz im Stereobild und einen Anteil an einem gemeinsamen Raumhall. Die Lautstaerke folgt den notierten Dynamikzeichen; Akzent, Staccato, Marcato und Sforzato werden gespielt, ebenso das Haltepedal. Lange Toene von Streichern, Blaesern und Orgel klingen ueber ihre notierte Laenge. Schlagzeugsysteme klingen mit einem eingebauten Drumset (General-MIDI-Noten 35 bis 81), der Metronomklick ist ein Holzblock. Eine angeklickte Note klingt sofort, in transponierenden Stimmen in klingender Tonhoehe. Es gibt 22 Instrumentenklaenge; ein Instrument ohne eigenen Klang bekommt den naechstverwandten.
 

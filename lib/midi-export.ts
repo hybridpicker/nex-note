@@ -5,6 +5,7 @@ import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-music
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import type { DirectionNode, MeasureNode, PartNode, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
 import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
+import { chordSymbolMidiKeys } from './chord-symbol-playback';
 import { cleanMuseScoreStderr } from './musescore-stderr';
 import { buildPlaybackMeasureOrder } from './playback-measure-order';
 import {
@@ -444,6 +445,7 @@ const ACCENT_DYNAMICS: Readonly<Record<string, { velocity: number; after?: numbe
 const DEFAULT_VELOCITY = DYNAMIC_VELOCITIES.mf;
 /** MuseScore 4.7 plays accents and marcatos at 1.2 times the level (p 49 -> 58, mf 80 -> 96, ff 112 -> 127). */
 const ACCENT_VELOCITY_FACTOR = 1.2;
+const CHORD_SYMBOL_VELOCITY = 80;
 const DYNAMIC_STEPS = [1, 5, 10, 16, 33, 49, 64, 80, 96, 112, 126, 127];
 /** Sounding length of articulated notes, as MuseScore 4.7 plays them (marcato 320 of 480 ticks). */
 const ARTICULATION_LENGTH_FACTORS: Readonly<Record<string, number>> = { staccato: 0.5, staccatissimo: 1 / 3, 'strong-accent': 2 / 3, tenuto: 1 };
@@ -600,6 +602,27 @@ function collectPartPedalEvents(part: PartNode, order: number[] | null) {
   const byTick = new Map<string, { ticks: number; value: number }>();
   for (const change of changes.values()) byTick.set(`${change.ticks}:${change.value}`, change);
   return [...byTick.values()].sort((a, b) => a.ticks - b.ticks || a.value - b.value);
+}
+
+/**
+ * The chords the chord symbols of a part stand for, each held until the next symbol or the end, as
+ * MuseScore plays them. A symbol that names no chord ("N.C.") ends the one before.
+ */
+function collectChordSymbolNotes(part: PartNode, order: number[] | null, soundingOffset: number) {
+  const symbols = new Map<number, number[] | null>();
+  let endTicks = 0;
+  for (const staff of part.staves) {
+    const durations = staffMeasureDurations(staff);
+    endTicks = Math.max(endTicks, (order ?? durations.map((_, index) => index)).reduce((sum, index) => sum + (durations[index] ?? 0), 0));
+    for (const { direction, ticks } of placedDirections(staff, order)) {
+      if (direction.kind === 'harmony' && direction.value && !symbols.has(ticks)) symbols.set(ticks, chordSymbolMidiKeys(direction.value, soundingOffset));
+    }
+  }
+  const inOrder = [...symbols].sort(([a], [b]) => a - b);
+  return inOrder.flatMap(([ticks, keys], index) => {
+    const durationTicks = (inOrder[index + 1]?.[0] ?? endTicks) - ticks;
+    return keys && durationTicks > 0 ? keys.map((midi) => ({ midi, ticks, durationTicks })) : [];
+  });
 }
 
 /** Fermata spans, by start tick: MuseScore holds a fermata twice as long by halving the tempo. */
@@ -1025,6 +1048,15 @@ export function buildFallbackMidiFromMusicXml(xml: string) {
           for (const change of pedalEvents) track.addCC({ number: 64, ticks: change.ticks, value: change.value });
         }
       }
+    }
+    const chords = collectChordSymbolNotes(part, playbackOrder, soundingOffset);
+    if (chords.length > 0) {
+      const track = midi.addTrack();
+      track.name = '';
+      track.channel = nextMidiChannel(channelIndex++);
+      track.instrument.number = 0;
+      for (const chord of chords) track.addNote({ ...chord, velocity: toneVelocity(CHORD_SYMBOL_VELOCITY) });
+      noteCount += chords.length;
     }
   }
 

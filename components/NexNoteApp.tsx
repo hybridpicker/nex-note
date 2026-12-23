@@ -1415,36 +1415,42 @@ export default function Home({ searchParams }: HomeProps) {
     if (embedConfig.enabled || !xml || playbackState !== 'stopped' || noteInputMode) return;
     if (importLifecycle.deferred && !['debugGridReady', 'midiReady'].includes(importLifecycle.phase)) return;
     let idleCallback: number | null = null;
-    let cancelled = false;
-    const cancelForInteraction = () => {
-      cancelled = true;
-      if (idleCallback !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleCallback);
-      }
+    let timeout: number | null = null;
+    let left = false;
+    const disarm = () => {
+      if (timeout !== null) window.clearTimeout(timeout);
+      if (idleCallback !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleCallback);
+      timeout = null;
+      idleCallback = null;
+    };
+    const stopListening = () => {
+      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('keydown', arm);
     };
     const preload = () => {
-      if (cancelled) return;
+      stopListening();
       void preloadMidi(xml).then((ready) => {
-        if (ready && !cancelled) markMidiReady(xml);
+        if (ready && !left) markMidiReady(xml);
       });
     };
-    const timeout = window.setTimeout(() => {
-      if (typeof window.requestIdleCallback === 'function') {
-        idleCallback = window.requestIdleCallback(preload, { timeout: 2_000 });
-      } else {
-        preload();
-      }
-    }, 1_200);
-    window.addEventListener('pointerdown', cancelForInteraction, { once: true, passive: true });
-    window.addEventListener('keydown', cancelForInteraction, { once: true });
+    // A click or a key puts the work off until the user pauses again; it does not call it off.
+    function arm() {
+      disarm();
+      timeout = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+          idleCallback = window.requestIdleCallback(preload, { timeout: 2_000 });
+        } else {
+          preload();
+        }
+      }, 1_200);
+    }
+    window.addEventListener('pointerdown', arm, { passive: true });
+    window.addEventListener('keydown', arm);
+    arm();
     return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-      if (idleCallback !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleCallback);
-      }
-      window.removeEventListener('pointerdown', cancelForInteraction);
-      window.removeEventListener('keydown', cancelForInteraction);
+      left = true;
+      disarm();
+      stopListening();
     };
   }, [embedConfig.enabled, importLifecycle.deferred, importLifecycle.phase, markMidiReady, noteInputMode, playbackState, preloadMidi, xml]);
 

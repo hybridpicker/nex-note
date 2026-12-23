@@ -199,7 +199,18 @@ export function shouldResumePlaybackAudioContext(state: string) {
   return state === 'suspended' || state === 'interrupted';
 }
 
+/**
+ * How long Play waits for the MIDI of the server, which starts MuseScore for it (two seconds and
+ * more). After that the app's own rendering starts; the one of MuseScore serves the next start.
+ */
+export const PLAY_WAIT_FOR_SERVER_MS = 150;
+
 type PlaybackMidiResponse = Pick<Response, 'arrayBuffer' | 'json' | 'ok'>;
+
+async function renderMidiInApp(xml: string) {
+  const { buildFallbackMidiFromMusicXml } = await import('@/lib/midi-export');
+  return Uint8Array.from(buildFallbackMidiFromMusicXml(xml).data).buffer;
+}
 
 export async function loadPlaybackMidiBuffer(
   xml: string,
@@ -224,12 +235,7 @@ export async function loadPlaybackMidiBuffer(
   }
 
   try {
-    const { buildFallbackMidiFromMusicXml } = await import('@/lib/midi-export');
-    const fallback = buildFallbackMidiFromMusicXml(xml);
-    return {
-      buffer: Uint8Array.from(fallback.data).buffer,
-      renderer: 'client-fallback' as const,
-    };
+    return { buffer: await renderMidiInApp(xml), renderer: 'client-fallback' as const };
   } catch (fallbackError) {
     const fallbackMessage = fallbackError instanceof Error
       ? fallbackError.message
@@ -1287,6 +1293,8 @@ export function usePlayback(options?: {
   const loadedXmlRef        = useRef<string | null>(null);
   const midiLoadRef         = useRef<{ xml: string; promise: Promise<boolean>; silent: boolean } | null>(null);
   const latestMidiRequestIdRef = useRef(0);
+  // The server's rendering of the loaded score when it arrived while the app's own was playing.
+  const laterMidiRef = useRef<{ key: string; parsed: ParsedMidi } | null>(null);
   // ac.currentTime when score-time 0 would play (adjusted for fromSeconds)
   const originAcTimeRef     = useRef<number>(0);
   const resumeScoreTimeRef  = useRef<number>(0);   // score-seconds to resume from
@@ -1723,6 +1731,10 @@ export function usePlayback(options?: {
     return load;
   }
 
+  function playersReady(parsed: ParsedMidi) {
+    return Boolean(sampleBankRef.current) || [...soundfontsToLoad(parsed)].every((soundfont) => playersRef.current.has(soundfont));
+  }
+
   async function ensurePlaybackPlayers(parsed: ParsedMidi) {
     const sampleBank = sampleBankRef.current;
     if (sampleBank) {
@@ -2025,6 +2037,17 @@ export function usePlayback(options?: {
     syncPlaybackPositionState(parsed.durationSeconds, parsed);
   }
 
+  /** Another rendering of the same music: the position stays. */
+  function replaceRendering(parsed: ParsedMidi) {
+    parsedMidiRef.current = parsed;
+    playbackGeometryCacheRef.current = {
+      parsed,
+      coreDocument: coreDocumentRef.current,
+      ranges: resolveRenderedMeasureBeatRanges(coreDocumentRef.current, parsed),
+    };
+    setTotalBeats(Math.ceil(secondsToScoreBeats(parsed.durationSeconds, parsed)));
+  }
+
   function onSchedulerTick() {
     const parsed = parsedMidiRef.current;
     if (!parsed || !isPlayingRef.current) return;
@@ -2090,17 +2113,84 @@ export function usePlayback(options?: {
     const swingUnit = options?.coreDocument?.swingUnit ?? 'eighth';
     const playbackCacheKey = `${xml}\n<!-- nex-note-playback swing=${swingRatio ?? 'none'} unit=${swingUnit} -->`;
     if (loadedXmlRef.current === playbackCacheKey && parsedMidiRef.current) {
+      const later = laterMidiRef.current;
+      if (later?.key === playbackCacheKey && playbackStateRef.current === 'stopped') {
+        replaceRendering(later.parsed);
+        laterMidiRef.current = null;
+      }
       // Only touch state when there is an error to clear: inside a click handler React re-renders
       // the whole app synchronously before playback can start.
       if (playbackErrorRef.current) setPlaybackError(null);
       return true;
+    }
+    async function parseBuffer(buffer: ArrayBuffer) {
+      const { Midi } = await import('@tonejs/midi');
+      return parsePlaybackMidi(new Midi(buffer), options?.coreDocument ?? null, swingRatio, swingUnit);
+    }
+    /** Makes a rendering of a newly loaded score the one to play, from its beginning. */
+    function adoptRendering(parsed: ParsedMidi) {
+      const ranges = resolveRenderedMeasureBeatRanges(coreDocumentRef.current, parsed);
+      playbackGeometryCacheRef.current = { parsed, coreDocument: coreDocumentRef.current, ranges };
+      laterMidiRef.current = null;
+      setTotalBeats(Math.ceil(secondsToScoreBeats(parsed.durationSeconds, parsed)));
+      parsedMidiRef.current = parsed;
+      playbackStartScoreTimeRef.current = 0;
+      const initialSnapshot = buildPlayheadSnapshot(0, 0, parsed, resolveRenderedMeasureBeatRanges(options?.coreDocument ?? null, parsed), false);
+      const initialCursorTarget = {
+        measureNumber: initialSnapshot.measureNumber,
+        timestampNum: initialSnapshot.timestampNum,
+        timestampDen: initialSnapshot.timestampDen,
+      };
+      playbackCursorTargetRef.current = initialCursorTarget;
+      playheadRef.current = initialSnapshot;
+      lastPublishedSpanRef.current = initialSnapshot.spanIndex;
+      currentMeasureRef.current = initialSnapshot.measureNumber;
+      currentBeatRef.current = 0;
+      currentTimeMsRef.current = 0;
+      setPlaybackPosition({
+        currentMeasure: initialSnapshot.measureNumber,
+        currentBeat: 0,
+        playbackCursorTarget: initialCursorTarget,
+        playhead: initialSnapshot,
+        currentTimeMs: 0,
+      });
+      setIsPaused(false);
+      justOpenedRef.current = true;
+      loadedXmlRef.current = playbackCacheKey;
+      setHasMidi(true);
+      setPlaybackError(null);
+      // Get the instruments ready for the first Play; a Play already on its way joins these loads.
+      const idle = (globalThis as { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+      const preload = () => { if (parsedMidiRef.current === parsed) preloadPlaybackInstruments(parsed); };
+      if (typeof idle === 'function') idle(preload, { timeout: 2_000 });
+      else setTimeout(preload, 0);
+    }
+    /**
+     * Resolves with the server's rendering if it comes at once, and otherwise with the app's own.
+     * The load goes on in the background.
+     */
+    async function readyWithoutWaiting(load: Promise<boolean>, loadRequestId: number) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), PLAY_WAIT_FOR_SERVER_MS); });
+      const first = await Promise.race([load, late]);
+      clearTimeout(timer);
+      if (first !== 'late') return first;
+      try {
+        const { parsed } = await parseBuffer(await renderMidiInApp(xml));
+        if (loadRequestId !== latestMidiRequestIdRef.current) return false;
+        if (loadedXmlRef.current !== playbackCacheKey || !parsedMidiRef.current) adoptRendering(parsed);
+        return true;
+      } catch (err) {
+        dbg.info('playback', 'the app could not render this score; waiting for the server:', err);
+        return load;
+      }
     }
     const existingLoad = midiLoadRef.current;
     if (existingLoad?.xml === playbackCacheKey) {
       if (!loadOptions?.silent) {
         setMidiLoading(true);
         try {
-          const ready = await existingLoad.promise;
+          const ready = await readyWithoutWaiting(existingLoad.promise, latestMidiRequestIdRef.current);
           if (!ready && existingLoad.silent) {
             return await loadMidi(xml, loadOptions);
           }
@@ -2120,61 +2210,21 @@ export function usePlayback(options?: {
       if (!loadOptions?.silent) setPlaybackError(null);
       try {
         const midiPayload = await loadPlaybackMidiBuffer(xml);
-        const buf = midiPayload.buffer;
         if (midiPayload.renderer === 'client-fallback') {
           dbg.info('playback', 'Using client-side MIDI fallback because the Mac server is unavailable.');
         }
-        const { Midi } = await import('@tonejs/midi');
-        const midi = new Midi(buf);
-
-        const { parsed, duplicateSummary } = parsePlaybackMidi(midi, options?.coreDocument ?? null, swingRatio, swingUnit);
-        const { rawNotes, notes, durationSeconds, timeSignatureNumerator, timeSignatureDenominator } = parsed;
-        const avgBpm = parsed.tempos[0]?.bpm ?? 120;
-
+        const { parsed, duplicateSummary } = await parseBuffer(midiPayload.buffer);
         if (requestId !== latestMidiRequestIdRef.current) {
           return false;
         }
-
-        playbackGeometryCacheRef.current = {
-          parsed,
-          coreDocument: coreDocumentRef.current,
-          ranges: resolveRenderedMeasureBeatRanges(coreDocumentRef.current, parsed),
-        };
-        setTotalBeats(Math.ceil(secondsToScoreBeats(durationSeconds, parsed)));
-        parsedMidiRef.current = parsed;
-        playbackStartScoreTimeRef.current = 0;
-        const initialSnapshot = buildPlayheadSnapshot(0, 0, parsed, resolveRenderedMeasureBeatRanges(options?.coreDocument ?? null, parsed), false);
-        const initialCursorTarget = {
-          measureNumber: initialSnapshot.measureNumber,
-          timestampNum: initialSnapshot.timestampNum,
-          timestampDen: initialSnapshot.timestampDen,
-        };
-        playbackCursorTargetRef.current = initialCursorTarget;
-        playheadRef.current = initialSnapshot;
-        lastPublishedSpanRef.current = initialSnapshot.spanIndex;
-        currentMeasureRef.current = initialSnapshot.measureNumber;
-        currentBeatRef.current = 0;
-        currentTimeMsRef.current = 0;
-        setPlaybackPosition({
-          currentMeasure: initialSnapshot.measureNumber,
-          currentBeat: 0,
-          playbackCursorTarget: initialCursorTarget,
-          playhead: initialSnapshot,
-          currentTimeMs: 0,
-        });
-        setIsPaused(false);
-        justOpenedRef.current = true;
-        loadedXmlRef.current = playbackCacheKey;
-        setHasMidi(true);
-        setPlaybackError(null);
-        if (loadOptions?.silent) {
-          // The score is idle and its MIDI is ready: get its instruments ready for the first Play.
-          const idle = (globalThis as { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
-          const preload = () => { if (parsedMidiRef.current === parsed) preloadPlaybackInstruments(parsed); };
-          if (typeof idle === 'function') idle(preload, { timeout: 2_000 });
-          else setTimeout(preload, 0);
+        if (loadedXmlRef.current === playbackCacheKey && parsedMidiRef.current) {
+          // Play did not wait for this rendering. A run that has begun ends with the one it began with.
+          if (playbackStateRef.current === 'stopped' && !isPlayingRef.current) replaceRendering(parsed);
+          else laterMidiRef.current = { key: playbackCacheKey, parsed };
+          return true;
         }
-        dbg.playback(`OK — ${notes.length} normalized notes from ${rawNotes.length} raw MIDI notes, ${midi.tracks.length} tracks, ${durationSeconds.toFixed(1)}s, ${avgBpm}bpm, timeSig=${timeSignatureNumerator}/${timeSignatureDenominator}`);
+        adoptRendering(parsed);
+        dbg.playback(`OK — ${parsed.notes.length} normalized notes from ${parsed.rawNotes.length} raw MIDI notes, ${parsed.durationSeconds.toFixed(1)}s, ${parsed.tempos[0]?.bpm ?? 120}bpm, timeSig=${parsed.timeSignatureNumerator}/${parsed.timeSignatureDenominator}`);
         if (duplicateSummary.duplicateGroupCount > 0) {
           dbg.info(
             'playback',
@@ -2212,7 +2262,7 @@ export function usePlayback(options?: {
 
     setMidiLoading(true);
     try {
-      return await promise;
+      return await readyWithoutWaiting(promise, requestId);
     } finally {
       setMidiLoading(false);
     }
@@ -2242,7 +2292,13 @@ export function usePlayback(options?: {
 
       probeMark('play-context');
       // Load every track's own soundfont before starting the scheduler.
-      await ensurePlaybackPlayers(parsed);
+      const waitsForSounds = !playersReady(parsed);
+      if (waitsForSounds) setMidiLoading(true);
+      try {
+        await ensurePlaybackPlayers(parsed);
+      } finally {
+        if (waitsForSounds) setMidiLoading(false);
+      }
       probeMark('play-players');
       if (playRequestId !== playRequestIdRef.current) return false;
 

@@ -223,7 +223,7 @@ Selection and tie/slur palette actions now expose the same shortcut hints on hov
 
 ## Playback
 
-Playback includes play/pause (`Space`), stop, tempo slider, metronome, progress-bar seeking, and a score cursor. The slider starts at the tempo of the score (120 if it names none). A tempo you set there applies to playback of the open score only and changes no mark on the page. If playback is stopped and a note is selected, Play starts from that note. MIDI and soundfont loading can take a short moment the first time.
+Playback includes play/pause (`Space`), stop, tempo slider, metronome, progress-bar seeking, and a score cursor. The slider starts at the tempo of the score (120 if it names none). A tempo you set there applies to playback of the open score only and changes no mark on the page. If playback is stopped and a note is selected, Play starts from that note. Playback starts at once, also right after an edit; only the sounds of an instrument used for the first time take a moment, and the Play button shows it. Where MuseScore is installed, its rendering of the score takes over at the next start. Chord symbols are played, with the bass low and the chord above middle C.
 
 Sound: every part has its own place in the stereo picture and a share of a common room reverb. Loudness follows the written dynamics; accent, staccato, marcato and sforzato are played, and so is the sustain pedal. Long notes of strings, winds and organ hold for their written length. Percussion staves sound with a built-in drum kit (General MIDI notes 35 to 81), and the metronome click is a woodblock. A clicked note sounds at once, at sounding pitch in transposing parts. There are 22 instrument sounds; an instrument without a sound of its own gets the closest relative.
 
