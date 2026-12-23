@@ -448,6 +448,15 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   }
 }
 
+.nex-print-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.12), 0 8px 24px -12px rgb(15 23 42 / 0.25);
+}
+.nex-print-page + .nex-print-page { margin-top: 1.5rem; }
+
 @media print {
   html,
   body {
@@ -497,13 +506,29 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
     display: none !important;
   }
 
-  .nex-print-preview svg {
-    max-width: 100% !important;
+  /* A page break only falls between blocks in the normal flow: nothing around the pages may clip,
+     flex or fill the window. */
+  :has(.nex-print-page) {
+    display: block !important;
+    position: static !important;
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
-  .nex-print-preview svg > g {
+  .nex-print-preview .nex-print-page {
+    width: 210mm;
+    height: 297mm;
+    margin: 0;
+    box-shadow: none;
     break-inside: avoid;
+  }
+
+  .nex-print-preview .nex-print-page + .nex-print-page {
+    break-before: page;
   }
 }
 
@@ -598,7 +623,7 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
 }
 
 /* PDF/print: A4 with zero page margin (the margin area would otherwise show the window background);
-   the 10mm gutter is body padding instead. */
+   the margins are part of each drawn page (`applyPrintPageRules`). */
 @page {
   size: A4;
   margin: 0;
@@ -611,10 +636,6 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
     min-width: 0 !important;
   }
 
-  body {
-    padding: 10mm !important;
-    box-sizing: border-box !important;
-  }
 }
 
 /* === ui-input: begin === */

@@ -5,6 +5,8 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
+import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
+import { applyEngravingRules } from '@/src/render-bridge/osmd/engraving-rules';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
 import { afterNextPaint, inputMetricsEnabled, recordInputMetric, markInputStart, markInputFeedback, markInputCommitted, markInputPainted } from '@/src/score-input/input-metrics';
@@ -5492,14 +5494,6 @@ function isSuppressedOsmdNoise(args: unknown[]) {
       || arg.includes('VexFlowMusicSheetDrawer.drawMeasure')
       || /^Buffer \d+ not found\.$/.test(arg)
     ));
-}
-
-function firstElementChildOf(element: Element | null | undefined): Element | null {
-  if (!element) return null;
-  for (const node of Array.from(element.childNodes)) {
-    if (node.nodeType === 1) return node as Element;
-  }
-  return null;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -11793,48 +11787,6 @@ export function resolveGhostNoteTarget(
     : unlockedTarget;
 }
 
-export function sanitizeXmlForOsmdRender(xml: string) {
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(xml, 'application/xml');
-    Array.from(doc.getElementsByTagName('sound')).forEach((sound) => {
-      sound.removeAttribute('tempo');
-      if (!sound.attributes.length) {
-        sound.parentNode?.removeChild(sound);
-      }
-    });
-    Array.from(doc.getElementsByTagName('direction')).forEach((direction) => {
-      const directionTypes = Array.from(direction.getElementsByTagName('direction-type'));
-      const hasBrokenDirectionType = directionTypes.some((directionType) => !firstElementChildOf(directionType));
-      const hasMetronome = direction.getElementsByTagName('metronome').length > 0;
-      const hasTempoSound = Array.from(direction.getElementsByTagName('sound')).some((sound) => sound.hasAttribute('tempo'));
-      const hasRenderableDirectionType = directionTypes.some((directionType) => Boolean(firstElementChildOf(directionType)));
-      if (hasMetronome || hasTempoSound || hasBrokenDirectionType || !hasRenderableDirectionType) {
-        direction.parentNode?.removeChild(direction);
-      }
-    });
-    Array.from(doc.getElementsByTagName('metronome')).forEach((metronome) => {
-      const direction = metronome.closest('direction');
-      direction?.parentNode?.removeChild(direction);
-    });
-    Array.from(doc.getElementsByTagName('note')).forEach((note) => {
-      const pitch = note.getElementsByTagName('pitch')[0] ?? null;
-      const hasRenderablePitch = Boolean(
-        pitch?.getElementsByTagName('step')[0]
-        && pitch.getElementsByTagName('octave')[0],
-      );
-      if (hasRenderablePitch) return;
-
-      Array.from(note.childNodes)
-        .filter((child): child is Element => child.nodeType === 1 && (child as Element).tagName === 'chord')
-        .forEach((chord) => note.removeChild(chord));
-    });
-    return new XMLSerializer().serializeToString(doc);
-  } catch {
-    return xml;
-  }
-}
-
 /**
  * The duration-independent pointer maps of one drawing, and what they were built for. A resize
  * notification of the same drawing at the same size, or a change of the note value, does not have
@@ -11892,7 +11844,7 @@ function renderedMapDurationKey(selectedDuration: NoteDuration | null | undefine
  * projected XML failed, not on every drawing.
  */
 function* buildOsmdRenderAttempts(projectedXml: string, sourceXml: string) {
-  const sanitizedProjectedXml = sanitizeXmlForOsmdRender(projectedXml);
+  const sanitizedProjectedXml = engravedXml(projectedXml);
   const projectedNeedsSanitization = sanitizedProjectedXml !== projectedXml;
   yield projectedNeedsSanitization
     ? { xml: sanitizedProjectedXml, label: 'sanitized projected render xml' }
@@ -11901,7 +11853,7 @@ function* buildOsmdRenderAttempts(projectedXml: string, sourceXml: string) {
     ? { xml: projectedXml, label: 'projected render xml' }
     : { xml: sanitizedProjectedXml, label: 'sanitized projected render xml' };
 
-  const sanitizedSourceXml = sanitizeXmlForOsmdRender(sourceXml);
+  const sanitizedSourceXml = engravedXml(sourceXml);
   const sourceNeedsSanitization = sanitizedSourceXml !== sourceXml;
   yield sourceNeedsSanitization
     ? { xml: sanitizedSourceXml, label: 'sanitized source xml' }
@@ -12545,13 +12497,13 @@ export default function ScoreEditor({
       autoResize: false,
       ...resolveMusicXmlMetadataDrawOptions(candidateXml, coreDocument),
       drawingParameters: 'default',
-      autoGenerateMultipleRestMeasuresFromRestMeasures: false,
       zoom: zoomPercent / 100,
       pageFormat,
       renderSingleHorizontalStaffline: viewMode === 'continuous-horizontal',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
     applyNotationFont(osmd);
+    applyEngravingRules(osmd);
     osmdRef.current = osmd;
     publishEngraver('screen', osmd, containerRef.current);
     return osmd;

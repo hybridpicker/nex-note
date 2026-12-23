@@ -1,4 +1,4 @@
-import type { DirectionNode } from './types';
+import type { DirectionNode, ScoreDocumentModel } from './types';
 
 /**
  * A direction or chord symbol says more in the file than the document models: fonts, boxes, several texts
@@ -20,4 +20,19 @@ export function quarterTempo(direction: Pick<DirectionNode, 'value' | 'beatUnit'
   if (!Number.isFinite(count) || count <= 0) return null;
   const unit = QUARTERS[direction.beatUnit ?? 'quarter'] ?? 1;
   return count * unit * (2 - 0.5 ** (direction.beatUnitDots ?? 0));
+}
+
+/** The tempo a score begins with, in quarters a minute, or null when it names none. */
+export function openingTempo(document: ScoreDocumentModel | null | undefined) {
+  for (const part of document?.score.parts ?? []) {
+    for (const direction of part.staves.flatMap((staff) => staff.measures[0]?.directions ?? [])) {
+      if (direction.timestampNum) continue;
+      const tempo = direction.kind === 'metronome' ? quarterTempo(direction) : null;
+      if (tempo) return tempo;
+      // A score may say how fast it is played without a mark on the page.
+      const sound = Number.parseFloat(/<sound\b[^>]*\btempo="([^"]+)"/.exec(direction.source?.xml ?? '')?.[1] ?? '');
+      if (sound > 0) return sound;
+    }
+  }
+  return null;
 }

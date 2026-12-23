@@ -1133,7 +1133,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [activeSampleTemplate]);
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, midiLoading,
-    ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
+    ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
     metronomeEnabled, setMetronomeEnabled, setMixer, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers, sampleBank: playbackSampleBank });
 
@@ -1903,6 +1903,7 @@ export default function Home({ searchParams }: HomeProps) {
     }
     setFilename(name);
     setCurrentScoreId(saved.id);
+    resetTempo();
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -1945,6 +1946,7 @@ export default function Home({ searchParams }: HomeProps) {
     }
     setFilename(name);
     setCurrentScoreId(null);
+    resetTempo();
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2031,6 +2033,7 @@ export default function Home({ searchParams }: HomeProps) {
     void scoreAutosave.flush();
     setFilename(nativeName);
     setCurrentScoreId(saved.id);
+    resetTempo();
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2547,6 +2550,7 @@ export default function Home({ searchParams }: HomeProps) {
     }
     void touchLibraryScore(score.id).catch(() => {});
     setCurrentScoreId(score.id);
+    resetTempo();
     setBenchmarkResults([]);
     setSuiteResults([]);
     setWorkspaceTab('assistant');
@@ -2726,6 +2730,7 @@ export default function Home({ searchParams }: HomeProps) {
     clearSelection();
     setFilename('');
     setCurrentScoreId(null);
+    resetTempo();
     setBenchmarkResults([]);
     setBenchmarkLoading(false);
     setSuiteResults([]);

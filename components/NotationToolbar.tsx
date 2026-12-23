@@ -1,5 +1,6 @@
 'use client';
 
+import { openingTempo } from '@/src/score-core/model/direction-source';
 import { useEffect, useRef } from 'react';
 
 import PlaybackMixer from '@/components/PlaybackMixer';
@@ -328,7 +329,7 @@ export default function NotationToolbar({
   const isStopped = playbackState === 'stopped';
   const playRestartsSelection = isPlaying && Boolean(selectedNote);
   const showPlaybackProgress = totalBeats > 0 && (isPlaying || isPaused || Boolean(selectedNote));
-  const displayTempo = tempoOverride ?? 120;
+  const displayTempo = Math.round(tempoOverride ?? openingTempo(coreDocument) ?? 120);
   const progress = totalBeats > 0 ? Math.min(1, currentBeat / totalBeats) : 0;
   const progressFillRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -479,8 +480,8 @@ export default function NotationToolbar({
           <span className="text-xs text-slate-600">♩=</span>
           <input
             type="range"
-            min={40}
-            max={220}
+            min={20}
+            max={320}
             value={displayTempo}
             onChange={e => onTempoChange(Number(e.target.value))}
             className="h-1 w-20 cursor-pointer accent-nex-accent"

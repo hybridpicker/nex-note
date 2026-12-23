@@ -2415,6 +2415,12 @@ export function usePlayback(options?: {
     setTempoOverride(bpm);
   }, [syncPlaybackPositionState]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Back to the tempo of the score: a tempo set for one score is not meant for the next. */
+  const resetTempo = useCallback(() => {
+    tempoOverrideRef.current = null;
+    setTempoOverride(null);
+  }, []);
+
   const startFromNote = useCallback(async (note: SelectedNote | null) => {
     const parsed = parsedMidiRef.current;
     if (!parsed || !note) return;
@@ -2572,7 +2578,7 @@ export function usePlayback(options?: {
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
     loadMidi, ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
-    setTempo, setMixer,
+    setTempo, resetTempo, setMixer,
     transport: transportRef.current,
   };
 }

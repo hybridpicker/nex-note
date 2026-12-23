@@ -87,7 +87,7 @@ test('inline chord entry accepts German Fis half-diminished symbols after Comman
   await inlineChord.fill('FISMAL7b5');
   await page.keyboard.press('Enter');
 
-  await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain('F#m7b5');
+  await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain('F♯m7♭5');
   await expect.poll(async () => page.evaluate(() => (
     (window as typeof window & { __NEX_NOTE_E2E_STATE__?: { xml: string } }).__NEX_NOTE_E2E_STATE__?.xml ?? ''
   ))).toContain('<kind text="m7b5">half-diminished</kind>');
@@ -116,7 +116,7 @@ test('Command+K opens inline chord entry even when command search is focused @sm
   await inlineChord.fill('FISMAL7b5');
   await page.keyboard.press('Enter');
 
-  await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain('F#m7b5');
+  await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain('F♯m7♭5');
 });
 
 test('command search accepts MuseScore-style chord symbols directly @smoke', async ({ page }) => {
@@ -147,11 +147,10 @@ test('command search accepts MuseScore-style chord symbols directly @smoke', asy
     await commandSearch.fill(chord);
     await page.keyboard.press('Enter');
 
-    await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain(chord);
-    const expectedXml = chord === 'Bb7#11' ? '<words>Bb7#11</words>' : '<harmony>';
+    await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain(chord.replaceAll('#', '♯').replaceAll('b', '♭'));
     await expect.poll(async () => page.evaluate(() => (
       (window as typeof window & { __NEX_NOTE_E2E_STATE__?: { xml: string } }).__NEX_NOTE_E2E_STATE__?.xml ?? ''
-    ))).toContain(expectedXml);
+    ))).toContain('<harmony>');
     await expect.poll(async () => page.evaluate(() => (
       ((window as typeof window & {
         __NEX_NOTE_E2E_STATE__?: { lastCommandTypes?: string[] };

@@ -4,7 +4,8 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { attachCoreSelectionIdentity, normalizeSelectedNote, repairRenderedDuplicatePartIdentity, repairRenderedRestPartIdentity, resolveSemanticMeasureClickTarget, selectedNoteEquals } from '../src/render-bridge/osmd/note-selection.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 import type { SelectedNote } from '../hooks/useNoteEditor.ts';
-import { findNearestRenderedNoteInMeasure, getVisibleMeasureSelectionIds, mergeAugmentedMeasureOverlays, sanitizeXmlForOsmdRender } from '../components/ScoreEditor.tsx';
+import { engravedXml } from '../src/render-bridge/osmd/engraved-xml.ts';
+import { findNearestRenderedNoteInMeasure, getVisibleMeasureSelectionIds, mergeAugmentedMeasureOverlays } from '../components/ScoreEditor.tsx';
 import type { RenderedNote } from '../src/render-bridge/osmd/note-selection.ts';
 import type { RenderedMeasureLayoutOverlay } from '../src/render-bridge/osmd/layout-plan-bridge.ts';
 
@@ -507,7 +508,7 @@ test('getVisibleMeasureSelectionIds preserves measure overlays for multi-note se
   );
 });
 
-test('sanitizeXmlForOsmdRender removes metronome and empty direction-type nodes that break OSMD', () => {
+test('engravedXml keeps the metronome mark and removes empty direction-type nodes that break OSMD', () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="3.1">
   <part-list>
@@ -550,15 +551,15 @@ test('sanitizeXmlForOsmdRender removes metronome and empty direction-type nodes 
   </part>
 </score-partwise>`;
 
-  const sanitized = sanitizeXmlForOsmdRender(xml);
+  const sanitized = engravedXml(xml);
 
-  assert.ok(!sanitized.includes('<metronome'));
+  assert.ok(sanitized.includes('<metronome'));
   assert.ok(!sanitized.includes('tempo="120"'));
   assert.ok(!sanitized.includes('<direction-type>\n          \n        </direction-type>'));
   assert.ok(sanitized.includes('<words>dolce</words>'));
 });
 
-test('sanitizeXmlForOsmdRender strips direct chord markers from unpitched notes', () => {
+test('engravedXml strips direct chord markers from unpitched notes', () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="3.1">
   <part-list>
@@ -589,7 +590,7 @@ test('sanitizeXmlForOsmdRender strips direct chord markers from unpitched notes'
   </part>
 </score-partwise>`;
 
-  const sanitized = sanitizeXmlForOsmdRender(xml);
+  const sanitized = engravedXml(xml);
 
   assert.doesNotMatch(sanitized, /<note>\s*<chord\/>\s*<rest\/>/);
   assert.match(sanitized, /<note>\s*<rest\/>/);

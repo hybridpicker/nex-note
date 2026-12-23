@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-display';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { collectRenderedNotes } from '@/src/render-bridge/osmd/note-selection';
+import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
+import { applyEngravingRules, applyPrintPageRules, PRINT_PAGE_WIDTH } from '@/src/render-bridge/osmd/engraving-rules';
 import { drawNestedTupletBrackets, hasNestedTuplets, nestedTupletRenderXml } from '@/src/render-bridge/osmd/nested-tuplets';
 import { installOsmdGlyphBoundsCache } from '@/src/render-bridge/osmd/glyph-bounds-cache';
 
@@ -26,7 +28,6 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
     if (!xml || !containerRef.current) return;
 
     let cancelled = false;
-    let observer: ResizeObserver | undefined;
     let frame = 0;
     setLoading(true);
     setError('');
@@ -41,45 +42,43 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
         const core = importMusicXmlToCore(xml);
         const metadataDrawOptions = resolveMusicXmlMetadataDrawOptions(xml, core);
         container.innerHTML = '';
+        // The engraver lays the page out in the width of its container.
+        container.style.width = `${PRINT_PAGE_WIDTH}px`;
         const osmd = new OpenSheetMusicDisplay(container, {
             autoResize: false,
             ...metadataDrawOptions,
             drawingParameters: 'default',
+            pageFormat: 'A4_P',
         });
         applyNotationFont(osmd);
+        applyEngravingRules(osmd);
+        applyPrintPageRules(osmd);
         publishEngraver('print', osmd, container);
-        await osmd.load(nestedTupletRenderXml(xml, core));
+        await osmd.load(engravedXml(nestedTupletRenderXml(xml, core)));
         if (cancelled) return;
         if (hasNestedTuplets(core)) {
           osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;
           osmd.EngravingRules.TupletsBracketedUseXMLValue = true;
         }
-        const draw = () => {
-          if (cancelled) return;
-          installOsmdGlyphBoundsCache(osmd);
-          osmd.render();
-          installOsmdGlyphBoundsCache(osmd);
-          if (hasNestedTuplets(core)) drawNestedTupletBrackets(container, core, collectRenderedNotes(osmd, container, core));
-          // Preserve the engraving coordinate system when print CSS scales the
-          // screen-sized SVG to the physical page width.
-          container.querySelectorAll('svg').forEach(svg => {
-            if (!svg.hasAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${svg.width.baseVal.value} ${svg.height.baseVal.value}`);
-          });
-          frame = window.requestAnimationFrame(() => {
-            if (cancelled) return;
-            setLoading(false);
-            onRenderedRef.current?.(xml);
-          });
-        };
-        draw();
-        let width = container.clientWidth;
-        observer = new ResizeObserver(() => {
-          if (container.clientWidth === width) return;
-          width = container.clientWidth;
-          cancelAnimationFrame(frame);
-          frame = requestAnimationFrame(draw);
+        installOsmdGlyphBoundsCache(osmd);
+        osmd.render();
+        if (hasNestedTuplets(core)) drawNestedTupletBrackets(container, core, collectRenderedNotes(osmd, container, core));
+        // One drawing is one sheet of paper. It keeps the coordinates of the engraver and takes the
+        // width of the preview or of the printed page.
+        container.querySelectorAll('svg').forEach((svg) => {
+          if (!svg.hasAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${svg.width.baseVal.value} ${svg.height.baseVal.value}`);
+          svg.setAttribute('class', 'nex-print-page');
+          svg.removeAttribute('width');
+          svg.removeAttribute('height');
+          svg.style.removeProperty('width');
+          svg.style.removeProperty('height');
         });
-        observer.observe(container);
+        container.style.removeProperty('width');
+        frame = window.requestAnimationFrame(() => {
+          if (cancelled) return;
+          setLoading(false);
+          onRenderedRef.current?.(xml);
+        });
       } catch (err) {
         if (!cancelled) {
           setError(`Preview error: ${err}`);
@@ -89,7 +88,7 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
     }
 
     render();
-    return () => { cancelled = true; observer?.disconnect(); cancelAnimationFrame(frame); };
+    return () => { cancelled = true; cancelAnimationFrame(frame); };
   }, [xml]);
 
   if (!xml) {

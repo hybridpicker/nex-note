@@ -1,0 +1,185 @@
+/*
+ * The last step before the engraver, for the screen and the print view: rewrites what OSMD would
+ * draw differently from common engraving practice, or cannot read. The file of the user is not
+ * touched.
+ */
+
+import { chordSuffixText, type ChordDegree } from '@/src/musicxml-adapter/chord-symbol';
+
+// "più f", "sempre p", "poco f": the word belongs before the dynamic.
+const WORD_BEFORE_DYNAMIC = /^(pi[uù]|meno|molto|poco|un poco|sempre|subito|quasi|assai|ancora)(?=[\s.]|$)/i;
+// What stands after the stem in a <note>.
+const AFTER_STEM = new Set(['notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play', 'listen']);
+
+const childrenOf = (element: Element) => Array.from(element.childNodes).filter((node): node is Element => node.nodeType === 1);
+const childOf = (element: Element, tag: string) => childrenOf(element).find((child) => child.tagName === tag) ?? null;
+const numberIn = (element: Element, tag: string, fallback: number) => {
+  const value = Number.parseFloat(childOf(element, tag)?.textContent ?? '');
+  return Number.isFinite(value) ? value : fallback;
+};
+/** What a direction shows: the elements inside its direction-types. */
+const shownBy = (direction: Element) => childrenOf(direction).filter((child) => child.tagName === 'direction-type').flatMap(childrenOf);
+
+function dropWhatCannotBeDrawn(doc: Document) {
+  for (const sound of Array.from(doc.getElementsByTagName('sound'))) {
+    sound.removeAttribute('tempo');
+    if (!sound.attributes.length) sound.parentNode?.removeChild(sound);
+  }
+  for (const direction of Array.from(doc.getElementsByTagName('direction'))) {
+    for (const type of childrenOf(direction)) {
+      if (type.tagName === 'direction-type' && childrenOf(type).length === 0) direction.removeChild(type);
+    }
+    if (shownBy(direction).length === 0) direction.parentNode?.removeChild(direction);
+  }
+  for (const note of Array.from(doc.getElementsByTagName('note'))) {
+    const pitch = childOf(note, 'pitch');
+    if (pitch && childOf(pitch, 'step') && childOf(pitch, 'octave')) continue;
+    childrenOf(note).filter((child) => child.tagName === 'chord').forEach((chord) => note.removeChild(chord));
+  }
+}
+
+/**
+ * OSMD draws a dynamic and words of the same time on one line in the order of the file. "p dolce" is
+ * right in either order in the file, so the dynamic goes first unless the words modify it.
+ */
+function putDynamicsBeforeWords(measure: Element) {
+  const children = childrenOf(measure);
+  for (let index = 0; index + 1 < children.length; index += 1) {
+    const [first, second] = [children[index]!, children[index + 1]!];
+    if (first.tagName !== 'direction' || second.tagName !== 'direction') continue;
+    const words = shownBy(first);
+    const dynamics = shownBy(second);
+    if (
+      !words.every((shown) => shown.tagName === 'words') || !dynamics.every((shown) => shown.tagName === 'dynamics')
+      || WORD_BEFORE_DYNAMIC.test(words[0]!.textContent?.trim() ?? '')
+      || childOf(first, 'offset') || childOf(second, 'offset')
+      || numberIn(first, 'staff', 1) !== numberIn(second, 'staff', 1)
+      || first.getAttribute('placement') !== second.getAttribute('placement')
+    ) continue;
+    measure.insertBefore(second, first);
+    index += 1;
+  }
+}
+
+interface Sounding { staff: number; voice: number; start: number; end: number; notes: Element[]; hidden: boolean }
+
+function readMeasure(measure: Element) {
+  const events: Sounding[] = [];
+  const directions: Array<{ element: Element; time: number }> = [];
+  let time = 0;
+  for (const child of childrenOf(measure)) {
+    if (child.tagName === 'backup') time -= numberIn(child, 'duration', 0);
+    else if (child.tagName === 'forward') time += numberIn(child, 'duration', 0);
+    else if (child.tagName === 'direction') directions.push({ element: child, time });
+    else if (child.tagName === 'note' && !childOf(child, 'grace')) {
+      if (childOf(child, 'chord')) { events.at(-1)?.notes.push(child); continue; }
+      const start = time;
+      time += numberIn(child, 'duration', 0);
+      events.push({
+        staff: numberIn(child, 'staff', 1),
+        voice: numberIn(child, 'voice', 1),
+        start,
+        end: time,
+        notes: [child],
+        hidden: child.getAttribute('print-object') === 'no',
+      });
+    }
+  }
+  return { events, directions };
+}
+
+type MeasureContent = ReturnType<typeof readMeasure>;
+
+/**
+ * The export writes the end of a hairpin or an octave line before the notes of its bar. OSMD then
+ * ends the line at the first note, so the end goes behind the note it belongs to. A line that ends
+ * where a bar begins ends with the bar before; OSMD would draw it on to the first note of the bar.
+ */
+function putLineEndsBehindTheirNotes({ events, directions }: MeasureContent, before: MeasureContent | null) {
+  for (const { element, time } of directions) {
+    if (childOf(element, 'offset')) continue;
+    if (!shownBy(element).every((shown) => (shown.tagName === 'wedge' || shown.tagName === 'octave-shift') && shown.getAttribute('type') === 'stop')) continue;
+    const staff = numberIn(element, 'staff', 1);
+    const candidates = time > 0 ? events : before?.events ?? [];
+    const end = time > 0 ? time : Math.max(0, ...candidates.map((event) => event.end));
+    const last = candidates.find((event) => event.staff === staff && Math.abs(event.end - end) < 1e-6)?.notes.at(-1);
+    if (last) last.parentNode!.insertBefore(element, last.nextSibling);
+  }
+}
+
+/** Where two voices sound together, the upper one has its stems up and the lower one down. */
+function pointStemsApart(measure: Element, events: Sounding[]) {
+  const document = measure.ownerDocument;
+  for (const staff of new Set(events.map((event) => event.staff))) {
+    const own = events.filter((event) => event.staff === staff && !event.hidden);
+    const voices = [...new Set(own.map((event) => event.voice))].sort((left, right) => left - right);
+    if (voices.length < 2) continue;
+    for (const event of own) {
+      if (!own.some((other) => other.voice !== event.voice && other.start < event.end - 1e-6 && other.end > event.start + 1e-6)) continue;
+      for (const note of event.notes) {
+        if (childOf(note, 'rest') || childOf(note, 'stem') || note.getElementsByTagName('fret').length > 0) continue;
+        const stem = document.createElement('stem');
+        stem.textContent = voices.indexOf(event.voice) % 2 === 0 ? 'up' : 'down';
+        note.insertBefore(stem, childrenOf(note).find((child) => AFTER_STEM.has(child.tagName)) ?? null);
+      }
+    }
+  }
+}
+
+const ACCIDENTAL: Record<number, string> = { [-2]: 'bb', [-1]: 'b', 1: '#', 2: '##' };
+const pitchName = (element: Element, prefix: 'root' | 'bass') => `${childOf(element, `${prefix}-step`)?.textContent?.trim() ?? ''}${ACCIDENTAL[numberIn(element, `${prefix}-alter`, 0)] ?? ''}`;
+const ACCIDENTAL_SIGNS: Array<[RegExp, string]> = [[/bb/g, '𝄫'], [/##/g, '𝄪'], [/b/g, '♭'], [/#/g, '♯']];
+
+/** The text of a chord symbol as the page shows it: "B♭7♯11/D". */
+export function chordOnPage(harmony: Element) {
+  const root = childOf(harmony, 'root');
+  const kind = childOf(harmony, 'kind');
+  if (!root || !kind) return null;
+  const given = kind.getAttribute('text');
+  if (kind.textContent?.trim() === 'none') return given?.trim() || 'N.C.';
+  const degrees = childrenOf(harmony).filter((child) => child.tagName === 'degree').map((degree): ChordDegree => ({
+    value: childOf(degree, 'degree-value')?.textContent?.trim() ?? '',
+    alter: numberIn(degree, 'degree-alter', 0),
+    type: (childOf(degree, 'degree-type')?.textContent?.trim() ?? 'add') as ChordDegree['type'],
+  }));
+  const suffix = chordSuffixText(kind.textContent?.trim() ?? '', given, degrees);
+  const bass = childOf(harmony, 'bass');
+  const text = `${pitchName(root, 'root')}${given ? suffix : suffix.replace(/^min/, 'm')}${bass ? `/${pitchName(bass, 'bass')}` : ''}`;
+  return ACCIDENTAL_SIGNS.reduce((value, [letters, sign]) => value.replace(letters, sign), text);
+}
+
+/** OSMD writes chord symbols its own way ("C7(alt ♭5)", "C(9)"), except for a numeral, which it takes as it is. */
+function writeChordsOut(doc: Document) {
+  for (const harmony of Array.from(doc.getElementsByTagName('harmony'))) {
+    const text = childOf(harmony, 'numeral') ? null : chordOnPage(harmony);
+    if (!text) continue;
+    const numeral = doc.createElement('numeral');
+    const root = doc.createElement('numeral-root');
+    root.setAttribute('text', text);
+    root.textContent = '1';
+    numeral.appendChild(root);
+    harmony.insertBefore(numeral, harmony.firstChild);
+  }
+}
+
+export function engravedXml(xml: string) {
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    dropWhatCannotBeDrawn(doc);
+    writeChordsOut(doc);
+    for (const part of Array.from(doc.getElementsByTagName('part'))) {
+      let before: MeasureContent | null = null;
+      for (const measure of childrenOf(part)) {
+        if (measure.tagName !== 'measure') continue;
+        const read = readMeasure(measure);
+        putLineEndsBehindTheirNotes(read, before);
+        putDynamicsBeforeWords(measure);
+        pointStemsApart(measure, read.events);
+        before = read;
+      }
+    }
+    return new XMLSerializer().serializeToString(doc);
+  } catch {
+    return xml;
+  }
+}

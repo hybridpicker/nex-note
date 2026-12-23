@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { chordOnPage, engravedXml } from '../src/render-bridge/osmd/engraved-xml.ts';
+
+Object.assign(globalThis, { DOMParser, XMLSerializer });
+
+const measure = (content: string) => `<score-partwise><part id="P1"><measure number="1">${content}</measure></part></score-partwise>`;
+const engraved = (content: string) => /<measure number="1">([\s\S]*)<\/measure>/.exec(engravedXml(measure(content)))![1]!;
+const direction = (shown: string, staff = 1) => `<direction placement="below"><direction-type>${shown}</direction-type><staff>${staff}</staff></direction>`;
+const words = (text: string, staff = 1) => direction(`<words>${text}</words>`, staff);
+const piano = (staff = 1) => direction('<dynamics><p/></dynamics>', staff);
+const note = (step: string, duration: number, voice = 1, more = '') => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration><voice>${voice}</voice>${more}<staff>1</staff></note>`;
+const backup = (duration: number) => `<backup><duration>${duration}</duration></backup>`;
+const forward = (duration: number) => `<forward><duration>${duration}</duration></forward>`;
+const stems = (xml: string) => [...xml.matchAll(/<note>(?:(?!<\/note>).)*<\/note>/g)].map((match) => /<stem>(\w+)<\/stem>/.exec(match[0])?.[1] ?? null);
+
+test('a dynamic is drawn before the words of the same time', () => {
+  assert.equal(engraved(`${words('dolce')}${piano()}${note('C', 4)}`), `${piano()}${words('dolce')}${note('C', 4)}`);
+  assert.equal(engraved(`${piano()}${words('dolce')}`), `${piano()}${words('dolce')}`);
+});
+
+test('words that modify the dynamic, or stand elsewhere, keep their place', () => {
+  for (const content of [
+    `${words('più')}${piano()}`,
+    `${words('sempre')}${piano()}`,
+    `${words('dolce')}${note('C', 4)}${piano()}`,
+    `${words('dolce', 1)}${piano(2)}`,
+  ]) assert.equal(engraved(content), content);
+});
+
+test('the end of a hairpin or an octave line stands behind the note it belongs to', () => {
+  for (const stop of [direction('<wedge type="stop"/>'), direction('<octave-shift type="stop" size="8"/>')]) {
+    const [first, second] = [note('C', 2), note('D', 2)];
+    assert.equal(engraved(`${forward(4)}${stop}${backup(4)}${first}${second}`), `${forward(4)}${backup(4)}${first}${second}${stop}`);
+    assert.equal(engraved(`${forward(2)}${stop}${backup(2)}${first}${second}`), `${forward(2)}${backup(2)}${first}${stop}${second}`);
+    // No note ends there: the end keeps its time.
+    const between = `${forward(3)}${stop}${backup(3)}${first}${second}`;
+    assert.equal(engraved(between), between);
+  }
+  const start = `${forward(2)}${direction('<wedge type="crescendo"/>')}${backup(2)}${note('C', 2)}${note('D', 2)}`;
+  assert.equal(engraved(start), start);
+});
+
+test('two voices that sound together have their stems apart', () => {
+  // A dotted quarter and an eighth over two quarters: the eighth has no note of the other voice at its start.
+  assert.deepEqual(stems(engraved(`${note('G', 3)}${note('A', 1)}${backup(4)}${note('C', 2, 2)}${note('D', 2, 2)}`)), ['up', 'up', 'down', 'down']);
+  // Alone in its half of the bar, a note keeps the stem of its place on the staff.
+  assert.deepEqual(stems(engraved(`${note('G', 2)}${note('A', 2)}${backup(4)}${note('C', 2, 2)}`)), ['up', null, 'down']);
+  assert.deepEqual(stems(engraved(`${note('G', 2)}${note('A', 2)}`)), [null, null]);
+  // A stem that the file sets stays.
+  assert.deepEqual(stems(engraved(`${note('G', 4, 1, '<stem>down</stem>')}${backup(4)}${note('C', 4, 2)}`)), ['down', 'down']);
+});
+
+test('a line that ends where a bar begins ends with the bar before', () => {
+  const stop = direction('<wedge type="stop"/>');
+  const bars = (first: string, second: string) => `<score-partwise><part id="P1"><measure number="1">${first}</measure><measure number="2">${second}</measure></part></score-partwise>`;
+  assert.equal(engravedXml(bars(note('C', 4), `${stop}${piano()}${note('D', 4)}`)), bars(`${note('C', 4)}${stop}`, `${piano()}${note('D', 4)}`));
+});
+
+test('chord symbols are written out as the page shows them', () => {
+  const chord = (step: string, alter: number, kind: string, text: string | null, more = '') => chordOnPage(new DOMParser().parseFromString(
+    `<harmony><root><root-step>${step}</root-step><root-alter>${alter}</root-alter></root><kind${text === null ? '' : ` text="${text}"`}>${kind}</kind>${more}</harmony>`, 'text/xml',
+  ).documentElement as unknown as Element);
+  const degree = (value: number, alter: number, type: string) => `<degree><degree-value>${value}</degree-value><degree-alter>${alter}</degree-alter><degree-type>${type}</degree-type></degree>`;
+  assert.equal(chord('E', -1, 'dominant', '7', degree(11, 1, 'add')), 'E♭7♯11');
+  assert.equal(chord('F', 0, 'dominant', '7b9#11', degree(9, -1, 'add') + degree(11, 1, 'add')), 'F7♭9♯11');
+  assert.equal(chord('C', 0, 'major', null, degree(9, 0, 'add')), 'Cadd9');
+  assert.equal(chord('G', 0, 'dominant-ninth', null, degree(5, -1, 'alter')), 'G9♭5');
+  assert.equal(chord('F', 0, 'major-sixth', '6'), 'F6');
+  assert.equal(chord('A', 0, 'half-diminished', null), 'Am7♭5');
+  assert.equal(chord('D', 0, 'minor', null), 'Dm');
+  assert.equal(chord('B', -1, 'major', '', '<bass><bass-step>E</bass-step><bass-alter>-1</bass-alter></bass>'), 'B♭/E♭');
+  assert.equal(chord('C', 0, 'none', 'N.C.'), 'N.C.');
+});

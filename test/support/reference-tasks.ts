@@ -155,13 +155,6 @@ const R2_CHORDS: Array<[string, string?]> = [
 ];
 const R2_VERSES = ['Morn-ing light is ris-ing o-ver the sea_', 'Eve-ning stars are fall-ing in-to the deep sea'];
 
-/**
- * Nex Note stores a chord symbol with an altered or added degree (`G7b9`, `Bb7#11`) as text above the
- * staff, so that it is drawn exactly as typed (`shouldRenderHarmonyAsLiteralWords` in the exporter,
- * asserted in e2e/inline-chord-visibility.spec.ts). Every other symbol is a harmony.
- */
-const chordKind = (symbol: string) => (/(?:[#b]\d|add|alt)/.test(symbol.replace(/^[A-G][#b]?/, '').split('/')[0]!) ? 'words' : 'harmony');
-
 function chordKeys(nextBar: string, halfBar: string, finish: string): KeyScript {
   return R2_CHORDS.flatMap(([first, second], index) => [
     ...text(first),
@@ -218,8 +211,8 @@ const R2: ReferenceTask = {
     'm1 clef G2', 'm1 key 0', 'm1 time 4/4',
     ...voice('', 1, R2_MELODY),
     ...R2_CHORDS.flatMap(([first, second], index) => [
-      `m${index + 1} @0 ${chordKind(first)} ${first}`,
-      ...(second ? [`m${index + 1} @2 ${chordKind(second)} ${second}`] : []),
+      `m${index + 1} @0 harmony ${first}`,
+      ...(second ? [`m${index + 1} @2 harmony ${second}`] : []),
     ]),
     ...lyricLines(1, R2_VERSES[0]!),
     ...lyricLines(2, R2_VERSES[1]!),
@@ -231,7 +224,6 @@ const R2: ReferenceTask = {
     'MuseScore lyrics: Ctrl+L, Space to the next note, `-` hyphen, `_` melisma; "lyrics entry automatically starts in the space beneath the last entered verse" (handbook), so the second Ctrl+L on the first note starts verse 2.',
     'assumed: Ctrl+Home (`first-element`) puts the selection on the first note after Esc.',
     'MuseScore voltas and the end repeat come from the Repeats & jumps palette through the palette search.',
-    'G7b9 is kept as text above the staff in Nex Note (see `chordKind`); MuseScore keeps it as a chord symbol. The key count is the same.',
   ],
 };
 
