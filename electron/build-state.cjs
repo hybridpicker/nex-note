@@ -3,7 +3,10 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FINGERPRINT_VERSION = 1;
+const FINGERPRINT_VERSION = 2;
+// Documents are not part of the app: a change to them alone does not make a build stale.
+const WITHOUT_DOCUMENTS = ['.', ':(exclude)docs/', ':(exclude,glob)**/*.md'];
+const isDocument = (filePath) => filePath.startsWith('docs/') || filePath.endsWith('.md');
 const LOCAL_ENV_FILES = [
   '.env',
   '.env.local',
@@ -43,15 +46,19 @@ function getLocalBuildState(root) {
   const gitCommit = git(root, ['rev-parse', 'HEAD']).trim();
   const gitBranch = git(root, ['branch', '--show-current']).trim();
   const status = git(root, ['status', '--porcelain=v1', '--untracked-files=all']);
-  const diff = git(root, ['diff', '--binary', '--no-ext-diff', 'HEAD', '--'], { encoding: 'buffer' });
+  const diff = git(root, ['diff', '--binary', '--no-ext-diff', 'HEAD', '--', ...WITHOUT_DOCUMENTS], { encoding: 'buffer' });
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
     .split('\0')
-    .filter(Boolean)
+    .filter((filePath) => filePath && !isDocument(filePath))
     .sort();
+  // The files of the commit rather than its name, which changes with a commit of documents too.
+  const tree = git(root, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'])
+    .split('\0')
+    .filter((entry) => entry && !isDocument(entry.slice(entry.indexOf('\t') + 1)));
   const hash = createHash('sha256');
 
   hash.update(`nex-note-local-build-state-v${FINGERPRINT_VERSION}\0`);
-  hash.update(`commit\0${gitCommit}\0`);
+  hash.update(`tree\0${tree.join('\0')}\0`);
   hash.update('diff\0');
   hash.update(diff);
   hash.update('\0');

@@ -97,6 +97,7 @@ import {
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
+import { clearAfterReading } from '@/lib/timed-status';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
 import {
@@ -768,7 +769,17 @@ export default function Home({ searchParams }: HomeProps) {
   const [layoutCleanupLoading, setLayoutCleanupLoading] = useState(false);
   const [importStatus, setImportStatus] = useState('');
   const [importError, setImportError] = useState('');
-  const [scoreOpenStatus, setScoreOpenStatus] = useState('');
+  const [scoreOpenStatus, setOpenStatusText] = useState('');
+  const cancelStatusClearRef = useRef<() => void>(() => {});
+  const setScoreOpenStatus = useCallback((text: string) => {
+    // The clock of an earlier message must not end this one.
+    cancelStatusClearRef.current();
+    setOpenStatusText(text);
+  }, []);
+  const showScoreStatusBriefly = useCallback((text: string) => {
+    setScoreOpenStatus(text);
+    cancelStatusClearRef.current = clearAfterReading(() => setOpenStatusText(''), 1_200);
+  }, [setScoreOpenStatus]);
   const [embedStartup, setEmbedStartup] = useState<EmbedStartupState>({ phase: 'idle', message: '' });
   const [nativeProjectCacheEnabled, setNativeProjectCacheEnabled] = useState(false);
   const [inputAuditionEnabled, setInputAuditionEnabled] = useState(readInputAuditionPreference);
@@ -2691,16 +2702,14 @@ export default function Home({ searchParams }: HomeProps) {
         setImportError(t('saveAs.fileFailed', { name: file.name }));
         return;
       }
-      setScoreOpenStatus(t('saveAs.saved', { name: file.name }));
-      window.setTimeout(() => setScoreOpenStatus(''), 1200);
+      showScoreStatusBriefly(t('saveAs.saved', { name: file.name }));
       return;
     }
     const directory = nativeProjectCacheEnabled ? nxnProjectDirectoryRef.current : null;
-    setScoreOpenStatus(directory
+    showScoreStatusBriefly(directory
       ? `Saved ${buildNxnFilename(name)} in ${formatNxnProjectDirectoryLabel(directory)}.`
       : `Saved ${name} to the library.`);
-    window.setTimeout(() => setScoreOpenStatus(''), 1200);
-  }, [buildScoreFile, currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, t, xml]);
+  }, [buildScoreFile, currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, showScoreStatusBriefly, t, xml]);
 
   const handleSaveAs = useCallback(async () => {
     if (!xml) return;

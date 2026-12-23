@@ -113,6 +113,26 @@ for (const [label, bytes] of [['20 KB', 20 * KB], ['100 KB', 100 * KB], ['2 MB',
   });
 }
 
+test('the message after a save outlives a page that is busy drawing', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'busy.musicxml', pianoScoreOfSize(20 * KB));
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.body.innerText.includes('Saved busy.musicxml to the library.')) return;
+      observer.disconnect();
+      const until = performance.now() + 2_000;
+      while (performance.now() < until) { /* what drawing a large score does to the page */ }
+      requestAnimationFrame(() => setTimeout(() => {
+        (window as typeof window & { __seenAfterwards?: boolean }).__seenAfterwards = document.body.innerText.includes('Saved busy.musicxml');
+      }, 200));
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { __seenAfterwards?: boolean }).__seenAfterwards)).toBe(true);
+  await expect(page.getByText('Saved busy.musicxml to the library.')).toBeHidden({ timeout: 10_000 });
+});
+
 test('an opened score is in the library without a save', async ({ page }) => {
   test.setTimeout(180_000);
   const xml = pianoScoreOfSize(100 * KB);

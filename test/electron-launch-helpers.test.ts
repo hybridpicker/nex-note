@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -164,6 +164,34 @@ test('local build fingerprints include tracked, untracked, and ignored env chang
   assert.equal(clean.gitBranch, 'devel');
   assert.equal(clean.dirty, false);
   assert.equal(tracked.dirty, true);
+});
+
+test('a change to documents alone does not make a local build stale', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'nex-note-build-state-'));
+  const git = (args: string[]) => execFileSync('git', args, { cwd: directory, stdio: 'ignore' });
+  const fingerprint = () => getLocalBuildState(directory).sourceFingerprint;
+  git(['init', '-b', 'devel']);
+  git(['config', 'user.name', 'Nex Note Test']);
+  git(['config', 'user.email', 'test@nex-note.local']);
+  mkdirSync(join(directory, 'docs'));
+  writeFileSync(join(directory, 'docs', 'ledger.md'), 'one\n');
+  writeFileSync(join(directory, 'source.ts'), 'export const value = 1;\n');
+  git(['add', '.']);
+  git(['commit', '-m', 'Initial test fixture']);
+
+  const built = fingerprint();
+  writeFileSync(join(directory, 'docs', 'ledger.md'), 'two\n');
+  writeFileSync(join(directory, 'docs', 'plan.txt'), 'new\n');
+  writeFileSync(join(directory, 'NOTES.md'), 'new\n');
+  assert.equal(fingerprint(), built, 'edited and new documents');
+  git(['add', '.']);
+  git(['commit', '-m', 'Documents only']);
+  assert.equal(fingerprint(), built, 'a commit of documents');
+  writeFileSync(join(directory, 'source.ts'), 'export const value = 2;\n');
+  const edited = fingerprint();
+  assert.notEqual(edited, built);
+  git(['commit', '-am', 'Source']);
+  assert.notEqual(fingerprint(), built);
 });
 
 test('packaged launch PATH keeps inherited directories and adds macOS binary defaults', () => {
