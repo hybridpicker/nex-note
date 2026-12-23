@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iteration 10 closed PG20. Next: PG21, then PG10 with PG17 and PG18 (layout pass), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 and 11 closed PG20 and PG21; `main` is at iteration 10. Next: PG10 with PG17 and PG18 (layout pass), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -104,7 +104,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG18 | System and page breaks set by the user are never drawn: the rules `NewSystemAtXMLNewSystemAttribute` and `NewPageAtXMLNewPageAttribute` are off, and the projected XML marks the breaks of our own plan as well | own loss | code | open |
 | PG19 | The page checks do not look at barlines, and in j5 the string number 2 touches a beam | page report | page report | open |
 | PG20 | Since OSMD 3.0.0 a grace note is drawn inside the group of its main note, and the app took the head of one for the head of the other: a click on a note with a grace note selected the grace note, and at 200 % a click with the preview on A5 entered nothing | own code; mapping of drawn notes | browser test | fixed: heads in the group of another note no longer count (`findNoteheadCandidates`); `e2e/grace-note-selection.spec.ts` |
-| PG21 | Chrome on Linux opens a new browser tab with `Ctrl+T`, and the page never sees the key (key listener on the page: no event, one more tab). So staff text has no working key in the web surface there, and R6 of `e2e/reference-tasks.spec.ts` fails on all three layouts. Next step: a second key that no browser keeps, and a check of the Linux app | browser; keys | browser test | open |
+| PG21 | Chrome on Linux opens a new browser tab with `Ctrl+T`, and the page never sees the key (key listener on the page: no event, one more tab). So staff text had no working key in the web surface there, and R6 of `e2e/reference-tasks.spec.ts` failed on all three layouts | browser; keys | browser test | fixed: `Alt+Shift+X` staff text and `Alt+Shift+S` system text beside MuseScore's keys; R6 types the second key on Linux only |
 
 ### WF: missing steps
 
@@ -323,3 +323,4 @@ Test, old assertion, new assertion, reason.
 | 8 | 2026-12-23 | MU15, MU16 | Octave instruments as in MuseScore; odd rests stay | `test/part-key.test.ts`, `test/entry-fuzz.test.ts` "kept"; new score of five instruments played and drawn by MuseScore 4.7.3 at the right octave and fret; unit tests; fresh fuzzer sequences (seed 131001) | this commit |
 | 9 | 2026-12-23 | PG1, PG4–PG9, PG11–PG16 | OSMD 3.0.0, one pass before the engraver for screen and print, A4 pages | Page report 157 → 1, all 20 triptychs; `test/engraved-xml.test.ts`, `test/opening-tempo.test.ts`; 2,356 unit tests; browser suites on Linux 286 of 298 passed. Of the 12 failures six expected the old chord text, two pass alone on the Mac, three are PG21 (open) and one was PG20 (iteration 10). `ipad:sync` and `ipad:doctor` pass; no run on a real iPad | this commit |
 | 10 | 2026-12-23 | PG20 | Heads of grace notes and main notes told apart | Grace tests 3 of 3 on the Mac, 2,356 unit tests on Linux | this commit |
+| 11 | 2026-12-23 | PG21 | Second keys for staff and system text | R6 on three layouts and the new test in `e2e/entry-popover.spec.ts` on Linux and on the Mac; 2,356 unit tests | this commit |

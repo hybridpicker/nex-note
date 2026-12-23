@@ -175,3 +175,18 @@ test('K4: a key typed right after the key that opens the field lands in the fiel
   expect(await session.xml()).toBe(before);
   await page.keyboard.press('Escape');
 });
+
+test('staff and system text open with a key that no browser keeps for itself', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: TUNE });
+  await session.clickNotehead(1);
+  const popover = page.getByTestId('inline-entry-popover');
+  for (const [key, kind, text] of [['Alt+Shift+X', 'staffText', 'dolce'], ['Alt+Shift+S', 'systemText', 'tutti']] as const) {
+    await session.keys(key);
+    await expect(popover).toHaveAttribute('data-entry-kind', kind);
+    await type(session, text);
+    await page.keyboard.press('Enter');
+    await expect(popover).toHaveCount(0);
+    await expect.poll(async () => (await lines(session, new RegExp(`words ${text}`))).length).toBe(1);
+  }
+  expect(await lines(session, /^m1 v1/)).toEqual(['m1 v1 @0 C5 quarter', 'm1 v1 @1 D5 quarter', 'm1 v1 @2 E5 quarter', 'm1 v1 @3 F5 quarter']);
+});

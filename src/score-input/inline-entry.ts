@@ -216,7 +216,8 @@ export function lyricSyllabic(previousContinues: boolean, continues: boolean): '
  * rehearsal mark Ctrl+M, tempo Alt+Shift+T). MuseScore reaches key, time signature, clef, repeats and
  * lines through the palette search; here they follow the tempo key: Alt+Shift+letter. Dynamics also:
  * MuseScore's Ctrl+D stays Duplicate in Nex Note (docs/keyboard-shortcuts.md, "Dynamics from the
- * keyboard").
+ * keyboard"). Staff and system text have a second key there, because Chrome on Linux keeps Ctrl+T for a
+ * new tab and the page never sees it.
  */
 export function resolveInlineEntryShortcut(
   event: { metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean },
@@ -229,7 +230,7 @@ export function resolveInlineEntryShortcut(
   }
   if (meta && !event.altKey && event.shiftKey) return letter === 'T' ? 'systemText' : null;
   if (!meta && event.altKey && event.shiftKey) {
-    return ({ T: 'tempo', D: 'dynamic', K: 'key', M: 'time', C: 'clef', R: 'repeat', O: 'line' } as const)[letter as 'T'] ?? null;
+    return ({ T: 'tempo', D: 'dynamic', K: 'key', M: 'time', C: 'clef', R: 'repeat', O: 'line', X: 'staffText', S: 'systemText' } as const)[letter as 'T'] ?? null;
   }
   return null;
 }

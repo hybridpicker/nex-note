@@ -101,6 +101,8 @@ test('K4 to K6: the keys that open the popover', () => {
   assert.equal(key('Alt+Shift', 'C'), 'clef');
   assert.equal(key('Alt+Shift', 'R'), 'repeat');
   assert.equal(key('Alt+Shift', 'O'), 'line');
+  assert.equal(key('Alt+Shift', 'X'), 'staffText', 'a key that no browser keeps');
+  assert.equal(key('Alt+Shift', 'S'), 'systemText', 'a key that no browser keeps');
   assert.equal(key('', 'L'), null);
   assert.equal(key('Cmd+Shift', 'K'), null);
   assert.equal(key('Alt', 'K'), null);

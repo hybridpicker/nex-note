@@ -24,7 +24,8 @@ for (const task of REFERENCE_TASKS.filter((entry) => entry.nex.length > 0)) {
       const lost: string[] = [];
 
       for (const [index, token] of task.nex.entries()) {
-        await keyboard.press(token);
+        // Chrome on Linux keeps Ctrl+T for itself; staff text has a second key for that (ledger PG21).
+        await keyboard.press(token === 'Cmd+T' && process.platform === 'linux' ? 'Alt+Shift+X' : token);
         const seen = await page.evaluate(() => {
           const viewport = document.querySelector('[data-testid="score-viewport"]')?.getBoundingClientRect();
           const inView = (element: Element | null) => {
