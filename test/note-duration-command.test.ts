@@ -508,7 +508,7 @@ test('insertNoteAt remaps slur stops to the last fragment of a displaced split n
   assert.ok(!result.diagnostics.some((diagnostic) => diagnostic.code === 'dangling_slur'));
 });
 
-test('insertNoteAt leaves displaced tuplet events unsplit so invalid spillover is diagnosable', () => {
+test('insertNoteAt does not push a tuplet across a barline: the edit is rejected and nothing changes', () => {
   const state = buildDocumentState(`<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="3.1">
   <part-list>
@@ -552,13 +552,9 @@ test('insertNoteAt leaves displaced tuplet events unsplit so invalid spillover i
     isDotted: false,
   }]);
 
-  const firstVoice = result.coreDocument?.score.parts[0].staves[0].measures[0].voices[0];
-  const displacedTupletE = firstVoice?.events.find((event) => event.id === e.id);
-
-  assert.equal(displacedTupletE?.timestampNum, 3);
-  assert.equal(displacedTupletE?.durationDivisions, 2);
-  assert.equal(result.coreDocument?.tuplets.find((tuplet) => tuplet.id === 'tuplet:test:guard')?.eventIds.includes(e.id), true);
-  assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === 'measure_balance'));
+  assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === 'tuplet_command_rejected'));
+  assert.deepEqual(result.coreDocument, coreDocument);
+  assert.equal(result.xml, state.xml);
 });
 
 test('Ripple Delete pulls subsequent events left across measure boundaries', () => {

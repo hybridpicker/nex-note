@@ -3,6 +3,7 @@
 import { channelGainFactor, type MixerState } from '@/lib/playback-mixer';
 import { captureInputMetric, markInputFeedback } from '@/src/score-input/input-metrics';
 import { startTransition, useRef, useState, useCallback, useEffect, type RefObject } from 'react';
+import { openingFermataFactor } from '@/lib/fermata-tempo';
 import { dbg } from '@/lib/debug';
 import { probeAudio, probeMark, probeRegisterAudioContext } from '@/lib/playback-sync-probe';
 import { createAudibleClock, readPlaybackLatencyCalibrationSeconds, type AudibleClock } from '@/lib/playback-clock';
@@ -139,6 +140,8 @@ interface ParsedMidi {
   rawNotes: MidiNote[];
   notes: MidiNote[];
   tempos: TempoEntry[];
+  /** Below 1 when a fermata slows the very first note: the first tempo divided by the written one. */
+  openingTempoFactor?: number;
   durationSeconds: number;
   timeSignatureNumerator: number;
   timeSignatureDenominator?: number;
@@ -328,22 +331,22 @@ export function resolvePlaybackTrackPart(
   return positionalPart ?? onlyPart ?? null;
 }
 
-function firstTempoBpm(parsed: Pick<ParsedMidi, 'tempos'>) {
-  const bpm = parsed.tempos[0]?.bpm ?? 120;
+function firstTempoBpm(parsed: Pick<ParsedMidi, 'tempos' | 'openingTempoFactor'>) {
+  const bpm = (parsed.tempos[0]?.bpm ?? 120) / (parsed.openingTempoFactor ?? 1);
   return Number.isFinite(bpm) && bpm > 0 ? bpm : 120;
 }
 
-export function resolvePlaybackTempoScale(parsed: Pick<ParsedMidi, 'tempos'>, tempoOverride: number | null | undefined) {
+export function resolvePlaybackTempoScale(parsed: Pick<ParsedMidi, 'tempos' | 'openingTempoFactor'>, tempoOverride: number | null | undefined) {
   if (!Number.isFinite(tempoOverride) || tempoOverride == null || tempoOverride <= 0) return 1;
   return tempoOverride / firstTempoBpm(parsed);
 }
 
-export function resolvePlaybackQuarterBeatSeconds(parsed: Pick<ParsedMidi, 'tempos'>, tempoOverride: number | null | undefined) {
+export function resolvePlaybackQuarterBeatSeconds(parsed: Pick<ParsedMidi, 'tempos' | 'openingTempoFactor'>, tempoOverride: number | null | undefined) {
   return (60 / firstTempoBpm(parsed)) / resolvePlaybackTempoScale(parsed, tempoOverride);
 }
 
 export function resolvePlaybackTempoChangeOrigin(params: {
-  parsed: Pick<ParsedMidi, 'tempos' | 'durationSeconds'>;
+  parsed: Pick<ParsedMidi, 'tempos' | 'openingTempoFactor' | 'durationSeconds'>;
   currentAcSeconds: number;
   originAcSeconds: number;
   currentTempoOverride: number | null | undefined;
@@ -1218,7 +1221,7 @@ export function parsePlaybackMidi(
   const swing = Number.isFinite(swingRatio) && swingRatio != null && Math.abs(swingRatio - 0.5) >= 0.001
     ? { ratio: swingRatio, unit: swingUnit === '16th' ? '16th' as const : 'eighth' as const }
     : null;
-  const parsed: ParsedMidi = { rawNotes, notes, tempos, durationSeconds, timeSignatureNumerator, timeSignatureDenominator, swing };
+  const parsed: ParsedMidi = { rawNotes, notes, tempos, openingTempoFactor: openingFermataFactor(coreDocument), durationSeconds, timeSignatureNumerator, timeSignatureDenominator, swing };
   return { parsed, duplicateSummary };
 }
 

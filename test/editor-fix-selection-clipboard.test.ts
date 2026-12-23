@@ -179,7 +179,7 @@ test('Copy after an eighth triplet in bar 3 succeeds anywhere in the staff', () 
   act(() => h.current.handleNoteClick(selectableNotes(h.xml).find((note) => note.measureNumber === 3)!)); h.rerender();
   h.press('N Cmd+3 4 g g g Escape');
   const grids = new Set([...h.xml.matchAll(/<divisions>(\d+)<\/divisions>/g)].map((match) => match[1]));
-  assert.ok(grids.size > 1, 'the triplet bar has its own <divisions>');
+  assert.equal(grids.size, 1, 'the whole part is on one grid, which can write the triplet');
   act(() => h.current.handleNoteClick(selectableNotes(h.xml).find((note) => note.measureNumber === 1)!)); h.rerender();
   h.press('Cmd+c');
   assert.equal(h.current.editorError, null);

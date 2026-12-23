@@ -620,8 +620,7 @@ function notePitchesEqual(left: TimedEvent | undefined, right: TimedEvent | unde
 function compareTimedEventPosition(left: TimedEvent, right: TimedEvent) {
   return left.measureNumber - right.measureNumber
     || (left.timestampNum / Math.max(left.timestampDen, 1)) - (right.timestampNum / Math.max(right.timestampDen, 1))
-    || Number(left.isChord) - Number(right.isChord)
-    || left.id.localeCompare(right.id);
+    || Number(left.isChord) - Number(right.isChord);
 }
 
 function compareTimedEventOnsetPosition(left: TimedEvent, right: TimedEvent) {

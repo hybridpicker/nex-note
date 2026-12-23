@@ -29,3 +29,7 @@ for (const [fixtureIndex, fixture] of fixtures.entries()) {
     }
   });
 }
+
+test('entry fuzzer, kept: a triplet asked for on a leftover inside a triplet is refused, not written with impossible lengths', () => {
+  assert.equal(runSequence('tuplets and graces', 1391013, ['click:558', 'R', 'Cmd+3']), null);
+});

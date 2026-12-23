@@ -122,8 +122,7 @@ function voiceKey(partId: string, staffIndex: number, voiceId: number) {
 function compareEventRefPosition(left: EventRef, right: EventRef) {
   return left.measureNumber - right.measureNumber
     || (left.event.timestampNum / Math.max(left.event.timestampDen, 1)) - (right.event.timestampNum / Math.max(right.event.timestampDen, 1))
-    || Number(left.event.isChord) - Number(right.event.isChord)
-    || left.event.id.localeCompare(right.event.id);
+    || Number(left.event.isChord) - Number(right.event.isChord);
 }
 
 function compareEventRefOnsetPosition(left: EventRef, right: EventRef) {

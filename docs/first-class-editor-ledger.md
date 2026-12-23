@@ -10,14 +10,14 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14. Next: MU8 and MU15, then PG12, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Next: MU15, MU16, then PG12, then PG13 (printing).
 
 ## Gates
 
 | Gate | State | Evidence |
 | --- | --- | --- |
 | 1 Work is safe | Met but for the iPad | Safety spec in the browser and in Electron, 14 of 14. Save As on the iPad simulator not run |
-| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU4 and MU8 are open |
+| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU15 and MU16 are open |
 | 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. After iteration 5 (20 scores): 29, 0, 12, 19, 16, 25, 31, 25; spellings rose because altered chords are drawn now, with letters (PG7). PG1 to PG16 |
 | 4 Speed | Not met | Baseline: the production numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency" (the drawing code has not changed since; on 2026-12-23 the load never fell below 4). Route decided by D1 |
 | 5 Jobs by keyboard | Not started | R1 to R6 of the mastery loop pass; J1 to J5 are not written |
@@ -65,7 +65,7 @@ diagnosis. Evidence labels:
 | MU5 | `C7sus4` leaves the app as `<kind text="7sus4">other</kind>` instead of `suspended-fourth`, and the page shows `C` | script, picture. **Fixed:** `suspended-fourth` with degree 7 | fixed |
 | MU6 | Changing one note strips bold and italic from every tempo and staff text of the score: the export writes `<words>` without its attributes | script. **Fixed:** A direction is written back as it was read as long as it says the same; a changed word keeps its style | fixed |
 | MU7 | `<multiple-rest>` is neither imported nor exported | doc (matrix T7). **Fixed:** `multiMeasureRest` keeps the number of bars; a note typed into one of them shortens it | fixed |
-| MU8 | From session 5 of the mastery loop: an event moved into a bar with other `divisions` keeps its number; `changeNoteDuration` beside a tuplet can leave overlapping events; a fermata on the first note halves the first tempo of the fallback MIDI; a fast second click is dropped on very large scores. The page corpus finds the second one: `test/core-fix-export-divisions.test.ts` "property: save and reopen…" fails on `j2.musescore`, sequence 0, step 8 (a triplet eighth of 0.3333 is cut to 0.2917); the corpus is left out of that test until this row is fixed | doc; script | reproduced |
+| MU8 | From session 5 of the mastery loop: an event moved into a bar with other `divisions` keeps its number; `changeNoteDuration` beside a tuplet can leave overlapping events; a fermata on the first note halves the first tempo of the fallback MIDI; a fast second click is dropped on very large scores. The page corpus finds the second one: `test/core-fix-export-divisions.test.ts` "property: save and reopen…" fails on `j2.musescore`, sequence 0, step 8 (a triplet eighth of 0.3333 is cut to 0.2917); the corpus is left out of that test until this row is fixed | doc; script. **Fixed:** Causes: a bar could have its own division grid, also after entering one short note, and music moved over a barline is placed by offsets from the start of the staff, so a part now has one grid from its first edit on. A chord tone kept the asked length instead of that of its chord and stayed outside its tuplet; notes of a chord were sorted by id; new notes could get the id of an older one, so an edit hit both; a meter or an insert could push a tuplet over a barline (now refused). A first note with a fermata no longer changes what the chosen tempo is compared with. The dropped second click on very large scores is a matter of drawing speed and goes on as SP4 | fixed |
 | MU9 | A metronome mark loses its beat unit: `♪ = 184` comes back as `♩ = 184`, twice as fast, and `♩. = 60` as `♩ = 60` | script (`music-survives.ts`, j2 and pg1-tempo). **Fixed:** `beatUnit` and `beatUnitDots` in the model; playback and `<sound tempo>` count quarters | fixed |
 | MU10 | The text of an ending is lost (`<ending>1.</ending>`); a text like `1.–3.` would be too | script (j1). **Fixed:** The text of the ending is kept | fixed |
 | MU11 | MuseScore writes a later tempo as text with a note glyph from its music font (`Più mosso`, glyph, `= 184`) and `<sound tempo>`. The import keeps `Più mosso` and drops the rest | script (j2, MuseScore export). **Fixed:** The glyph text becomes the metronome mark it stands for (accepted difference in the music report, j2 from MuseScore) | fixed |
@@ -73,6 +73,8 @@ diagnosis. Evidence labels:
 | MU13 | A whole-bar rest in 5/4, 7/8 or 9/8 was split into several rests after any edit, and `measure="yes"` was lost everywhere. Found while fixing MU12; corpus score `mu13-bar-rests`. **Fixed:** one rest in every meter, also when a rest is typed over it | script, 12 meter and type cases | fixed |
 | MU14 | New scores wrote transposing instruments upside down: a clarinet or trumpet in B flat sounded a tone above its notes, a horn in F a fifth, an alto saxophone a sixth, in playback and in the exported MusicXML. The part also got the concert key. Giving a part to such an instrument (assistant) did the same and changed its sound. Found while fixing MU4. **Fixed:** the right transposition and key; a part given to another instrument keeps its sound; files of versions up to 0.1.1 are recognised by name and value and open right | code, `test/part-key.test.ts` | fixed |
 | MU15 | Instruments that sound an octave below their notes do not in new scores: double bass and electric bass have no octave transposition, guitar and tenor no octave clef. The guitar has its own convention for tablature (`guitarWrittenToSoundingPitch`), so notes, TAB, playback and export have to be settled together | code | open |
+| MU16 | A rest whose length is no note value (a twelfth of a quarter, left beside a duplet entered off the triplet grid) is split into other rests when an edit of another voice makes the grid finer. Notes stay as they are. Also before iteration 7 | fuzzer: `runSequence("three parts", 5620049, ["N","Cmd+3","a","Cmd+Alt+2","a","e","b","g","Cmd+Alt+1","a","e","Q"])` | open |
+| MU17 | Backspace pressed right after a Shift-click on bars cleared only the bars of the selection before, though the page showed both as selected. Older than this loop; found when the commit hook failed. **Fixed:** the key handler reads what the page shows | `e2e/notation-tools.spec.ts` "measures selected with the mouse…": 7 of 14 runs failed before, 30 of 30 pass now | fixed |
 
 ### PG: the page
 
@@ -118,6 +120,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | SP1 | Every edit except a typed note waits until the whole score is drawn again: p95 314, 1,234 and 2,767 ms at 512, 2,048 and 4,096 notes. Budgets: gate 4 | doc (mastery ledger S1, S2) | open |
 | SP2 | A typed note at 4,096 notes: p95 151 ms against 150; an export of the changed bars only would settle it | doc | open |
 | SP3 | Pointer preview p95 34 to 36 ms against 33. The stage is taken one frame after the preview is visible: settle first whether the code or the measurement is late | doc | open |
+| SP4 | On very large scores a second click made while the drawing of the first is on its way is dropped (reason `drawing-pending`); from MU8 | doc | open |
 
 ### SW: people who come from MuseScore, Sibelius or Finale
 
@@ -274,6 +277,7 @@ One line per change the owner may want to revert.
 - Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 - A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
+- An insert or a new meter that would put a tuplet across a barline is refused with a message (MU8).
 - Setting a key names the sounding key; a clarinet in B flat then shows two sharps more (MU4). Scores made by versions up to 0.1.1 with clarinet, trumpet, horn or alto saxophone play lower than before, which is where these instruments sound (MU14).
 - A rest typed over a whole-bar rest leaves that rest as it is, in every meter (MU13).
 
@@ -288,6 +292,8 @@ Test, old assertion, new assertion, reason.
 - `e2e/notation-tools.spec.ts` "Electron menu history routes…": the word is entered in one step instead of five keys; under load Chrome split it into two undo steps (2 of 3 runs failed). The assertions are the same.
 - `test/score-roundtrip-golden.test.ts` "exports common chord-symbol suffixes…": expected `Bb7#11` as `<words>`, which was the loss of MU1. Now expects `dominant` with degree 11 raised, and no words.
 - `test/score-architecture.test.ts` "applyDocumentCommands can fit a part to a transposing instrument…": expected a clarinet with chromatic 2, which was MU14; now -2.
+- `test/note-duration-command.test.ts` "insertNoteAt leaves displaced tuplet events unsplit…": expected a tuplet that overflows its bar with a warning; the edit is refused now and nothing changes (MU8). `test/editor-fix-selection-clipboard.test.ts` "Copy after an eighth triplet…" expected a bar with its own `<divisions>`; a part has one grid now.
+- `test/core-fix-export-divisions.test.ts` allowed three sequences with overlapping voices; none is allowed now, the page corpus is included, and every event must have its own id (`test/support/round-trip.ts`, `test/edits-keep-*.test.ts`).
 - `scripts/page-report/music-facts.mjs`: beams are not compared when the source file has none, since the default groups are added on purpose (PG2).
 
 ## Iteration log
@@ -300,3 +306,4 @@ Test, old assertion, new assertion, reason.
 | 4 | 2026-12-23 | Iteration 0 | Page corpus, triptychs, page report, music report, baseline. `lib/engraver-handle.ts` publishes the engraver's model for the checks | `test/page-checks.test.ts`; reports above. New rows MU9 to MU12, PG13, PG14 | this commit |
 | 5 | 2026-12-23 | MU1, MU2, MU3, MU5, MU6, MU7, MU9 to MU13, PG2, PG3 | The adapter keeps what it reads: chord degrees, offsets, tempo units, text styles, ending texts, collected and whole-bar rests. Beams belong to the document. One commit: the rows share the import, the export and the beam module | Music report 268 to 6 differences (one accepted case); page report 250 to 157 findings, beams 81 to 0; `npm test` 2,329 pass; 200 fresh fuzzer sequences (seeds 41001, 52001, 63001, 74001); build | this commit |
 | 6 | 2026-12-23 | MU4, MU14 | Keys and instruments of transposing parts. One commit: both rest on the same interval | `test/part-key.test.ts` (6); `npm test` 2,335 pass; 1,200 fresh fuzzer sequences (seed 81001); build | this commit |
+| 7 | 2026-12-23 | MU8, MU17 | One grid per part, own ids, chord tones in tuplets, tuplets at barlines, opening fermata | `test/one-grid-per-part.test.ts`, `test/chord-tones-and-ids.test.ts`, `test/edits-keep-*.test.ts` (1,944 random edits), 2,345 unit tests, 2,000 fresh fuzzer sequences (seed 120001): one finding, now MU16; quality cycle with 99 browser tests; page report unchanged at 157; `electron:refresh`, `ipad:sync`, `ipad:doctor` | this commit |

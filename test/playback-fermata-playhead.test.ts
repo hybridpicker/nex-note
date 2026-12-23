@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Midi } from '@tonejs/midi';
 
-import { parsePlaybackMidi, playbackTimelineFor, resolveRenderedMeasureBeatRanges } from '../hooks/usePlayback.ts';
+import { parsePlaybackMidi, playbackTimelineFor, resolvePlaybackTempoScale, resolveRenderedMeasureBeatRanges } from '../hooks/usePlayback.ts';
 import { buildFallbackMidiFromMusicXml } from '../lib/midi-export.ts';
 import { buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 
@@ -67,4 +67,13 @@ test('a MuseScore-style tempo map (restored one tick early) keeps the playhead o
   [60, 62, 64, 65, 67, 69, 71, 72].forEach((pitch, index) => track.addNote({ midi: pitch, ticks: index * 480, durationTicks: 479, velocity: 80 / 127 }));
   const roundTripped = new Midi(midi.toArray());
   assertPlayheadOnEveryOnset(roundTripped, 'MuseScore-style');
+});
+
+test('a chosen tempo counts from the written tempo when the first note has a fermata', () => {
+  const xml = XML.replace(note('C'), note('C', '<notations><fermata/></notations>'));
+  const { parsed } = parsePlaybackMidi(new Midi(buildFallbackMidiFromMusicXml(xml).data), buildDocumentState(xml).coreDocument);
+  assert.equal(Math.round(parsed.tempos[0]!.bpm), 60);
+  // 120 is what the score says, so choosing it changes nothing.
+  assert.equal(resolvePlaybackTempoScale(parsed, 120), 1);
+  assert.equal(resolvePlaybackTempoScale(parsed, 60), 0.5);
 });

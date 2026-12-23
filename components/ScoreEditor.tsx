@@ -15783,7 +15783,8 @@ export default function ScoreEditor({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [adjustZoom, applyMeasureSelection, findQuery, findVisible, onNoteClick, setZoom, submitFind]);
 
-  useEffect(() => {
+  // Before the marked bars are painted: a key pressed at once has to mean what is on screen.
+  useLayoutEffect(() => {
     if (!onMeasureSelectionChange) return;
     const selectedOverlays = measureLayoutOverlays.filter((overlay) => visibleMeasureSelectionIds.includes(overlay.measureId));
     const measureNumbers = Array.from(new Set(selectedOverlays.map((overlay) => overlay.measureNumber)));

@@ -1,8 +1,9 @@
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
+import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
 import { rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
 import { noteTypeToDivisions } from '@/lib/note-editor';
-import { getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
+import { buildEffectiveMeasureTimingsFromStaff, getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
 import { buildDurationCandidates, buildNotatableDurations, decomposeDurationDivisions, describeDuration, describeDurationStrict, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MeasureAttributes, ScoreDocumentModel, ScoreIndex, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import {
@@ -518,12 +519,6 @@ function scaleMeasureTiming(
   });
 }
 
-function measureHasExplicitDivisions(
-  measure: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
-) {
-  return measure.attributes.some((attribute) => typeof attribute.divisions === 'number' && attribute.divisions > 0);
-}
-
 /**
  * The part each staff of the document being edited belongs to. MusicXML has one `<divisions>` per
  * part, so a staff never changes its division grid alone (F11 in note-entry-mastery-ledger: a
@@ -535,39 +530,43 @@ function registerStaffParts(document: ScoreDocumentModel) {
   for (const part of document.score.parts) for (const staff of part.staves) partOfStaff.set(staff, part);
 }
 
+/**
+ * One division grid for a whole part. Music that moves over a barline is placed by its offset from the
+ * start of the staff, so bars with different grids would put it in the wrong place and give it another
+ * length. `atLeast` is a grid the part has to be able to write as well.
+ */
+function unifyPartDivisions(
+  staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
+  atLeast = 1,
+) {
+  const siblings = partOfStaff.get(staff)?.staves ?? [staff];
+  const members = (siblings.includes(staff) ? siblings : [staff]).map((member) => ({
+    member,
+    timings: buildEffectiveMeasureTimingsFromStaff(member),
+  }));
+  const grids = new Set(members.flatMap(({ timings }) => timings.map((timing) => timing.divisions)));
+  const grid = [...grids].reduce((left, right) => lcm(left, right), Math.max(1, atLeast));
+  if (grids.size === 0 || (grids.size === 1 && grids.has(grid))) return;
+  for (const { member, timings } of members) {
+    timings.forEach(({ measure, divisions }, index) => {
+      if (grid !== divisions) scaleMeasureTiming(measure, grid / divisions);
+      if (index === 0 && measure.attributes.length === 0) measure.attributes = [{ id: `attr:${measure.id}:0`, clefs: [] }];
+      measure.attributes.forEach((attribute, attributeIndex) => {
+        if (index === 0 && attributeIndex === 0) attribute.divisions = grid;
+        else if (attribute.divisions) attribute.divisions = undefined;
+      });
+    });
+  }
+}
+
 function setStaffDivisionsAtMeasure(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
   measureNumber: number,
   nextDivisions: number,
 ) {
-  const siblings = partOfStaff.get(staff)?.staves ?? [staff];
-  for (const member of siblings.includes(staff) ? siblings : [staff]) {
-    setSingleStaffDivisionsAtMeasure(member, measureNumber, nextDivisions);
-  }
-}
-
-function setSingleStaffDivisionsAtMeasure(
-  staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
-  measureNumber: number,
-  nextDivisions: number,
-) {
   const timing = getEffectiveMeasureTimingFromStaff(staff, { measureNumber });
-  if (!timing || nextDivisions <= timing.divisions) return;
-  const factor = nextDivisions / timing.divisions;
-  if (!Number.isInteger(factor) || factor <= 1) return;
-
-  const targetMeasure = staff.measures[timing.measureIndex];
-  if (!targetMeasure) return;
-  const attributes = targetMeasure.attributes.length > 0
-    ? targetMeasure.attributes
-    : (targetMeasure.attributes = [{ id: `attr:${targetMeasure.id}:0`, clefs: [] }]);
-  attributes[0]!.divisions = nextDivisions;
-
-  for (let index = timing.measureIndex; index < staff.measures.length; index += 1) {
-    const measure = staff.measures[index]!;
-    if (index > timing.measureIndex && measureHasExplicitDivisions(measure)) break;
-    scaleMeasureTiming(measure, factor);
-  }
+  if (!timing || nextDivisions <= timing.divisions || nextDivisions % timing.divisions !== 0) return;
+  unifyPartDivisions(staff, nextDivisions);
 }
 
 function ensureStaffDivisionsForDuration(
@@ -1604,6 +1603,9 @@ function buildInsertedEvent(
   };
 }
 
+/** Counts the rests of one batch; with the revision of the document their ids are the same on every run. */
+const restIds = { revision: 0, serial: 0 };
+
 function buildRestEventFromSpan(
   measure: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
   divisions: number,
@@ -1614,7 +1616,7 @@ function buildRestEventFromSpan(
 ): TimedEvent {
   const duration = describeDuration(durationDivisions, divisions);
   return {
-    id: `${measure.id}:event:${voiceId}:${insertionOffset}:rest:${Date.now()}`,
+    id: `${measure.id}:event:${voiceId}:${insertionOffset}:rest:${restIds.revision}.${restIds.serial += 1}`,
     kind: 'rest',
     measureNumber: measure.measureNumber,
     staffIndex,
@@ -1823,7 +1825,6 @@ function mirrorGuitarInsertionToPairedStaff(input: {
     paired.voice.events.sort((a, b) => (
       a.timestampNum - b.timestampNum
       || Number(a.isChord) - Number(b.isChord)
-      || a.id.localeCompare(b.id)
     ));
     return;
   }
@@ -1886,7 +1887,6 @@ function mirrorGuitarInsertionToPairedStaff(input: {
   ).sort((a, b) => (
     a.timestampNum - b.timestampNum
     || Number(a.isChord) - Number(b.isChord)
-    || a.id.localeCompare(b.id)
   ));
 }
 
@@ -1991,7 +1991,6 @@ function sortAbsoluteVoiceEvents(events: AbsoluteVoiceEvent[]) {
     left.absStart - right.absStart
     || Number(right.event.durationDivisions === 0) - Number(left.event.durationDivisions === 0)
     || Number(left.event.isChord) - Number(right.event.isChord)
-    || (left.event.durationDivisions === 0 && right.event.durationDivisions === 0 ? 0 : left.event.id.localeCompare(right.event.id))
   ));
 }
 
@@ -2202,7 +2201,7 @@ function pasteClipboardTimedDirections(
 
   timedDirections
     .slice()
-    .sort((left, right) => left.absStart - right.absStart || left.direction.id.localeCompare(right.direction.id))
+    .sort((left, right) => left.absStart - right.absStart)
     .forEach((entry, index) => {
       const absoluteOffset = targetAbsoluteOffset + entry.absStart;
       const timelineEntry = getTimelineEntryForAbsoluteOffset(timeline, absoluteOffset);
@@ -2295,7 +2294,6 @@ function flattenVoiceEventsToAbsoluteTimeline(
   return events.sort((a, b) => (
     a.absStart - b.absStart
     || Number(a.event.isChord) - Number(b.event.isChord)
-    || a.event.id.localeCompare(b.event.id)
   ));
 }
 
@@ -2544,6 +2542,7 @@ function buildInsertedOverflowFragments(
   command: Extract<ValidatedScoreCommand, { type: 'insertNoteAt' | 'insertRestAt' }>,
   insertionAbsoluteOffset: number,
   requestedDurationDivisions: number,
+  newId: EventIds,
 ) {
   const timeline = buildStaffTimeline(staff);
   const inserted: AbsoluteVoiceEvent[] = [];
@@ -2563,7 +2562,7 @@ function buildInsertedOverflowFragments(
       ? structuredClone(command.guitar) as Extract<TimedEvent, { kind: 'note' }>['guitar']
       : undefined;
     const common = {
-      id: `${entry.measure.id}:event:${command.voiceId}:${localOffset}:overflow:${fragmentIndex}`,
+      id: newId(`${entry.measure.id}:event:${command.voiceId}:${localOffset}:overflow:${fragmentIndex}`),
       measureNumber: entry.measure.measureNumber,
       staffIndex: command.staffIndex,
       voiceId: command.voiceId,
@@ -2641,6 +2640,45 @@ function resolveChordToneInsert(document: ScoreDocumentModel, command: Validated
     return { ...command, durationType: anchor.durationType, isDotted: Boolean(anchor.isDotted) };
   }
   return command;
+}
+
+/** A chord tone lasts as long as its chord and belongs to the same tuplet, whatever value was asked for. */
+function joinChord(document: ScoreDocumentModel, voice: VoiceNode, tone: TimedEvent) {
+  const root = voice.events.find((event) => (
+    event.kind === 'note' && !event.isChord && event.durationDivisions > 0 && event.timestampNum * tone.timestampDen === tone.timestampNum * event.timestampDen
+  ));
+  if (!root) return;
+  tone.durationDivisions = root.durationDivisions;
+  tone.durationType = root.durationType;
+  tone.isDotted = root.isDotted;
+  if (root.dotCount != null) tone.dotCount = root.dotCount;
+  for (const tuplet of document.tuplets) {
+    const index = tuplet.eventIds.indexOf(root.id);
+    if (index >= 0) tuplet.eventIds.splice(index + 1, 0, tone.id);
+  }
+}
+
+/** Tuplets that run over a barline: MusicXML and MuseScore cannot write one, so an edit must not make one. */
+function tupletsOverBarline(document: ScoreDocumentModel) {
+  const broken = new Set<string>();
+  if (document.tuplets.length === 0) return broken;
+  const tupletsOf = new Map<string, string[]>();
+  for (const tuplet of document.tuplets) for (const id of tuplet.eventIds) tupletsOf.set(id, [...(tupletsOf.get(id) ?? []), tuplet.id]);
+  const barOf = new Map<string, string>();
+  for (const part of document.score.parts) for (const staff of part.staves) {
+    let lengths: Map<string, number> | null = null;
+    for (const measure of staff.measures) for (const voice of measure.voices) for (const event of voice.events) {
+      const tuplets = tupletsOf.get(event.id);
+      if (!tuplets) continue;
+      lengths ??= new Map(buildEffectiveMeasureTimingsFromStaff(staff).map((timing) => [timing.measure.id, timing.durationDivisions]));
+      const overflows = event.timestampNum + event.durationDivisions > (lengths.get(measure.id) ?? Infinity);
+      for (const id of tuplets) {
+        if (overflows || (barOf.get(id) ?? measure.id) !== measure.id) broken.add(id);
+        barOf.set(id, measure.id);
+      }
+    }
+  }
+  return broken;
 }
 
 function notatedValueMatchesDuration(event: TimedEvent, divisions: number) {
@@ -2768,6 +2806,7 @@ function buildTimelineFragmentsForEvent(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
   entry: AbsoluteVoiceEvent,
   fragmentIdMap: EventFragmentIdentityMap,
+  newId: EventIds,
   splitUnrepresentable = false,
 ) {
   const timeline = buildStaffTimeline(staff);
@@ -2788,7 +2827,7 @@ function buildTimelineFragmentsForEvent(
       : availableDuration;
     const isFirst = fragmentIndex === 0;
     const hasNextFragment = remaining > fragmentDuration;
-    const fragmentId = isFirst ? entry.event.id : `${entry.event.id}:fragment:${fragmentIndex}`;
+    const fragmentId = isFirst ? entry.event.id : newId(`${entry.event.id}:fragment:${fragmentIndex}`);
     const overrides: Partial<TimedEvent> = {
       id: fragmentId,
       articulations: isFirst ? [...(entry.event.articulations ?? [])] : [],
@@ -2931,8 +2970,7 @@ function compareTieContinuityRefs(left: TieContinuityEventRef, right: TieContinu
   return left.measureNumber - right.measureNumber
     || left.event.timestampNum - right.event.timestampNum
     || left.event.timestampDen - right.event.timestampDen
-    || Number(left.event.isChord) - Number(right.event.isChord)
-    || left.event.id.localeCompare(right.event.id);
+    || Number(left.event.isChord) - Number(right.event.isChord);
 }
 
 function sameTiePitch(left: TimedEvent | null | undefined, right: TimedEvent | null | undefined) {
@@ -3105,6 +3143,7 @@ function normalizeVoiceTimelineAcrossMeasures(
   const timeline = buildStaffTimeline(staff);
   const tupletEventIds = buildTupletEventIdSet(document);
   const fragmentIdMap: EventFragmentIdentityMap = new Map();
+  const newId = eventIdsOfStaff(staff);
   let changed = false;
 
   const nextEvents = flattenVoiceEventsToAbsoluteTimeline(staff, voiceId)
@@ -3127,7 +3166,7 @@ function normalizeVoiceTimelineAcrossMeasures(
       }
 
       changed = true;
-      return buildTimelineFragmentsForEvent(staff, entry, fragmentIdMap);
+      return buildTimelineFragmentsForEvent(staff, entry, fragmentIdMap, newId);
     });
 
   if (!changed) return { changed: false, fragmentIdMap };
@@ -3347,7 +3386,6 @@ function transformAbsoluteInsertTimelineEvents(
   return transformed.sort((a, b) => (
     a.absStart - b.absStart
     || Number(a.event.isChord) - Number(b.event.isChord)
-    || a.event.id.localeCompare(b.event.id)
   ));
 }
 
@@ -3387,7 +3425,6 @@ function rewriteVoiceFromAbsoluteTimeline(
     voice.events.sort((a, b) => (
       a.timestampNum - b.timestampNum
       || Number(a.isChord) - Number(b.isChord)
-      || a.id.localeCompare(b.id)
     ));
   }
 }
@@ -3713,7 +3750,6 @@ function fillVoiceTimelineGaps(
     const sorted = [...voice.events].sort((a, b) => (
       a.timestampNum - b.timestampNum
       || Number(a.isChord) - Number(b.isChord)
-      || a.id.localeCompare(b.id)
     ));
 
     const rebuilt: TimedEvent[] = [];
@@ -3767,7 +3803,6 @@ function fillVoiceTimelineGaps(
     voice.events = rebuilt.sort((a, b) => (
       a.timestampNum - b.timestampNum
       || Number(a.isChord) - Number(b.isChord)
-      || a.id.localeCompare(b.id)
     ));
   }
 
@@ -3790,7 +3825,6 @@ function coalesceAdjacentRestsInMeasure(
   const sorted = [...events].sort((a, b) => (
     a.timestampNum - b.timestampNum
     || Number(a.isChord) - Number(b.isChord)
-    || a.id.localeCompare(b.id)
   ));
   const rebuilt: TimedEvent[] = [];
   let restSpanStart: number | null = null;
@@ -3856,7 +3890,6 @@ function respellRestRunsForMeter(
   const byOnset = (a: TimedEvent, b: TimedEvent) => (
     a.timestampNum - b.timestampNum
     || Number(a.isChord) - Number(b.isChord)
-    || a.id.localeCompare(b.id)
   );
   for (const measure of staff.measures) {
     if (measure.measureNumber < firstMeasureNumber || measure.measureNumber > lastMeasureNumber) continue;
@@ -3940,7 +3973,8 @@ function replaceMidiPassage(document: ScoreDocumentModel, command: Extract<Valid
     } };
   });
   const fragmentMap: EventFragmentIdentityMap = new Map();
-  const fragments = [...retained, ...inserted].flatMap(entry => buildTimelineFragmentsForEvent(found.staff, entry, fragmentMap, true));
+  const newId = eventIdsOfStaff(found.staff, [...retained, ...inserted].map((entry) => entry.event.id));
+  const fragments = [...retained, ...inserted].flatMap(entry => buildTimelineFragmentsForEvent(found.staff, entry, fragmentMap, newId, true));
   rewriteVoiceFromAbsoluteTimeline(found.staff, command.voiceId, fragments);
   removeDeletedEventReferences(document, removed);
   const endMeasure = getTimelineEntryForAbsoluteOffset(timeline, Math.max(start, end - 1))!.measure.measureNumber;
@@ -4143,6 +4177,9 @@ export function executeCoreCommands(
 ): CoreCommandExecutionResult {
   const nextDocument = cloneDocument(currentDocument);
   registerStaffParts(nextDocument);
+  restIds.revision = nextDocument.revision + 1;
+  restIds.serial = 0;
+  for (const part of nextDocument.score.parts) if (part.staves[0]) unifyPartDivisions(part.staves[0]);
   let selectionRemap: SelectionRemap = {};
   const diagnostics: CoreCommandExecutionResult['diagnostics'] = [];
   /** Notes a structural command re-barred; they are respelled for their new meter. */
@@ -4777,7 +4814,6 @@ export function executeCoreCommands(
             .sort((left, right) => (
               left.timestampNum - right.timestampNum
               || Number(left.isChord) - Number(right.isChord)
-              || left.id.localeCompare(right.id)
             ));
 
           // The retained rhythmic entity may remain inside a tuplet, but
@@ -5881,6 +5917,16 @@ export function executeCoreCommands(
           rejectTuplet('Tuplet creation remained fractional after division-grid normalization.');
           break;
         }
+        // The value on the page has to be the length: a leftover inside another tuplet can carry a value
+        // it does not last, and its units would be written with lengths no note value has.
+        const written = enclosing.filter((tuplet) => tuplet.eventIds.includes(sourceLane.root.id)).reduce(
+          (length, tuplet) => length * (tuplet.normalNotes ?? 2) / (tuplet.actualNotes ?? 3),
+          requestedDurationDivisions(unitNotation.type, unitNotation.dotted, targetDivisions) * command.normalNotes,
+        );
+        if (Math.abs(written - sourceLane.root.durationDivisions) > 1e-6) {
+          rejectTuplet('The length of the selected note is no written value, so it cannot be divided into a tuplet.');
+          break;
+        }
         const existingNumbers = nextDocument.tuplets.map((tuplet) => tuplet.number).filter(Number.isFinite);
         const nextNumber = existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1;
         const usedEventIds = new Set<string>();
@@ -6592,6 +6638,7 @@ export function executeCoreCommands(
             command,
             insertionAbsoluteOffset,
             requestedDuration,
+            eventIdsOfStaff(found.staff, transformedVoiceEvents.map((entry) => entry.event.id)),
           );
 
           rewriteVoiceFromAbsoluteTimeline(
@@ -6616,6 +6663,7 @@ export function executeCoreCommands(
         }
 
         const inserted = buildInsertedEvent(found.measure, command, insertionOffset, timing.divisions, timing.durationDivisions);
+        if (inserted.isChord) joinChord(nextDocument, found.voice, inserted);
         const pairedGuitarStaff = inserted.kind === 'note' && inserted.guitar
           ? findPairedStaffVoice(
             found.part,
@@ -6997,6 +7045,13 @@ export function executeCoreCommands(
     selectionRemap = mergeSelectionRemaps(selectionRemap, commandSelectionRemap);
   }
 
+  const overBarline = tupletsOverBarline(nextDocument);
+  if (overBarline.size > 0) {
+    const before = tupletsOverBarline(currentDocument);
+    if ([...overBarline].some((id) => !before.has(id))) {
+      diagnostics.push({ level: 'warning', code: 'tuplet_command_rejected', message: 'A tuplet would cross a barline. Move or remove the tuplet first.' });
+    }
+  }
   if (diagnostics.some(diagnostic => diagnostic.code.endsWith('_rejected'))) {
     return { coreDocument: currentDocument, diagnostics, selectionRemap: {} };
   }

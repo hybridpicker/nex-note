@@ -4,6 +4,7 @@ import { Midi } from '@tonejs/midi';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import type { DirectionNode, MeasureNode, PartNode, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
+import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
 import { cleanMuseScoreStderr } from './musescore-stderr';
 import { buildPlaybackMeasureOrder } from './playback-measure-order';
 import {
@@ -446,7 +447,6 @@ const ACCENT_VELOCITY_FACTOR = 1.2;
 const DYNAMIC_STEPS = [1, 5, 10, 16, 33, 49, 64, 80, 96, 112, 126, 127];
 /** Sounding length of articulated notes, as MuseScore 4.7 plays them (marcato 320 of 480 ticks). */
 const ARTICULATION_LENGTH_FACTORS: Readonly<Record<string, number>> = { staccato: 0.5, staccatissimo: 1 / 3, 'strong-accent': 2 / 3, tenuto: 1 };
-const FERMATA_TEMPO_FACTOR = 0.5;
 const PEDAL_CHANGE_GAP_TICKS = MIDI_PPQ / 32;
 
 interface DynamicMark { ticks: number; velocity: number; accent: boolean }

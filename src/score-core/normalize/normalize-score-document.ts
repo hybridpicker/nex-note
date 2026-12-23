@@ -1,3 +1,4 @@
+import { eventIdsOfDocument, type EventIds } from '@/src/score-core/event-ids';
 import { decomposeDurationDivisions, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MeasureAttributes, PartNode, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { decomposeRestSpanDivisions, isRestSpelledForMeter, resolveRestSpellingGrid } from '@/src/score-core/rest-spelling';
@@ -39,7 +40,8 @@ function normalizeRestEventDuration(
   event: TimedEvent,
   divisions: number,
   tupletEventIds: ReadonlySet<string>,
-  time: NormalizedTimeSignature = null,
+  time: NormalizedTimeSignature,
+  newId: EventIds,
 ): TimedEvent[] {
   if (event.kind !== 'rest' || event.isChord) return [event];
   // Tuplet rests intentionally use sounding durations that are not standalone
@@ -62,7 +64,7 @@ function normalizeRestEventDuration(
     const duration = describeDuration(durationDivisions, divisions);
     const fragment: TimedEvent = {
       ...event,
-      id: index === 0 ? event.id : `${event.id}:normalized-rest:${index}`,
+      id: index === 0 ? event.id : newId(`${event.id}:normalized-rest:${index}`),
       timestampNum: offset,
       timestampDen: Math.max(divisions * 4, 1),
       durationDivisions,
@@ -149,6 +151,7 @@ export function normalizeScoreDocumentInPlace(document: ScoreDocumentModel): Sco
     composer: next.metadata.composer?.trim() || undefined,
   };
 
+  const newId = eventIdsOfDocument(next);
   next.score.parts.forEach((part) => {
     part.name = part.name.trim() || part.sourcePartId;
     part.abbreviation = part.abbreviation?.trim() || undefined;
@@ -162,12 +165,11 @@ export function normalizeScoreDocumentInPlace(document: ScoreDocumentModel): Sco
         effectiveDivisions = measure.attributes[0]?.divisions ?? partTiming.divisions ?? effectiveDivisions;
         measure.voices.forEach((voice) => {
           voice.events = voice.events
-            .flatMap((event) => normalizeRestEventDuration(event, effectiveDivisions, tupletEventIds, partTiming.time))
+            .flatMap((event) => normalizeRestEventDuration(event, effectiveDivisions, tupletEventIds, partTiming.time, newId))
             .sort((a, b) => (
               a.timestampNum - b.timestampNum
               || Number(b.durationDivisions === 0) - Number(a.durationDivisions === 0)
               || Number(a.isChord) - Number(b.isChord)
-              || (a.durationDivisions === 0 && b.durationDivisions === 0 ? 0 : a.id.localeCompare(b.id))
             ));
         });
       });

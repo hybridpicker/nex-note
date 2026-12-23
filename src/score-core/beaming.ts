@@ -28,7 +28,7 @@ function beamContext(document: Pick<ScoreDocumentModel, 'graceNotes' | 'tuplets'
 function mainEvents(voice: VoiceNode, graces: Set<string>) {
   return voice.events
     .filter((event) => !event.isChord && !graces.has(event.id))
-    .sort((left, right) => left.timestampNum - right.timestampNum || left.id.localeCompare(right.id));
+    .sort((left, right) => left.timestampNum - right.timestampNum);
 }
 
 function defaultGroups(events: TimedEvent[], { divisions, meter }: VoiceMeter, tupletOf: Map<string, string>) {

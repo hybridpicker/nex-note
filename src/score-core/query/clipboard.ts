@@ -299,7 +299,6 @@ export function buildClipboardPayloadFromSelection(
         || left.sourceVoiceId - right.sourceVoiceId
         || Number(right.event.durationDivisions === 0) - Number(left.event.durationDivisions === 0)
         || Number(left.event.isChord) - Number(right.event.isChord)
-        || (left.event.durationDivisions === 0 && right.event.durationDivisions === 0 ? 0 : left.event.id.localeCompare(right.event.id))
       )),
     noteSpanners,
     timedDirections,

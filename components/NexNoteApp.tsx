@@ -894,9 +894,13 @@ export default function Home({ searchParams }: HomeProps) {
 
   const [lastOperations, setLastOperations] = useState<unknown[]>([]);
   const [selectedMeasureNumbers, setSelectedMeasureNumbers] = useState<number[]>([]);
+  // What the page shows as selected right now. The state follows a moment later, and a Backspace in
+  // between cleared the bars of the selection before.
+  const shownMeasureNumbersRef = useRef<number[]>([]);
   const [clearMeasureSelectionSignal, setClearMeasureSelectionSignal] = useState(0);
   const handleMeasureSelectionChange = useCallback(
     (selection: { measureIds: string[]; measureNumbers: number[] }) => {
+      shownMeasureNumbersRef.current = selection.measureNumbers;
       setSelectedMeasureNumbers(selection.measureNumbers);
     },
     []
@@ -1342,15 +1346,16 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     if (selectedMeasureNumbers.length === 0) return;
     if (!xml) {
+      shownMeasureNumbersRef.current = [];
       setSelectedMeasureNumbers([]);
       return;
     }
   }, [selectedMeasureNumbers.length, xml]);
 
   const clearSelectedMeasures = useCallback(() => {
-    if (!coreDocument || selectedMeasureNumbers.length === 0) return false;
+    if (!coreDocument || shownMeasureNumbersRef.current.length === 0) return false;
 
-    const targetMeasures = new Set(selectedMeasureNumbers);
+    const targetMeasures = new Set(shownMeasureNumbersRef.current);
     const commands = coreDocument.score.parts.flatMap((part) => part.staves.flatMap((staff) => (
       staff.measures
         .filter((measure) => targetMeasures.has(measure.measureNumber))
@@ -1370,10 +1375,11 @@ export default function Home({ searchParams }: HomeProps) {
 
     applyCommands(commands, { label: 'Clear selected measures', selectionAnchor: null });
     clearSelection();
+    shownMeasureNumbersRef.current = [];
     setSelectedMeasureNumbers([]);
     setClearMeasureSelectionSignal((value) => value + 1);
     return true;
-  }, [applyCommands, clearSelection, coreDocument, selectedMeasureNumbers]);
+  }, [applyCommands, clearSelection, coreDocument]);
 
   const handleDeleteSelection = useCallback(() => {
     if (clearSelectedMeasures()) return;
@@ -1643,7 +1649,7 @@ export default function Home({ searchParams }: HomeProps) {
         && !e.altKey
         && !selectedNote
         && selectedNotes.length === 0
-        && selectedMeasureNumbers.length > 0
+        && shownMeasureNumbersRef.current.length > 0
       ) {
         e.preventDefault();
         e.stopPropagation();
@@ -1656,7 +1662,6 @@ export default function Home({ searchParams }: HomeProps) {
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [
     clearSelectedMeasures,
-    selectedMeasureNumbers,
     selectedNotes,
     ensureMidiLoaded,
     focusInspectorTarget,
@@ -2723,6 +2728,7 @@ export default function Home({ searchParams }: HomeProps) {
     setOllamaSuiteRows([]);
     setOllamaSuiteRunning(false);
     setLastOperations([]);
+    shownMeasureNumbersRef.current = [];
     setSelectedMeasureNumbers([]);
     setWorkspaceTab('assistant');
     setLeftNotationSidebarCollapsed(true);

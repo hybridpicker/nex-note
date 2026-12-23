@@ -1,3 +1,4 @@
+import { eventIdsOfDocument } from '@/src/score-core/event-ids';
 import {
   buildNotatableDurations,
   describeDuration,
@@ -482,6 +483,7 @@ export function applyRhythmSpellingToDocument(
     ...document.tuplets.flatMap((tuplet) => tuplet.eventIds),
     ...document.graceNotes.map((graceNote) => graceNote.eventId),
   ]);
+  const newId = eventIdsOfDocument(document);
   const lastFragmentBySource = new Map<string, string>();
   let splitEventCount = 0;
   let createdFragmentCount = 0;
@@ -534,7 +536,7 @@ export function applyRhythmSpellingToDocument(
             createdFragmentCount += fragments.length - 1;
             const materialized = fragments.map((fragment, index) => {
               const next = structuredClone(event);
-              next.id = index === 0 ? event.id : `${event.id}:spell:${eventIndex}:${index}`;
+              next.id = index === 0 ? event.id : newId(`${event.id}:spell:${eventIndex}:${index}`);
               next.timestampNum = fragment.startDivisions;
               next.timestampDen = Math.max(eventProjection.divisions * 4, 1);
               next.durationDivisions = fragment.durationDivisions;
