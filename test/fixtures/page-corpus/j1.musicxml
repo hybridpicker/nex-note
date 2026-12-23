@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+<work><work-title>Evening Study</work-title></work>
+<identification><creator type="composer">Synthetic study</creator></identification>
+<part-list>
+<score-part id="P1"><part-name>Voice</part-name><part-abbreviation>Voc.</part-abbreviation><score-instrument id="P1-I1"><instrument-name>Voice</instrument-name></score-instrument><midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>53</midi-program></midi-instrument></score-part>
+</part-list>
+<part id="P1">
+<measure number="1">
+<barline location="left"><repeat direction="forward"/></barline><attributes><divisions>48</divisions><key><fifths>-2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+<direction placement="above"><direction-type><words font-weight="bold">Medium Swing</words></direction-type><direction-type><metronome parentheses="no"><beat-unit>quarter</beat-unit><per-minute>132</per-minute></metronome></direction-type><voice>1</voice><sound tempo="132"/></direction><direction placement="above"><direction-type><rehearsal>A</rehearsal></direction-type><voice>1</voice></direction><direction placement="above"><direction-type><segno/></direction-type><voice>1</voice><sound segno="segno"/></direction><harmony print-frame="no"><root><root-step>C</root-step></root><kind text="m7">minor-seventh</kind></harmony><note><rest/><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>begin</syllabic><text>Slow</text></lyric><lyric number="2"><syllabic>single</syllabic><text>Late</text></lyric></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>end</syllabic><text>ly</text></lyric><lyric number="2"><syllabic>single</syllabic><text>and</text></lyric></note>
+<note><pitch><step>G</step><octave>5</octave></pitch><duration>72</duration><voice>1</voice><type>quarter</type><dot/><lyric number="1"><syllabic>single</syllabic><text>the</text></lyric><lyric number="2"><syllabic>single</syllabic><text>the</text></lyric></note>
+<note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>begin</syllabic><text>eve</text></lyric><lyric number="2"><syllabic>begin</syllabic><text>lan</text></lyric></note>
+</measure>
+<measure number="2">
+<harmony print-frame="no"><root><root-step>F</root-step></root><kind text="7sus4">suspended-fourth</kind><degree><degree-value>7</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type><lyric number="1"><syllabic>end</syllabic><text>ning</text></lyric><lyric number="2"><syllabic>end</syllabic><text>tern</text></lyric></note>
+<harmony print-frame="no"><root><root-step>C</root-step></root><kind text="7b9">dominant</kind><degree><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>D</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type><lyric number="1"><syllabic>single</syllabic><text>turns</text></lyric><lyric number="2"><syllabic>single</syllabic><text>burns</text></lyric></note>
+<note><rest/><duration>48</duration><voice>1</voice><type>quarter</type></note>
+</measure>
+<measure number="3">
+<harmony print-frame="no"><root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="">major</kind></harmony><harmony print-frame="no"><root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="">major</kind><bass><bass-step>D</bass-step></bass><offset>96</offset></harmony><note><pitch><step>D</step><octave>5</octave></pitch><duration>144</duration><voice>1</voice><type>half</type><dot/><lyric number="1"><syllabic>single</syllabic><text>gold</text></lyric><lyric number="2"><syllabic>single</syllabic><text>low</text></lyric></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type><lyric number="1"><syllabic>single</syllabic><text>and</text></lyric><lyric number="2"><syllabic>single</syllabic><text>and</text></lyric></note>
+</measure>
+<measure number="4">
+<harmony print-frame="no"><root><root-step>G</root-step></root><kind text="m7">minor-seventh</kind></harmony><harmony print-frame="no"><root><root-step>C</root-step></root><kind text="7">dominant</kind><offset>96</offset></harmony><note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>192</duration><voice>1</voice><type>whole</type><lyric number="1"><syllabic>single</syllabic><text>blue</text></lyric><lyric number="2"><syllabic>single</syllabic><text>slow</text></lyric></note>
+</measure>
+<measure number="5">
+<print new-system="yes"/><direction placement="above"><direction-type><rehearsal>B</rehearsal></direction-type><voice>1</voice></direction><harmony print-frame="no"><root><root-step>A</root-step></root><kind text="m7b5">half-diminished</kind></harmony><note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>single</syllabic><text>All</text></lyric><lyric number="2"><syllabic>begin</syllabic><text>Ev</text></lyric></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>single</syllabic><text>the</text></lyric><lyric number="2"><syllabic>end</syllabic><text>ery</text></lyric></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>begin</syllabic><text>win</text></lyric><lyric number="2"><syllabic>begin</syllabic><text>shad</text></lyric></note>
+<note><pitch><step>G</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>end</syllabic><text>dows</text></lyric><lyric number="2"><syllabic>end</syllabic><text>ow</text></lyric></note>
+<harmony print-frame="no"><root><root-step>D</root-step></root><kind text="7#9">dominant</kind><degree><degree-value>9</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type><lyric number="1"><syllabic>single</syllabic><text>shine</text></lyric><lyric number="2"><syllabic>single</syllabic><text>grows</text></lyric></note>
+<note><rest/><duration>48</duration><voice>1</voice><type>quarter</type></note>
+</measure>
+<measure number="6">
+<harmony print-frame="no"><root><root-step>G</root-step></root><kind text="m">minor</kind></harmony><note><pitch><step>G</step><octave>5</octave></pitch><duration>72</duration><voice>1</voice><type>quarter</type><dot/><lyric number="1"><syllabic>single</syllabic><text>on</text></lyric><lyric number="2"><syllabic>single</syllabic><text>and</text></lyric></note>
+<note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>single</syllabic><text>the</text></lyric><lyric number="2"><syllabic>single</syllabic><text>the</text></lyric></note>
+<harmony print-frame="no"><root><root-step>G</root-step></root><kind text="m7">minor-seventh</kind><bass><bass-step>F</bass-step></bass></harmony><note><pitch><step>D</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type><lyric number="1"><syllabic>single</syllabic><text>street</text></lyric><lyric number="2"><syllabic>single</syllabic><text>night</text></lyric></note>
+</measure>
+<measure number="7">
+<harmony print-frame="no"><root><root-step>E</root-step><root-alter>-1</root-alter></root><kind text="7#11">dominant</kind><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>begin</syllabic><text>some</text></lyric><lyric number="2"><syllabic>begin</syllabic><text>ev</text></lyric></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type><lyric number="1"><syllabic>end</syllabic><text>where</text></lyric><lyric number="2"><syllabic>end</syllabic><text>er</text></lyric></note>
+<note><pitch><step>G</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type><lyric number="1"><syllabic>begin</syllabic><text>foot</text></lyric><lyric number="2"><syllabic>begin</syllabic><text>soft</text></lyric></note>
+<harmony print-frame="no"><root><root-step>D</root-step></root><kind text="7">dominant</kind></harmony><note><pitch><step>F</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type><lyric number="1"><syllabic>end</syllabic><text>steps</text></lyric><lyric number="2"><syllabic>end</syllabic><text>ly</text></lyric></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type><lyric number="1"><syllabic>single</syllabic><text>go</text></lyric><lyric number="2"><syllabic>single</syllabic><text>glows</text></lyric></note>
+</measure>
+<measure number="8">
+<direction placement="above"><direction-type><words>To Coda</words></direction-type><voice>1</voice><sound tocoda="coda"/></direction><harmony print-frame="no"><root><root-step>G</root-step></root><kind text="m">minor</kind></harmony><note><pitch><step>D</step><octave>5</octave></pitch><duration>192</duration><voice>1</voice><type>whole</type><lyric number="1"><syllabic>single</syllabic><text>by</text></lyric><lyric number="2"><syllabic>single</syllabic><text>on</text></lyric></note>
+</measure>
+<measure number="9">
+<barline location="left"><ending number="1" type="start">1.</ending></barline><harmony print-frame="no"><root><root-step>C</root-step></root><kind text="m7">minor-seventh</kind></harmony><note><pitch><step>C</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+<harmony print-frame="no"><root><root-step>F</root-step></root><kind text="6">major-sixth</kind></harmony><note><pitch><step>A</step><octave>4</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+</measure>
+<measure number="10">
+<harmony print-frame="no"><root><root-step>E</root-step><root-alter>-1</root-alter></root><kind text="maj7">major-seventh</kind></harmony><note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>192</duration><voice>1</voice><type>whole</type></note>
+<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline></measure>
+<measure number="11">
+<barline location="left"><ending number="2" type="start">2.</ending></barline><harmony print-frame="no"><root><root-step>C</root-step></root><kind text="m7">minor-seventh</kind></harmony><note><pitch><step>C</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<harmony print-frame="no"><root><root-step>C</root-step></root><kind text="7sus4">suspended-fourth</kind><degree><degree-value>7</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+</measure>
+<measure number="12">
+<harmony print-frame="no"><root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="">major</kind></harmony><note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>144</duration><voice>1</voice><type>half</type><dot/></note>
+<note><rest/><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<barline location="right"><ending number="2" type="discontinue"/></barline></measure>
+<measure number="13">
+<print new-system="yes"/><direction placement="above"><direction-type><rehearsal>C</rehearsal></direction-type><voice>1</voice></direction><harmony print-frame="no"><root><root-step>E</root-step><root-alter>-1</root-alter></root><kind text="maj7">major-seventh</kind></harmony><note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>48</duration><tie type="start"/><voice>1</voice><type>quarter</type><notations><tied type="start"/></notations></note>
+<note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>24</duration><tie type="stop"/><voice>1</voice><type>eighth</type><notations><tied type="stop"/></notations></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>eighth</type></note>
+<harmony print-frame="no"><root><root-step>A</root-step></root><kind text="dim7">diminished-seventh</kind></harmony><note><pitch><step>C</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+</measure>
+<measure number="14">
+<harmony print-frame="no"><root><root-step>C</root-step></root><kind text="m7">minor-seventh</kind></harmony><note><pitch><step>A</step><octave>4</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+<harmony print-frame="no"><root><root-step>F</root-step></root><kind text="">major</kind><bass><bass-step>A</bass-step></bass></harmony><note><pitch><step>C</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+</measure>
+<measure number="15">
+<harmony print-frame="no"><root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="">major</kind></harmony><note><pitch><step>D</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<note><pitch><step>F</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>quarter</type></note>
+<harmony print-frame="no"><root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="7">dominant</kind></harmony><note><pitch><step>B</step><alter>-1</alter><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+</measure>
+<measure number="16">
+<harmony print-frame="no"><root><root-step>D</root-step></root><kind text="7">dominant</kind></harmony><note><pitch><step>A</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+<direction placement="above"><direction-type><words>D.S. al Coda</words></direction-type><voice>1</voice><sound dalsegno="segno"/></direction><note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+<barline location="right"><bar-style>light-light</bar-style></barline></measure>
+<measure number="17">
+<print new-system="yes"/><direction placement="above"><direction-type><coda/></direction-type><voice>1</voice><sound coda="coda"/></direction><harmony print-frame="no"><root><root-step>G</root-step></root><kind text="m">minor</kind></harmony><note><pitch><step>G</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+<harmony print-frame="no"><root><root-step>C</root-step></root><kind text="7b9">dominant</kind><degree><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>F</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+</measure>
+<measure number="18">
+<harmony print-frame="no"><root><root-step>C</root-step></root><kind text="m7">minor-seventh</kind></harmony><note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+<harmony print-frame="no"><root><root-step>F</root-step></root><kind text="7sus4">suspended-fourth</kind><degree><degree-value>7</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree></harmony><note><pitch><step>C</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>half</type></note>
+</measure>
+<measure number="19">
+<harmony print-frame="no"><root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="">major</kind></harmony><note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>192</duration><tie type="start"/><voice>1</voice><type>whole</type><notations><tied type="start"/></notations></note>
+</measure>
+<measure number="20">
+<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>192</duration><tie type="stop"/><voice>1</voice><type>whole</type><notations><tied type="stop"/><fermata/></notations></note>
+<barline location="right"><bar-style>light-heavy</bar-style></barline></measure>
+</part>
+</score-partwise>

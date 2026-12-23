@@ -3,6 +3,7 @@
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
 import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 
+import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
@@ -12552,6 +12553,7 @@ export default function ScoreEditor({
     } as any);
     applyNotationFont(osmd);
     osmdRef.current = osmd;
+    publishEngraver('screen', osmd, containerRef.current);
     return osmd;
   }, [coreDocument, viewMode, zoomPercent]);
 

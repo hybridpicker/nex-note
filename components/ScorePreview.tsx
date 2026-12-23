@@ -1,5 +1,6 @@
 'use client';
 
+import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { useEffect, useRef, useState } from 'react';
 import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-display';
@@ -46,6 +47,7 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
             drawingParameters: 'default',
         });
         applyNotationFont(osmd);
+        publishEngraver('print', osmd, container);
         await osmd.load(nestedTupletRenderXml(xml, core));
         if (cancelled) return;
         if (hasNestedTuplets(core)) {

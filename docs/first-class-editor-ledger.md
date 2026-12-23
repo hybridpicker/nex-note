@@ -9,21 +9,22 @@ change.
 
 ## Handoff (kept current after every iteration)
 
-Every LW row is fixed; gate 1 lacks only Save As on the iPad simulator. Next: the other instruments
-of Iteration 0 (corpus, triptych, page checks, baseline).
+Iteration 0 is done: every instrument is built and gates 1 to 4 and 8 have measured states. Every LW row
+is fixed; gate 1 lacks only Save As on the iPad simulator. Next: the MU rows, beginning with those of the
+corpus (MU1, MU2, MU5, MU9 for J1 and J2), then MU3 and MU8, then PG12.
 
 ## Gates
 
 | Gate | State | Evidence |
 | --- | --- | --- |
-| 1 Work is safe | Not met | LW1 and LW2 lose saved music |
-| 2 Music survives | Not met | MU1 to MU7 |
-| 3 The page | Not met | PG1 to PG12 |
-| 4 Speed | Not met | Numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency"; route decided by D1 |
+| 1 Work is safe | Met but for the iPad | Safety spec in the browser and in Electron, 14 of 14. Save As on the iPad simulator not run |
+| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. MU1 to MU12 |
+| 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. PG1 to PG14 |
+| 4 Speed | Not met | Baseline: the production numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency" (the drawing code has not changed since; on 2026-12-23 the load never fell below 4). Route decided by D1 |
 | 5 Jobs by keyboard | Not started | R1 to R6 of the mastery loop pass; J1 to J5 are not written |
 | 6 Jobs by mouse | Not started | |
 | 7 Parts and print | Not met | WF1, WF2, WF4 |
-| 8 A healthy build | Not measured | |
+| 8 A healthy build | Not met: rows are open | 2026-12-23: unit tests, `npm run build`, `ipad:sync`, `ipad:doctor` pass; quality cycle, fuzzer and `electron:refresh` not run |
 | 9 Fresh eyes | Not started | |
 
 ## Work queue
@@ -65,7 +66,11 @@ diagnosis. Evidence labels:
 | MU5 | `C7sus4` leaves the app as `<kind text="7sus4">other</kind>` instead of `suspended-fourth`, and the page shows `C` | script, picture | open |
 | MU6 | Changing one note strips bold and italic from every tempo and staff text of the score: the export writes `<words>` without its attributes | script | open |
 | MU7 | `<multiple-rest>` is neither imported nor exported | doc (matrix T7) | open |
-| MU8 | From session 5 of the mastery loop: an event moved into a bar with other `divisions` keeps its number; `changeNoteDuration` beside a tuplet can leave overlapping events; a fermata on the first note halves the first tempo of the fallback MIDI; a fast second click is dropped on very large scores | doc | open |
+| MU8 | From session 5 of the mastery loop: an event moved into a bar with other `divisions` keeps its number; `changeNoteDuration` beside a tuplet can leave overlapping events; a fermata on the first note halves the first tempo of the fallback MIDI; a fast second click is dropped on very large scores. The page corpus finds the second one: `test/core-fix-export-divisions.test.ts` "property: save and reopen…" fails on `j2.musescore`, sequence 0, step 8 (a triplet eighth of 0.3333 is cut to 0.2917); the corpus is left out of that test until this row is fixed | doc; script | reproduced |
+| MU9 | A metronome mark loses its beat unit: `♪ = 184` comes back as `♩ = 184`, twice as fast, and `♩. = 60` as `♩ = 60` | script (`music-survives.ts`, j2 and pg1-tempo) | reproduced |
+| MU10 | The text of an ending is lost (`<ending>1.</ending>`); a text like `1.–3.` would be too | script (j1) | reproduced |
+| MU11 | MuseScore writes a later tempo as text with a note glyph from its music font (`Più mosso`, glyph, `= 184`) and `<sound tempo>`. The import keeps `Più mosso` and drops the rest | script (j2, MuseScore export) | reproduced |
+| MU12 | After an edit a whole-bar rest without `<type>` is written with one, in every bar of the score | script (j4, mu7, MuseScore exports) | reproduced |
 
 ### PG: the page
 
@@ -86,6 +91,8 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG10 | Uneven systems: the 12-bar lead sheet with two verses breaks into 2, 2, 6 and 2 bars | engraver; system breaks of our own | picture | open |
 | PG11 | Dynamics and hairpins of one staff stand at different heights, and a hairpin runs past the dynamic it leads to (`docs/screenshots/editor-piano.png`) | not known | picture | open |
 | PG12 | The app draws with OSMD 1.9.9 of May 2026; 3.0.0 came out on 2026-11-21. Its changelog names repairs that may touch PG2 (`autoBeam` beams each voice on its own, 3.0.0), PG9 (marks lying on chord symbols and on each other, 2.2.1 and 2.3.1) and PG11 (dynamics and hairpins at one height, 2.2.1), and faster drawing in 2.1.2, 2.2.0 and 2.3.0. Nothing of it has been tried here. The traps are listed under "Tools". The update stays in when no triptych got worse and `e2e/entry-mouse-corpus.spec.ts` passes; repair what it breaks, and where that fails go back to 1.9.9 and record why. Afterwards look at every PG row again and take the latency table again | engraver; update in an iteration of its own, version pinned | doc (OSMD changelog); code | open |
+| PG13 | The PDF of any score higher than one page begins with empty pages, and what follows the first sheet is cut off: j1, j2, j3, j4 and pg6 print two empty pages and then the top of the score, 76 words of j1 are gone. The drawing is one SVG, which a printer cannot break. This is the worst fault of the page: printing does not work for real scores | own loss; one SVG per page in the print view | page report, picture | reproduced |
+| PG14 | Staff texts are drawn twice on one spot and look bold and ragged (`dolce`, `Tutti`; also `To` of To Coda) | not known; engraver suspected | page report | reproduced |
 
 ### WF: missing steps
 
@@ -158,6 +165,17 @@ pass have each been tried (D2).
 ## Tools
 
 Built:
+
+- **Page corpus** `test/fixtures/page-corpus/`, written by `node scripts/build-page-corpus.mjs [name…]`
+  (three seconds, with the MuseScore exports). J6 is 700 KB and drawn on request only: name `j6`.
+- **Page report and triptychs**: `node scripts/page-triptych.mjs [name…]` prints the report of the whole
+  corpus (one to two minutes with pictures, 30 seconds with `--no-pictures`) and leaves
+  `report.json`, `<name>.screen.png` and `<name>.print.png` in `test-results/page-triptych/`. It serves the
+  production build itself, or takes `--url`. `--from-musescore` opens the MuseScore exports,
+  `--file` any other score. `test/page-checks.test.ts` plants a defect of every kind (27 cases). Cross-check:
+  the MuseScore exports carry beams and stems, and there the report finds no beam and no stem fault.
+- **Music report** for gate 2: `npx tsx scripts/music-survives.ts [name…] [--all]`, five seconds. Import and
+  export of every corpus score, and what else differs after one changed note.
 
 - **Safety spec** `e2e/work-is-safe.spec.ts` with `test/support/safety-fixtures.ts`. Fast and closest
   to the shipped app on the production build: `npm run build`, `npx next start --hostname 127.0.0.1
@@ -260,6 +278,7 @@ Test, old assertion, new assertion, reason.
 - `test/user-visible-components.test.ts` "ScoreLibrary filters…": "Clear all" now asks first; the test answers. `e2e/app.spec.ts` "file lifecycle…": Save As is a dialog of the app, not `window.prompt`.
 - `e2e/app.spec.ts` "file menu supports keyboard navigation…": "Project folder…" is a third entry that works without a score; the arrow keys and End reach it.
 - `e2e/app.spec.ts` "assistant workflow…": the Save button of the preset form is looked up beside its field. On this machine the AI connection card shows a second Save button; the test failed on the unchanged commit too.
+- `e2e/notation-tools.spec.ts` "Electron menu history routes…": the word is entered in one step instead of five keys; under load Chrome split it into two undo steps (2 of 3 runs failed). The assertions are the same.
 
 ## Iteration log
 
@@ -268,3 +287,4 @@ Test, old assertion, new assertion, reason.
 | 1 | 2026-12-23 | LW1, LW2, LW3, LW9, LW10 | Music in IndexedDB through one write path (`lib/score-store.ts`, `lib/score-library.ts`, `lib/score-autosave.ts`), migration of old entries, save state beside the name. One commit for five rows: they are one store | Safety spec: 5 of 6 cases failed before, all pass; `e2e/app.spec.ts` and `e2e/embed.spec.ts` pass with it (82); unit tests, build | this commit |
 | 2 | 2026-12-23 | LW8 | Fixed port per app instead of a random one; scores stranded at former ports are read from the profile (own LevelDB reader, no dependency) and added to the library once | Electron: restart, kill and rescue pass (3), unit tests | this commit |
 | 3 | 2026-12-23 | LW4, LW5, LW6, LW7 | One leave check for close, open, new, part and quit; score files through the native dialog; project folder in the File menu; trash. Committed with iteration 2 | Safety specs 14 of 14 in browser and Electron, unit tests, build | this commit |
+| 4 | 2026-12-23 | Iteration 0 | Page corpus, triptychs, page report, music report, baseline. `lib/engraver-handle.ts` publishes the engraver's model for the checks | `test/page-checks.test.ts`; reports above. New rows MU9 to MU12, PG13, PG14 | this commit |

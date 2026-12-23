@@ -1906,7 +1906,8 @@ test('Electron menu history routes to focused text before score history', async 
     document.body.append(field);
     field.focus();
   });
-  await page.keyboard.type('draft');
+  // In one step: typed key by key while the score redraws, Chrome may make two undo steps of it.
+  await page.keyboard.insertText('draft');
   await menu('edit:undo');
   await expect(page.locator('#history-focus-probe')).toHaveValue('');
   expect(await readCurrentXml(page)).toBe(editedXml);
