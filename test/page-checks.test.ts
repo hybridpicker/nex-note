@@ -8,7 +8,7 @@ import { normalizeChord, readExpected } from '../scripts/page-report/expected.mj
 const note = (step: string, voice: number, duration: number, extra = '', lyric = '') => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>${duration}</duration><voice>${voice}</voice><type>x</type>${extra}${lyric}</note>`;
 const direction = (type: string) => `<direction><direction-type>${type}</direction-type></direction>`;
 const file = `<score-partwise><part id="P1"><measure number="1"><attributes><divisions>2</divisions></attributes>
-${direction('<words>Calm</words>')}${direction('<metronome><beat-unit>quarter</beat-unit><per-minute>72</per-minute></metronome>')}
+${direction('<words>Calm</words></direction-type><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>72</per-minute></metronome>')}
 ${direction('<rehearsal>A</rehearsal>')}${direction('<dynamics><p/></dynamics>')}${direction('<wedge type="crescendo" number="1"/>')}
 ${direction('<octave-shift type="down" number="1"/>')}${direction('<pedal type="start"/>')}
 <harmony><root><root-step>C</root-step></root><kind>dominant</kind><degree><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony>
@@ -37,7 +37,7 @@ function clean() {
     barNumbers: [] as { value: string; system: number }[],
     systems: [{ page: 0, x: 60, y: 150, w: 260, h: 100, firstBar: 1, lastBar: 1 }],
     bars: [{ bar: 0, staff: 0, system: 0, x: 60, end: 310 }],
-    texts: [text('Calm', 60, 60), text('A', 60, 90), text('C7(♭9)', 100, 120), text('La', 100, 300)],
+    texts: [text('Calm', 60, 60), text('A', 60, 90), text('C7(♭9)', 100, 120), text('La', 100, 300), text('= 72', 95, 60)],
     boxes: [{ kind: 'notehead', page: 0, x: 100, y: 180, w: 11, h: 10 }] as { kind: string; page: number; x: number; y: number; w: number; h: number; points?: number[][] }[],
     curves: [] as { kind: string; page: number; points: number[][] }[],
   };
@@ -62,7 +62,7 @@ test('a text above a slanted beam is clear of it, though it is inside the box ar
 });
 
 const planted: [string, string, RegExp, (drawn: Drawn) => void][] = [
-  ['a tempo', 'missing', /tempo "72"/, (drawn) => { drawn.tempos = []; }],
+  ['a tempo', 'missing', /tempo "72"/, (drawn) => { drawn.tempos = []; drawn.texts.pop(); }],
   ['a text', 'missing', /text "Calm"/, (drawn) => { drawn.texts.splice(0, 1); }],
   ['a rehearsal mark', 'missing', /rehearsal mark "A"/, (drawn) => { drawn.texts.splice(1, 1); }],
   ['an alteration of a chord symbol', 'missing', /chord symbol "C7b9"/, (drawn) => { drawn.chords[0].value = 'C7'; }],
@@ -79,7 +79,7 @@ const planted: [string, string, RegExp, (drawn: Drawn) => void][] = [
   ['a slur to the wrong note', 'lines', /slur .* ends before/, (drawn) => { drawn.slurs[0].segments[0].end = 140; }],
   ['a stem down in the upper voice', 'stems', /stem down in upper voice/, (drawn) => { drawn.notes[1].stem = -1; }],
   ['a stem up in the lower voice', 'stems', /stem up in lower voice/, (drawn) => { drawn.notes[4].stem = 1; }],
-  ['a text on a chord symbol', 'overlaps', /"Calm" on "C7/, (drawn) => { Object.assign(drawn.texts[0], { x: 110, y: 122 }); }],
+  ['a text on a chord symbol', 'overlaps', /"A" on "C7/, (drawn) => { Object.assign(drawn.texts[1], { x: 110, y: 122 }); }],
   ['a text on a note', 'overlaps', /"La" on a notehead/, (drawn) => { drawn.texts[3].y = 182; }],
   ['a hairpin on a dynamic', 'overlaps', /hairpin on a dynamic/, (drawn) => { drawn.dynamics[0].x = 95; }],
   ['a slur through a syllable', 'overlaps', /"La" on a slur/, (drawn) => { drawn.curves.push({ kind: 'slur', page: 0, points: [[110, 305]] }); }],
@@ -88,6 +88,7 @@ const planted: [string, string, RegExp, (drawn: Drawn) => void][] = [
   ['another barline', 'barlines', /no barline "repeat end" .*\nextra barline "double"/, (drawn) => { drawn.barlines[0].value = 'double'; }],
   ['a barline the score does not have', 'barlines', /extra barline "double"/, (drawn) => { drawn.barlines.push({ ...drawn.barlines[0], value: 'double' }); }],
   ['a lost ending', 'barlines', /no ending "1"/, (drawn) => { drawn.endings = []; }],
+  ['a tempo word under its number', 'placement', /"Calm" .* not on one line with its number/, (drawn) => { drawn.texts.find((entry) => entry.value === '= 72')!.y = 40; }],
   ['a chord symbol on another beat', 'placement', /stands \d+ spaces from its beat/, (drawn) => { drawn.chords[0].x = 180; }],
   ['a bar number inside a system', 'placement', /bar numbers inside: 3/, (drawn) => { drawn.barNumbers.push({ value: '3', system: 0 }); }],
 ];

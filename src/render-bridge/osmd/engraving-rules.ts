@@ -1,4 +1,4 @@
-import type { MusicSystemBuilder, OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
@@ -38,14 +38,6 @@ export function leaveRhythmToTheStaff(osmd: OpenSheetMusicDisplay) {
   osmd.EngravingRules.TabBeamsRendered = !osmd.Sheet?.Instruments.some((instrument) => (
     instrument.Staves.some((staff) => staff.isTab) && instrument.Staves.some((staff) => !staff.isTab)
   ));
-}
-
-/**
- * The engraver draws a double barline before every change of key. The page shows the barlines of the
- * score, as MuseScore does; a double one there is the user's to set.
- */
-export function drawBarlinesOfScore(builder: typeof MusicSystemBuilder) {
-  Object.assign(builder.prototype, { nextMeasureHasKeyInstructionChange: () => false });
 }
 
 /** The bars, counted from 0, that begin a new system in the XML. A text scan: this runs with every drawing. */

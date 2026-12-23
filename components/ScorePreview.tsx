@@ -7,7 +7,9 @@ import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-disp
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { collectRenderedNotes } from '@/src/render-bridge/osmd/note-selection';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, applyPrintPageRules, drawBarlinesOfScore, keepBreaksOfXml, leaveRhythmToTheStaff, PRINT_PAGE_WIDTH } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, applyPrintPageRules, keepBreaksOfXml, leaveRhythmToTheStaff, PRINT_PAGE_WIDTH } from '@/src/render-bridge/osmd/engraving-rules';
+import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
+import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import { drawNestedTupletBrackets, hasNestedTuplets, nestedTupletRenderXml } from '@/src/render-bridge/osmd/nested-tuplets';
 import { installOsmdGlyphBoundsCache } from '@/src/render-bridge/osmd/glyph-bounds-cache';
 
@@ -35,8 +37,9 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
     async function render() {
       try {
         // Dynamic import to avoid SSR issues
-        const { OpenSheetMusicDisplay, MusicSystemBuilder } = await import('opensheetmusicdisplay');
-        drawBarlinesOfScore(MusicSystemBuilder);
+        const engraver = await import('opensheetmusicdisplay');
+        const { OpenSheetMusicDisplay } = engraver;
+        patchEngraver(engraver);
         if (cancelled || !containerRef.current) return;
 
         const container = containerRef.current;
@@ -66,6 +69,7 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
         }
         installOsmdGlyphBoundsCache(osmd);
         osmd.render();
+        touchUpPage(container);
         if (hasNestedTuplets(core)) drawNestedTupletBrackets(container, core, collectRenderedNotes(osmd, container, core));
         // One drawing is one sheet of paper. It keeps the coordinates of the engraver and takes the
         // width of the preview or of the printed page.

@@ -183,6 +183,13 @@ export function comparePage(expected, drawn, { beams = null } = {}) {
       else if (previous && found.x < previous.x + 2 * SPACE) report.placement.push(`chord symbol "${chord.value}" at ${where(chord)} stands on an earlier beat`);
     }
   }
+  for (const tempo of expected.tempos.filter((item) => item.word)) {
+    const words = texts.filter((entry) => entry.value === tempo.word);
+    const numbers = texts.filter((entry) => entry.value === `= ${tempo.value}`);
+    if (words.length && numbers.length && !words.some((word) => numbers.some((number) => word.page === number.page && Math.abs(word.y + word.h - number.y - number.h) < SPACE / 2))) {
+      report.placement.push(`tempo word "${tempo.word}" at ${where(tempo)} is not on one line with its number`);
+    }
+  }
   // Two symbols on one spot are always wrong.
   drawn.systems.forEach((system, index) => {
     const numbers = drawn.barNumbers.filter((number) => number.system === index).map((number) => Number(number.value));

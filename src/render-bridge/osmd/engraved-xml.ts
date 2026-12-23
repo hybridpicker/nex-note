@@ -42,6 +42,22 @@ function dropWhatCannotBeDrawn(doc: Document) {
  * OSMD draws a dynamic and words of the same time on one line in the order of the file. "p dolce" is
  * right in either order in the file, so the dynamic goes first unless the words modify it.
  */
+const TEMPO_CHANGE = /^(rit|ritard|ritardando|riten|ritenuto|rall|rallentando|accel|accelerando|string|stringendo|allarg|allargando|stretto|calando|a tempo|tempo i|tempo primo)\b/i;
+
+/**
+ * The engraver sets a word like "rit." above the staff in bold, wherever the file puts it. Below the
+ * staff an invisible character keeps it a text with its own place and style.
+ */
+function leaveTempoWordsBelow(measure: Element) {
+  for (const direction of childrenOf(measure)) {
+    if (direction.tagName !== 'direction' || direction.getAttribute('placement') !== 'below' || direction.getElementsByTagName('metronome').length > 0) continue;
+    for (const words of Array.from(direction.getElementsByTagName('words'))) {
+      const text = words.textContent ?? '';
+      if (TEMPO_CHANGE.test(text.trim())) words.textContent = `\u2060${text.trim()}`;
+    }
+  }
+}
+
 function putDynamicsBeforeWords(measure: Element) {
   const children = childrenOf(measure);
   for (let index = 0; index + 1 < children.length; index += 1) {
@@ -190,6 +206,7 @@ export function engravedXml(xml: string) {
         const read = readMeasure(measure);
         putLineEndsBehindTheirNotes(read, before);
         putDynamicsBeforeWords(measure);
+        leaveTempoWordsBelow(measure);
         pointStemsApart(measure, read.events);
         before = read;
       }

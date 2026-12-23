@@ -91,3 +91,10 @@ test('tablature has beams only where no staff above it has the rhythm', () => {
   assert.equal(beams([true]), true);
   assert.equal(beams([false], [true]), true);
 });
+
+test('a tempo change below the staff keeps its place and style, one above stays a tempo word', () => {
+  const at = (placement: string, text: string) => `<direction placement="${placement}"><direction-type><words font-style="italic">${text}</words></direction-type></direction>`;
+  assert.equal(engraved(at('below', 'rit.')), at('below', '\u2060rit.'));
+  assert.equal(engraved(at('above', 'rit.')), at('above', 'rit.'));
+  assert.equal(engraved(at('below', 'dolce')), at('below', 'dolce'));
+});

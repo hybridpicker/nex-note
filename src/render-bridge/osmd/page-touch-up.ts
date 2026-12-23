@@ -1,0 +1,62 @@
+/*
+ * What is put in its place after the engraver has drawn: a pass of our own over the drawing. It moves
+ * marks only, never notes, because the pointer maps are read from the drawn notes.
+ */
+
+interface Box { left: number; right: number; top: number; bottom: number }
+
+const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+/**
+ * How the tempo mark and its word come to stand on one line, the mark behind the word: on the line of
+ * the word where that is free, else on that of the mark above it. Null when both are taken.
+ */
+export function onOneLine(mark: Box, word: Box, others: Box[], space: number) {
+  const dx = word.right + 0.6 * space - mark.left;
+  const dy = word.bottom - mark.bottom;
+  const free = (box: Box) => !others.some((other) => overlaps(box, other));
+  const markAt = (up: number) => ({ left: mark.left + dx, right: mark.right + dx, top: mark.top + up, bottom: mark.bottom + up });
+  if (free(markAt(dy))) return { mark: { dx, dy }, word: { dx: 0, dy: 0 } };
+  if (free(markAt(0)) && free({ ...word, top: word.top - dy, bottom: word.bottom - dy })) return { mark: { dx, dy: 0 }, word: { dx: 0, dy: -dy } };
+  return null;
+}
+
+/** "Andante ♩ = 76" on one line; the engraver puts the number above the word. */
+function putTempoBesideItsWord(svg: SVGSVGElement) {
+  const matrix = svg.getScreenCTM();
+  if (!matrix?.a) return;
+  const space = 10 * matrix.a;
+  for (const mark of Array.from(svg.querySelectorAll<SVGGElement>('.vf-stavetempo'))) {
+    const number = mark.querySelector('text');
+    const staff = mark.closest('.osmd-staffline');
+    if (!number || !staff || mark.hasAttribute('transform')) continue;
+    const box = mark.getBoundingClientRect();
+    const numberBox = number.getBoundingClientRect();
+    const word = Array.from(staff.querySelectorAll<SVGTextElement>('.osmd-words text, .osmd-tempo text'))
+      .map((element) => ({ element, box: element.getBoundingClientRect() }))
+      .find(({ element, box: { left, bottom } }) => (
+        element.getAttribute('font-weight') === 'bold'
+        && Math.abs(left - box.left) < 8 * space
+        && bottom > numberBox.bottom && bottom - numberBox.bottom < 5 * space
+      ));
+    if (!word) continue;
+    // Boxes of a line of text are higher than its letters; the number and the word share a baseline.
+    const others = Array.from(svg.querySelectorAll('text, .vf-notehead, .vf-beam, .vf-stem, .vf-curve, .vf-modifiers > *'))
+      .filter((element) => element !== word.element && !mark.contains(element))
+      .map((element) => element.getBoundingClientRect())
+      .filter((other) => other.width > 0)
+      .map(({ left, right, top, bottom, height }) => ({ left, right, top: top + height * 0.2, bottom: bottom - height * 0.2 }));
+    const size = { left: Math.min(box.left, numberBox.left), right: Math.max(box.right, numberBox.right), top: box.top, bottom: numberBox.bottom };
+    const move = onOneLine(size, word.box, others, space);
+    if (!move) continue;
+    const shift = (element: SVGElement, { dx, dy }: { dx: number; dy: number }) => {
+      if (dx || dy) element.setAttribute('transform', `translate(${dx / matrix.a} ${dy / matrix.d})`);
+    };
+    shift(mark, move.mark);
+    shift(word.element, move.word);
+  }
+}
+
+export function touchUpPage(container: HTMLElement) {
+  container.querySelectorAll('svg').forEach(putTempoBesideItsWord);
+}

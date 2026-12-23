@@ -6,7 +6,9 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, drawBarlinesOfScore, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
+import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
 import { afterNextPaint, inputMetricsEnabled, recordInputMetric, markInputStart, markInputFeedback, markInputCommitted, markInputPainted } from '@/src/score-input/input-metrics';
@@ -12535,6 +12537,7 @@ export default function ScoreEditor({
     osmd.Zoom = zoomPercent / 100;
     const renderStarted = performance.now();
     osmd.render();
+    if (containerRef.current) touchUpPage(containerRef.current);
     const glyphCacheInstalled = installOsmdGlyphBoundsCache(osmd);
     if (containerRef.current) containerRef.current.dataset.glyphBoundsCache = String(glyphCacheInstalled);
     recordInputMetric('osmd-render', performance.now() - renderStarted);
@@ -14434,8 +14437,9 @@ export default function ScoreEditor({
           throw new Error(`Score render container was not ready after ${OSMD_LAYOUT_READY_TIMEOUT_MS}ms (${describeRenderableContainerSize(container, viewport)}).`);
         }
 
-        const { OpenSheetMusicDisplay, MusicSystemBuilder } = await import('opensheetmusicdisplay');
-        drawBarlinesOfScore(MusicSystemBuilder);
+        const engraver = await import('opensheetmusicdisplay');
+        const { OpenSheetMusicDisplay } = engraver;
+        patchEngraver(engraver);
         if (cancelled || !containerRef.current) return;
 
         const layoutStarted = performance.now();

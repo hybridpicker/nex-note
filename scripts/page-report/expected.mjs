@@ -90,7 +90,7 @@ export function readExpected(xml) {
             switch (element.tagName) {
               case 'words': if (text(element)) items.words.push({ value: text(element), ...at }); break;
               case 'rehearsal': items.marks.push({ value: text(element), ...at }); break;
-              case 'metronome': items.tempos.push({ value: text(element, 'per-minute'), ...at }); break;
+              case 'metronome': items.tempos.push({ value: text(element, 'per-minute'), word: all(item, 'words').map((words) => text(words)).find(Boolean), ...at }); break;
               case 'dynamics': items.dynamics.push({ value: children(element).map((mark) => mark.tagName).join(''), ...at }); break;
               case 'wedge': line('wedges', element, ['crescendo', 'diminuendo']); break;
               case 'octave-shift': line('ottavas', element, ['up', 'down']); break;
