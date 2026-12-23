@@ -1,6 +1,8 @@
 import { DOMParser, XMLSerializer, type Document as XmlDocument } from '@xmldom/xmldom';
 import type { DirectionNode, MeasureNode, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
+import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
+import { parseChordSuffix } from '../chord-symbol';
 import { writtenAccidentalToMusicXml } from '@/src/shared/music/accidentals';
 
 type XmlEl = ReturnType<XmlDocument['createElement']>;
@@ -11,74 +13,6 @@ function isMetadataPlaceholder(value: string | null | undefined) {
   const trimmed = value?.trim();
   return Boolean(trimmed && METADATA_PLACEHOLDER_TEXT.has(trimmed.toLowerCase()));
 }
-
-const HARMONY_SUFFIX_KIND: Record<string, string> = {
-  '': 'major',
-  m: 'minor',
-  min: 'minor',
-  '-': 'minor',
-  aug: 'augmented',
-  '+': 'augmented',
-  dim: 'diminished',
-  o: 'diminished',
-  '7': 'dominant',
-  m7: 'minor-seventh',
-  min7: 'minor-seventh',
-  '-7': 'minor-seventh',
-  maj7: 'major-seventh',
-  ma7: 'major-seventh',
-  'M7': 'major-seventh',
-  delta7: 'major-seventh',
-  dim7: 'diminished-seventh',
-  o7: 'diminished-seventh',
-  aug7: 'augmented-seventh',
-  '+7': 'augmented-seventh',
-  m7b5: 'half-diminished',
-  'm7(b5)': 'half-diminished',
-  min7b5: 'half-diminished',
-  'min7(b5)': 'half-diminished',
-  'ø': 'half-diminished',
-  'ø7': 'half-diminished',
-  'm(maj7)': 'major-minor',
-  'min(maj7)': 'major-minor',
-  'mM7': 'major-minor',
-  'mMaj7': 'major-minor',
-  '6': 'major-sixth',
-  m6: 'minor-sixth',
-  min6: 'minor-sixth',
-  '9': 'dominant-ninth',
-  maj9: 'major-ninth',
-  ma9: 'major-ninth',
-  m9: 'minor-ninth',
-  min9: 'minor-ninth',
-  '11': 'dominant-11th',
-  maj11: 'major-11th',
-  ma11: 'major-11th',
-  m11: 'minor-11th',
-  min11: 'minor-11th',
-  '13': 'dominant-13th',
-  maj13: 'major-13th',
-  ma13: 'major-13th',
-  m13: 'minor-13th',
-  min13: 'minor-13th',
-  sus2: 'suspended-second',
-  sus4: 'suspended-fourth',
-  sus: 'suspended-fourth',
-  '5': 'power',
-  '(9)': 'dominant',
-  '6/9': 'major-sixth',
-  '69': 'major-sixth',
-  'm6/9': 'minor-sixth',
-  'm69': 'minor-sixth',
-};
-
-/** Suffixes whose added degree is part of the chord name (6/9 adds a 9th to the sixth chord). */
-const HARMONY_SUFFIX_ADDED_DEGREES: Record<string, string[]> = {
-  '6/9': ['9'],
-  '69': ['9'],
-  'm6/9': ['9'],
-  'm69': ['9'],
-};
 
 /** "N.C.", "NC" and "no chord" (MusicXML kind "none"). */
 const NO_CHORD_PATTERN = /^\s*(?:N\.?\s?C\.?|no\s+chord)\s*$/i;
@@ -95,15 +29,6 @@ function splitHarmonyBass(value: string): [string, string | undefined] {
   if (!bass || bass.suffix.trim()) return [value, undefined];
   return [value.slice(0, slash), candidate];
 }
-
-const HARMONY_SUFFIX_CANONICAL: Record<string, string> = {
-  m7b5: 'm7b5',
-  'm7(b5)': 'm7b5',
-  min7b5: 'm7b5',
-  'min7(b5)': 'm7b5',
-  mal7b5: 'm7b5',
-  mal7: 'm7',
-};
 
 const GERMAN_HARMONY_ROOTS: Record<string, { step: string; alter: number }> = {
   cis: { step: 'C', alter: 1 },
@@ -123,48 +48,8 @@ const GERMAN_HARMONY_ROOTS: Record<string, { step: string; alter: number }> = {
   h: { step: 'B', alter: 0 },
 };
 
-function normalizeHarmonySuffixText(suffix: string) {
-  const trimmed = suffix.trim();
-  if (!trimmed) return '';
-  const compact = trimmed.replace(/\s+/g, '');
-  const direct = HARMONY_SUFFIX_KIND[trimmed] ? trimmed : HARMONY_SUFFIX_KIND[compact] ? compact : null;
-  if (direct) return direct;
-  return HARMONY_SUFFIX_CANONICAL[compact.toLowerCase()] ?? compact;
-}
-
-function resolveHarmonyKindFromSuffix(suffix: string) {
-  const normalized = normalizeHarmonySuffixText(suffix);
-  return HARMONY_SUFFIX_KIND[normalized]
-    ?? HARMONY_SUFFIX_KIND[normalized.toLowerCase()]
-    ?? 'other';
-}
-
-function splitHarmonySuffixDegrees(suffix: string) {
-  const normalized = normalizeHarmonySuffixText(suffix);
-  if (!normalized) return { kindText: '', degrees: [] as Array<{ value: string; alter: number }> };
-  if (resolveHarmonyKindFromSuffix(normalized) !== 'dominant') {
-    return { kindText: normalized, degrees: [] as Array<{ value: string; alter: number }> };
-  }
-
-  const degrees: Array<{ value: string; alter: number }> = [];
-  const kindText = normalized.replace(/([#b])(\d+)/g, (_match, accidental: string, value: string) => {
-    degrees.push({ value, alter: accidental === '#' ? 1 : -1 });
-    return '';
-  }) || normalized;
-
-  return { kindText, degrees };
-}
-
-function shouldRenderHarmonyAsLiteralWords(suffix: string) {
-  const normalized = normalizeHarmonySuffixText(suffix);
-  if (!normalized) return false;
-  if (resolveHarmonyKindFromSuffix(normalized) !== 'other') return false;
-  return /(?:[#b]\d|add|alt)/i.test(normalized);
-}
-
 function suffixResolvesToKnownKind(suffix: string) {
-  const normalized = normalizeHarmonySuffixText(suffix);
-  return normalized === '' || resolveHarmonyKindFromSuffix(normalized) !== 'other';
+  return parseChordSuffix(suffix).kind !== 'other';
 }
 
 function parseGermanHarmonyRoot(value: string) {
@@ -179,12 +64,12 @@ function parseGermanHarmonyRoot(value: string) {
 }
 
 function parseEnglishHarmonyRoot(value: string) {
-  const rootMatch = value.trim().match(/^([A-Ga-g])([#b]?)(.*)$/);
+  const rootMatch = value.trim().replace('♭', 'b').replace('♯', '#').match(/^([A-Ga-g])(##|bb|#|b)?(.*)$/);
   if (!rootMatch) return null;
   const [, step, accidental, suffix = ''] = rootMatch;
   return {
     step: step.toUpperCase(),
-    alter: accidental === '#' ? 1 : accidental === 'b' ? -1 : 0,
+    alter: { '##': 2, '#': 1, b: -1, bb: -2 }[accidental ?? ''] ?? 0,
     suffix,
   };
 }
@@ -646,9 +531,29 @@ function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
           measureStyle.appendChild(measureRepeat);
           attributes.appendChild(measureStyle);
         }
+        const collected = collectedRestBars(partNode, measure);
+        if (collected > 1) {
+          const measureStyle = doc.createElement('measure-style');
+          setOrCreateTextElement(doc, measureStyle, 'multiple-rest', String(collected));
+          insertAttributesChildInOrder(attributes, measureStyle);
+        }
       }
     }
   }
+}
+
+/** How many empty bars the collected rest of this bar covers now: a note typed into one of them ends it. */
+function collectedRestBars(part: PartNode | undefined, measure: MeasureNode) {
+  if (!part || !measure.multiMeasureRest) return 0;
+  const wanted = measure.multiMeasureRest === true ? Infinity : measure.multiMeasureRest;
+  const first = part.staves[0]?.measures.findIndex((entry) => entry.measureNumber === measure.measureNumber) ?? -1;
+  const empty = (index: number) => part.staves.every((staff) => {
+    const bar = staff.measures[index];
+    return bar && bar.voices.every((voice) => voice.events.every((event) => event.kind === 'rest' && !event.unpitched));
+  });
+  let count = 0;
+  while (first >= 0 && count < wanted && empty(first + count)) count += 1;
+  return count;
 }
 
 const WHOLE_NOTE_FRACTION_BY_TYPE: Record<string, number> = {
@@ -784,6 +689,7 @@ function buildEventElement(
   event: TimedEvent,
   tieStopEventPlacements: Map<string, TimedEvent['tiePlacement']>,
   chord = false,
+  wholeBarRest?: 'typed' | 'untyped',
 ) {
   const note = doc.createElement('note');
   if (event.hidden) note.setAttribute('print-object', 'no');
@@ -808,7 +714,9 @@ function buildEventElement(
     setOrCreateTextElement(doc, unpitched, 'display-octave', String(event.unpitched.displayOctave));
     note.appendChild(unpitched);
   } else {
-    note.appendChild(doc.createElement('rest'));
+    const rest = doc.createElement('rest');
+    if (wholeBarRest) rest.setAttribute('measure', 'yes');
+    note.appendChild(rest);
   }
 
   if (!grace) {
@@ -816,8 +724,10 @@ function buildEventElement(
   }
   appendPreservedXmlFragments(doc, note, event.preservedXml?.afterDuration);
   setOrCreateTextElement(doc, note, 'voice', String(event.voiceId));
-  if (event.durationType) setOrCreateTextElement(doc, note, 'type', event.durationType);
-  for (let dot = 0; dot < writtenDotCount(event); dot += 1) note.appendChild(doc.createElement('dot'));
+  if (wholeBarRest !== 'untyped') {
+    if (event.durationType) setOrCreateTextElement(doc, note, 'type', event.durationType);
+    for (let dot = 0; dot < writtenDotCount(event); dot += 1) note.appendChild(doc.createElement('dot'));
+  }
   if (event.kind === 'note' && event.writtenAccidental) {
     const accidental = setOrCreateTextElement(doc, note, 'accidental', writtenAccidentalToMusicXml(event.writtenAccidental));
     if (event.accidentalCautionary) accidental.setAttribute('cautionary', 'yes');
@@ -1058,9 +968,10 @@ function buildDirectionElement(
   staffIndex: number,
   placement?: string,
   spanNumber?: number,
-  timing?: { timestampNum?: number; timestampDen?: number; divisions?: number },
-  tempoText?: string,
+  onDownbeat = false,
+  tempo?: Pick<DirectionNode, 'text' | 'beatUnit' | 'beatUnitDots'>,
 ) {
+  const tempoText = tempo?.text;
   if (kind === 'harmony') {
     if (NO_CHORD_PATTERN.test(value)) {
       // MuseScore form: an empty-text root with kind "none" and the display text.
@@ -1088,21 +999,6 @@ function buildDirectionElement(
       harmony.appendChild(rootEl);
       return harmony;
     }
-    if (shouldRenderHarmonyAsLiteralWords(root.suffix)) {
-      const direction = doc.createElement('direction');
-      direction.setAttribute('placement', placement ?? 'above');
-      const directionType = doc.createElement('direction-type');
-      const words = doc.createElement('words');
-      words.textContent = value.trim();
-      directionType.appendChild(words);
-      direction.appendChild(directionType);
-      if (typeof timing?.timestampNum === 'number' && typeof timing?.timestampDen === 'number' && typeof timing?.divisions === 'number') {
-        const offset = Math.round((timing.timestampNum / Math.max(timing.timestampDen, 1)) * timing.divisions * 4);
-        setOrCreateTextElement(doc, direction, 'offset', String(offset));
-      }
-      setOrCreateTextElement(doc, direction, 'staff', String(staffIndex));
-      return direction;
-    }
     const harmony = doc.createElement('harmony');
     const rootEl = doc.createElement('root');
     const rootStep = doc.createElement('root-step');
@@ -1114,25 +1010,11 @@ function buildDirectionElement(
       rootEl.appendChild(rootAlter);
     }
     harmony.appendChild(rootEl);
-    const { kindText, degrees } = splitHarmonySuffixDegrees(root.suffix);
+    const { kind: chordKind, text: kindText, degrees } = parseChordSuffix(root.suffix);
     const kindEl = doc.createElement('kind');
     if (kindText) kindEl.setAttribute('text', kindText);
-    kindEl.textContent = resolveHarmonyKindFromSuffix(kindText);
+    kindEl.textContent = chordKind;
     harmony.appendChild(kindEl);
-    degrees.forEach((entry) => {
-      const degree = doc.createElement('degree');
-      setOrCreateTextElement(doc, degree, 'degree-value', entry.value);
-      setOrCreateTextElement(doc, degree, 'degree-alter', String(entry.alter));
-      setOrCreateTextElement(doc, degree, 'degree-type', 'alter');
-      harmony.appendChild(degree);
-    });
-    (HARMONY_SUFFIX_ADDED_DEGREES[kindText] ?? []).forEach((value) => {
-      const degree = doc.createElement('degree');
-      setOrCreateTextElement(doc, degree, 'degree-value', value);
-      setOrCreateTextElement(doc, degree, 'degree-alter', '0');
-      setOrCreateTextElement(doc, degree, 'degree-type', 'add');
-      harmony.appendChild(degree);
-    });
     if (bassPart?.trim()) {
       const bassRoot = parseHarmonyRoot(bassPart);
       if (bassRoot && !bassRoot.suffix.trim()) {
@@ -1148,6 +1030,14 @@ function buildDirectionElement(
         harmony.appendChild(bass);
       }
     }
+    degrees.forEach((entry) => {
+      const degree = doc.createElement('degree');
+      setOrCreateTextElement(doc, degree, 'degree-value', entry.value);
+      setOrCreateTextElement(doc, degree, 'degree-alter', String(entry.alter));
+      setOrCreateTextElement(doc, degree, 'degree-type', entry.type);
+      harmony.appendChild(degree);
+    });
+    if (staffIndex > 1) setOrCreateTextElement(doc, harmony, 'staff', String(staffIndex));
     return harmony;
   }
 
@@ -1198,7 +1088,8 @@ function buildDirectionElement(
   } else if (kind === 'metronome') {
     const metronome = doc.createElement('metronome');
     metronome.setAttribute('parentheses', 'no');
-    setOrCreateTextElement(doc, metronome, 'beat-unit', 'quarter');
+    setOrCreateTextElement(doc, metronome, 'beat-unit', tempo?.beatUnit ?? 'quarter');
+    for (let dot = 0; dot < (tempo?.beatUnitDots ?? 0); dot += 1) metronome.appendChild(doc.createElement('beat-unit-dot'));
     setOrCreateTextElement(doc, metronome, 'per-minute', value);
     directionType.appendChild(metronome);
   } else {
@@ -1217,17 +1108,59 @@ function buildDirectionElement(
     direction.appendChild(wordsType);
   }
   direction.appendChild(directionType);
+  if (onDownbeat) setOrCreateTextElement(doc, direction, 'offset', '0');
+  setOrCreateTextElement(doc, direction, 'staff', String(staffIndex));
   if (kind === 'metronome') {
+    const quarters = quarterTempo({ value, ...tempo });
     const sound = doc.createElement('sound');
-    sound.setAttribute('tempo', value);
+    sound.setAttribute('tempo', quarters === null ? value : String(Math.round(quarters * 1000) / 1000));
     direction.appendChild(sound);
   }
-  if (typeof timing?.timestampNum === 'number' && typeof timing?.timestampDen === 'number' && typeof timing?.divisions === 'number') {
-    const offset = Math.round((timing.timestampNum / Math.max(timing.timestampDen, 1)) * timing.divisions * 4);
-    setOrCreateTextElement(doc, direction, 'offset', String(offset));
-  }
-  setOrCreateTextElement(doc, direction, 'staff', String(staffIndex));
   return direction;
+}
+
+/** Parsed once per text: a score repeats its directions from edit to edit. */
+const parsedSources = new Map<string, XmlEl | null>();
+
+function parseSource(xml: string) {
+  if (!parsedSources.has(xml)) {
+    if (parsedSources.size > 5000) parsedSources.clear();
+    parsedSources.set(xml, new DOMParser().parseFromString(xml, 'application/xml').documentElement as XmlEl | null);
+  }
+  return parsedSources.get(xml) ?? null;
+}
+
+/**
+ * A direction of the document as MusicXML: the element of the file while the document still says the
+ * same, with a new word in the old dress where only the word changed, else built from the document.
+ */
+/**
+ * A mark set on the first beat says so with `<offset>0</offset>`; without it the reader takes the mark
+ * for one of the whole bar, so the difference has to survive writing.
+ */
+function writeDirection(doc: XmlDocument, direction: DirectionNode) {
+  const onDownbeat = direction.timestampNum === 0;
+  const source = direction.source ? parseSource(direction.source.xml) : null;
+  const unchanged = source && direction.source!.says === describeDirection(direction);
+  const oneText = source && ['words', 'rehearsal'].includes(direction.kind) && source.getElementsByTagName(direction.kind).length === 1
+    && source.getElementsByTagName('direction-type').length === 1 && Boolean(direction.value);
+  if (!source || !(unchanged || oneText)) {
+    return buildDirectionElement(doc, direction.kind, direction.value ?? '', direction.staffIndex ?? 1, direction.placement, direction.number, onDownbeat, direction);
+  }
+  const element = doc.importNode(source, true) as XmlEl;
+  if (!unchanged) {
+    element.getElementsByTagName(direction.kind)[0]!.textContent = direction.value!;
+    if (direction.placement) element.setAttribute('placement', direction.placement);
+  }
+  if (onDownbeat && element.tagName === 'direction') {
+    const offset = doc.createElement('offset');
+    offset.textContent = '0';
+    const types = element.getElementsByTagName('direction-type');
+    element.insertBefore(offset, types[types.length - 1]?.nextSibling ?? null);
+  }
+  const staff = getDirectChild(element, 'staff');
+  if (staff && direction.staffIndex) staff.textContent = String(direction.staffIndex);
+  return element;
 }
 
 function gcd(left: number, right: number): number {
@@ -1395,6 +1328,7 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
           const ending = doc.createElement('ending');
           ending.setAttribute('number', measureRef.leftEnding.number);
           ending.setAttribute('type', measureRef.leftEnding.type);
+          if (measureRef.leftEnding.text) ending.textContent = measureRef.leftEnding.text;
           barline.appendChild(ending);
         }
         xmlMeasure.appendChild(barline);
@@ -1435,20 +1369,7 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
 
       for (const { direction, position } of orderedDirections) {
         if (position !== 0) continue;
-        xmlMeasure.appendChild(buildDirectionElement(
-          doc,
-          direction.kind,
-          direction.value ?? '',
-          direction.staffIndex ?? 1,
-          direction.placement,
-          direction.number,
-          {
-            timestampNum: direction.timestampNum,
-            timestampDen: direction.timestampDen,
-            divisions: measureDivisions,
-          },
-          direction.text,
-        ));
+        xmlMeasure.appendChild(writeDirection(doc, direction));
       }
 
       // Mid-measure directions are written once each at their exact position: <forward> to the
@@ -1460,16 +1381,7 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
           xmlMeasure.appendChild(buildForward(doc, position - directionCursor));
           directionCursor = position;
         }
-        xmlMeasure.appendChild(buildDirectionElement(
-          doc,
-          direction.kind,
-          direction.value ?? '',
-          direction.staffIndex ?? 1,
-          direction.placement,
-          direction.number,
-          undefined,
-          direction.text,
-        ));
+        xmlMeasure.appendChild(writeDirection(doc, direction));
       }
       if (directionCursor > 0) xmlMeasure.appendChild(buildBackup(doc, directionCursor));
 
@@ -1512,6 +1424,8 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
                 event,
                 tieStopEventPlacements,
                 shouldWriteChordMarker(renderableEvents, index, coreDocument),
+                // The mark holds as long as the rest fills its bar.
+                event.kind === 'rest' && event.timestampNum === 0 && event.durationDivisions === measureDuration ? event.measureRest : undefined,
               ));
             });
             const rhythmicEvent = renderableEvents.find((event) => (
@@ -1548,6 +1462,7 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
           const ending = doc.createElement('ending');
           ending.setAttribute('number', measureRef.rightEnding.number);
           ending.setAttribute('type', measureRef.rightEnding.type);
+          if (measureRef.rightEnding.text) ending.textContent = measureRef.rightEnding.text;
           barline.appendChild(ending);
         }
         if (rightBarline === 'repeat-end') {

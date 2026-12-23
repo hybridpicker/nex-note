@@ -177,6 +177,10 @@ Direction and placement editing remains intentionally conservative: the Inspecto
 
 The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. The Inspector adds start/end repeats and first/second endings. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
 
+## Beams
+
+Eighths and shorter notes are beamed in the groups MuseScore uses for the meter, for example 3+2 in 5/8. A file that brings its own beams keeps them; one without any gets these groups when it opens. An edit regroups only the beats whose rhythm it changes, so changing a pitch never touches a beam.
+
 ## Chord Symbols, Lyrics, and Text
 
 Dynamics, chord symbols, slash fills and staff or expression text apply to the instrument and staff of the selected note. Text added without a selection stays score-wide.

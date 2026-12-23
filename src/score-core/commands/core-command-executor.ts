@@ -1,3 +1,4 @@
+import { rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
 import { noteTypeToDivisions } from '@/lib/note-editor';
 import { getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
@@ -244,156 +245,6 @@ function ensureMeasureAttributes(document: ScoreDocumentModel, partIndex: number
   return measure.attributes[0];
 }
 
-
-const BEAMABLE_DURATION_LEVEL: Record<string, number> = {
-  eighth: 1,
-  '16th': 2,
-  '32nd': 3,
-  '64th': 4,
-};
-
-function eventBeamLevel(event: TimedEvent) {
-  if (event.kind !== 'note' || event.isChord) return 0;
-  if (!event.durationType) return 0;
-  return BEAMABLE_DURATION_LEVEL[event.durationType] ?? 0;
-}
-
-function resolveBeamGroupUnitDivisions(divisions: number, timeSignature: { beats: number; beatType: number } | null) {
-  const beats = timeSignature?.beats ?? 4;
-  const beatType = timeSignature?.beatType ?? 4;
-  const beatDivisions = Math.max(1, Math.round((Math.max(divisions, 1) * 4) / Math.max(beatType, 1)));
-  const compoundMeter = beatType === 8 && beats >= 6 && beats % 3 === 0;
-  const commonTimeHalfBarGrouping = beatType === 4 && beats === 4;
-  if (commonTimeHalfBarGrouping) return beatDivisions * 2;
-  return compoundMeter ? beatDivisions * 3 : beatDivisions;
-}
-
-function rebuildDefaultBeams(document: ScoreDocumentModel, baseline: ScoreDocumentModel) {
-  const rebuilt: ScoreDocumentModel['beams'] = [];
-  const graceEventIds = new Set((document.graceNotes ?? []).map((link) => link.eventId));
-
-  document.score.parts.forEach((part) => {
-    part.staves.forEach((staff) => {
-      staff.measures.forEach((measure) => {
-        const timing = resolveMeasureTiming(staff, measure);
-        const groupUnitDivisions = resolveBeamGroupUnitDivisions(timing.divisions, timing.timeSignature);
-        const groups = timing.timeSignature?.beatGroups;
-        const groupEnds = groups?.map((_, index) => groups.slice(0, index + 1).reduce((sum, value) => sum + value, 0) * timing.divisions * 4 / timing.timeSignature!.beatType);
-        const previousStaff = baseline.score.parts.find(p => p.id === part.id)?.staves.find(s => s.staffIndex === staff.staffIndex);
-        const previousMeasure = previousStaff?.measures.find(m => m.measureNumber === measure.measureNumber);
-
-        measure.voices.forEach((voice) => {
-          const previousVoice = previousMeasure?.voices.find(v => v.voiceId === voice.voiceId);
-          const rhythmKey = (events: TimedEvent[]) => JSON.stringify(events.map(e => [e.id, e.kind, e.timestampNum, e.timestampDen, e.durationDivisions, e.durationType, e.isDotted, e.isChord, e.kind === 'note' ? e.pitch : null]));
-          if (previousVoice && previousStaff && previousMeasure
-            && rhythmKey(previousVoice.events) === rhythmKey(voice.events)
-            && JSON.stringify(resolveMeasureTiming(previousStaff, previousMeasure).timeSignature) === JSON.stringify(timing.timeSignature)) {
-            const ids = new Set(voice.events.map(e => e.id));
-            // A beam without events matches every voice: kept, it would be copied once per voice
-            // on every edit and grow without bound (a stack overflow on a spread push).
-            for (const beam of baseline.beams) {
-              if (beam.eventIds.length > 0 && beam.eventIds.every(id => ids.has(id))) rebuilt.push(beam);
-            }
-            return;
-          }
-          // Grace notes take no time and stand outside the beams of the main notes; among the main
-          // notes they would break or join groups depending on the order of their ids.
-          const ordered = voice.events.filter((event) => !graceEventIds.has(event.id)).sort((left, right) => (
-            left.timestampNum - right.timestampNum
-            || Number(left.isChord) - Number(right.isChord)
-            || left.id.localeCompare(right.id)
-          ));
-
-          const flushSequence = (sequence: TimedEvent[], bucketIndex: number) => {
-            if (sequence.length < 2) return;
-            const levels = sequence.map((event) => eventBeamLevel(event));
-            const highestLevel = Math.max(...levels, 0);
-
-            for (let level = 1; level <= highestLevel; level += 1) {
-              let start = -1;
-              for (let index = 0; index <= sequence.length; index += 1) {
-                const active = index < sequence.length && levels[index]! >= level;
-                if (active) {
-                  if (start < 0) start = index;
-                  continue;
-                }
-                if (start < 0) continue;
-                const segment = sequence.slice(start, index);
-                if (segment.length >= 2) {
-                  rebuilt.push({
-                    id: `beam:${part.id}:${staff.staffIndex}:${measure.measureNumber}:${voice.voiceId}:${bucketIndex}:${level}:${segment[0]!.id}`,
-                    number: level,
-                    eventIds: segment.map((event) => event.id),
-                  });
-                } else if (level > 1) {
-                  const isolatedIndex = start;
-                  const hasPreviousPrimaryNeighbor = isolatedIndex > 0 && levels[isolatedIndex - 1]! >= level - 1;
-                  const hasNextPrimaryNeighbor = isolatedIndex < levels.length - 1 && levels[isolatedIndex + 1]! >= level - 1;
-                  if (hasPreviousPrimaryNeighbor || hasNextPrimaryNeighbor) {
-                    rebuilt.push({
-                      id: `beam:${part.id}:${staff.staffIndex}:${measure.measureNumber}:${voice.voiceId}:${bucketIndex}:${level}:${segment[0]!.id}:hook`,
-                      number: level,
-                      eventIds: [segment[0]!.id],
-                      hook: hasNextPrimaryNeighbor ? 'forward' : 'backward',
-                    });
-                  }
-                }
-                start = -1;
-              }
-            }
-          };
-
-          let activeSequence: TimedEvent[] = [];
-          let activeBucketIndex: number | null = null;
-          let previousEnd: number | null = null;
-
-          ordered.forEach((event) => {
-            const level = eventBeamLevel(event);
-            if (level === 0) {
-              if (activeSequence.length > 0 && activeBucketIndex != null) {
-                flushSequence(activeSequence, activeBucketIndex);
-              }
-              activeSequence = [];
-              activeBucketIndex = null;
-              previousEnd = null;
-              return;
-            }
-
-            const bucketFor = (offset: number) => groupEnds
-              ? groupEnds.filter(end => offset >= end).length
-              : Math.floor(offset / Math.max(groupUnitDivisions, 1));
-            const bucketIndex = bucketFor(event.timestampNum);
-            const crossesBoundary = bucketFor(Math.max(event.timestampNum + event.durationDivisions - 1, event.timestampNum)) !== bucketIndex;
-            const contiguous = previousEnd == null || previousEnd === event.timestampNum;
-            if (
-              crossesBoundary
-              || activeBucketIndex == null
-              || bucketIndex !== activeBucketIndex
-              || !contiguous
-            ) {
-              if (activeSequence.length > 0 && activeBucketIndex != null) {
-                flushSequence(activeSequence, activeBucketIndex);
-              }
-              activeSequence = crossesBoundary ? [] : [event];
-              activeBucketIndex = crossesBoundary ? null : bucketIndex;
-              previousEnd = crossesBoundary ? null : event.timestampNum + event.durationDivisions;
-              return;
-            }
-
-            activeSequence.push(event);
-            previousEnd = event.timestampNum + event.durationDivisions;
-          });
-
-          if (activeSequence.length > 0 && activeBucketIndex != null) {
-            flushSequence(activeSequence, activeBucketIndex);
-          }
-        });
-      });
-    });
-  });
-
-  document.beams = rebuilt;
-}
 
 function rebuildScoreIndex(document: ScoreDocumentModel): ScoreIndex {
   const measureIds: Record<number, string[]> = {};
@@ -2806,6 +2657,37 @@ function notatedValueMatchesDuration(event: TimedEvent, divisions: number) {
  * that is not one value is handed to the rhythm speller, which ties single values, and such a
  * rest is split on the meter's rest grid. Untouched events (imported spellings) are left alone.
  */
+/** A rest typed over a whole-bar rest is the same silence: the bar keeps the rest it had. */
+function keepSilentBars(nextDocument: ScoreDocumentModel, previousDocument: ScoreDocumentModel, restsTyped: boolean) {
+  for (const part of nextDocument.score.parts) {
+    const previousPart = previousDocument.score.parts.find((entry) => entry.id === part.id);
+    for (const staff of part.staves) {
+      const previousMeasures = new Map(previousPart?.staves.find((entry) => entry.staffIndex === staff.staffIndex)
+        ?.measures.map((measure) => [measure.id, measure]));
+      for (const measure of staff.measures) {
+        for (const voice of measure.voices) {
+          const [first] = voice.events;
+          if (!first || (voice.events.length > 1 && !restsTyped) || voice.events.some((event) => event.timestampDen !== first.timestampDen) || (first.kind === 'rest' && first.measureRest)) continue;
+          if (voice.events.some((event) => event.kind !== 'rest' || event.isChord || event.unpitched || event.hidden)) continue;
+          const previousEvents = previousMeasures.get(measure.id)?.voices.find((entry) => entry.voiceId === voice.voiceId)?.events;
+          const [rest] = previousEvents ?? [];
+          if (previousEvents?.length !== 1 || rest?.kind !== 'rest' || !rest.measureRest) continue;
+          const filled = voice.events.reduce((sum, event) => sum + event.durationDivisions / event.timestampDen, 0);
+          if (Math.abs(filled - rest.durationDivisions / rest.timestampDen) > 1e-9) continue;
+          // The edit may have put the bar on a finer grid, so time comes from the new events.
+          voice.events = [{
+            ...first,
+            durationDivisions: voice.events.reduce((sum, event) => sum + event.durationDivisions, 0),
+            durationType: rest.durationType,
+            isDotted: rest.isDotted,
+            measureRest: rest.measureRest,
+          } as TimedEvent];
+        }
+      }
+    }
+  }
+}
+
 function syncNotatedValuesToDurations(
   nextDocument: ScoreDocumentModel,
   previousDocument: ScoreDocumentModel,
@@ -7153,7 +7035,8 @@ export function executeCoreCommands(
   }
   syncNotatedValuesToDurations(nextDocument, currentDocument, rhythmSpellingTargets);
   applyRhythmSpellingToDocument(nextDocument, rhythmSpellingTargets);
-  rebuildDefaultBeams(nextDocument, currentDocument);
+  keepSilentBars(nextDocument, currentDocument, noteEntryBatch);
+  rebuildBeams(nextDocument, currentDocument);
   // Graces first: a tie must not survive because it ran into a grace note that is removed here.
   pruneGracesWithoutMainNote(nextDocument, currentDocument);
   pruneDanglingTieStarts(nextDocument);

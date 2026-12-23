@@ -21,6 +21,9 @@ import type {
   TupletSpan,
   VoiceNode,
 } from '@/src/score-core/model/types';
+import { addDefaultBeams } from '@/src/score-core/beaming';
+import { describeDirection } from '@/src/score-core/model/direction-source';
+import { chordSuffixText, type ChordDegree } from '../chord-symbol';
 import { musicXmlToWrittenAccidental } from '@/src/shared/music/accidentals';
 
 type XmlElement = ReturnType<XmlDocument['createElement']>;
@@ -102,44 +105,38 @@ function readConcreteMetadataText(value: string | null | undefined) {
   return METADATA_PLACEHOLDER_TEXT.has(trimmed.toLowerCase()) ? undefined : trimmed;
 }
 
-const HARMONY_KIND_TEXT: Record<string, string> = {
-  major: '',
-  minor: 'min',
-  augmented: 'aug',
-  diminished: 'dim',
-  dominant: '7',
-  'major-seventh': 'maj7',
-  'minor-seventh': 'min7',
-  'diminished-seventh': 'dim7',
-  'augmented-seventh': 'aug7',
-  'half-diminished': 'm7b5',
-  'major-minor': 'm(maj7)',
-  'major-sixth': '6',
-  'minor-sixth': 'min6',
-  'dominant-ninth': '9',
-  'major-ninth': 'maj9',
-  'minor-ninth': 'min9',
-  'dominant-11th': '11',
-  'major-11th': 'maj11',
-  'minor-11th': 'min11',
-  'dominant-13th': '13',
-  'major-13th': 'maj13',
-  'minor-13th': 'min13',
-  'suspended-second': 'sus2',
-  'suspended-fourth': 'sus4',
-  power: '5',
-  none: '',
+function readHarmonySuffix(harmony: XmlElement) {
+  const kind = directChildrenByTag(harmony, 'kind')[0];
+  const degrees = directChildrenByTag(harmony, 'degree').map((degree): ChordDegree => {
+    const type = degree.getElementsByTagName('degree-type')[0]?.textContent?.trim();
+    return {
+      value: degree.getElementsByTagName('degree-value')[0]?.textContent?.trim() ?? '',
+      alter: parseIntSafe(degree.getElementsByTagName('degree-alter')[0]?.textContent, 0),
+      type: type === 'alter' || type === 'subtract' ? type : 'add',
+    };
+  });
+  return chordSuffixText((kind?.textContent ?? '').trim() || 'major', kind?.getAttribute('text') ?? null, degrees);
+}
+
+/** MuseScore writes a tempo inside a piece as text, with the note from its music font (SMuFL metronome notes). */
+const METRONOME_GLYPHS: Record<string, string> = {
+  '\ueca2': 'whole', '\ueca3': 'half', '\ueca4': 'half', '\ueca5': 'quarter', '\ueca6': 'quarter', '\ueca7': 'eighth', '\ueca8': 'eighth',
+  '\ueca9': '16th', '\uecaa': '16th', '\uecab': '32nd', '\uecac': '32nd',
 };
 
-function readHarmonyKindText(harmony: XmlElement) {
-  const kind = harmony.getElementsByTagName('kind')[0];
-  if (!kind) return '';
+function readTempoText(direction: XmlElement) {
+  if (direction.getElementsByTagName('metronome').length > 0) return null;
+  const match = Array.from(direction.getElementsByTagName('words')).map((words) => words.textContent ?? '').join('')
+    .match(/^([^\ueca0-\uecb7]*)([\ueca2-\uecac])\s*(\uecb7*)\s*=\s*(\d+(?:[.,]\d+)?)\s*$/);
+  if (!match) return null;
+  return { text: match[1]!.trim(), beatUnit: METRONOME_GLYPHS[match[2]!]!, dots: match[3]!.length, value: match[4]!.replace(',', '.') };
+}
 
-  const explicitText = kind.getAttribute('text');
-  if (explicitText != null && explicitText.trim()) return explicitText.trim();
-
-  const musicXmlKind = (kind.textContent ?? '').trim();
-  return HARMONY_KIND_TEXT[musicXmlKind] ?? (musicXmlKind === 'other' ? '' : musicXmlKind);
+/** The element as it stands in the file, without its position: that belongs to the document. */
+function directionSource(element: XmlElement, direction: DirectionNode): DirectionNode {
+  const copy = element.cloneNode(true) as XmlElement;
+  directChildrenByTag(copy, 'offset').forEach((offset) => copy.removeChild(offset));
+  return { ...direction, source: { xml: serializeElement(copy), says: describeDirection(direction) } };
 }
 
 const GUITAR_TECHNICAL_TAGS = new Set([
@@ -447,22 +444,42 @@ function measureChildCursorPositions(measure: XmlElement) {
   return positions;
 }
 
+const FREE_DIRECTIONS = new Set(['words', 'metronome', 'dynamics', 'rehearsal', 'segno', 'coda']);
+
 /**
- * Musical position of a direction/harmony: the measure cursor where it appears. MusicXML 4.0 defines
- * `<offset>` as a visual displacement from that position (it changes playback only with
- * `sound="yes"`), and earlier nex-note exports wrote the cursor position and an equal offset, so
- * adding the offset would double those positions. Null keeps the historical "measure start" meaning.
+ * Nex Note before 0.1 wrote the position of a direction twice: as the running cursor and as an equal
+ * `<offset>`. Such a file has an offset on every text, tempo and dynamic, each equal to its cursor; other
+ * programs write one only where it moves the direction.
  */
-function directionTimestamp(element: XmlElement, cursorPositions: Map<XmlElement, number>, divisions: number) {
-  const position = cursorPositions.get(element) ?? 0;
-  if (position === 0) {
-    const offsetElement = directChildrenByTag(element, 'offset')[0];
-    return offsetElement ? fractionFromOffset(0, divisions) : null;
+function offsetsRepeatTheCursor(doc: XmlDocument) {
+  let seen = 0;
+  for (const measure of Array.from(doc.getElementsByTagName('measure'))) {
+    const directions = directChildrenByTag(measure, 'direction')
+      .filter((direction) => FREE_DIRECTIONS.has(firstElementChild(direction.getElementsByTagName('direction-type')[0])?.tagName ?? ''));
+    if (directions.length === 0) continue;
+    const cursors = measureChildCursorPositions(measure);
+    for (const direction of directions) {
+      const offset = directChildrenByTag(direction, 'offset')[0];
+      if (!offset || parseIntSafe(offset.textContent, 0) !== (cursors.get(direction) ?? 0)) return false;
+      seen += 1;
+    }
   }
+  return seen > 0;
+}
+
+/**
+ * Musical position of a direction or chord symbol: the measure cursor where it appears plus its
+ * `<offset>`, as MuseScore writes and reads it. Null keeps the historical "measure start" meaning.
+ */
+function directionTimestamp(element: XmlElement, cursorPositions: Map<XmlElement, number>, divisions: number, ignoreOffset = false) {
+  const offsetElement = directChildrenByTag(element, 'offset')[0];
+  const offset = ignoreOffset ? 0 : parseIntSafe(offsetElement?.textContent, 0);
+  const position = Math.max(0, (cursorPositions.get(element) ?? 0) + offset);
+  if (position === 0) return offsetElement ? fractionFromOffset(0, divisions) : null;
   return fractionFromOffset(position, divisions);
 }
 
-function buildDirections(measure: XmlElement, measureNumber: number, divisions: number): DirectionNode[] {
+function buildDirections(measure: XmlElement, measureNumber: number, divisions: number, offsetsRepeatCursor: boolean): DirectionNode[] {
   const cursorPositions = measureChildCursorPositions(measure);
   const directions = directChildrenByTag(measure, 'direction').map((direction, index): DirectionNode | null => {
     const directionTypes = Array.from(direction.getElementsByTagName('direction-type'));
@@ -475,7 +492,8 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       : '';
     const directionType = tempoWords ? directionTypes[1] : directionTypes[0];
     const firstChild = firstElementChild(directionType);
-    const kind = firstChild?.tagName ?? 'direction';
+    const tempo = readTempoText(direction);
+    const kind = tempo ? 'metronome' : firstChild?.tagName ?? 'direction';
     const hasSwingPlayback = direction.getElementsByTagName('swing').length > 0;
     if (hasSwingPlayback && kind === 'words' && /\bswing\b/i.test(firstChild?.textContent ?? '')) {
       return null;
@@ -485,6 +503,8 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
     if (kind === 'dynamics') {
       const dynChild = firstElementChild(firstChild);
       value = dynChild?.tagName ?? undefined;
+    } else if (tempo) {
+      value = tempo.value;
     } else if (kind === 'metronome') {
       value = direction.getElementsByTagName('per-minute')[0]?.textContent
         ?? direction.getElementsByTagName('sound')[0]?.getAttribute('tempo')
@@ -507,12 +527,17 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       value = firstChild?.textContent ?? undefined;
     }
     const staffIndex = parseIntSafe(direction.getElementsByTagName('staff')[0]?.textContent, 0) || undefined;
-    const timestamp = directionTimestamp(direction, cursorPositions, divisions);
-    return {
+    const timestamp = directionTimestamp(direction, cursorPositions, divisions, offsetsRepeatCursor);
+    const metronome = tempo || kind !== 'metronome' ? undefined : direction.getElementsByTagName('metronome')[0];
+    const counted = metronome?.getElementsByTagName('per-minute').length ? directChildrenByTag(metronome, 'beat-unit')[0]?.textContent?.trim() : tempo?.beatUnit;
+    const dots = metronome ? directChildrenByTag(metronome, 'beat-unit-dot').length : tempo?.dots ?? 0;
+    const words = tempo?.text || tempoWords;
+    const node: DirectionNode = {
       id: makeId('dir', measureNumber, index),
       kind,
       value,
-      ...(tempoWords ? { text: tempoWords } : {}),
+      ...(words ? { text: words } : {}),
+      ...(counted && (counted !== 'quarter' || dots) ? { beatUnit: counted, ...(dots ? { beatUnitDots: dots } : {}) } : {}),
       number: spanNumber,
       placement: direction.getAttribute('placement') ?? undefined,
       measureNumber,
@@ -520,34 +545,29 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       timestampNum: timestamp?.timestampNum,
       timestampDen: timestamp?.timestampDen,
     };
+    return tempo ? node : directionSource(direction, node);
   }).filter((direction): direction is DirectionNode => Boolean(direction));
 
   const harmonies = directChildrenByTag(measure, 'harmony').map((harmony, index) => {
-    const rootStep = harmony.getElementsByTagName('root-step')[0]?.textContent ?? '';
-    const rootAlter = harmony.getElementsByTagName('root-alter')[0]?.textContent === '1'
-      ? '#'
-      : harmony.getElementsByTagName('root-alter')[0]?.textContent === '-1'
-        ? 'b'
-        : '';
-    const kindText = readHarmonyKindText(harmony);
-    const bassStep = harmony.getElementsByTagName('bass-step')[0]?.textContent ?? '';
-    const bassAlter = harmony.getElementsByTagName('bass-alter')[0]?.textContent === '1'
-      ? '#'
-      : harmony.getElementsByTagName('bass-alter')[0]?.textContent === '-1'
-        ? 'b'
-        : '';
+    const pitchName = (step: string, alter: string) => {
+      const letters: Record<string, string> = { '-2': 'bb', '-1': 'b', 1: '#', 2: '##' };
+      return `${harmony.getElementsByTagName(step)[0]?.textContent?.trim() ?? ''}${letters[parseIntSafe(harmony.getElementsByTagName(alter)[0]?.textContent, 0)] ?? ''}`;
+    };
+    const bass = pitchName('bass-step', 'bass-alter');
+    const staffIndex = parseIntSafe(directChildrenByTag(harmony, 'staff')[0]?.textContent, 0) || undefined;
     const timestamp = directionTimestamp(harmony, cursorPositions, divisions);
     const noChord = (harmony.getElementsByTagName('kind')[0]?.textContent ?? '').trim() === 'none';
-    return {
+    return directionSource(harmony, {
       id: makeId('harmony', measureNumber, index),
       kind: 'harmony',
       // MusicXML kind "none" is "no chord"; its root is only a placeholder.
       value: noChord
         ? (harmony.getElementsByTagName('kind')[0]?.getAttribute('text')?.trim() || 'N.C.')
-        : `${rootStep}${rootAlter}${kindText}${bassStep ? `/${bassStep}${bassAlter}` : ''}`,
+        : `${pitchName('root-step', 'root-alter')}${readHarmonySuffix(harmony)}${bass ? `/${bass}` : ''}`,
       measureNumber,
+      ...(staffIndex ? { staffIndex } : {}),
       ...(timestamp ? { timestampNum: timestamp.timestampNum, timestampDen: timestamp.timestampDen } : {}),
-    };
+    });
   });
 
   return [...directions, ...harmonies];
@@ -865,6 +885,10 @@ function buildVoices(
       ? describeDuration(durationDivisions, divisions)
       : null;
     const durationType = repairedDuration?.type ?? note.getElementsByTagName('type')[0]?.textContent ?? undefined;
+    // A rest for the whole bar may come without a type; the document then names the value it fills.
+    const wholeBarRest = note.getElementsByTagName('rest')[0]?.getAttribute('measure') === 'yes';
+    const filledValue = !wholeBarRest || durationType ? null
+      : isRepresentableDuration(durationDivisions, divisions) ? describeDuration(durationDivisions, divisions) : { type: 'whole', dotted: false };
     const noteheadText = (note.getElementsByTagName('notehead')[0]?.textContent ?? '').trim();
     const stemText = (note.getElementsByTagName('stem')[0]?.textContent ?? '').trim();
     const modeledStem = stemText === 'none' || stemText === 'up' || stemText === 'down' ? stemText : undefined;
@@ -957,6 +981,8 @@ function buildVoices(
         ...baseEvent,
         kind: 'rest',
         ...(unpitchedDisplay ? { unpitched: unpitchedDisplay } : {}),
+        ...(wholeBarRest ? { measureRest: durationType ? 'typed' as const : 'untyped' as const } : {}),
+        ...(filledValue ? { durationType: filledValue.type, isDotted: filledValue.dotted } : {}),
       };
 
     const existing = eventsByVoice.get(voiceId) ?? [];
@@ -1010,7 +1036,7 @@ function buildVoices(
   });
 }
 
-function buildStaffs(part: XmlElement, collectors: SemanticCollectors): StaffNode[] {
+function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRepeatCursor: boolean): StaffNode[] {
   const measures = Array.from(part.getElementsByTagName('measure'));
   const sourceMeasureNumbers = measures.map((measure, index) => parseIntSafe(measure.getAttribute('number'), index + 1));
   const hasImplicitZeroPickup = measures[0]?.getAttribute('implicit') === 'yes' && sourceMeasureNumbers[0] === 0;
@@ -1094,7 +1120,7 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors): StaffNod
         sourceMeasureNumber,
         implicit,
         voices: buildVoices(measure, part.getAttribute('id') ?? 'P?', measureNumber, staffIndex, divisions, collectors, expectedDuration),
-        directions: buildDirections(measure, measureNumber, divisions).filter((direction) => !direction.staffIndex || direction.staffIndex === staffIndex),
+        directions: buildDirections(measure, measureNumber, divisions, offsetsRepeatCursor).filter((direction) => !direction.staffIndex || direction.staffIndex === staffIndex),
         attributes: buildMeasureAttributes(measure, measureNumber),
         measureRepeat: (() => {
           const measureStyleEls = measure.getElementsByTagName('measure-style');
@@ -1104,6 +1130,9 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors): StaffNod
           const repeatCount = parseIntSafe(measureRepeatEl.textContent, 0);
           return repeatCount > 0 ? repeatCount : undefined;
         })(),
+        multiMeasureRest: directChildrenByTag(measure, 'attributes')
+          .flatMap((attributes) => Array.from(attributes.getElementsByTagName('multiple-rest')))
+          .map((entry) => parseIntSafe(entry.textContent, 0)).find((bars) => bars > 1),
         print: {
           newSystem: print?.getAttribute('new-system') === 'yes' || undefined,
           newPage: print?.getAttribute('new-page') === 'yes' || undefined,
@@ -1134,6 +1163,7 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors): StaffNod
               // Normalize "1, 2" → "1,2" so multi-number endings are consistently formatted.
               number: (endingEl.getAttribute('number') ?? '').split(',').map((n) => n.trim()).join(','),
               type: (endingEl.getAttribute('type') ?? 'start') as 'start' | 'stop' | 'discontinue',
+              ...(endingEl.textContent?.trim() ? { text: endingEl.textContent.trim() } : {}),
             }
             : undefined;
         })(),
@@ -1145,6 +1175,7 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors): StaffNod
             ? {
               number: (endingEl.getAttribute('number') ?? '').split(',').map((n) => n.trim()).join(','),
               type: (endingEl.getAttribute('type') ?? 'start') as 'start' | 'stop' | 'discontinue',
+              ...(endingEl.textContent?.trim() ? { text: endingEl.textContent.trim() } : {}),
             }
             : undefined;
         })(),
@@ -1162,6 +1193,7 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors): StaffNod
 function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[] {
   const scoreParts = Array.from(doc.getElementsByTagName('score-part'));
   const parts = Array.from(doc.getElementsByTagName('part'));
+  const offsetsRepeatCursor = offsetsRepeatTheCursor(doc);
 
   return parts.map((part) => {
     const sourcePartId = part.getAttribute('id') ?? 'P?';
@@ -1176,7 +1208,7 @@ function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[
       chromaticTranspose: transpose ? parseIntSafe(transpose.getElementsByTagName('chromatic')[0]?.textContent, 0) || undefined : undefined,
       diatonicTranspose: transpose ? parseIntSafe(transpose.getElementsByTagName('diatonic')[0]?.textContent, 0) || undefined : undefined,
       transposeOctaveChange: transpose ? parseIntSafe(transpose.getElementsByTagName('octave-change')[0]?.textContent, 0) || undefined : undefined,
-      staves: buildStaffs(part, collectors),
+      staves: buildStaffs(part, collectors, offsetsRepeatCursor),
     };
   });
 }
@@ -1220,7 +1252,7 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
     }
   }
 
-  return {
+  const document: ScoreDocumentModel = {
     score: { id: 'score:root', parts },
     accidentalPolicy: (() => { const value = Array.from(doc.getElementsByTagName('miscellaneous-field')).find(field => field.getAttribute('name') === 'nex-note:accidental-policy')?.textContent; return value === 'always' || value === 'barline' || value === 'none' ? value : undefined; })(),
     metadata,
@@ -1240,4 +1272,7 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
     swingUnit: swingPlayback.swingUnit,
     revision: 1,
   };
+  // A program that writes beams leaves a note without one on purpose; a file without any says nothing.
+  if (doc.getElementsByTagName('beam').length === 0) addDefaultBeams(document);
+  return document;
 }

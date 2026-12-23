@@ -9,17 +9,16 @@ change.
 
 ## Handoff (kept current after every iteration)
 
-Iteration 0 is done: every instrument is built and gates 1 to 4 and 8 have measured states. Every LW row
-is fixed; gate 1 lacks only Save As on the iPad simulator. Next: the MU rows, beginning with those of the
-corpus (MU1, MU2, MU5, MU9 for J1 and J2), then MU3 and MU8, then PG12.
+Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
+differences with one accepted case. Next: MU4 and MU8, then PG12, then PG13 (printing).
 
 ## Gates
 
 | Gate | State | Evidence |
 | --- | --- | --- |
 | 1 Work is safe | Met but for the iPad | Safety spec in the browser and in Electron, 14 of 14. Save As on the iPad simulator not run |
-| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. MU1 to MU12 |
-| 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. PG1 to PG14 |
+| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU4 and MU8 are open |
+| 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. After iteration 5 (20 scores): 29, 0, 12, 19, 16, 25, 31, 25; spellings rose because altered chords are drawn now, with letters (PG7). PG1 to PG16 |
 | 4 Speed | Not met | Baseline: the production numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency" (the drawing code has not changed since; on 2026-12-23 the load never fell below 4). Route decided by D1 |
 | 5 Jobs by keyboard | Not started | R1 to R6 of the mastery loop pass; J1 to J5 are not written |
 | 6 Jobs by mouse | Not started | |
@@ -59,18 +58,19 @@ diagnosis. Evidence labels:
 
 | ID | Finding | Evidence | Status |
 | --- | --- | --- | --- |
-| MU1 | Chord alterations are lost on import: `C7♭9`, `D7♯9` and `E♭7♯11` become `C7`, `D7` and `E♭7`. The import does not read `<degree>`; the export can already write it (`splitHarmonySuffixDegrees`) | script: 3 `<degree>` in, 0 out; code | open |
-| MU2 | A chord symbol that stands between two notes moves to the start of its bar. MuseScore writes it with `<offset>`, and `directionTimestamp` in `src/musicxml-adapter/import/import-musicxml.ts` ignores that. Example: a dotted half with `Gm7` on beat 1 and `C7` on beat 3 shows both on beat 1. The rule is decided by D5; "files saved by earlier nex-note versions (cursor plus equal offset) keep their direction position" in `test/direction-staff-roundtrip.test.ts` has to stay green | script, on a file MuseScore exported | open |
-| MU3 | Changing the pitch of one note rewrites the beams of its voice in that bar. Eighths beamed in pairs by hand in 4/4 become groups of four; the 3+2 and 3+2+2 groups MuseScore writes in 5/8 and 7/8 disappear altogether. `rebuildDefaultBeams` counts pitch as a change of rhythm | script | open |
+| MU1 | Chord alterations are lost on import: `C7♭9`, `D7♯9` and `E♭7♯11` become `C7`, `D7` and `E♭7`. The import does not read `<degree>`; the export can already write it (`splitHarmonySuffixDegrees`) | script: 3 `<degree>` in, 0 out; code. **Fixed:** `src/musicxml-adapter/chord-symbol.ts` reads and writes `<degree>`; the page draws the alterations now (their ♭ and ♯ are PG7) | fixed |
+| MU2 | A chord symbol that stands between two notes moves to the start of its bar. MuseScore writes it with `<offset>`, and `directionTimestamp` in `src/musicxml-adapter/import/import-musicxml.ts` ignores that. Example: a dotted half with `Gm7` on beat 1 and `C7` on beat 3 shows both on beat 1. The rule is decided by D5; "files saved by earlier nex-note versions (cursor plus equal offset) keep their direction position" in `test/direction-staff-roundtrip.test.ts` has to stay green | script, on a file MuseScore exported. **Fixed:** D5: position is cursor plus `<offset>`; files of older versions, where every offset repeats the cursor, are recognised and open as before | fixed |
+| MU3 | Changing the pitch of one note rewrites the beams of its voice in that bar. Eighths beamed in pairs by hand in 4/4 become groups of four; the 3+2 and 3+2+2 groups MuseScore writes in 5/8 and 7/8 disappear altogether. `rebuildDefaultBeams` counts pitch as a change of rhythm | script. **Fixed:** `src/score-core/beaming.ts`: an edit regroups only the beats whose rhythm it changed; pitch does not count | fixed |
 | MU4 | A key change writes the same key signature into every part. In a score with B♭ clarinet and horn in F, a change to concert C major leaves both without accidentals; right is two sharps and one sharp. `case 'setKey'` in `src/score-core/commands/core-command-executor.ts` | script | open |
-| MU5 | `C7sus4` leaves the app as `<kind text="7sus4">other</kind>` instead of `suspended-fourth`, and the page shows `C` | script, picture | open |
-| MU6 | Changing one note strips bold and italic from every tempo and staff text of the score: the export writes `<words>` without its attributes | script | open |
-| MU7 | `<multiple-rest>` is neither imported nor exported | doc (matrix T7) | open |
+| MU5 | `C7sus4` leaves the app as `<kind text="7sus4">other</kind>` instead of `suspended-fourth`, and the page shows `C` | script, picture. **Fixed:** `suspended-fourth` with degree 7 | fixed |
+| MU6 | Changing one note strips bold and italic from every tempo and staff text of the score: the export writes `<words>` without its attributes | script. **Fixed:** A direction is written back as it was read as long as it says the same; a changed word keeps its style | fixed |
+| MU7 | `<multiple-rest>` is neither imported nor exported | doc (matrix T7). **Fixed:** `multiMeasureRest` keeps the number of bars; a note typed into one of them shortens it | fixed |
 | MU8 | From session 5 of the mastery loop: an event moved into a bar with other `divisions` keeps its number; `changeNoteDuration` beside a tuplet can leave overlapping events; a fermata on the first note halves the first tempo of the fallback MIDI; a fast second click is dropped on very large scores. The page corpus finds the second one: `test/core-fix-export-divisions.test.ts` "property: save and reopen…" fails on `j2.musescore`, sequence 0, step 8 (a triplet eighth of 0.3333 is cut to 0.2917); the corpus is left out of that test until this row is fixed | doc; script | reproduced |
-| MU9 | A metronome mark loses its beat unit: `♪ = 184` comes back as `♩ = 184`, twice as fast, and `♩. = 60` as `♩ = 60` | script (`music-survives.ts`, j2 and pg1-tempo) | reproduced |
-| MU10 | The text of an ending is lost (`<ending>1.</ending>`); a text like `1.–3.` would be too | script (j1) | reproduced |
-| MU11 | MuseScore writes a later tempo as text with a note glyph from its music font (`Più mosso`, glyph, `= 184`) and `<sound tempo>`. The import keeps `Più mosso` and drops the rest | script (j2, MuseScore export) | reproduced |
-| MU12 | After an edit a whole-bar rest without `<type>` is written with one, in every bar of the score | script (j4, mu7, MuseScore exports) | reproduced |
+| MU9 | A metronome mark loses its beat unit: `♪ = 184` comes back as `♩ = 184`, twice as fast, and `♩. = 60` as `♩ = 60` | script (`music-survives.ts`, j2 and pg1-tempo). **Fixed:** `beatUnit` and `beatUnitDots` in the model; playback and `<sound tempo>` count quarters | fixed |
+| MU10 | The text of an ending is lost (`<ending>1.</ending>`); a text like `1.–3.` would be too | script (j1). **Fixed:** The text of the ending is kept | fixed |
+| MU11 | MuseScore writes a later tempo as text with a note glyph from its music font (`Più mosso`, glyph, `= 184`) and `<sound tempo>`. The import keeps `Più mosso` and drops the rest | script (j2, MuseScore export). **Fixed:** The glyph text becomes the metronome mark it stands for (accepted difference in the music report, j2 from MuseScore) | fixed |
+| MU12 | After an edit a whole-bar rest without `<type>` is written with one, in every bar of the score | script (j4, mu7, MuseScore exports). **Fixed:** `measureRest` says whether the rest came with a type | fixed |
+| MU13 | A whole-bar rest in 5/4, 7/8 or 9/8 was split into several rests after any edit, and `measure="yes"` was lost everywhere. Found while fixing MU12; corpus score `mu13-bar-rests`. **Fixed:** one rest in every meter, also when a rest is typed over it | script, 12 meter and type cases | fixed |
 
 ### PG: the page
 
@@ -80,8 +80,8 @@ file with the app's options (engraver), and where the repair probably lies.
 | ID | Finding | Source, repair | Evidence | Status |
 | --- | --- | --- | --- | --- |
 | PG1 | Metronome marks are never drawn or printed. `sanitizeXmlForOsmdRender` in `components/ScoreEditor.tsx` removes every direction that has one, with the tempo word in it. OSMD 1.9.9 draws `♩ = 96` from the untouched file. `test/render-bridge.test.ts` "sanitizeXmlForOsmdRender removes metronome and empty direction-type nodes that break OSMD" pins the removal; the empty `<direction-type>` is the half worth keeping | own loss | picture, code | open |
-| PG2 | A file without `<beam>` tags opens with a flag on every eighth: 0 beams and 111 flags in a 12-bar piano study, and the README screenshots show the same. Typing four eighths beamed that voice in that bar only | engraver; beams from the core in the render XML | app, picture | open |
-| PG3 | Default beam groups differ from MuseScore. Sixteenths in 4/4 are joined over two beats (MuseScore: one beat). Eighths in 3/8, 5/8 and 7/8 get no beams unless the meter carries explicit groups (MuseScore: 3, 3+2 and 3+2+2). `resolveBeamGroupUnitDivisions` | own loss | script | open |
+| PG2 | A file without `<beam>` tags opens with a flag on every eighth: 0 beams and 111 flags in a 12-bar piano study, and the README screenshots show the same. Typing four eighths beamed that voice in that bar only | engraver; beams from the core in the render XML | app, picture. **Fixed:** A file without any `<beam>` gets the default groups on opening; 0 wrong beams in the corpus (81 before) | fixed |
+| PG3 | Default beam groups differ from MuseScore. Sixteenths in 4/4 are joined over two beats (MuseScore: one beat). Eighths in 3/8, 5/8 and 7/8 get no beams unless the meter carries explicit groups (MuseScore: 3, 3+2 and 3+2+2). `resolveBeamGroupUnitDivisions` | own loss | script. **Fixed:** `src/score-core/default-beams.ts`, checked against MuseScore 4.7.3 on 481 random bars in 15 meters (`test/default-beams.test.ts`). One bar accepted: a triplet right after a 16th in 3/2. In 4/8, 6/16, 7/4 and 8/8 MuseScore beams whole bars; here the beat decides (D4) | fixed |
 | PG4 | A hairpin or octave line that ends at the end of a bar is drawn over its first beat only; the rest of an 8va passage then stands an octave higher without the line. The export writes the stop as `forward`, stop, `backup` before the notes. MuseScore reads that, OSMD does not. This is row E1 of the mastery loop | own loss; order in the export or render XML | picture, script | open |
 | PG5 | In two-voice bars an upper-voice note gets its stem down where the lower voice has no note at the same time. Example: soprano dotted quarter and eighth over two alto quarters, and the eighth points down. Voices cannot be told apart | engraver; `<stem>` in the render XML | picture | open |
 | PG6 | Bar numbers stand at every second bar instead of at the start of each system | engraver; option `drawMeasureNumbersOnlyAtSystemStart` | picture | open |
@@ -93,6 +93,8 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG12 | The app draws with OSMD 1.9.9 of May 2026; 3.0.0 came out on 2026-11-21. Its changelog names repairs that may touch PG2 (`autoBeam` beams each voice on its own, 3.0.0), PG9 (marks lying on chord symbols and on each other, 2.2.1 and 2.3.1) and PG11 (dynamics and hairpins at one height, 2.2.1), and faster drawing in 2.1.2, 2.2.0 and 2.3.0. Nothing of it has been tried here. The traps are listed under "Tools". The update stays in when no triptych got worse and `e2e/entry-mouse-corpus.spec.ts` passes; repair what it breaks, and where that fails go back to 1.9.9 and record why. Afterwards look at every PG row again and take the latency table again | engraver; update in an iteration of its own, version pinned | doc (OSMD changelog); code | open |
 | PG13 | The PDF of any score higher than one page begins with empty pages, and what follows the first sheet is cut off: j1, j2, j3, j4 and pg6 print two empty pages and then the top of the score, 76 words of j1 are gone. The drawing is one SVG, which a printer cannot break. This is the worst fault of the page: printing does not work for real scores | own loss; one SVG per page in the print view | page report, picture | reproduced |
 | PG14 | Staff texts are drawn twice on one spot and look bold and ragged (`dolce`, `Tutti`; also `To` of To Coda) | not known; engraver suspected | page report | reproduced |
+| PG15 | The PDF collects empty bars into one rest across a change of meter and swallows the new meter: `mu13-bar-rests` prints "2" for bars 4 and 5 and never shows 3/4. The screen draws both bars. OSMD does the same with the untouched file | engraver; `autoGenerateMultipleRestMeasuresFromRestMeasures` | picture, page report | reproduced |
+| PG16 | The last bar of j1 is drawn with a repeat sign the file does not have (`light-heavy` only). The untouched file shows it too, and the page checks did not notice: they need a check for barlines | engraver | picture, file | reproduced |
 
 ### WF: missing steps
 
@@ -269,6 +271,8 @@ One line per change the owner may want to revert.
 - "Remove" and "Clear all" in the library move scores to a trash.
 - Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
+- A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
+- A rest typed over a whole-bar rest leaves that rest as it is, in every meter (MU13).
 
 ## Assertion changes
 
@@ -279,6 +283,8 @@ Test, old assertion, new assertion, reason.
 - `e2e/app.spec.ts` "file menu supports keyboard navigation…": "Project folder…" is a third entry that works without a score; the arrow keys and End reach it.
 - `e2e/app.spec.ts` "assistant workflow…": the Save button of the preset form is looked up beside its field. On this machine the AI connection card shows a second Save button; the test failed on the unchanged commit too.
 - `e2e/notation-tools.spec.ts` "Electron menu history routes…": the word is entered in one step instead of five keys; under load Chrome split it into two undo steps (2 of 3 runs failed). The assertions are the same.
+- `test/score-roundtrip-golden.test.ts` "exports common chord-symbol suffixes…": expected `Bb7#11` as `<words>`, which was the loss of MU1. Now expects `dominant` with degree 11 raised, and no words.
+- `scripts/page-report/music-facts.mjs`: beams are not compared when the source file has none, since the default groups are added on purpose (PG2).
 
 ## Iteration log
 
@@ -288,3 +294,4 @@ Test, old assertion, new assertion, reason.
 | 2 | 2026-12-23 | LW8 | Fixed port per app instead of a random one; scores stranded at former ports are read from the profile (own LevelDB reader, no dependency) and added to the library once | Electron: restart, kill and rescue pass (3), unit tests | this commit |
 | 3 | 2026-12-23 | LW4, LW5, LW6, LW7 | One leave check for close, open, new, part and quit; score files through the native dialog; project folder in the File menu; trash. Committed with iteration 2 | Safety specs 14 of 14 in browser and Electron, unit tests, build | this commit |
 | 4 | 2026-12-23 | Iteration 0 | Page corpus, triptychs, page report, music report, baseline. `lib/engraver-handle.ts` publishes the engraver's model for the checks | `test/page-checks.test.ts`; reports above. New rows MU9 to MU12, PG13, PG14 | this commit |
+| 5 | 2026-12-23 | MU1, MU2, MU3, MU5, MU6, MU7, MU9 to MU13, PG2, PG3 | The adapter keeps what it reads: chord degrees, offsets, tempo units, text styles, ending texts, collected and whole-bar rests. Beams belong to the document. One commit: the rows share the import, the export and the beam module | Music report 268 to 6 differences (one accepted case); page report 250 to 157 findings, beams 81 to 0; `npm test` 2,329 pass; 200 fresh fuzzer sequences (seeds 41001, 52001, 63001, 74001); build | this commit |

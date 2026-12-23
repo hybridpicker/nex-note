@@ -268,7 +268,8 @@ test('exports common chord-symbol suffixes as standard MusicXML harmony kinds', 
   assert.match(exported, /<root-step>B<\/root-step>\s*<root-alter>-1<\/root-alter>\s*<\/root>\s*<kind text="maj7">major-seventh<\/kind>/);
   assert.match(exported, /<root-step>F<\/root-step>\s*<root-alter>1<\/root-alter>\s*<\/root>\s*<kind text="m7b5">half-diminished<\/kind>/);
   assert.match(exported, /<root-step>A<\/root-step>\s*<\/root>\s*<kind text="sus4">suspended-fourth<\/kind>/);
-  assert.match(exported, /<words>Bb7#11<\/words>/);
+  assert.match(exported, /<root-step>B<\/root-step>\s*<root-alter>-1<\/root-alter>\s*<\/root>\s*<kind text="7">dominant<\/kind>\s*<degree>\s*<degree-value>11<\/degree-value>\s*<degree-alter>1<\/degree-alter>\s*<degree-type>add<\/degree-type>\s*<\/degree>/);
+  assert.doesNotMatch(exported, /<words>Bb7#11<\/words>/);
 });
 
 test('imports and exports MusicXML swing playback as document swing', () => {

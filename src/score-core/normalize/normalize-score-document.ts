@@ -49,6 +49,8 @@ function normalizeRestEventDuration(
   // The bar offset in divisions; an event stored on another timestamp grid (a denominator other
   // than 4 x divisions) is converted, so the beat test and the fragments use the same position.
   const exactOffset = (event.timestampNum / Math.max(event.timestampDen, 1)) * Math.max(divisions, 1) * 4;
+  // A rest for the whole bar is one rest in every meter, 5/4 and 7/8 included.
+  if (event.measureRest && exactOffset === 0 && time && event.durationDivisions * time.beatType === time.beats * Math.max(divisions, 1) * 4) return [event];
   if (!Number.isFinite(exactOffset) || Math.abs(exactOffset - Math.round(exactOffset)) > 1e-9) return [event];
   const chunks = restChunksForMeter(event, Math.round(exactOffset), divisions, time);
   if (chunks.length === 1 && event.timestampDen === Math.max(divisions * 4, 1)) {

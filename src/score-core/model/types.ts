@@ -55,6 +55,8 @@ export interface StaffNode {
 export interface EndingMark {
   number: string;
   type: 'start' | 'stop' | 'discontinue';
+  /** What is printed instead of the number ("1.–3."). */
+  text?: string;
 }
 
 export interface MeasureNode {
@@ -74,7 +76,8 @@ export interface MeasureNode {
   leftEnding?: EndingMark;
   rightEnding?: EndingMark;
   measureRepeat?: number; // positive = repeat N previous measures (1 = % sign)
-  multiMeasureRest?: boolean; // collapse into multi-measure rest
+  /** Empty bars collected into one rest from here on: how many, or true for all that follow. */
+  multiMeasureRest?: boolean | number;
 }
 
 export interface VoiceNode {
@@ -159,6 +162,8 @@ export interface NoteEvent extends BaseTimedEvent {
 
 export interface RestEvent extends BaseTimedEvent {
   kind: 'rest';
+  /** A rest for the whole bar (MusicXML `measure="yes"`), written with or without its `<type>`. */
+  measureRest?: 'typed' | 'untyped';
   /**
    * Set when the source note was a MusicXML `<unpitched>` (percussion) note.
    * Such notes are kept as opaque rest-kind events so import/export stays
@@ -173,6 +178,11 @@ export interface DirectionNode {
   value?: string;
   /** The word of a tempo mark ("Allegro") that stands before the metronome number of this direction. */
   text?: string;
+  /** The note a metronome mark counts (MusicXML `<beat-unit>`), when it is not a plain quarter. */
+  beatUnit?: string;
+  beatUnitDots?: number;
+  /** The element of the file, see `direction-source.ts`. */
+  source?: { xml: string; says: string };
   // Span-direction pairing number (used by wedge and octave-shift to match start/stop).
   number?: number;
   placement?: string;

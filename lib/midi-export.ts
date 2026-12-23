@@ -1,3 +1,4 @@
+import { quarterTempo } from '@/src/score-core/model/direction-source';
 import { DOMParser, XMLSerializer, type Document as XmlDocument, type Element as XmlElement } from '@xmldom/xmldom';
 import { Midi } from '@tonejs/midi';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
@@ -358,8 +359,7 @@ function scorePlaybackOrder(parts: PartNode[]) {
 
 function tempoFromDirection(direction: DirectionNode) {
   if (direction.kind !== 'metronome') return null;
-  const bpm = Number.parseFloat(direction.value ?? '');
-  return Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+  return quarterTempo(direction);
 }
 
 function collectFallbackTempoEvents(parts: PartNode[]) {

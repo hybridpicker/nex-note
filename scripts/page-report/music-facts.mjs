@@ -57,7 +57,7 @@ export function musicFacts(xml) {
             const chord = elements(item, 'chord').length > 0;
             const at = chord ? last : cursor;
             const grace = elements(item, 'grace').length > 0;
-            const name = `v${text(item, 'voice') || 1} ${elements(item, 'rest').length ? 'rest' : say(elements(item, 'pitch')[0] ?? elements(item, 'unpitched')[0] ?? item)}`;
+            const name = `v${text(item, 'voice') || 1} ${elements(item, 'rest').length ? (elements(item, 'rest')[0].getAttribute('measure') === 'yes' ? 'rest of the bar' : 'rest') : say(elements(item, 'pitch')[0] ?? elements(item, 'unpitched')[0] ?? item)}`;
             add('note', at, `${name} length ${grace ? 'grace' : Math.round(length * 1000) / 1000}`, staff);
             elements(item).filter((entry) => !IGNORED.has(entry.tagName) && !['pitch', 'unpitched', 'rest', 'grace'].includes(entry.tagName)).forEach((entry) => {
               if (entry.tagName === 'notations') elements(entry).forEach((mark) => {
@@ -78,7 +78,9 @@ export function musicFacts(xml) {
 }
 
 /** What is in the one file and not in the other, as `lost` and `added`. */
-export function compareMusic(before, after, { ignore = [] } = {}) {
+export function compareMusic(before, after, options = {}) {
+  // A file without beams gets the default groups when it is opened.
+  const ignore = [...(options.ignore ?? []), ...(before.includes('<beam') ? [] : ['beam'])];
   const count = new Map();
   const key = (entry) => `part ${entry.part + 1} bar ${entry.bar + 1} ${entry.fact}`;
   const wanted = (entry) => !ignore.includes(entry.kind);

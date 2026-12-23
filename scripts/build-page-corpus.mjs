@@ -80,7 +80,9 @@ function noteXml(entry, { staff, voice, staves }, state) {
   // A symbol between the notes, as MuseScore writes it: before the note, moved by an offset in quarters.
   for (const [symbol, offset] of extra.harmonyAt ?? []) xml += harmony(symbol, offset);
   const [actual, normal] = extra.tuplet ?? [1, 1];
-  const duration = extra.grace ? 0 : (note.duration * normal) / actual;
+  // A whole-bar rest is written as a whole rest in every meter and lasts as long as its bar.
+  const [beats, unit] = String(extra.bar ?? '').split('/').map(Number);
+  const duration = extra.grace ? 0 : unit ? (DIVISIONS * 4 * beats) / unit : (note.duration * normal) / actual;
   if (!Number.isInteger(duration)) throw new Error(`${token} does not fit the divisions`);
   const heads = note.pitches.length ? note.pitches : [null];
   heads.forEach((pitch, index) => {
@@ -220,7 +222,7 @@ const chords = {
 
 // --- helpers for long scores ---------------------------------------------------------------------
 const WHOLE_REST = { '1/4': 'r/4', '2/4': 'r/2', '3/4': 'r/2.', '4/4': 'r/1' };
-const restBar = (time = '4/4') => [[WHOLE_REST[time], { bar: true }]];
+const restBar = (time = '4/4') => (WHOLE_REST[time] ? [[WHOLE_REST[time], { bar: true }]] : [['r/1', { bar: time }]]);
 const shift = (token, octaves) => token.replace(/([a-g](?:bb|b|##|#)?)(\d)/g, (_all, name, octave) => `${name}${Number(octave) + octaves}`);
 
 const scores = {
@@ -452,6 +454,13 @@ const scores = {
     parts: [{ name: 'Horn', program: 61, bars: [
       { key: 0, time: '4/4', v: { '1.1': [['c5/1', { dyn: 'mf' }]] } }, { multiRest: 6, v: { '1.1': restBar() } }, ...Array.from({ length: 5 }, () => ({ v: { '1.1': restBar() } })),
       { v: { '1.1': [['g4/4', { mark: 'A' }], 'c5/4', 'e5/2'] } }, { v: { '1.1': ['c5/1'] } }] }],
+  }),
+  'mu13-bar-rests': () => scoreXml({
+    title: 'Bar Rests',
+    parts: [{ name: 'Oboe', program: 69, bars: [
+      { key: 0, time: '5/4', v: { '1.1': [['c5/2.', { dyn: 'mf' }], 'e5/2'] } }, { v: { '1.1': restBar('5/4') } },
+      { time: '7/8', v: { '1.1': ['g5/8', 'f5/8', 'e5/8', 'd5/4', 'c5/4'] } }, { v: { '1.1': restBar('7/8') } },
+      { time: '3/4', v: { '1.1': restBar('3/4') } }, { v: { '1.1': ['c5/2.'] } }] }],
   }),
   'pg1-tempo': () => scoreXml({
     title: 'Tempo Marks',
