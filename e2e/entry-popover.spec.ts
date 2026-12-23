@@ -215,3 +215,23 @@ test('WF6, WF8: ornaments from the palette and the command center, and a tempo o
   await expect.poll(() => lines(session, /metronome/)).toEqual(['m1 @2 metronome 88 "Presto"']);
   expect(await session.xml()).toMatch(/<beat-unit>half<\/beat-unit>/);
 });
+
+test('WF5: beams are joined and broken from the command center, and the page shows it', async ({ page }, testInfo) => {
+  const eighths = 'CDEFGFED'.split('').map((step) => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type></note>`).join('');
+  const session = await EntrySession.boot(page, testInfo, { xml: scoreXml({ beats: 4, beatType: 4, measures: 1, parts: [{ ...TREBLE, content: { '1:1': eighths } }] }) });
+  const run = async (command: string) => {
+    await page.getByTitle(/^Search commands \(/).click();
+    await page.getByPlaceholder('Search commands, exports, notation tools...').fill(command);
+    await page.keyboard.press('Enter');
+  };
+  const beams = async () => (await session.xml()).match(/<beam number="1">\w+/g)!.map((beam) => beam.slice(17, 18)).join('');
+  const drawn = () => page.locator('[data-testid="score-canvas"] .vf-beam, [data-testid="score-canvas"] .vf-beams > *').count();
+  await session.clickNotehead(2);
+  const before = await drawn();
+  await run('beams break before');
+  await expect.poll(beams).toBe('bebebcce');
+  await expect.poll(drawn).toBeGreaterThan(before);
+  await run('beams join to the note');
+  await expect.poll(beams).toBe('bccebcce');
+  await expect.poll(drawn).toBe(before);
+});

@@ -5,7 +5,9 @@ import type { SelectedNote, ArticulationKind, DynamicKind, BarlineKind } from '@
 import { BarlineGlyph } from '@/components/NotationGlyphs';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { NOTE_MARKS, noteMarkTitleKey, type NoteMark } from '@/lib/note-marks';
+import type { BeamMode } from '@/src/score-core/beaming';
 import NoteMarkGlyph from './NoteMarkGlyph';
+import BeamGlyph, { BEAM_MODES } from './BeamGlyph';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import type { AccidentalEnclosure } from '@/src/shared/music/accidentals';
 
@@ -16,6 +18,7 @@ interface Props {
   selectedBarlineMeasureNumber?: number | null;
   onToggleArticulation: (a: ArticulationKind) => void;
   onToggleNoteMark: (mark: NoteMark) => void;
+  onSetBeam: (mode: BeamMode) => void;
   onSetAccidentalDisplay: (cautionary: boolean, enclosure: AccidentalEnclosure) => void;
   onClearArticulations: () => void;
   onAddDynamic: (d: DynamicKind) => void;
@@ -33,7 +36,7 @@ interface Props {
   iconMode?: boolean;
 }
 
-export type EditPaletteSectionId = 'selection' | 'transpose' | 'accidentals' | 'articulations' | 'ornaments' | 'dynamics' | 'ties' | 'barlines';
+export type EditPaletteSectionId = 'selection' | 'transpose' | 'accidentals' | 'articulations' | 'ornaments' | 'dynamics' | 'ties' | 'beams' | 'barlines';
 
 type SectionId = EditPaletteSectionId;
 
@@ -43,6 +46,7 @@ const DEFAULT_OPEN: Record<SectionId, boolean> = {
   accidentals: true,
   articulations: true,
   ornaments: false,
+  beams: false,
   dynamics: false,
   ties: false,
   barlines: false,
@@ -134,6 +138,11 @@ const SECTION_ICONS: { id: SectionId; titleKey: TranslationKey; icon: React.Reac
     ),
   },
   {
+    id: 'beams',
+    titleKey: 'palette.beams',
+    icon: <BeamGlyph mode="join" />,
+  },
+  {
     id: 'barlines',
     titleKey: 'palette.barlines',
     icon: <BarlineGlyph barline="repeat-end" className="h-5 w-5" />,
@@ -162,6 +171,7 @@ export default function EditPalette({
   selectedBarlineMeasureNumber = null,
   onToggleArticulation,
   onToggleNoteMark,
+  onSetBeam,
   onSetAccidentalDisplay,
   onClearArticulations,
   onAddDynamic,
@@ -406,6 +416,7 @@ export default function EditPalette({
                 onTransposeSemitones={onTransposeSemitones}
                 onToggleArticulation={onToggleArticulation}
                 onToggleNoteMark={onToggleNoteMark}
+                onSetBeam={onSetBeam}
                 onSetAccidentalDisplay={onSetAccidentalDisplay}
                 onClearArticulations={onClearArticulations}
                 onAddDynamic={onAddDynamic}
@@ -572,6 +583,16 @@ export default function EditPalette({
           </p>
         </PaletteSection>
 
+        <PaletteSection id="beams" title={t('palette.beams')} open={openSections.beams} onToggle={toggleSection}>
+          <div className="grid grid-cols-4 gap-1">
+            {BEAM_MODES.map((mode) => (
+              <PaletteButton key={mode} title={t(`beam.${mode}`)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onSetBeam(mode)}>
+                <BeamGlyph mode={mode} />
+              </PaletteButton>
+            ))}
+          </div>
+        </PaletteSection>
+
         <PaletteSection id="barlines" title={t('palette.barlines')} open={openSections.barlines} onToggle={toggleSection}>
           <div className="grid grid-cols-5 gap-1">
             {BARLINES.map(b => (
@@ -605,6 +626,7 @@ function PanelSectionContent({
   onTransposeSemitones,
   onToggleArticulation,
   onToggleNoteMark,
+  onSetBeam,
   onSetAccidentalDisplay,
   onClearArticulations,
   onAddDynamic,
@@ -629,6 +651,7 @@ function PanelSectionContent({
   onTransposeSemitones: (n: number) => void;
   onToggleArticulation: (a: ArticulationKind) => void;
   onToggleNoteMark: (mark: NoteMark) => void;
+  onSetBeam: (mode: BeamMode) => void;
   onSetAccidentalDisplay: (cautionary: boolean, enclosure: AccidentalEnclosure) => void;
   onClearArticulations: () => void;
   onAddDynamic: (d: DynamicKind) => void;
@@ -766,6 +789,18 @@ function PanelSectionContent({
         <p className="mt-2 text-[11px] text-slate-500 leading-snug">
           {t('palette.tieHelp')}
         </p>
+      </div>
+    );
+  }
+
+  if (section === 'beams') {
+    return (
+      <div className="grid grid-cols-4 gap-1">
+        {BEAM_MODES.map((mode) => (
+          <PaletteButton key={mode} title={t(`beam.${mode}`)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onSetBeam(mode)}>
+            <BeamGlyph mode={mode} />
+          </PaletteButton>
+        ))}
       </div>
     );
   }

@@ -191,6 +191,8 @@ export type LegacyScoreOperation =
   | ({ type: 'removeFermata' } & NoteLocatorLike)
   /** An ornament, tremolo strokes or an arpeggio on a note or chord; the same mark again takes it away. */
   | ({ type: 'toggleNoteMark'; mark: NoteMark } & NoteLocatorLike)
+  /** `join`: to the note before; `break`: before this note; `none`: off this note; `auto`: the groups of the meter in this bar. */
+  | ({ type: 'setBeam'; mode: 'join' | 'break' | 'none' | 'auto' } & NoteLocatorLike)
   | ({ type: 'addTremolo'; lines: 1 | 2 | 3; tremoloType: 'single' | 'start' | 'stop' } & NoteLocatorLike)
   | {
       type: 'addGlissando';
@@ -279,6 +281,7 @@ const NOTE_EDIT_TYPES = new Set([
   'toggleGuitarTechnique',
   'toggleArticulation',
   'toggleNoteMark',
+  'setBeam',
   'setArticulationPlacement',
   'clearArticulations',
   'addDynamic',
@@ -401,7 +404,7 @@ function getCategory(type: string): ScoreCommandCategory {
   if (['setSwing'].includes(type)) return 'layoutHints';
   if (['setInstrumentChange', 'setMultiMeasureRest'].includes(type)) return 'structure';
   if (['addGuitarBend', 'addGuitarTap'].includes(type)) return 'notation';
-  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'setHarmonyAt', 'setNoteStyle', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark'].includes(type)) return 'notation';
+  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'setHarmonyAt', 'setNoteStyle', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
   return 'content';
 }
 
@@ -582,6 +585,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'rippleDelete':
     case 'toggleArticulation':
     case 'toggleNoteMark':
+    case 'setBeam':
     case 'setArticulationPlacement':
     case 'clearArticulations':
     case 'addDynamic':
@@ -618,6 +622,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
         ensureString(command, 'durationType', issues);
         ensureBoolean(command, 'isDotted', issues);
       }
+      if (type === 'setBeam' && !['join', 'break', 'none', 'auto'].includes(String(command.mode))) issues.push('mode must be join, break, none or auto');
       if (type === 'toggleNoteMark' && !isNoteMark(command.mark)) issues.push('mark must be a known ornament, tremolo or arpeggio');
       if (type === 'toggleArticulation' || type === 'setArticulationPlacement') {
         ensureString(command, 'articulation', issues);

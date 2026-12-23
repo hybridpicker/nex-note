@@ -33,6 +33,7 @@ import { buildDurationCandidates, describeDuration, isRepresentableDuration } fr
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
 import type { NoteMark } from '@/lib/note-marks';
+import type { BeamMode } from '@/src/score-core/beaming';
 import { tuningForPart, tuningOfPart, openStringsOf } from '@/src/score-core/tab-tuning';
 import { resolveGuitarFretPitch, resolveGuitarTuning, type GuitarFretPitch, type GuitarTuningId } from '@/src/score-input/guitar-fretboard';
 import { resolveQwertyPianoKeyEvent } from '@/src/score-input/repitch-mode';
@@ -886,6 +887,12 @@ function findScoreBoundary(document: ScoreDocumentModel | null | undefined, dire
   const candidates = top.length ? top : ordered;
   if (!candidates.length) return null;
   return direction === 'start' ? candidates[0] : candidates[candidates.length - 1];
+}
+
+function beamedTogether(document: ScoreDocumentModel | null, left: SelectedNote, right: SelectedNote) {
+  return Boolean(left.coreEntityId && right.coreEntityId && document?.beams.some((beam) => (
+    beam.number === 1 && beam.eventIds.includes(left.coreEntityId!) && beam.eventIds.includes(right.coreEntityId!)
+  )));
 }
 
 function selectedTargets(selectedNote: SelectedNote | null, selectedNotes: SelectedNote[]) {
@@ -4501,6 +4508,27 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
 
+  /**
+   * Beams by hand: a selection of notes is joined into one group, a single note to the one before it;
+   * broken is before the first selected note.
+   */
+  const setBeam = useCallback((mode: BeamMode) => {
+    const editTargets = resolveEditTargets();
+    const at = (note: SelectedNote) => note.timestampNum / Math.max(note.timestampDen, 1);
+    const onsets = selectedTargets(editTargets.note, editTargets.notes).filter((note) => !note.isRest)
+      .filter((note, index, notes) => index === 0 || note.measureNumber !== notes[index - 1]!.measureNumber || note.staffIndex !== notes[index - 1]!.staffIndex || note.voiceId !== notes[index - 1]!.voiceId || Math.abs(at(note) - at(notes[index - 1]!)) > 1e-6);
+    const sameBar = (note: SelectedNote, other: SelectedNote | undefined) => other?.measureNumber === note.measureNumber && other.staffIndex === note.staffIndex && other.voiceId === note.voiceId && other.corePartId === note.corePartId;
+    const targets = mode === 'none' ? onsets
+      : mode === 'auto' ? onsets.filter((note, index) => !sameBar(note, onsets[index - 1]))
+        : mode === 'break' ? onsets.slice(0, 1)
+          : onsets.length === 1 ? onsets : onsets.filter((note, index) => sameBar(note, onsets[index - 1]) && !beamedTogether(coreDocument, onsets[index - 1]!, note));
+    if (!targets.length) return;
+    const commands = targets.map((note) => ({ type: 'setBeam' as const, mode, coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }));
+    const next = applyEditorCommands(commands);
+    if (next.xml === xml) return;
+    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
+  }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, xml]);
+
   /** A hairpin over the selection (or the note just entered), up to the end of its last note. */
   const addHairpin = useCallback((kind: 'crescendo' | 'diminuendo') => {
     const editTargets = resolveEditTargets();
@@ -6243,6 +6271,7 @@ export function useNoteEditor(
     selectAllInVoice,
     toggleArticulation,
     toggleNoteMark,
+    setBeam,
     setAccidentalDisplay,
     clearArticulations,
     addDynamic,

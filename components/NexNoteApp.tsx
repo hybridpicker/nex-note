@@ -97,6 +97,7 @@ import {
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
+import { BEAM_MODES } from './BeamGlyph';
 import { NOTE_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { createRandomId } from '@/lib/random-id';
@@ -1163,7 +1164,7 @@ export default function Home({ searchParams }: HomeProps) {
     editorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
-    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
+    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
     transposeSemitones, commitDraggedPitch, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, placeNoteAt,
   } = useNoteEditor(
     xml,
@@ -4616,6 +4617,16 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: pitchedSelectionDisabledReason,
         onRun: () => toggleNoteMark(mark),
       })),
+      ...BEAM_MODES.map((mode) => ({
+        id: `beam-${mode}`,
+        title: `${t('palette.beams')}: ${t(`beam.${mode}`)}`,
+        description: t('command.beam.description'),
+        group: t('palette.beams'),
+        keywords: ['beam', mode],
+        disabled: Boolean(pitchedSelectionDisabledReason),
+        disabledReason: pitchedSelectionDisabledReason,
+        onRun: () => setBeam(mode),
+      })),
       ...COMMAND_CENTER_DYNAMIC_ACTIONS.map((action) => ({
         id: action.id,
         title: t(action.titleKey),
@@ -4871,6 +4882,7 @@ export default function Home({ searchParams }: HomeProps) {
     t,
     toggleArticulation,
     toggleNoteMark,
+    setBeam,
     toggleChordInputMode,
     toggleSlur,
     toggleTie,
@@ -5820,6 +5832,7 @@ export default function Home({ searchParams }: HomeProps) {
                         selectedBarlineMeasureNumber={selectedBarlineMeasureNumber}
                         onToggleArticulation={toggleArticulation}
                         onToggleNoteMark={toggleNoteMark}
+                        onSetBeam={setBeam}
                         onSetAccidentalDisplay={setAccidentalDisplay}
                         onClearArticulations={clearArticulations}
                         onAddDynamic={addDynamic}

@@ -3,7 +3,7 @@ import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import type { NoteMark } from '@/lib/note-marks';
 import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
-import { rebuildBeams } from '@/src/score-core/beaming';
+import { editBeam, rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
 import { noteTypeToDivisions } from '@/lib/note-editor';
 import { buildEffectiveMeasureTimingsFromStaff, getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
@@ -118,6 +118,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'removeFermata',
   'addTremolo',
   'toggleNoteMark',
+  'setBeam',
   'addGlissando',
   'addArpeggio',
   'addSegno',
@@ -6867,6 +6868,9 @@ export function executeCoreCommands(
         }
         break;
       }
+      case 'setBeam':
+        // After the beats that this batch changed have got their groups.
+        break;
       case 'toggleNoteMark': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
         const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
@@ -7219,6 +7223,14 @@ export function executeCoreCommands(
   applyRhythmSpellingToDocument(nextDocument, rhythmSpellingTargets);
   keepSilentBars(nextDocument, currentDocument, noteEntryBatch);
   rebuildBeams(nextDocument, currentDocument);
+  for (const command of commands) {
+    if (command.type !== 'setBeam') continue;
+    const reason = editBeam(nextDocument, {
+      partId: command.corePartId ?? undefined, staffIndex: command.staffIndex, measureNumber: command.measureNumber,
+      voiceId: command.voiceId, position: command.timestampNum / Math.max(command.timestampDen, 1), mode: command.mode,
+    });
+    if (reason) diagnostics.push({ level: 'warning', code: 'beam_command_rejected', message: reason });
+  }
   // Graces first: a tie must not survive because it ran into a grace note that is removed here.
   pruneGracesWithoutMainNote(nextDocument, currentDocument);
   pruneDanglingTieStarts(nextDocument);

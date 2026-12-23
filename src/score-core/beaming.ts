@@ -142,3 +142,55 @@ export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocume
     });
   });
 }
+
+export type BeamMode = 'join' | 'break' | 'none' | 'auto';
+
+/**
+ * Changes the beam at one note: joined to the note before it, broken before it, taken off it, or the
+ * default groups for its voice in this bar. Returns why nothing could be done, or null.
+ */
+export function editBeam(
+  document: ScoreDocumentModel,
+  target: { partId?: string; staffIndex: number; measureNumber: number; voiceId: number; position: number; mode: BeamMode },
+): string | null {
+  const context = beamContext(document);
+  const parts = document.score.parts.filter((part) => !target.partId || part.id === target.partId || part.sourcePartId === target.partId);
+  for (const part of parts) {
+    const staff = part.staves.find((entry) => entry.staffIndex === target.staffIndex);
+    const timing = staff && buildEffectiveMeasureTimingsFromStaff(staff).find((entry) => entry.measure.measureNumber === target.measureNumber);
+    const voice = timing?.measure.voices.find((entry) => entry.voiceId === target.voiceId);
+    if (!staff || !timing || !voice) continue;
+    const events = mainEvents(voice, context.graces);
+    const at = events.findIndex((event) => Math.abs(event.timestampNum / (timing.divisions * 4) - target.position) < 1e-6);
+    if (at < 0) continue;
+    const event = events[at]!;
+    const beamable = (entry: TimedEvent | undefined) => entry?.kind === 'note' && Boolean(LEVELS[entry.durationType ?? '']);
+    if (!beamable(event)) return 'Only eighth notes and shorter ones have beams.';
+
+    const ids = new Set(events.map((entry) => entry.id));
+    const own = document.beams.filter((beam) => beam.eventIds.some((id) => ids.has(id)));
+    const byId = new Map(events.map((entry) => [entry.id, entry]));
+    let groups = own.filter((beam) => beam.number === 1).map((beam) => beam.eventIds.flatMap((id) => byId.get(id) ?? []));
+    const groupOf = (entry: TimedEvent) => groups.find((group) => group.includes(entry)) ?? [entry];
+    const group = groupOf(event);
+    const place = group.indexOf(event);
+    if (target.mode === 'auto') {
+      groups = defaultGroups(events, { divisions: timing.divisions, meter: timing.timeSignature }, context.tupletOf);
+    } else if (target.mode === 'join') {
+      const before = events[at - 1];
+      if (!beamable(before) || before!.timestampNum + before!.durationDivisions < event.timestampNum) return 'There is no eighth note or shorter one right before this note in the bar.';
+      if (place > 0) return 'This note is joined to the one before it already.';
+      groups = [...groups.filter((entry) => entry !== group && entry !== groupOf(before!)), [...groupOf(before!), ...group]];
+    } else {
+      if (group.length < 2 || (target.mode === 'break' && place === 0)) return target.mode === 'break' ? 'There is no beam between this note and the one before it.' : 'This note has no beam.';
+      groups = [...groups.filter((entry) => entry !== group), group.slice(0, place), group.slice(target.mode === 'break' ? place : place + 1)];
+    }
+    const prefix = voicePrefix(part.id, staff, timing.measure, voice);
+    document.beams = [
+      ...document.beams.filter((beam) => !own.includes(beam)),
+      ...groups.filter((entry) => entry.length > 1).sort((left, right) => left[0]!.timestampNum - right[0]!.timestampNum).flatMap((entry) => beamsOfGroup(entry, prefix)),
+    ];
+    return null;
+  }
+  return 'The note was not found.';
+}

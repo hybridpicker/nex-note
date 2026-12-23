@@ -340,6 +340,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         placement: previous.tiePlacement === 'below' ? 'below' : 'above',
       });
     }
+    case 'setBeam':
     case 'toggleNoteMark':
       // Taking a mark away or putting one in the place of another: only the first is undone by itself.
       return null;

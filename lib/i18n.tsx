@@ -43,6 +43,12 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'palette.beams': 'Beams',
+  'beam.join': 'Join to the note before',
+  'beam.break': 'Break before this note',
+  'beam.none': 'No beam',
+  'beam.auto': 'Beams of the meter',
+  'command.beam.description': 'Change the beam at the selected notes',
   'palette.ornaments': 'Ornaments',
   'mark.trill-mark': 'Trill',
   'mark.inverted-mordent': 'Short trill',
@@ -722,6 +728,12 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'palette.beams': 'Balken',
+  'beam.join': 'Mit der Note davor verbinden',
+  'beam.break': 'Vor dieser Note trennen',
+  'beam.none': 'Kein Balken',
+  'beam.auto': 'Balken nach der Taktart',
+  'command.beam.description': 'Balken an den gewählten Noten ändern',
   'palette.ornaments': 'Verzierungen',
   'mark.trill-mark': 'Triller',
   'mark.inverted-mordent': 'Pralltriller',
@@ -1135,6 +1147,12 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'palette.beams': 'Ligatures',
+  'beam.join': 'Relier à la note précédente',
+  'beam.break': 'Couper avant cette note',
+  'beam.none': 'Sans ligature',
+  'beam.auto': 'Ligatures de la mesure',
+  'command.beam.description': 'Modifier la ligature des notes sélectionnées',
   'palette.ornaments': 'Ornements',
   'mark.trill-mark': 'Trille',
   'mark.inverted-mordent': 'Trille court',
@@ -1494,6 +1512,12 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'palette.beams': 'Barras',
+  'beam.join': 'Unir con la nota anterior',
+  'beam.break': 'Separar antes de esta nota',
+  'beam.none': 'Sin barra',
+  'beam.auto': 'Barras del compás',
+  'command.beam.description': 'Cambiar la barra de las notas seleccionadas',
   'palette.ornaments': 'Adornos',
   'mark.trill-mark': 'Trino',
   'mark.inverted-mordent': 'Trino corto',
@@ -1853,6 +1877,12 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'palette.beams': '符杠',
+  'beam.join': '与前一音符相连',
+  'beam.break': '在此音符前断开',
+  'beam.none': '无符杠',
+  'beam.auto': '按拍号分组',
+  'command.beam.description': '更改所选音符的符杠',
   'palette.ornaments': '装饰音',
   'mark.trill-mark': '颤音',
   'mark.inverted-mordent': '短颤音',
