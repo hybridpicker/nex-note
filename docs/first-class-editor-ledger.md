@@ -154,7 +154,7 @@ MU, PG, WF, SW and SP rows. UI that those rows touch is built in the new look at
 
 | ID | Finding | Evidence | Status |
 | --- | --- | --- | --- |
-| DS1 | Start screen: library, templates and trash do not look like board screen 01 | not compared | open |
+| DS1 | Start screen: library, templates and trash do not look like board screen 01 | not compared | fixed: built with Codex after the board and compared side by side; recent scores with engraved previews, library, templates and trash with search, grid and list. Left out: menus that need a score, cloud and inviting people, which do not exist. `e2e/start-screen.spec.ts` at four window sizes |
 | DS2 | Score view: header, toolbar, palettes and status bar do not look like board screen 02 | not compared | open |
 | DS3 | Note entry panel, keyboard and MIDI state do not look like board screen 03 | not compared | open |
 | DS4 | Page layout panel and page view do not look like board screen 04 | not compared | open |
@@ -284,6 +284,7 @@ One line per change the owner may want to revert.
 - Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 - A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
+- The start screen has no header of the editor any more; settings are at the bottom left, and there is a lead sheet template (DS1).
 - Breaks stored in a file are now drawn, so older scores with breaks can look different (PG18).
 - The engraver is OSMD 3.0.0, and pages break at A4 in print (PG12, PG13).
 - New scores for guitar and tenor have a treble clef with an 8 below, and double and electric bass sound an octave below their notes (MU15).
@@ -305,6 +306,7 @@ Test, old assertion, new assertion, reason.
 - `test/guitar-tab-semantics.test.ts` "Guitar Pro 1-3-0 controls…" and `e2e/app.spec.ts` "visible guitar TAB controls…": the notation staff of a new guitar score holds C4 under an octave clef, not C5 under a plain one (MU15).
 - `test/render-bridge.test.ts` "engravedXml keeps the metronome mark…": the mark stays, where the old test wanted it removed (PG1).
 - `test/layout-render-xml.test.ts` and `test/perf-document-index.test.ts`: the projection no longer writes the breaks of our own plan; new tests ask for exactly the breaks of the user (PG18).
+- `e2e/work-is-safe.spec.ts`, `e2e/work-is-safe-electron.spec.ts`, `e2e/app.spec.ts`, `e2e/ai-settings-popover.spec.ts`: they find a score, the file menu and the settings where the new start screen has them; the start file menu leaves out what needs a score instead of listing it as unavailable (DS1).
 - `test/support/reference-tasks.ts`: R2 expects `G7b9` as a chord symbol, not as words (MU1).
 - `e2e/inline-chord-visibility.spec.ts`: the page shows `F♯m7♭5`, not `F#m7b5` (PG7), and `B♭7♯11` is stored as a chord, not as words (MU1).
 - `test/new-score.test.ts` "combined notation and TAB staves…": the staff details now also state the open strings (MU15).
@@ -328,3 +330,4 @@ Test, old assertion, new assertion, reason.
 | 10 | 2026-12-23 | PG20 | Heads of grace notes and main notes told apart | Grace tests 3 of 3 on the Mac, 2,356 unit tests on Linux | this commit |
 | 11 | 2026-12-23 | PG21 | Second keys for staff and system text | R6 on three layouts and the new test in `e2e/entry-popover.spec.ts` on Linux and on the Mac; 2,356 unit tests | this commit |
 | 12 | 2026-12-23 | PG18 | System and page breaks are drawn | Triptychs of j1 and pg9 break where MuseScore does; page report still 1 finding (j5). 2,358 unit tests. The browser suites on Linux ran on the state before `keepBreaksOfXml`: three tests of `e2e/snap-ghost-debug.spec.ts` ran out of time under load and pass alone on the idle machine with the final state | this commit |
+| 13 | 2026-12-23 | DS1 | The start screen follows the board | 2,359 unit tests, browser suites on Linux; three tests of `e2e/score-navigation.spec.ts` ran out of time under load, and pass 12 of 12 on the idle machine, as fast as before | this commit |

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" stroke="#111" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.35" fill="white">
+  <defs>
+    <linearGradient id="body">
+      <stop stop-color="#444"/><stop offset=".06" stop-color="#aaa"/><stop offset=".22" stop-color="#fff"/><stop offset=".48" stop-color="#ccc"/>
+      <stop offset=".67" stop-color="#fff"/><stop offset=".82" stop-color="#eee"/><stop offset=".95" stop-color="#aaa"/><stop offset="1" stop-color="#333"/>
+    </linearGradient>
+    <pattern id="grain" width="6" height="50" patternUnits="userSpaceOnUse">
+      <path d="M1 0v50M3 0v10m0 4v36M5 8v29" stroke="#888" stroke-width=".5"/>
+    </pattern>
+    <path id="plate" d="M0 68C-24 67-35 81-27 101q1 5-4 7c17-2 15 26-2 22q4 4 1 9C-49 170-26 187 0 185c26 2 49-15 32-46q-3-5 1-9c-17 4-19-24-2-22q-5-2-4-7C35 81 24 67 0 68Z"/>
+    <path id="detail" d="M-6 71q-29 3-19 29l1 5q16 13-4 28l-3 9q-16 35 23 40M-8 74q-23 4-15 26m-3 36q-19 35 8 42m-11-34q-9 24 12 31m-7-26 3-11m-2-36q-4-17 5-21m-5 52 6-7m-1-16-5-5" fill="none" stroke-width=".8"/>
+    <g id="hole">
+      <path d="M10 109c8-3 3 20 9 20q4-1 1-4-5 5-5-7t-5-9" fill="#111"/>
+      <circle cx="10" cy="109" r="1.7" fill="#111"/><path d="m12 118 5-1"/>
+    </g>
+    <g id="peg"><path d="M-4 0h-6" stroke-width="2.7"/><path d="M-8 0q-6-6-6 0t6 0Z" fill="url(#body)"/></g>
+    <g id="violin">
+      <use href="#plate" x="-2" y="2" fill="#444"/>
+      <use href="#plate" fill="url(#body)"/><use href="#plate" fill="url(#grain)"/>
+      <use href="#detail"/><use href="#detail" transform="scale(-1 1)"/>
+      <path d="M-4 73l1-49h6l2 49M-3 26l-2-15q-2-4 1-7h8q3 3 1 7L3 26Z" fill="url(#body)"/>
+      <ellipse cy="7" rx="6" ry="3" fill="url(#body)"/><path d="M-4 11h8l-2 11h-4z" fill="#333"/>
+      <use href="#peg" y="12"/><use href="#peg" y="21"/>
+      <g transform="scale(-1 1)"><use href="#peg" y="15"/><use href="#peg" y="24"/><use href="#hole"/></g>
+      <use href="#hole"/>
+      <path d="M-3 26h6l4 79H-7Z" fill="#222"/>
+      <path d="M-10 126l2-7H8l2 7-5-3-5 2-5-2z" fill="#aaa"/>
+      <path d="M-8 138H8q-5 23-5 39l-3 9-3-9q0-16-5-39Z" fill="#222"/>
+      <path d="M-2 28l-3 112M-1 28l-1 112M1 28l1 112M2 28l3 112m-10 10 3 21" stroke="#bbb" stroke-width=".72"/>
+      <path d="M-4 104v37m3-37v37m2-37v37m3-37v37" stroke-width=".7"/>
+      <path d="M-5 142h10m-9 3h8" stroke="#eee" stroke-dasharray="1 2"/>
+      <path d="M0 185v10" stroke-width="2.8"/>
+    </g>
+    <g id="small">
+      <use href="#violin"/>
+      <path d="M-33 168q10-14 26 0 3 11-7 12t-19-12Z" fill="url(#body)"/>
+      <path d="m-26 172 11 5m-8-4 8 1" stroke-width="1"/>
+    </g>
+  </defs>
+  <g opacity=".6" stroke-width=".55">
+    <path d="m12 181 246-3M5 179l288 4m-264 1 247 2M77 186l187 3m-149 2 90 2M46 177l97-5m62 9 83-1M93 184l-72-1M157 191l69-3m-83 6h46"/>
+    <path d="M17 180h48m-6-4h62m22 13h63m18-6h48" stroke-width="2"/>
+  </g>
+  <use href="#small" transform="translate(60 48) rotate(10) scale(.63 .69)"/>
+  <use href="#small" transform="translate(110 34) rotate(7) scale(.69 .74)"/>
+  <use href="#violin" transform="translate(164 0) rotate(-1) scale(.98 1)"/>
+  <use href="#small" transform="translate(225 38) rotate(-10) scale(.77 .78)"/>
+</svg>

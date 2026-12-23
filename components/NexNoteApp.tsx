@@ -734,7 +734,6 @@ export default function Home({ searchParams }: HomeProps) {
   const [ollamaModel, setOllamaModel] = useState('gemma4:31b');
   const [aiModelSettings, setAiModelSettings] = useState<AiModelSettings>(DEFAULT_AI_MODEL_SETTINGS);
   const [aiModelSettingsHydrated, setAiModelSettingsHydrated] = useState(false);
-  const [aiSettingsOpenSignal, setAiSettingsOpenSignal] = useState(0);
   const [ollamaConnectionState, setOllamaConnectionState] = useState<AiConnectionState>('checking');
   const aiKeys = useAiKeyStore({ hydrated: aiModelSettingsHydrated, setAiModelSettings });
   const { applySessionKey } = aiKeys;
@@ -1580,6 +1579,8 @@ export default function Home({ searchParams }: HomeProps) {
         }
         return;
       }
+      // Leave Space and Escape to the start screen buttons and popovers.
+      if (!xml) return;
       // Cmd/Ctrl+T and +M jump to an inspector field, but not out of a field the user types in
       // (macOS text fields use Ctrl+T to swap letters).
       if (xml && metaKey && !e.shiftKey && !e.altKey && isKeyT && !isTypingField) {
@@ -2056,8 +2057,8 @@ export default function Home({ searchParams }: HomeProps) {
     if (!shouldPolishImportedScore(input.format)) return input.xml;
 
     setImportStatus(input.format === 'gp'
-      ? 'AI Assist is polishing the Guitar Pro import while preserving TAB…'
-      : 'AI Assist is polishing the imported score layout…');
+      ? t('start.polishTab')
+      : t('start.polish'));
     recordBugReportEvent('workspace', 'import-ai-polish:start', {
       originalFilename: input.originalFilename,
       importedFilename: input.importedFilename,
@@ -2143,7 +2144,7 @@ export default function Home({ searchParams }: HomeProps) {
           : (aiData.error ?? 'no-polish-result'),
     });
     return input.xml;
-  }, [aiProviderRequestSettings, locale, ollamaModel, provider]);
+  }, [aiProviderRequestSettings, locale, ollamaModel, provider, t]);
 
   useEffect(() => {
     if (e2eBootRef.current || xml) return;
@@ -2246,7 +2247,7 @@ export default function Home({ searchParams }: HomeProps) {
     try {
       setImportError('');
       if (isMultiImageImport && files.some((entry) => !isImageFilename(entry.name))) {
-        throw new Error('Select only image files when importing multiple pages into one score.');
+        throw new Error(t('start.imagesOnly'));
       }
 
       const isMidiImport = !isMultiImageImport && isMidiFilename(file.name);
@@ -2254,12 +2255,12 @@ export default function Home({ searchParams }: HomeProps) {
       const projectDirectory = await getImportProjectDirectory();
       const projectDirectoryLabel = projectDirectory ? formatNxnProjectDirectoryLabel(projectDirectory) : '';
       setImportStatus(isMidiImport
-        ? 'Converting MIDI to editable notation…'
+        ? t('start.midi')
         : isMultiImageImport
-          ? `Reading ${files.length} image pages with OMR…`
+          ? t('start.pages', { count: files.length })
           : isImageImport
-            ? 'Reading image notation with OMR…'
-          : 'Converting score file…');
+            ? t('start.image')
+          : t('start.import'));
 
       if (!isMultiImageImport && isNxnFilename(file.name)) {
         const data = await readNxnFile(file);
@@ -2346,7 +2347,7 @@ export default function Home({ searchParams }: HomeProps) {
 
       if (isMidiImport && importedXml) {
         const analysisSummary = typeof midiAnalysis?.summary === 'string' ? midiAnalysis.summary : 'MIDI analysis complete.';
-        setImportStatus(`AI Assist is reconstructing notation and layout… ${analysisSummary}`);
+        setImportStatus(`${t('start.reconstruct')} ${analysisSummary}`);
         recordBugReportEvent('workspace', 'midi-ai-assist:start', {
           originalFilename: file.name,
           importedFilename,
@@ -5241,6 +5242,41 @@ export default function Home({ searchParams }: HomeProps) {
     );
   }
 
+  const settingsControls = (
+    <>
+      {/* Provider selector */}
+      {providerOptions.length > 0 && (
+        <div data-testid="provider-selector">
+          <ProviderSelector
+            provider={provider}
+            ollamaModel={ollamaModel}
+            onProviderChange={setProvider}
+            onModelChange={handleOllamaModelChange}
+            providerOptions={providerOptions}
+            ollamaModels={aiModelSettings.providers.ollama.models}
+            onOllamaModelsChange={handleOllamaModelsChange}
+            compact
+          />
+        </div>
+      )}
+      <AiModelSettingsPanel
+        settings={aiModelSettings}
+        onSettingsChange={handleAiModelSettingsChange}
+        onProviderChange={setProvider}
+        onOllamaModelChange={handleOllamaModelChange}
+        liveOllamaModels={ollamaModels}
+        triggerLabel={xml ? undefined : t('welcome.aiSettings')}
+        browserPreview={aiKeys.browserPreview}
+        secureKeysAvailable={aiKeys.secureKeysAvailable}
+        savedKeyProviders={aiKeys.savedKeyProviders}
+        onSaveKey={aiKeys.saveKey}
+        onDeleteSavedKey={aiKeys.deleteSavedKey}
+      />
+      <KeyboardPresetSettings />
+      <LanguageSettings />
+    </>
+  );
+
   const pencilFocusActive = pencilFocus && noteInputMode && !printView;
 
   return (
@@ -5279,6 +5315,7 @@ export default function Home({ searchParams }: HomeProps) {
               ? 'border-red-200 bg-red-50/95'
               : 'border-slate-200 bg-white/95'
           }`}
+          role={activeStatusIsError ? 'alert' : 'status'}
           data-testid={activeStatusIsError ? 'embed-error' : 'embed-status'}
         >
           <div className="flex items-center gap-3">
@@ -5287,8 +5324,8 @@ export default function Home({ searchParams }: HomeProps) {
             )}
             <div>
               <p className={`text-sm font-medium ${activeStatusIsError ? 'text-red-700' : 'text-slate-700'}`}>{activeStatus}</p>
-              {importStatus.includes('AI Assist') && (
-                <p className="mt-0.5 text-xs text-slate-500">This can take a little longer for MIDI files.</p>
+              {importStatus.startsWith(t('start.reconstruct')) && (
+                <p className="mt-0.5 text-xs text-slate-500">{t('start.midiSlow')}</p>
               )}
             </div>
           </div>
@@ -5310,7 +5347,7 @@ export default function Home({ searchParams }: HomeProps) {
           await handleSelectedFiles(files);
         }}
       />
-      {/* Header */}
+      {xml && (
       <header className="nex-brand-toolbar relative border-b px-5 h-14 flex items-center gap-2 whitespace-nowrap shrink-0" data-testid="app-header">
         {/* Logo + name */}
         <NexNoteBrand compact className="shrink-0" />
@@ -5340,36 +5377,7 @@ export default function Home({ searchParams }: HomeProps) {
         <div className="min-w-0 flex-1" />
 
         <HeaderOverflowMenu label={t('app.settings')}>
-        {/* Provider selector */}
-        {providerOptions.length > 0 && (
-        <div data-testid="provider-selector">
-          <ProviderSelector
-            provider={provider}
-            ollamaModel={ollamaModel}
-            onProviderChange={setProvider}
-            onModelChange={handleOllamaModelChange}
-            providerOptions={providerOptions}
-            ollamaModels={aiModelSettings.providers.ollama.models}
-            onOllamaModelsChange={handleOllamaModelsChange}
-            compact
-          />
-        </div>
-        )}
-        <AiModelSettingsPanel
-          settings={aiModelSettings}
-          onSettingsChange={handleAiModelSettingsChange}
-          onProviderChange={setProvider}
-          onOllamaModelChange={handleOllamaModelChange}
-          liveOllamaModels={ollamaModels}
-          openSignal={aiSettingsOpenSignal}
-          browserPreview={aiKeys.browserPreview}
-          secureKeysAvailable={aiKeys.secureKeysAvailable}
-          savedKeyProviders={aiKeys.savedKeyProviders}
-          onSaveKey={aiKeys.saveKey}
-          onDeleteSavedKey={aiKeys.deleteSavedKey}
-        />
-        <KeyboardPresetSettings />
-        <LanguageSettings />
+          {settingsControls}
         </HeaderOverflowMenu>
 
         {debugMode && (
@@ -5500,6 +5508,7 @@ export default function Home({ searchParams }: HomeProps) {
           </svg>
         </button>
       </header>
+      )}
 
       <div className="flex-1 flex flex-col overflow-hidden">
         {!xml ? (
@@ -5516,7 +5525,11 @@ export default function Home({ searchParams }: HomeProps) {
             aiProvider={provider}
             ollamaModel={ollamaModel}
             ollamaConnectionState={ollamaConnectionState}
-            onOpenAiSettings={() => setAiSettingsOpenSignal((signal) => signal + 1)}
+            settingsControls={settingsControls}
+            onCreateScore={handleCreateNewScore}
+            fileMenuItems={fileMenuItems.filter((item) => !item.disabled)}
+            onCommands={(shortcuts) => { setShortcutsOnlyMode(shortcuts); setCommandCenterOpen(true); }}
+            onReportBug={debugMode ? () => setBugReportDialogOpen(true) : undefined}
             browserPreview={aiKeys.browserPreview}
           />
         ) : (

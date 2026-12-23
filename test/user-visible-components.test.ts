@@ -20,6 +20,7 @@ import ScoreLibrary, {
 } from '../components/ScoreLibrary.tsx';
 import RecentFiles from '../components/RecentFiles.tsx';
 import UploadZone from '../components/UploadZone.tsx';
+import AiModelSettingsPanel from '../components/AiModelSettings.tsx';
 import WelcomeScreen from '../components/WelcomeScreen.tsx';
 import EditPalette from '../components/EditPalette.tsx';
 import { saveLibraryScore } from '../lib/score-library.ts';
@@ -504,7 +505,8 @@ test('UploadZone advertises MIDI import support', () => {
 });
 
 test('WelcomeScreen surfaces AI readiness and opens setup', () => {
-  let openSettingsCount = 0;
+  const previousDocument = globalThis.document;
+  Object.assign(globalThis, { document: { addEventListener() {}, removeEventListener() {} } });
   let renderer: ReturnType<typeof create> | null = null;
 
   act(() => {
@@ -519,7 +521,17 @@ test('WelcomeScreen surfaces AI readiness and opens setup', () => {
       aiProvider: 'ollama',
       ollamaModel: 'gemma4:31b',
       ollamaConnectionState: 'offline',
-      onOpenAiSettings() { openSettingsCount += 1; },
+      onCreateScore() {},
+      fileMenuItems: [],
+      onCommands() {},
+      settingsControls: React.createElement(AiModelSettingsPanel, {
+        triggerLabel: 'AI settings',
+        settings: DEFAULT_AI_MODEL_SETTINGS,
+        liveOllamaModels: [],
+        onSettingsChange() {},
+        onProviderChange() {},
+        onOllamaModelChange() {},
+      }),
     }));
   });
 
@@ -531,13 +543,15 @@ test('WelcomeScreen surfaces AI readiness and opens setup', () => {
 
   const settingsButton = buttonWithText(root, 'AI settings');
   act(() => {
-    settingsButton.props.onClick();
+    settingsButton.props.onClick({ currentTarget: { getBoundingClientRect: () => ({ left: 30, right: 74, bottom: 60 }) } });
   });
-  assert.equal(openSettingsCount, 1);
+  assert.equal(root.findAllByProps({ 'data-testid': 'ai-model-settings-panel' }).length, 1);
+  assert.match(nodeText(root), /AI models/);
 
   act(() => {
     renderer?.unmount();
   });
+  Object.assign(globalThis, { document: previousDocument });
 });
 
 test('CommandCenter keeps mixed enabled and disabled commands under one group heading', () => {

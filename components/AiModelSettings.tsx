@@ -10,7 +10,7 @@ import {
   normalizeAiModelSettings,
 } from '@/lib/ai-model-settings';
 import { isSessionKeyProvider } from '@/lib/ai-access-surface';
-import { useI18n } from '@/lib/i18n';
+import { translate, useI18n, type TranslationKey } from '@/lib/i18n';
 
 const AI_SETTINGS_PANEL_WIDTH = 520;
 const VIEWPORT_MARGIN = 8;
@@ -39,6 +39,7 @@ interface Props {
   onProviderChange: (provider: ProviderName) => void;
   onOllamaModelChange: (model: string) => void;
   liveOllamaModels: AiModelOption[];
+  triggerLabel?: string;
   openSignal?: number;
   /** Browser Preview: cloud providers only, keys for this session only. */
   browserPreview?: boolean;
@@ -55,6 +56,7 @@ export default function AiModelSettingsPanel({
   onProviderChange,
   onOllamaModelChange,
   liveOllamaModels,
+  triggerLabel,
   openSignal = 0,
   browserPreview = false,
   secureKeysAvailable = false,
@@ -62,7 +64,10 @@ export default function AiModelSettingsPanel({
   onSaveKey,
   onDeleteSavedKey,
 }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const panelText = (key: TranslationKey, values?: Record<string, string>) =>
+    translate(triggerLabel ? locale : 'en', key, values);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [keyMessages, setKeyMessages] = useState<Partial<Record<ProviderName, string>>>({});
   const visibleProviders = browserPreview ? AI_PROVIDER_ORDER.filter(isSessionKeyProvider) : AI_PROVIDER_ORDER;
@@ -151,9 +156,18 @@ export default function AiModelSettingsPanel({
   }
 
   return (
-    <div className="relative" ref={panelRef}>
+    <div className="relative" ref={panelRef}
+      onKeyDown={(event) => {
+        if (triggerLabel && open && event.key === 'Escape') {
+          event.preventDefault();
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}>
       <button
         type="button"
+        ref={trigger}
+        aria-expanded={open}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           const panelWidth = Math.min(window.innerWidth * 0.92, AI_SETTINGS_PANEL_WIDTH);
@@ -162,13 +176,14 @@ export default function AiModelSettingsPanel({
           setPanelMaxHeight(Math.max(160, Math.floor(window.innerHeight - rect.bottom - 8 - VIEWPORT_MARGIN)));
           setOpen((value) => !value);
         }}
-        title="AI model settings"
-        aria-label="AI model settings"
+        title={panelText('start.modelSettings')}
+        aria-label={panelText('start.modelSettings')}
         className="flex h-8 w-8 items-center justify-center rounded-md border border-nex-border bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-nex-ink"
       >
         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9M10.5 12h9M10.5 18h9M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
         </svg>
+        {triggerLabel}
       </button>
 
       {open && (
@@ -182,15 +197,16 @@ export default function AiModelSettingsPanel({
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-nex-ink">AI models</h2>
+              <h2 className="text-sm font-semibold text-nex-ink">{panelText('start.models')}</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500">
-                {browserPreview ? t('aiKeys.browserPreviewSessionOnly') : 'Configure provider keys, defaults, and model availability.'}
+                {browserPreview ? t('aiKeys.browserPreviewSessionOnly') : panelText('start.configure')}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close AI model settings"
+              autoFocus={Boolean(triggerLabel)}
+              onClick={() => { setOpen(false); if (triggerLabel) trigger.current?.focus(); }}
+              aria-label={panelText('start.close')}
               className="rounded-md px-2 py-1 text-sm text-slate-400 hover:bg-nex-surface hover:text-slate-700"
             >
               x
@@ -221,18 +237,18 @@ export default function AiModelSettingsPanel({
                       }}
                       className="rounded-md border border-nex-border px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-nex-surface hover:text-nex-ink"
                     >
-                      Use
+                      {panelText('start.use')}
                     </button>
                   </div>
 
                   <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <label className="block text-xs font-medium text-slate-500">
-                      API key
+                      {panelText('start.api')}
                       <input
                         type="password"
                         value={config.apiKey}
                         onChange={(event) => updateProvider(provider, { apiKey: event.target.value })}
-                        placeholder={provider === 'ollama' ? 'Optional for Ollama Cloud' : 'Paste provider API key'}
+                        placeholder={panelText(provider === 'ollama' ? 'start.optional' : 'start.paste')}
                         autoComplete="off"
                         spellCheck={false}
                         className="mt-1 h-8 w-full rounded-md border border-nex-border px-2 text-xs text-slate-700 outline-none focus:border-nex-accent"
@@ -266,7 +282,7 @@ export default function AiModelSettingsPanel({
                     </label>
 
                     <label className="block text-xs font-medium text-slate-500">
-                      Default model
+                      {panelText('start.default')}
                       <select
                         value={config.selectedModel}
                         onChange={(event) => setSelectedModel(provider, event.target.value)}
@@ -281,7 +297,7 @@ export default function AiModelSettingsPanel({
 
                   {provider === 'ollama' && (
                     <label className="mt-3 block text-xs font-medium text-slate-500">
-                      Base URL
+                      {panelText('start.url')}
                       <input
                         value={config.baseUrl ?? ''}
                         onChange={(event) => updateProvider(provider, { baseUrl: event.target.value })}
@@ -294,14 +310,14 @@ export default function AiModelSettingsPanel({
 
                   <div className="mt-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-slate-500">Available models</span>
+                      <span className="text-xs font-medium text-slate-500">{panelText('start.available')}</span>
                       {provider === 'ollama' && liveOllamaModels.length > 0 && (
                         <button
                           type="button"
                           onClick={importLiveOllamaModels}
                           className="text-xs font-medium text-nex-accent hover:text-nex-ink"
                         >
-                          Add detected
+                          {panelText('start.detected')}
                         </button>
                       )}
                     </div>
@@ -312,7 +328,7 @@ export default function AiModelSettingsPanel({
                           <button
                             type="button"
                             onClick={() => removeModel(provider, model.id)}
-                            aria-label={`Remove ${model.label}`}
+                            aria-label={panelText('start.remove', { model: model.label })}
                             className="text-slate-400 hover:text-rose-600"
                           >
                             x
@@ -327,7 +343,7 @@ export default function AiModelSettingsPanel({
                         onKeyDown={(event) => {
                           if (event.key === 'Enter') addModel(provider);
                         }}
-                        placeholder="model-id"
+                        placeholder={triggerLabel ? t('start.modelId') : 'model-id'}
                         spellCheck={false}
                         className="h-8 min-w-0 flex-1 rounded-md border border-nex-border px-2 text-xs text-slate-700 outline-none focus:border-nex-accent"
                       />
@@ -336,7 +352,7 @@ export default function AiModelSettingsPanel({
                         onClick={() => addModel(provider)}
                         className="rounded-md border border-nex-border px-3 text-xs font-medium text-slate-600 hover:bg-nex-surface hover:text-nex-ink"
                       >
-                        Add
+                        {panelText('provider.add')}
                       </button>
                     </div>
                   </div>

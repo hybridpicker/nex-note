@@ -1,0 +1,100 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { readLibraryScoreXml, type LibraryScore } from '@/lib/score-library';
+import { applyNotationFont } from '@/lib/notation-font';
+import { useI18n } from '@/lib/i18n';
+import StartIcon from './StartIcon';
+
+// Engraving is synchronous. Give input and paint a turn between visible thumbnails.
+let queue = Promise.resolve();
+
+async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, signal: AbortSignal) {
+  const xml = await readLibraryScoreXml(score);
+  if (!xml || signal.aborted) return false;
+  const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay');
+  if (signal.aborted) return false;
+  const music = new DOMParser().parseFromString(xml, 'application/xml');
+  if (music.documentElement.localName !== 'score-partwise') return false;
+  const heading = music.querySelector('work-title, movement-title')?.textContent?.trim();
+  const composer = music.querySelector('creator[type="composer"]')?.textContent?.trim();
+  // Limit layout work even when the original has hundreds of measures per part.
+  for (const part of music.querySelectorAll('part')) {
+    for (const measure of Array.from(part.children).slice(12)) measure.remove();
+  }
+  const container = host.ownerDocument.createElement('div');
+  container.style.width = '650px';
+  host.replaceChildren(container);
+  const osmd = new OpenSheetMusicDisplay(container, {
+    autoResize: false, backend: 'svg', drawPartNames: false, drawPartAbbreviations: false,
+    drawTitle: false, drawComposer: false, drawLyricist: false, drawSubtitle: false,
+    drawUpToSystemNumber: 2, drawUpToPageNumber: 1,
+  });
+  applyNotationFont(osmd);
+  osmd.EngravingRules.PageTopMargin = 1;
+  osmd.EngravingRules.PageLeftMargin = 3;
+  osmd.EngravingRules.PageRightMargin = 2;
+  await osmd.load(music);
+  if (signal.aborted) return false;
+  osmd.render();
+  const svg = container.querySelector('svg');
+  if (!svg || !svg.querySelector('path')) return false;
+  svg.setAttribute('viewBox', `0 0 ${svg.width.baseVal.value} ${svg.height.baseVal.value}`);
+  svg.removeAttribute('height');
+  svg.removeAttribute('width');
+  host.replaceChildren(svg);
+  return { heading, composer };
+}
+
+export default function StartScorePreview({ score, title }: { score: LibraryScore; title: string }) {
+  const { t } = useI18n();
+  const host = useRef<HTMLSpanElement>(null);
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof draw>>>();
+  const { id, xml, contentHash } = score;
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    let pending: AbortController | undefined;
+    let ready = false;
+    setPreview(undefined);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) {
+        pending?.abort();
+        pending = undefined;
+        return;
+      }
+      if (ready || pending) return;
+      pending = new AbortController();
+      const { signal } = pending;
+      queue = queue.then(async () => {
+        if (signal.aborted) return;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (signal.aborted) return;
+        const result = await draw(element, { id, xml }, signal).catch(() => false as const);
+        if (signal.aborted) return;
+        ready = true;
+        observer.disconnect();
+        if (!result) element.replaceChildren();
+        setPreview(result);
+      });
+    });
+    observer.observe(element);
+    return () => {
+      pending?.abort();
+      observer.disconnect();
+      element.replaceChildren();
+    };
+  }, [id, xml, contentHash]);
+
+  return (
+    <span className="start-mat" aria-hidden="true">
+      <span className="start-paper">
+        <span className="start-paper-title">{(preview && preview.heading) || title}</span>
+        {preview && preview.composer && <span className="start-composer">{preview.composer}</span>}
+        <span ref={host} className="start-notation" />
+        {preview === false && <span className="start-fallback"><StartIcon name="music" />{t('start.unavailable')}</span>}
+      </span>
+    </span>
+  );
+}

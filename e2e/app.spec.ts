@@ -629,13 +629,14 @@ test('debug mode boots without hydration or clipboard permission errors', async 
   });
 
   await page.goto('/?debug=true');
-  await expect(page.getByRole('heading', { name: 'Write without friction.' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'Recently opened' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTitle('Report bug')).toBeVisible();
   await expect.poll(() => debugBootErrors).toEqual([]);
 });
 
 test('new score dialog creates a configured score in the browser @smoke', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Templates', exact: true }).click();
   await page.getByRole('button', { name: 'Choose template' }).click();
   await expect(page.getByRole('heading', { name: 'Set up your score' })).toBeVisible();
   await page.getByRole('button', { name: 'Choose instruments' }).click();
@@ -1000,22 +1001,17 @@ test('command center exposes score view controls for navigator, find, zoom, and 
   await page.keyboard.press('Escape');
 });
 
-test('file menu supports keyboard navigation and skips unavailable commands @smoke', async ({ page }) => {
+test('start file menu supports keyboard navigation and omits unavailable commands @smoke', async ({ page }) => {
   await page.goto('/');
 
   await page.getByRole('button', { name: 'File', exact: true }).click();
   const newFile = page.getByRole('menuitem', { name: 'New file' });
   const openFile = page.getByRole('menuitem', { name: 'Open file' });
-  const saveFile = page.getByRole('menuitem', { name: 'Save - Open or create a score first' });
-  const downloadMxl = page.getByRole('menuitem', { name: 'Download .mxl - Open or create a score first' });
+  await expect(page.getByRole('menuitem')).toHaveCount(3);
+  await expect(page.getByRole('menuitem', { name: /Save|Download/ })).toHaveCount(0);
   await expect(newFile).toBeFocused();
   await expect(newFile).toContainText(await expectedShortcutHint(page, 'Cmd N'));
   await expect(openFile).toContainText(await expectedShortcutHint(page, 'Cmd O'));
-  await expect(saveFile).toHaveAttribute('aria-disabled', 'true');
-  await expect(saveFile).toContainText('Open or create a score first');
-  await expect(downloadMxl).toHaveAttribute('aria-disabled', 'true');
-  await expect(downloadMxl).toContainText('Open or create a score first');
-
   const projectFolder = page.getByRole('menuitem', { name: 'Project folder…' });
   await page.keyboard.press('ArrowDown');
   await expect(openFile).toBeFocused();

@@ -56,7 +56,10 @@ function welcomeScreenProps(
     aiProvider: 'ollama',
     ollamaModel: 'gemma4:31b',
     ollamaConnectionState: 'connected',
-    onOpenAiSettings() {},
+    settingsControls: null,
+    fileMenuItems: [],
+    onCreateScore() {},
+    onCommands() {},
     ...overrides,
   };
 }
@@ -116,7 +119,9 @@ test('language setting persists, updates html lang, and changes visible labels',
     );
   });
 
-  assert.match(collectText(renderer!.root), /Starte eine Partitur/);
+  assert.match(collectText(renderer!.root), /Zuletzt geöffnet/);
+  assert.match(collectText(renderer!.root), /Streichquartett/);
+  assert.match(collectText(renderer!.root), /Neue Partitur/);
   assert.equal((globalThis.document as { documentElement: { lang: string } }).documentElement.lang, 'de');
 
   const select = renderer!.root.findAllByProps({ id: 'nex-note-language' })[0];
@@ -126,7 +131,8 @@ test('language setting persists, updates html lang, and changes visible labels',
 
   assert.equal(storage.getItem(LOCALE_STORAGE_KEY), 'es');
   assert.equal((globalThis.document as { documentElement: { lang: string } }).documentElement.lang, 'es');
-  assert.match(collectText(renderer!.root), /Crea una partitura/);
+  assert.match(collectText(renderer!.root), /Abiertas recientemente/);
+  assert.match(collectText(renderer!.root), /Nueva partitura/);
   assert.equal(renderer!.root.findAllByType('a')[0].props.href, '/docs/user-manual.es.md');
 
   await act(async () => {
@@ -154,7 +160,7 @@ test('i18n provider starts in English when no saved language exists', async () =
     );
   });
 
-  assert.match(collectText(renderer!.root), /Start a score/);
+  assert.match(collectText(renderer!.root), /Recently opened/);
   assert.equal((globalThis.document as { documentElement: { lang: string } }).documentElement.lang, 'en');
   assert.equal(storage.getItem(LOCALE_STORAGE_KEY), 'en');
 
@@ -187,7 +193,7 @@ test('locale query parameter overrides saved language for preview links', async 
     );
   });
 
-  assert.match(collectText(renderer!.root), /Start a score/);
+  assert.match(collectText(renderer!.root), /Recently opened/);
   assert.equal((globalThis.document as { documentElement: { lang: string } }).documentElement.lang, 'en');
   assert.equal(storage.getItem(LOCALE_STORAGE_KEY), 'en');
 
@@ -205,6 +211,7 @@ test('welcome screen buttons trigger concrete start actions', async () => {
       React.createElement(I18nProvider, null,
         React.createElement(WelcomeScreen, welcomeScreenProps({
           onCreateBlankScore() { calls.push('blank'); },
+          onCreateScore(draft) { calls.push(draft.instrumentIds.join(',')); },
           onChooseTemplate() { calls.push('template'); },
           onOpenFile() { calls.push('open'); },
         })),
@@ -214,11 +221,17 @@ test('welcome screen buttons trigger concrete start actions', async () => {
 
   await act(async () => {
     buttonWithText(renderer!.root, 'New score').props.onClick();
+    for (const name of ['Piano', 'Guitar & TAB', 'String quartet', 'Lead sheet']) {
+      buttonWithText(renderer!.root, name).props.onClick();
+    }
+    buttonWithText(renderer!.root, 'Templates').props.onClick();
+  });
+  await act(async () => {
     buttonWithText(renderer!.root, 'Choose template').props.onClick();
     buttonWithText(renderer!.root, 'Open file').props.onClick();
   });
 
-  assert.deepEqual(calls, ['blank', 'template', 'open']);
+  assert.deepEqual(calls, ['blank', 'piano', 'guitar-tab', 'violin,violin,viola,cello', 'soprano', 'template', 'open']);
 
   await act(async () => {
     renderer?.unmount();

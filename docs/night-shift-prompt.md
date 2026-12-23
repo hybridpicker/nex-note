@@ -18,7 +18,7 @@ Read both first, the Handoff section above all, and read the Rules again after e
 2. PG19: the page checks look at barlines; the string number on a beam in j5.
 3. MU18: the tuning belongs to the score, so that tablature of bass and ukulele is entered with its own
    strings and a bass with tablature sounds in its octave.
-4. PG17 and PG10 (layout pass), then WF1 to WF8, SW1 to SW8, SP1 to SP4, DS1 to DS4. Function comes before
+4. PG17 and PG10 (layout pass), then WF1 to WF8, SW1 to SW8, SP1 to SP4, DS2 to DS4 (DS1, the start screen, is done; do not build it again). Function comes before
    design. Every fifth iteration play a job in the real app; that is overdue.
 
 ## Rhythm

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./start-screen.css";
 
 @keyframes nex-note-ghost-jump {
   0% { transform: scale(1); }
@@ -128,25 +129,6 @@ html.nex-note-native {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-}
-
-.nex-welcome-stage {
-  position: relative;
-  isolation: isolate;
-  background:
-    radial-gradient(circle at 76% 18%, rgb(79 70 255 / 0.13), transparent 31rem),
-    radial-gradient(circle at 88% 46%, rgb(0 214 198 / 0.08), transparent 24rem),
-    linear-gradient(145deg, #f8f8f5 0%, #f3f5fa 54%, #eef0ff 100%);
-}
-
-.nex-welcome-stage::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  content: "";
-  opacity: 0.22;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E");
 }
 
 .nex-score-studio-backdrop {
@@ -708,14 +690,6 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
 }
 .nex-pencil-tools .nex-note-tool-group { gap: 8px; }
 .nex-pencil-tools > p { font-size: 12px; font-weight: 600; color: #3f4759; margin-top: 0.25rem; }
-
-/* Welcome */
-.nex-welcome-cards > * { min-height: 20rem; }
-.nex-welcome-cards .nex-welcome-ai { display: flex; flex-direction: column; }
-.nex-welcome-cards .nex-welcome-ai > button { margin-top: auto; align-self: flex-start; padding-top: 1.25rem; }
-@media (max-height: 800px) and (min-width: 1024px) {
-  .nex-welcome-hero { min-height: 0; padding-top: 1.5rem; padding-bottom: 2rem; }
-}
 
 /* === ui-input: end === */
 

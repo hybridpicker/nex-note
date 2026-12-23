@@ -33,20 +33,19 @@ nex-note is a MusicXML editor for MuseScore-style workflows. You can import scor
 
 ## Start and Files
 
-The welcome screen provides these entry points:
+The start screen appears whenever no score is open. **New score** starts a blank piano score with note entry ready. To choose instruments and score information first, open **File → New file**.
 
-| Feature | Description |
-| --- | --- |
-| New score | Creates a new blank score. |
-| Choose template | Opens the score setup dialog with instruments, templates, and score metadata. |
-| Open file | Imports a local file. |
-| Drag and drop upload | Loads files through the upload zone. |
-| Recent files | Reopens recently imported files. |
-| Library | Opens locally stored scores. |
+- **Open file** imports a score. You can also drop it anywhere on the start screen. Drop several page images together to import them as one score.
+- **Recent** shows the last three scores above the templates and older scores below them. Click a score to reopen it. Grid view renders the first systems as cards come into view. List view shows titles and local times without previews.
+- **Library** shows saved scores. Use the **…** button to mark a favorite or move a score to the trash. Select **Favorites** to see only starred scores.
+- **Templates** starts a piano, guitar with TAB, string quartet or lead sheet in one click. The lead sheet uses a single concert-pitch treble staff. **Choose template** opens the full catalog, including user templates and template import.
+- **Trash** lets you restore scores or permanently delete them after confirmation. Emptying the trash leaves copies saved outside the library alone.
+
+The search box filters scores by title or format. In Templates, it filters the four quick starts by name. Open **Settings** for language, keyboard shortcuts, AI status, providers and models. In the Browser Preview only cloud providers with session keys are available.
 
 Supported import formats include `.musicxml`, `.xml`, `.mxl`, `.pdf`, image files (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif`), `.mscz` and `.mscx`, GuitarPro files (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), MIDI (`.mid`, `.midi`, `.kar`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`), and `.nxn` project files. PDF/image import needs Audiveris; a PDF with several pages is read completely, and if that fails the first page is imported with a notice. Pages without staves, such as a title page, are skipped and named in a notice. Password-protected PDFs are refused with a reason. MSCZ, GuitarPro, MIDI, the other notation formats, and best-effort ABC workflows depend on MuseScore CLI. Sibelius, Finale and Dorico files cannot be opened directly; export MusicXML from those programs.
 
-Opening a file never changes it: nex-note works on its own copy in the Library. Use Save As to write a file. Opened files appear in Recent Files and the Library with their original format.
+Opening a file never changes it: nex-note works on its own copy in the Library. Use Save As to write a file. Opened files appear in Recent and the Library with their original format.
 
 ## Creating a New Score
 

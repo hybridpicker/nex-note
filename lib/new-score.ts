@@ -162,6 +162,7 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
 
 export const NEW_SCORE_TEMPLATES: NewScoreTemplate[] = [
   { id: 'solo-piano', name: 'Solo Piano', category: 'Solo', description: 'Grand staff piano score.', instrumentIds: ['piano'] },
+  { id: 'lead-sheet', name: 'Lead Sheet', category: 'Solo', description: 'Single treble staff for melody and chord symbols.', instrumentIds: ['soprano'] },
   { id: 'piano-voice', name: 'Voice + Piano', category: 'Solo', description: 'Lead vocal with piano accompaniment.', instrumentIds: ['soprano', 'piano'] },
   { id: 'string-quartet', name: 'String Quartet', category: 'Chamber', description: 'Violin I, Violin II, Viola, Cello.', instrumentIds: ['violin', 'violin', 'viola', 'cello'] },
   { id: 'piano-trio', name: 'Piano Trio', category: 'Chamber', description: 'Piano, Violin, and Cello.', instrumentIds: ['piano', 'violin', 'cello'] },

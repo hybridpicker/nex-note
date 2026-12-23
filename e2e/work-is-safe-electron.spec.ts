@@ -60,9 +60,8 @@ async function raiseFirstNote(page: Page) {
 
 async function openFromLibrary(page: Page, name: string) {
   await page.getByTitle('Library', { exact: true }).first().click();
-  const open = page.getByRole('button', { name: 'Open', exact: true });
-  await page.getByRole('button').filter({ hasText: name }).filter({ has: open }).first()
-    .getByRole('button', { name: 'Open', exact: true }).click({ timeout: 15_000 });
+  await page.getByRole('searchbox').fill(name);
+  await page.getByRole('button', { name: `Open · ${name}`, exact: true }).click({ timeout: 15_000 });
   await expect.poll(async () => (await published(page))?.filename, { timeout: 30_000 }).toBe(name);
   await expect.poll(async () => pitches((await published(page))!.xml).length, { timeout: 30_000 }).toBeGreaterThan(0);
   return pitches((await published(page))!.xml);

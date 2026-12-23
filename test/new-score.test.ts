@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildNewScoreFilename, createNewScoreXml, createDefaultNewScoreDraft, INSTRUMENT_DEFINITIONS } from '../lib/new-score.ts';
+import { buildNewScoreFilename, createNewScoreXml, createDefaultNewScoreDraft, INSTRUMENT_DEFINITIONS, NEW_SCORE_TEMPLATES } from '../lib/new-score.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 import { projectLayoutToDocument } from '../src/layout/project-layout-to-document.ts';
 import { exportCoreToMusicXml } from '../src/musicxml-adapter/export/export-core-to-musicxml.ts';
@@ -115,4 +115,14 @@ test('createNewScoreXml builds combined notation and TAB staves for guitar-famil
   assert.equal(projected.score.parts[1]?.staves.length, 2);
   assert.match(renderXml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>6<\/staff-lines><staff-tuning line="1"><tuning-step>E<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="2"><tuning-step>A<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="3"><tuning-step>D<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="4"><tuning-step>G<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="5"><tuning-step>B<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="6"><tuning-step>E<\/tuning-step><tuning-octave>4<\/tuning-octave><\/staff-tuning><\/staff-details>/);
   assert.match(renderXml, /<clef number="2"><sign>TAB<\/sign><line>5<\/line><\/clef>/);
+});
+
+test('the lead sheet starts with a single concert-pitch treble staff in MusicXML', () => {
+  const template = NEW_SCORE_TEMPLATES.find(({ id }) => id === 'lead-sheet');
+  assert.ok(template);
+  const xml = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: template.instrumentIds });
+  assert.equal(xml.match(/<score-part id=/g)?.length, 1);
+  assert.match(xml, /<sign>G<\/sign><line>2<\/line>/);
+  assert.doesNotMatch(xml, /<transpose>|<staves>2/);
+  assert.equal(importMusicXmlToCore(xml).score.parts.length, 1);
 });
