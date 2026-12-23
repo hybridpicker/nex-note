@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Iteration 18 closed MU18, the last MU row. Iteration 19 closed PG10, PG17 and PG24. Iteration 20 closed WF6, WF8 and MU20, iteration 21 WF5. Next: WF1, WF4, WF2, WF3, PG25; see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Iteration 18 closed MU18, the last MU row. Iteration 19 closed PG10, PG17 and PG24. Iteration 20 closed WF6, WF8 and MU20, iteration 21 WF5, iteration 22 WF1. Next: WF4, WF2, WF3, PG25; see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -111,12 +111,13 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG23 | Instrument names were printed with a letter, "Clarinet in Bb" (j4). **Fixed:** the page shows ♭ and ♯, the document keeps the name (`instrumentNameOnPage`), with a page check | own loss | picture | fixed |
 | PG24 | "rit." that the file puts below the staff in italics is drawn above it and bold (j2 bar 23): the engraver takes the word for a tempo mark | engraver | picture. **Fixed:** Below the staff such words are passed on as plain text (`leaveTempoWordsBelow`) | fixed |
 | PG25 | The PDF of j2 needs a second page for its last two bars, where MuseScore fills one: our systems stand further apart, and the fifth just misses the foot of the page. The last system is also not stretched, as MuseScore does from 30 % of the width on | engraver; rules for distances | picture | open |
+| PG26 | A bracket whose barlines run through all its staves (`<group-barline>yes`) is drawn, but the barlines stop at every staff | engraver | picture | open |
 
 ### WF: missing steps
 
 | ID | Finding | Jobs | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| WF1 | Instruments can be chosen only in the New Score dialog. There is no command to add, remove, reorder or replace a part, and no control over brackets and braces | J3, J4 | code; doc (matrix S1, S5) | open |
+| WF1 | Instruments can be chosen only in the New Score dialog. There is no command to add, remove, reorder or replace a part, and no control over brackets and braces | J3, J4 | code; doc (matrix S1, S5). **Fixed:** `Edit > Instruments…`, also in the native menu and the Command Center (`components/InstrumentsDialog.tsx`); one command, `arrangeParts`, names the whole list (`src/score-core/part-arrangement.ts`). New parts take over bars, meters, sounding keys and barlines; tempo, rehearsal marks and jumps stay on top; a replaced part keeps its sound; a change that would lose music is refused. Brackets are part of the model, and a score that has some is now edited like any other instead of by the old XML path. `test/part-arrangement.test.ts` (10), `e2e/instruments.spec.ts`. Parts with tablature cannot be handed to another instrument | fixed |
 | WF2 | An extracted part is a copy (`lib/part-extraction.ts`): a later correction in the score does not reach it. No layout of its own, no collected rests, no PDF of all parts | J4 | code; doc (matrix S4, W6) | open |
 | WF3 | No switch between concert and transposed pitch | J4 | doc (matrix S2) | open |
 | WF4 | The page is A4 portrait with fixed margins (`@page` in `app/globals.css`, `A4_P` in `components/ScoreEditor.tsx`). Paper size, orientation, margins and staff size cannot be set | J4, J6 | code | open |
@@ -354,3 +355,4 @@ Test, old assertion, new assertion, reason.
 | 19 | 2026-12-23 | PG10, PG17, PG24 | Tempo number beside its word, room for chord symbols, "rit." below the staff | Page report 0 findings over 20 scores with one check more; triptychs of j1, j2, j4, pg1 and pg9 on screen and in print; `test/page-touch-up.test.ts`; unit tests; `e2e/entry-mouse-corpus.spec.ts` | this commit |
 | 20 | 2026-12-23 | WF6, WF8, MU20 | Ornaments, tremolo and arpeggio have buttons; tempo marks on any beat | `test/note-marks.test.ts`, `test/inline-entry-core.test.ts`, `e2e/entry-popover.spec.ts`; a page with every mark beside MuseScore's | this commit |
 | 21 | 2026-12-23 | WF5 | Beams by hand | `test/beam-edits.test.ts` (4), browser test with the drawn beams | this commit |
+| 22 | 2026-12-23 | WF1 | Instruments of an open score | `test/part-arrangement.test.ts`, `e2e/instruments.spec.ts` by mouse and by keys, dialog and page looked at | this commit |

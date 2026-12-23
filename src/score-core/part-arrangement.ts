@@ -1,0 +1,259 @@
+import { getInstrumentDefinition, type InstrumentDefinition } from '@/lib/new-score';
+import { buildEffectiveMeasureTimingsFromStaff, type EffectiveTimeSignature } from './measure-timing';
+import { concertKey, writtenKey } from './part-key';
+import { partTransposition, transposePitchByInterval } from './query/clipboard';
+import type { DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, StaffNode, TimedEvent } from './model/types';
+import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
+
+/*
+ * Which instruments a score has, in which order and under which brackets. The command names the whole list
+ * as it is to be; parts of the score are named by their id and keep their music.
+ */
+
+export interface ArrangedPart {
+  /** A part of the score; without it a new one is made. */
+  partId?: string;
+  /** The instrument of a new part, or the one that takes over an existing part. */
+  instrumentId?: string;
+  name?: string;
+}
+export interface ArrangedGroup { from: number; to: number; symbol: NonNullable<PartGroup['symbol']>; barlines: boolean }
+
+export interface ArrangementHelpers {
+  rests: (measure: MeasureNode, divisions: number, staffIndex: number, voiceId: number, start: number, duration: number, chunk: number, meter: EffectiveTimeSignature | null) => TimedEvent[];
+  chordSymbol: (value: string | undefined, semitones: number, preferFlats: boolean) => string | undefined;
+}
+
+const openString = (name: string) => pitchToMidi({ step: name[0]!, octave: Number(name.slice(1)) });
+
+/** What an instrument says about its part: names, transposition, strings. */
+function dress(part: PartNode, instrument: InstrumentDefinition, name?: string) {
+  part.name = name?.trim() || instrument.name;
+  part.abbreviation = instrument.shortName ?? '';
+  part.instrumentName = instrument.name;
+  part.instrumentId = instrument.id;
+  part.chromaticTranspose = instrument.chromaticTranspose;
+  part.diatonicTranspose = instrument.diatonicTranspose;
+  part.transposeOctaveChange = instrument.transposeOctaveChange;
+  part.tabTunings = instrument.staffDetails?.map((details) => ({ staffIndex: details.staffIndex, strings: details.tuning.map(openString) }));
+}
+
+const clefOf = (instrument: InstrumentDefinition, staffIndex: number) => {
+  const clef = instrument.clefs[staffIndex - 1] ?? instrument.clefs.at(-1)!;
+  return { staffIndex, sign: clef.sign, line: clef.line, ...(clef.octaveChange ? { octaveChange: clef.octaveChange } : {}) };
+};
+
+/** A staff of whole-bar rests with the bars, meters, keys and barlines of another one. */
+function emptyStaff(source: StaffNode, sourcePart: PartNode, part: PartNode, instrument: InstrumentDefinition, staffIndex: number, helpers: ArrangementHelpers): StaffNode {
+  const id = `staff:${part.sourcePartId}:${staffIndex}`;
+  return {
+    id,
+    staffIndex,
+    measures: buildEffectiveMeasureTimingsFromStaff(source).map(({ measure: from, divisions, timeSignature, durationDivisions }, index) => {
+      const measureId = `measure:${part.sourcePartId}:${staffIndex}:${from.measureNumber}`;
+      const attributes = from.attributes.map((attribute, position) => ({
+        id: `${measureId}:attr:${position}`,
+        ...(attribute.divisions ? { divisions: attribute.divisions } : {}),
+        ...(attribute.keyFifths != null ? { keyFifths: writtenKey(concertKey(attribute.keyFifths, sourcePart), part) } : {}),
+        ...(attribute.time ? { time: structuredClone(attribute.time) } : {}),
+        clefs: [] as MeasureNode['attributes'][number]['clefs'],
+      })).filter((attribute) => attribute.divisions || attribute.keyFifths != null || attribute.time);
+      if (index === 0) {
+        if (attributes.length === 0) attributes.push({ id: `${measureId}:attr:0`, clefs: [] });
+        attributes[0]!.divisions = divisions;
+        attributes[0]!.keyFifths ??= writtenKey(0, part);
+        attributes[0]!.clefs = [clefOf(instrument, staffIndex)];
+      }
+      const measure: MeasureNode = {
+        id: measureId,
+        measureNumber: from.measureNumber,
+        sourceMeasureNumber: null,
+        ...(from.implicit ? { implicit: true } : {}),
+        directions: [],
+        attributes,
+        voices: [],
+        ...(from.leftBarline ? { leftBarline: from.leftBarline } : {}),
+        ...(from.rightBarline ? { rightBarline: from.rightBarline } : {}),
+        ...(from.leftEnding ? { leftEnding: { ...from.leftEnding } } : {}),
+        ...(from.rightEnding ? { rightEnding: { ...from.rightEnding } } : {}),
+        ...(from.print ? { print: { ...from.print } } : {}),
+      };
+      const [rest] = helpers.rests(measure, divisions, staffIndex, 1, 0, durationDivisions, durationDivisions, timeSignature);
+      // One rest for the whole bar, in every meter.
+      const { durationType: _type, isDotted: _dotted, dotCount: _dots, ...bar } = rest!;
+      measure.voices = [{ id: `voice:${measureId}:1`, voiceId: 1, events: [{ ...bar, kind: 'rest', durationDivisions, measureRest: 'untyped' } as TimedEvent] }];
+      return measure;
+    }),
+  };
+}
+
+function newPart(document: ScoreDocumentModel, reference: PartNode, instrument: InstrumentDefinition, sourcePartId: string, helpers: ArrangementHelpers, name?: string): PartNode {
+  const part: PartNode = { id: `part:${sourcePartId}`, sourcePartId, name: '', staves: [] };
+  dress(part, instrument, name);
+  const source = reference.staves[0]!;
+  part.staves = Array.from({ length: instrument.staves }, (_, index) => emptyStaff(source, reference, part, instrument, index + 1, helpers));
+  return part;
+}
+
+const hasMusic = (staff: StaffNode) => staff.measures.some((measure) => measure.voices.some((voice) => voice.events.some((event) => event.kind === 'note' || event.unpitched)));
+const isTab = (staff: StaffNode) => staff.measures.some((measure) => measure.attributes.some((attribute) => attribute.clefs.some((clef) => clef.staffIndex === staff.staffIndex && clef.sign === 'TAB')));
+
+/** Another instrument takes over a part: the music keeps its sound and is written for the new instrument. */
+function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: ArrangementHelpers, name?: string): string | null {
+  if (part.staves.some(isTab) || instrument.staffDetails) {
+    return `${part.name}: a part with tablature cannot change its instrument. Add the new instrument and copy the music.`;
+  }
+  const dropped = part.staves.slice(instrument.staves);
+  if (dropped.some(hasMusic)) return `${part.name}: ${instrument.name} has ${instrument.staves === 1 ? 'one staff' : `${instrument.staves} staves`}, and there is music on the others.`;
+  const before = { ...part };
+  const from = partTransposition(part);
+  dress(part, instrument, name);
+  const to = partTransposition(part);
+  const semitones = from.chromatic - to.chromatic;
+  const steps = from.diatonic - to.diatonic;
+  part.staves = part.staves.slice(0, instrument.staves);
+  for (const staff of part.staves) {
+    let key = 0;
+    staff.measures.forEach((measure, index) => {
+      for (const attribute of measure.attributes) {
+        if (attribute.keyFifths == null) continue;
+        attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, before), part);
+        key = attribute.keyFifths;
+      }
+      // Later changes of clef were made for the range of the old instrument.
+      for (const attribute of measure.attributes) attribute.clefs = attribute.clefs.filter((clef) => clef.staffIndex !== staff.staffIndex);
+      if (index === 0) {
+        if (measure.attributes.length === 0) measure.attributes.push({ id: `${measure.id}:attr:0`, clefs: [] });
+        measure.attributes[0]!.clefs.push(clefOf(instrument, staff.staffIndex));
+      }
+      if (!semitones && !steps) return;
+      for (const direction of measure.directions) {
+        if (direction.kind === 'harmony') direction.value = helpers.chordSymbol(direction.value, semitones, key < 0);
+      }
+      for (const voice of measure.voices) {
+        for (const event of voice.events) {
+          if (event.kind !== 'note') continue;
+          event.pitch = transposePitchByInterval(event.pitch, steps, semitones);
+          event.writtenAccidental = undefined;
+          event.accidentalCautionary = undefined;
+          event.accidentalEnclosure = undefined;
+        }
+      }
+    });
+  }
+  const source = part.staves[0]!;
+  while (part.staves.length < instrument.staves) part.staves.push(emptyStaff(source, part, part, instrument, part.staves.length + 1, helpers));
+  return null;
+}
+
+const SYSTEM_KINDS = new Set(['metronome', 'rehearsal', 'segno', 'coda']);
+const SYSTEM_WORDS = /^(d\.? ?[cs]\.?\b|da capo|dal segno|fine\b|to coda)/i;
+const isForTheSystem = (direction: DirectionNode) => SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
+
+/** Tempo, rehearsal marks and jumps stand over the system: they stay at the top when another part gets there. */
+function keepSystemMarksOnTop(oldTop: PartNode, newTop: PartNode) {
+  if (oldTop.id === newTop.id) return;
+  oldTop.staves[0]?.measures.forEach((measure, index) => {
+    const target = newTop.staves[0]?.measures[index];
+    if (!target) return;
+    const marks = measure.directions.filter(isForTheSystem);
+    if (marks.length === 0) return;
+    // A mark that names no staff stands in every staff of its part, under one id.
+    const ids = new Set(marks.map((mark) => mark.id));
+    for (const staff of oldTop.staves) {
+      const bar = staff.measures[index];
+      if (bar) bar.directions = bar.directions.filter((direction) => !ids.has(direction.id));
+    }
+    const there = (mark: DirectionNode) => target.directions.some((direction) => direction.kind === mark.kind && direction.value === mark.value && (direction.timestampNum ?? 0) === (mark.timestampNum ?? 0));
+    // Ids are given bar by bar in each part, so the same one can be in use here.
+    target.directions.unshift(...marks.filter((mark) => !there(mark)).map((mark) => ({ ...mark, id: `${mark.id}:${oldTop.sourcePartId}` })));
+  });
+}
+
+/** What belongs to notes that are gone goes with them. */
+function forgetMissingEvents(document: ScoreDocumentModel) {
+  const ids = new Set(document.score.parts.flatMap((part) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.map((event) => event.id))))));
+  const there = (id: string | undefined) => !id || ids.has(id);
+  document.slurs = document.slurs.filter((slur) => there(slur.startEventId) && there(slur.stopEventId));
+  document.glissandos = document.glissandos.filter((line) => there(line.startEventId) && there(line.stopEventId));
+  document.beams = document.beams.filter((beam) => beam.eventIds.every(there));
+  document.tuplets = document.tuplets.filter((tuplet) => tuplet.eventIds.every(there));
+  document.chordGroups = document.chordGroups.filter((chord) => chord.eventIds.every(there));
+  document.graceNotes = document.graceNotes.filter((grace) => there(grace.eventId));
+  document.lyricLines = document.lyricLines.filter((lyric) => there(lyric.eventId));
+  document.tremolos = document.tremolos.filter((tremolo) => there(tremolo.eventId));
+  document.arpeggios = document.arpeggios.filter((arpeggio) => there(arpeggio.eventId));
+  document.fermataEventIds = new Set([...document.fermataEventIds].filter(there));
+}
+
+/** Arranges the parts of a document in place. Returns why it cannot be done, or null. */
+export function arrangeParts(document: ScoreDocumentModel, wanted: ArrangedPart[], groups: ArrangedGroup[] | undefined, helpers: ArrangementHelpers): string | null {
+  const old = document.score.parts;
+  if (wanted.length === 0) return 'A score needs at least one instrument.';
+  if (new Set(wanted.flatMap((entry) => entry.partId ?? [])).size !== wanted.filter((entry) => entry.partId).length) return 'An instrument is named twice.';
+  const taken = new Set(old.map((part) => part.sourcePartId));
+  const freeId = () => {
+    let number = old.length + 1;
+    while (taken.has(`P${number}`)) number += 1;
+    taken.add(`P${number}`);
+    return `P${number}`;
+  };
+  const parts: PartNode[] = [];
+  for (const entry of wanted) {
+    const instrument = entry.instrumentId ? getInstrumentDefinition(entry.instrumentId) : null;
+    if (entry.instrumentId && !instrument) return `The instrument "${entry.instrumentId}" is not known.`;
+    if (entry.partId) {
+      const part = old.find((candidate) => candidate.sourcePartId === entry.partId);
+      if (!part) return `The part ${entry.partId} is not in the score.`;
+      if (instrument) {
+        const reason = handOver(part, instrument, helpers, entry.name);
+        if (reason) return reason;
+      } else if (entry.name?.trim()) part.name = entry.name.trim();
+      parts.push(part);
+    } else {
+      if (!instrument) return 'A new part needs an instrument.';
+      parts.push(newPart(document, old[0]!, instrument, freeId(), helpers, entry.name));
+    }
+  }
+  if (groups?.some((group) => group.from < 0 || group.to >= parts.length || group.from > group.to)) return 'A bracket reaches past the instruments.';
+  document.score.parts = parts;
+  if (old[0]) keepSystemMarksOnTop(old[0], parts[0]!);
+  document.score.partGroups = groups
+    ? groups.map((group) => {
+      const [startPartId, endPartId] = [parts[group.from]!.sourcePartId, parts[group.to]!.sourcePartId];
+      const former = document.score.partGroups?.find((entry) => entry.startPartId === startPartId && entry.endPartId === endPartId && entry.symbol === group.symbol);
+      return { ...former, startPartId, endPartId, symbol: group.symbol, barlines: group.barlines };
+    })
+    : groupsThatStillHold(document.score.partGroups ?? [], old, parts);
+  const names = new Set(parts.map((part) => part.sourcePartId));
+  document.layoutHints = document.layoutHints.filter((hint) => !hint.partId || names.has(hint.partId));
+  forgetMissingEvents(document);
+  return null;
+}
+
+/** A bracket stays around those of its parts that are left, as long as they stand together. */
+function groupsThatStillHold(groups: PartGroup[], before: PartNode[], after: PartNode[]): PartGroup[] {
+  const index = new Map(after.map((part, position) => [part.sourcePartId, position]));
+  return groups.flatMap((group) => {
+    const from = before.findIndex((part) => part.sourcePartId === group.startPartId);
+    const to = before.findIndex((part) => part.sourcePartId === group.endPartId);
+    const places = before.slice(from, to + 1).flatMap((part) => index.get(part.sourcePartId) ?? []).sort((left, right) => left - right);
+    if (from < 0 || places.length === 0 || places.at(-1)! - places[0]! !== places.length - 1) return [];
+    return [{ ...group, startPartId: after[places[0]!]!.sourcePartId, endPartId: after[places.at(-1)!]!.sourcePartId }];
+  });
+}
+
+const BRACKETED = new Set(['Woodwinds', 'Brass', 'Strings', 'Voices']);
+
+/** Brackets as MuseScore sets them: neighbours of one family, with barlines through all but the voices. */
+export function familyGroups(families: Array<string | null>): ArrangedGroup[] {
+  const groups: ArrangedGroup[] = [];
+  for (let from = 0; from < families.length; from += 1) {
+    const family = families[from];
+    let to = from;
+    while (family && families[to + 1] === family) to += 1;
+    if (family && BRACKETED.has(family) && to > from) groups.push({ from, to, symbol: 'bracket', barlines: family !== 'Voices' });
+    from = to;
+  }
+  return groups;
+}

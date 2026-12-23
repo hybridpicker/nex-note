@@ -471,6 +471,7 @@ function buildApplicationMenuTemplate() {
       menuCommand('edit:deleteSelectedNote', { label: 'Delete Selected Note', accelerator: 'Delete', enabled: menuState.hasSelection }),
       { type: 'separator' },
       { role: 'selectAll', label: 'Select All', accelerator: 'CommandOrControl+A' },
+      scoreMenuCommand('edit:instruments', { label: 'Instruments…' }),
       scoreMenuCommand('edit:find', { label: 'Find / Go To', accelerator: 'CommandOrControl+F' }),
     ],
   };

@@ -146,7 +146,10 @@ export default function CommandCenter({ open, actions, onClose, onSubmitQuery, s
     const visible = actions.filter((action) => (
       (!shortcutsOnly || action.shortcut) && matchesQuery(action, query)
     ));
-    return keepGroupsContiguous(visible);
+    // A command that begins with what was typed comes first, and its group with it: Enter runs the first one.
+    const wanted = normalize(query);
+    const named = (action: CommandCenterAction) => Boolean(wanted) && normalize(action.title).startsWith(wanted) && !action.disabled;
+    return keepGroupsContiguous([...visible.filter(named), ...visible.filter((action) => !named(action))]);
   }, [actions, query, shortcutsOnly]);
 
   useEffect(() => {

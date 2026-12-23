@@ -1,3 +1,4 @@
+import type { ArrangedGroup, ArrangedPart } from '@/src/score-core/part-arrangement';
 import { isNoteMark, type NoteMark } from '@/lib/note-marks';
 import type { NoteEditOperation } from '@/lib/note-editor';
 import type { ScoreClipboardPayload, ClipboardTargetOffset } from '@/src/shared/schemas/clipboard';
@@ -112,6 +113,11 @@ export type LegacyScoreOperation =
   | { type: 'setPartTranspose'; partId: string; chromatic: number; diatonic?: number }
   /** Open strings of the tablature of a part, as MIDI keys from the lowest line up. The pitches stay. */
   | { type: 'setTabTuning'; partId: string; strings: number[] }
+  /**
+   * The instruments of the score as they are to be, from the top: existing parts by id, new ones by instrument,
+   * and an existing part with an instrument is handed over to it. Parts that are not named are removed.
+   */
+  | { type: 'arrangeParts'; parts: ArrangedPart[]; groups?: ArrangedGroup[] }
   | { type: 'fitRangeOctaves'; minMidi: number; maxMidi: number; staffIndex?: number; voiceId?: number; startMeasureNumber?: number; endMeasureNumber?: number }
   | { type: 'fitPartToInstrument'; instrument: 'voice' | 'flute' | 'violin' | 'clarinet-bb' | 'trumpet-bb' | 'alto-sax-eb' | 'cello'; partId?: string }
   | { type: 'applyPracticeProfile'; profile: 'rehearsal' | 'roomy' | 'compact'; startMeasureNumber?: number; endMeasureNumber?: number }
@@ -840,6 +846,13 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'chromatic', issues, { min: -24, max: 24 });
       if (command.diatonic != null) ensureNumber(command, 'diatonic', issues, { min: -14, max: 14 });
       break;
+    case 'arrangeParts': {
+      const parts = command.parts;
+      if (!Array.isArray(parts) || parts.length === 0 || parts.length > 64) issues.push('parts must name 1 to 64 instruments');
+      else if (parts.some((part) => !part || typeof part !== 'object' || (typeof part.partId !== 'string' && typeof part.instrumentId !== 'string'))) issues.push('every part needs a partId or an instrumentId');
+      if (command.groups != null && (!Array.isArray(command.groups) || command.groups.some((group) => !group || !Number.isInteger(group.from) || !Number.isInteger(group.to) || !['bracket', 'brace', 'line', 'square'].includes(String(group.symbol))))) issues.push('groups must name a range of parts and a symbol');
+      break;
+    }
     case 'setTabTuning': {
       ensureString(command, 'partId', issues);
       const strings = command.strings;

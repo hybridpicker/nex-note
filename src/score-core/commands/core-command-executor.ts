@@ -1,5 +1,6 @@
 import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
+import { arrangeParts } from '@/src/score-core/part-arrangement';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import type { NoteMark } from '@/lib/note-marks';
 import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
@@ -39,6 +40,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setInstrumentName',
   'setPartTranspose',
   'setTabTuning',
+  'arrangeParts',
   'fitRangeOctaves',
   'fitPartToInstrument',
   'applyPracticeProfile',
@@ -4439,6 +4441,11 @@ export function executeCoreCommands(
           part.chromaticTranspose = command.chromatic;
           part.diatonicTranspose = command.diatonic;
         }
+        break;
+      }
+      case 'arrangeParts': {
+        const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue });
+        if (reason) diagnostics.push({ level: 'warning', code: 'parts_command_rejected', message: reason });
         break;
       }
       case 'setTabTuning': {

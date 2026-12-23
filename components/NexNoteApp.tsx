@@ -1,5 +1,6 @@
 'use client';
 
+import { prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 import { refreshActiveKeyboardLayout, shortcutLetter } from '@/src/score-input/keyboard-layout';
 import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/score-input/inline-entry';
 import { resolveKeyboardHistoryShortcut } from '@/src/score-input/keyboard-resolver';
@@ -138,6 +139,7 @@ const ScoreEditor = dynamic(() => import('@/components/ScoreEditor'), { ssr: fal
 const ScorePreview = dynamic(() => import('@/components/ScorePreview'), { ssr: false });
 const ChatPanel = dynamic(() => import('@/components/ChatPanel'), { ssr: false });
 const BenchmarkPanel = dynamic(() => import('@/components/BenchmarkPanel'), { ssr: false });
+const InstrumentsDialog = dynamic(() => import('@/components/InstrumentsDialog'), { ssr: false });
 const NewScoreDialog = dynamic(() => import('@/components/NewScoreDialog'), { ssr: false });
 const EditLibrary = dynamic(() => import('@/components/EditLibrary'), { ssr: false });
 const EditPalette = dynamic(() => import('@/components/EditPalette'), { ssr: false });
@@ -795,6 +797,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [userTemplates, setUserTemplates] = useState<UserScoreTemplate[]>([]);
   const [userTemplateStatus, setUserTemplateStatus] = useState('');
   const [pendingAutoNoteInput, setPendingAutoNoteInput] = useState(false);
+  const [instrumentsOpen, setInstrumentsOpen] = useState(false);
   const [bugReportDialogOpen, setBugReportDialogOpen] = useState(false);
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
   const [transposeMode, setTransposeMode] = useState<DragTransposeMode>('chromatic');
@@ -3841,6 +3844,9 @@ export default function Home({ searchParams }: HomeProps) {
         case 'edit:deleteSelectedNote':
           handleDeleteSelection();
           break;
+        case 'edit:instruments':
+          setInstrumentsOpen(true);
+          break;
         case 'edit:find':
           dispatchScoreViewCommand('focus-find');
           break;
@@ -4476,6 +4482,16 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => focusInspectorTarget('selection'),
       },
       {
+        id: 'instruments',
+        title: t('instruments.menu'),
+        description: t('instruments.changed'),
+        group: inspectorGroup,
+        keywords: ['instruments add remove reorder replace part staff bracket brace'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => setInstrumentsOpen(true),
+      },
+      {
         id: 'open-inspector-score-setup',
         title: t('command.inspector.scoreSetup.title'),
         description: t('command.inspector.scoreSetup.description'),
@@ -5101,6 +5117,14 @@ export default function Home({ searchParams }: HomeProps) {
             : undefined,
         onRun: clearSelection,
       },
+      {
+        id: 'instruments',
+        label: t('instruments.menu'),
+        separatorBefore: true,
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => setInstrumentsOpen(true),
+      },
     ];
   }, [
     canRedo,
@@ -5353,6 +5377,18 @@ export default function Home({ searchParams }: HomeProps) {
         onSubmitQuery={handleCommandCenterQuerySubmit}
       />
       {appDialog}
+      {instrumentsOpen && coreDocument && (
+        <InstrumentsDialog
+          document={coreDocument}
+          onClose={() => setInstrumentsOpen(false)}
+          onApply={(command) => {
+            const refused = prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
+            if (refused) return refused.message;
+            handleApplyCommands([command], t('instruments.changed'));
+            return null;
+          }}
+        />
+      )}
       <NewScoreDialog
         open={newScoreDialogOpen}
         initialTab={newScoreInitialTab}

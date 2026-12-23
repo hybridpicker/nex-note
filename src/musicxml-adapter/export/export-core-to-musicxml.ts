@@ -1,8 +1,10 @@
 import { DOMParser, XMLSerializer, type Document as XmlDocument } from '@xmldom/xmldom';
-import type { DirectionNode, MeasureNode, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
+import type { DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
 import { parseChordSuffix } from '../chord-symbol';
+import { resolveMidiInstrumentSound } from '@/lib/midi-instruments';
+import { readPartGroups } from '../part-groups';
 import { openStringName } from '@/src/score-core/tab-tuning';
 import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
 import { writtenAccidentalToMusicXml } from '@/src/shared/music/accidentals';
@@ -385,6 +387,93 @@ function syncPartMeasures(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   }
 }
 
+/** The parts of the file: which there are, their order and their brackets. Untouched where the model agrees. */
+function syncParts(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  const root = doc.documentElement as XmlEl | null;
+  const partList = root ? getDirectChild(root, 'part-list') : null;
+  if (!root || !partList) return;
+  const { parts, partGroups = [] } = coreDocument.score;
+  const wanted = parts.map((part) => part.sourcePartId);
+  const scoreParts = new Map(Array.from(partList.getElementsByTagName('score-part')).map((element) => [element.getAttribute('id') ?? '', element as XmlEl]));
+  const partElements = new Map(Array.from(root.childNodes).filter((child): child is XmlEl => child.nodeType === 1 && (child as XmlEl).tagName === 'part').map((element) => [element.getAttribute('id') ?? '', element]));
+  const sameParts = [...scoreParts.keys()].join('\n') === wanted.join('\n') && [...partElements.keys()].join('\n') === wanted.join('\n');
+  const sameGroups = JSON.stringify(readPartGroups(doc)) === JSON.stringify(partGroups);
+
+  for (const part of parts) if (part.instrumentId) setInstrumentSound(doc, partList, scoreParts, part);
+  if (sameParts && sameGroups) return;
+
+  while (partList.firstChild) partList.removeChild(partList.firstChild);
+  const group = (type: 'start' | 'stop', number: number, entry?: PartGroup) => {
+    const element = doc.createElement('part-group');
+    element.setAttribute('type', type);
+    element.setAttribute('number', String(number));
+    if (entry?.name) setOrCreateTextElement(doc, element, 'group-name', entry.name);
+    if (entry?.abbreviation) setOrCreateTextElement(doc, element, 'group-abbreviation', entry.abbreviation);
+    if (entry?.symbol) setOrCreateTextElement(doc, element, 'group-symbol', entry.symbol);
+    if (entry && entry.barlines !== undefined) setOrCreateTextElement(doc, element, 'group-barline', entry.barlines ? 'yes' : 'no');
+    partList.appendChild(element);
+  };
+  for (const part of parts) {
+    partGroups.forEach((entry, index) => { if (entry.startPartId === part.sourcePartId) group('start', index + 1, entry); });
+    partList.appendChild(scoreParts.get(part.sourcePartId) ?? newScorePart(doc, part.sourcePartId));
+    for (let index = partGroups.length - 1; index >= 0; index -= 1) if (partGroups[index]!.endPartId === part.sourcePartId) group('stop', index + 1);
+  }
+  for (const element of partElements.values()) root.removeChild(element);
+  for (const part of parts) {
+    const element = partElements.get(part.sourcePartId) ?? doc.createElement('part');
+    element.setAttribute('id', part.sourcePartId);
+    root.appendChild(element);
+  }
+  // A new part has no sound yet: it was not in the list a moment ago.
+  for (const part of parts) if (part.instrumentId && !scoreParts.has(part.sourcePartId)) setInstrumentSound(doc, partList, new Map([[part.sourcePartId, Array.from(partList.getElementsByTagName('score-part')).find((element) => element.getAttribute('id') === part.sourcePartId) as XmlEl]]), part);
+}
+
+function newScorePart(doc: XmlDocument, id: string) {
+  const element = doc.createElement('score-part');
+  element.setAttribute('id', id);
+  element.appendChild(doc.createElement('part-name'));
+  return element;
+}
+
+/** The sound of an instrument chosen in the app, as `lib/new-score.ts` writes it. */
+function setInstrumentSound(doc: XmlDocument, partList: XmlEl, scoreParts: Map<string, XmlEl>, part: PartNode) {
+  const scorePart = scoreParts.get(part.sourcePartId);
+  if (!scorePart) return;
+  const sound = resolveMidiInstrumentSound(part.instrumentId);
+  const id = `${part.sourcePartId}-I1`;
+  const written = getDirectChild(scorePart, 'midi-instrument');
+  if (getDirectChild(scorePart, 'score-instrument')?.getAttribute('id') === id && getDirectChild(scorePart, 'part-abbreviation')?.textContent === (part.abbreviation ?? '')
+    && written?.getElementsByTagName('midi-program')[0]?.textContent === String(sound.midiProgram)) return;
+  for (const tag of ['part-abbreviation', 'part-abbreviation-display', 'part-name-display', 'score-instrument', 'midi-device', 'midi-instrument']) removeDirectChildrenByTag(scorePart, tag);
+  setOrCreateTextElement(doc, scorePart, 'part-name', part.name);
+  if (part.abbreviation) setOrCreateTextElement(doc, scorePart, 'part-abbreviation', part.abbreviation);
+  const instrument = doc.createElement('score-instrument');
+  instrument.setAttribute('id', id);
+  setOrCreateTextElement(doc, instrument, 'instrument-name', part.instrumentName ?? part.name);
+  scorePart.appendChild(instrument);
+  const midi = doc.createElement('midi-instrument');
+  midi.setAttribute('id', id);
+  if (sound.midiChannel) setOrCreateTextElement(doc, midi, 'midi-channel', String(sound.midiChannel));
+  setOrCreateTextElement(doc, midi, 'midi-program', String(sound.midiProgram));
+  scorePart.appendChild(midi);
+}
+
+/** A part whose instrument was chosen in the app says how many staves it has. */
+function updateStaveCount(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  for (const partNode of coreDocument.score.parts) {
+    if (!partNode.instrumentId) continue;
+    const xmlPart = Array.from(doc.getElementsByTagName('part')).find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
+    const attributes = xmlPart && Array.from(xmlPart.getElementsByTagName('attributes'))[0] as XmlEl | undefined;
+    if (!attributes) continue;
+    const count = partNode.staves.length;
+    if (count > 1) getOrCreateAttributesChild(doc, attributes, 'staves').textContent = String(count);
+    else removeDirectChildrenByTag(attributes, 'staves');
+    for (const details of Array.from(attributes.getElementsByTagName('staff-details'))) {
+      if (Number(details.getAttribute('number') ?? 1) > count) attributes.removeChild(details);
+    }
+  }
+}
+
 function updatePartList(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   const scoreParts = Array.from(doc.getElementsByTagName('score-part'));
   for (const partNode of coreDocument.score.parts) {
@@ -411,7 +500,12 @@ function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     const firstMeasure = xmlPart && firstMeasureRef ? getMeasureForCoreMeasure(xmlPart as XmlEl, firstMeasureRef) : null;
     if (!firstMeasure) continue;
     const attributes = getOrCreateDirectChild(doc, firstMeasure as XmlEl, 'attributes');
-    if (partNode.chromaticTranspose == null && partNode.diatonicTranspose == null && partNode.transposeOctaveChange == null) continue;
+    if (partNode.chromaticTranspose == null && partNode.diatonicTranspose == null && partNode.transposeOctaveChange == null) {
+      // A part that no longer transposes must not say so any more.
+      const stale = partNode.instrumentId ? getDirectChild(attributes, 'transpose') : null;
+      if (stale) attributes.removeChild(stale);
+      continue;
+    }
     const transpose = getOrCreateDirectChild(doc, attributes, 'transpose');
     // MusicXML order: diatonic?, chromatic, octave-change?, double?. Rebuild the modeled
     // children in that order and keep anything else (such as <double/>) after them.
@@ -1699,6 +1793,7 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   const cached = lastExport && lastExport.xml === sourceXml ? lastExport.doc : null;
   lastExport = null;
   const doc = cached ?? new DOMParser().parseFromString(sourceXml, 'application/xml');
+  syncParts(doc, coreDocument);
   syncPartMeasures(doc, coreDocument);
   updateMetadata(doc, coreDocument);
   if (coreDocument.accidentalPolicy && doc.documentElement) {
@@ -1714,6 +1809,7 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   updateTranspose(doc, coreDocument);
   updateTabTunings(doc, coreDocument);
   updateAttributes(doc, coreDocument);
+  updateStaveCount(doc, coreDocument);
   writtenBeamIndex = null;
   updateMeasureContent(doc, coreDocument);
   writtenBeamIndex = null;

@@ -49,17 +49,17 @@ export interface HybridExecutionResult {
   coreDiagnostics: Array<{ level: 'info' | 'warning' | 'error'; code: string; message: string }>;
 }
 
+// Brackets (`<part-group>`) are part of the model, and an export leaves them alone where they agree.
 const UNSAFE_CORE_ROUNDTRIP_TAGS = [
   'staff-details',
   'measure-style',
-  'part-group',
-  'group-symbol',
 ];
 
 const CORE_SAFE_WITH_UNSAFE_ROUNDTRIP_TAGS = new Set([
   'setKey',
   'setGuitarFret',
   'setTabTuning',
+  'arrangeParts',
   'toggleNoteMark',
   'setBeam',
   // Linked notation/TAB deletion needs the same core pairing as insertion.

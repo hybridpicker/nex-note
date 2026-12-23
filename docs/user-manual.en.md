@@ -185,6 +185,8 @@ Guitar and tenor are written under a treble clef with an 8 below, so they sound 
 
 ## Beams
 
+The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
+
 Eighths and shorter notes are beamed in the groups MuseScore uses for the meter, for example 3+2 in 5/8. A file that brings its own beams keeps them; one without any gets these groups when it opens. An edit regroups only the beats whose rhythm it changes, so changing a pitch never touches a beam. The Beams palette and the Command Center change them by hand: join the note to the one before it (or all selected notes to each other), break the beam before a note, take a note off its beam, or go back to the groups of the meter.
 
 ## Chord Symbols, Lyrics, and Text

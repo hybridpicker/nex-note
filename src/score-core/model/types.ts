@@ -31,6 +31,19 @@ export interface ScoreMetadata {
 export interface ScoreNode {
   id: string;
   parts: PartNode[];
+  /** Brackets and braces at the start of the systems (MusicXML `<part-group>`), outer ones first. */
+  partGroups?: PartGroup[];
+}
+
+export interface PartGroup {
+  /** `sourcePartId` of the first and the last part. */
+  startPartId: string;
+  endPartId: string;
+  symbol?: 'bracket' | 'brace' | 'line' | 'square';
+  /** Whether the barlines run through from staff to staff. */
+  barlines?: boolean;
+  name?: string;
+  abbreviation?: string;
 }
 
 export interface PartNode {
@@ -39,6 +52,8 @@ export interface PartNode {
   name: string;
   abbreviation?: string;
   instrumentName?: string;
+  /** Set when the instrument was chosen in the app (`lib/new-score.ts`); the file then gets its sound. */
+  instrumentId?: string;
   chromaticTranspose?: number;
   diatonicTranspose?: number;
   /** MusicXML `<transpose><octave-change>`: whole octaves between written and sounding pitch. */
