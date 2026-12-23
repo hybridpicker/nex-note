@@ -7,6 +7,7 @@ import { applyDocumentCommands, buildDocumentState } from '../src/score-core/com
 import { deriveInverseCommands } from '../src/score-core/history/derive-inverse-commands.ts';
 import type { ScoreDocumentModel } from '../src/score-core/model/types.ts';
 import { concertKey, writtenKey } from '../src/score-core/part-key.ts';
+import { resolveClefAtMeasure, resolveStaffStepPitch } from '../src/score-input/staff-pitch.ts';
 import { partTransposition } from '../src/score-core/query/clipboard.ts';
 
 Object.assign(globalThis, { DOMParser, XMLSerializer });
@@ -82,4 +83,35 @@ test('the inverse of a key change names the concert key of the same bar', () => 
   assert.deepEqual(deriveInverseCommands(state.coreDocument!, [{ type: 'setKey', fifths: 3 }]).inverseCommands, [{ type: 'setKey', fifths: -2 }]);
   // Bar 2 had no key of its own, so there is none to name.
   assert.deepEqual(deriveInverseCommands(state.coreDocument!, [{ type: 'setKey', fifths: 3, measureNumber: 2 }]).inverseCommands, []);
+});
+
+test('a note on the middle line of a new score sounds where the instrument plays it', () => {
+  // As the instruments of MuseScore Studio 4 (instruments.xml: G8vb for guitar and tenor, -12 for the basses).
+  const middleLine: Record<string, string> = {
+    flute: 'B4', tenor: 'B3', guitar: 'B3', 'acoustic-guitar': 'B3', 'classical-guitar': 'B3', 'electric-guitar': 'B3', 'guitar-tab': 'B3',
+    'double-bass': 'D2', 'electric-bass': 'D2', 'five-string-electric-bass': 'D2', bass: 'D3', cello: 'D3', ukulele: 'B4', mandolin: 'B4',
+  };
+  for (const [id, expected] of Object.entries(middleLine)) {
+    const document = buildDocumentState(createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: [id] })).coreDocument!;
+    const { step, octave } = resolveStaffStepPitch(4, resolveClefAtMeasure(document, 1, 1));
+    const { chromatic } = partTransposition(document.score.parts[0]!);
+    assert.ok(chromatic % 12 === 0);
+    assert.equal(`${step}${octave + chromatic / 12}`, expected, id);
+  }
+});
+
+test('stems and slashes of a guitar follow the drawn place, not the sounding octave', () => {
+  let state = buildDocumentState(createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute', 'guitar'], measureCount: 2 }));
+  const guitar = state.coreDocument!.score.parts[1]!;
+  const place = { corePartId: guitar.id, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4 };
+  state = applyDocumentCommands(state, [
+    { type: 'insertNoteAt', ...place, measureNumber: 1, step: 'E', octave: 4, alter: 0, durationType: 'quarter', isDotted: false },
+    { type: 'toggleStemDirection', ...place, measureNumber: 1 },
+    { type: 'fillSlashMeasure', ...place, measureNumber: 2 },
+  ] as never);
+  const bars = state.coreDocument!.score.parts[1]!.staves[0]!.measures;
+  // Drawn in the top space the stem is down, so the toggle turns it up.
+  assert.equal(bars[0]!.voices[0]!.events[0]!.stem, 'up');
+  const slash = bars[1]!.voices[0]!.events[0]!;
+  assert.equal(slash.kind === 'note' && `${slash.pitch.step}${slash.pitch.octave}`, 'B3');
 });

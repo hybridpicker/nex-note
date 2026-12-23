@@ -27,13 +27,17 @@ export function simultaneousNoteOns(events: readonly SoundingNoteEvent[]): numbe
   return groups.map((group) => [...new Set(group.midis)].sort((left, right) => left - right));
 }
 
-/** How sounding pitch is written. Guitar music is written an octave above sounding pitch. */
+/**
+ * How sounding pitch is written. Guitar music is written an octave above sounding pitch, unless its
+ * clef has an 8 below: then the pitch of the note is the sounding one.
+ */
 export type InstrumentNotationMode = 'concert' | 'guitar';
 
 export function notationMidisForInstrument(
   soundingMidis: number[],
   mode: InstrumentNotationMode,
+  octaveClef = false,
 ) {
-  const offset = mode === 'guitar' ? 12 : 0;
+  const offset = mode === 'guitar' && !octaveClef ? 12 : 0;
   return soundingMidis.map((midi) => Math.min(127, midi + offset));
 }

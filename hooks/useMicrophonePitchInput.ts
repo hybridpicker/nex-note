@@ -74,6 +74,8 @@ export function classifyMicrophoneSignalLevel(levelDb: number): MicrophoneSignal
 interface UseMicrophonePitchInputOptions {
   onChord: (pitches: MidiPitch[], mode: MicrophoneDetectionMode) => void;
   preferFlats?: boolean;
+  /** The notes go to a staff whose clef has an 8 below. */
+  octaveClef?: boolean;
   analysisIntervalMs?: number;
 }
 
@@ -91,6 +93,7 @@ function formatPitchLabel(pitches: MidiPitch[]) {
 export function useMicrophonePitchInput({
   onChord,
   preferFlats = false,
+  octaveClef = false,
   analysisIntervalMs = 46,
 }: UseMicrophonePitchInputOptions) {
   const [enabled, setEnabled] = useState(false);
@@ -129,9 +132,11 @@ export function useMicrophonePitchInput({
   const levelMeterRef = useRef(new HeldLevelMeter());
   const onChordRef = useRef(onChord);
   const preferFlatsRef = useRef(preferFlats);
+  const octaveClefRef = useRef(octaveClef);
 
   useEffect(() => { onChordRef.current = onChord; }, [onChord]);
   useEffect(() => { preferFlatsRef.current = preferFlats; }, [preferFlats]);
+  useEffect(() => { octaveClefRef.current = octaveClef; }, [octaveClef]);
 
   useEffect(() => {
     // Restore a remembered amp profile after hydration; the server render and
@@ -180,7 +185,7 @@ export function useMicrophonePitchInput({
   /** Writes source-neutral sounding notes into the score: one note, or the strings of one chord. */
   const writeSoundingNotes = useCallback((soundingMidis: number[]) => {
     if (soundingMidis.length === 0) return;
-    const written = notationMidisForInstrument(soundingMidis, instrumentModeRef.current);
+    const written = notationMidisForInstrument(soundingMidis, instrumentModeRef.current, octaveClefRef.current);
     onChordRef.current(
       normalizeMidiChord(written, preferFlatsRef.current),
       detectionModeRef.current,
@@ -188,7 +193,7 @@ export function useMicrophonePitchInput({
   }, []);
 
   const showSoundingMidis = useCallback((soundingMidis: number[]) => {
-    const writtenMidis = notationMidisForInstrument(soundingMidis, instrumentModeRef.current);
+    const writtenMidis = notationMidisForInstrument(soundingMidis, instrumentModeRef.current, octaveClefRef.current);
     const displaySignature = `${instrumentModeRef.current}:${writtenMidis.join(',')}`;
     if (displaySignature === lastDisplaySignatureRef.current) return;
     lastDisplaySignatureRef.current = displaySignature;
@@ -342,7 +347,7 @@ export function useMicrophonePitchInput({
         }
         const emitted = gateRef.current.push(soundingMidis, nowMs);
         if (emitted) {
-          const written = notationMidisForInstrument(emitted, instrumentModeRef.current);
+          const written = notationMidisForInstrument(emitted, instrumentModeRef.current, octaveClefRef.current);
           onChordRef.current(
             normalizeMidiChord(written, preferFlatsRef.current),
             detectionModeRef.current,

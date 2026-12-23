@@ -7,15 +7,19 @@ export interface InstrumentDefinition {
   shortName?: string;
   family: string;
   staves: number;
-  clefs: Array<{ sign: 'G' | 'F' | 'C' | 'TAB'; line: number }>;
+  clefs: Array<{ sign: 'G' | 'F' | 'C' | 'TAB'; line: number; octaveChange?: number }>;
   staffDetails?: Array<{
     staffIndex: number;
     staffType: 'tab';
     staffLines: number;
+    /** Open strings from the lowest line up, as they sound. Programs read the frets by them. */
+    tuning: string[];
   }>;
   /** From the written to the sounding pitch, as in MusicXML: a clarinet in B flat is -2. */
   chromaticTranspose?: number;
   diatonicTranspose?: number;
+  /** Whole octaves from the written to the sounding pitch: a double bass is -1. */
+  transposeOctaveChange?: number;
 }
 
 export interface NewScoreTemplate {
@@ -60,6 +64,8 @@ export interface NewScoreDraft {
   pickup: PickupSettings;
 }
 
+const GUITAR_STRINGS = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
+
 export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   { id: 'piano', name: 'Piano', shortName: 'Pno.', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
   { id: 'organ', name: 'Organ', shortName: 'Org.', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
@@ -67,7 +73,7 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   { id: 'violin', name: 'Violin', shortName: 'Vln.', family: 'Strings', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'viola', name: 'Viola', shortName: 'Vla.', family: 'Strings', staves: 1, clefs: [{ sign: 'C', line: 3 }] },
   { id: 'cello', name: 'Cello', shortName: 'Vc.', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'double-bass', name: 'Double Bass', shortName: 'Db.', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'double-bass', name: 'Double Bass', shortName: 'Db.', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
   { id: 'flute', name: 'Flute', shortName: 'Fl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'oboe', name: 'Oboe', shortName: 'Ob.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'clarinet-bb', name: 'Clarinet in Bb', shortName: 'Cl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
@@ -79,49 +85,49 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   { id: 'tuba', name: 'Tuba', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'soprano', name: 'Soprano', shortName: 'S.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'alto', name: 'Alto', shortName: 'A.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'tenor', name: 'Tenor', shortName: 'T.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'tenor', name: 'Tenor', shortName: 'T.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   { id: 'bass', name: 'Bass', shortName: 'B.', family: 'Voices', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'guitar', name: 'Guitar', shortName: 'Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'guitar', name: 'Guitar', shortName: 'Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'guitar-tab',
     name: 'Guitar + TAB',
     shortName: 'Gtr.',
     family: 'Guitars',
     staves: 2,
-    clefs: [{ sign: 'G', line: 2 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6 }],
+    clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'acoustic-guitar', name: 'Acoustic Guitar', shortName: 'A. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'acoustic-guitar', name: 'Acoustic Guitar', shortName: 'A. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'acoustic-guitar-tab',
     name: 'Acoustic Guitar + TAB',
     shortName: 'A. Gtr.',
     family: 'Guitars',
     staves: 2,
-    clefs: [{ sign: 'G', line: 2 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6 }],
+    clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'classical-guitar', name: 'Classical Guitar', shortName: 'C. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'classical-guitar', name: 'Classical Guitar', shortName: 'C. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'classical-guitar-tab',
     name: 'Classical Guitar + TAB',
     shortName: 'C. Gtr.',
     family: 'Guitars',
     staves: 2,
-    clefs: [{ sign: 'G', line: 2 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6 }],
+    clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'electric-guitar', name: 'Electric Guitar', shortName: 'E. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'electric-guitar', name: 'Electric Guitar', shortName: 'E. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'electric-guitar-tab',
     name: 'Electric Guitar + TAB',
     shortName: 'E. Gtr.',
     family: 'Guitars',
     staves: 2,
-    clefs: [{ sign: 'G', line: 2 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6 }],
+    clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'electric-bass', name: 'Electric Bass', shortName: 'E. Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'electric-bass', name: 'Electric Bass', shortName: 'E. Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
   {
     id: 'electric-bass-tab',
     name: 'Electric Bass + TAB',
@@ -129,9 +135,9 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'F', line: 4 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4, tuning: ['E1', 'A1', 'D2', 'G2'] }],
   },
-  { id: 'five-string-electric-bass', name: '5-String Electric Bass', shortName: '5-Str. Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'five-string-electric-bass', name: '5-String Electric Bass', shortName: '5-Str. Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
   {
     id: 'five-string-electric-bass-tab',
     name: '5-String Electric Bass + TAB',
@@ -139,7 +145,7 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'F', line: 4 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 5 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 5, tuning: ['B0', 'E1', 'A1', 'D2', 'G2'] }],
   },
   { id: 'ukulele', name: 'Ukulele', shortName: 'Uk.', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   {
@@ -149,7 +155,7 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     family: 'Plucked',
     staves: 2,
     clefs: [{ sign: 'G', line: 2 }, { sign: 'TAB', line: 5 }],
-    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4 }],
+    staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4, tuning: ['G4', 'C4', 'E4', 'A4'] }],
   },
   { id: 'mandolin', name: 'Mandolin', shortName: 'Mdn.', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
 ];
@@ -333,19 +339,22 @@ function buildMeasureXml(params: {
         `<staff-details number="${details.staffIndex}">`,
         `<staff-type>${details.staffType}</staff-type>`,
         `<staff-lines>${details.staffLines}</staff-lines>`,
+        ...details.tuning.map((open, line) => `<staff-tuning line="${line + 1}"><tuning-step>${open[0]}</tuning-step><tuning-octave>${open.slice(1)}</tuning-octave></staff-tuning>`),
         '</staff-details>',
       ].join('')),
       ...instrument.clefs.map((clef, index) => [
         `<clef${instrument.staves > 1 ? ` number="${index + 1}"` : ''}>`,
         `<sign>${clef.sign}</sign>`,
         `<line>${clef.line}</line>`,
+        clef.octaveChange ? `<clef-octave-change>${clef.octaveChange}</clef-octave-change>` : '',
         '</clef>',
       ].join('')),
-      instrument.chromaticTranspose != null || instrument.diatonicTranspose != null
+      instrument.chromaticTranspose || instrument.transposeOctaveChange
         ? [
           '<transpose>',
-          instrument.diatonicTranspose != null ? `<diatonic>${instrument.diatonicTranspose}</diatonic>` : '',
-          instrument.chromaticTranspose != null ? `<chromatic>${instrument.chromaticTranspose}</chromatic>` : '',
+          `<diatonic>${instrument.diatonicTranspose ?? 0}</diatonic>`,
+          `<chromatic>${instrument.chromaticTranspose ?? 0}</chromatic>`,
+          instrument.transposeOctaveChange ? `<octave-change>${instrument.transposeOctaveChange}</octave-change>` : '',
           '</transpose>',
         ].join('')
         : '',

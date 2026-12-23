@@ -10,14 +10,14 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Next: MU15, MU16, then PG12, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Next: PG12, with MU18 beside it, then PG13 (printing).
 
 ## Gates
 
 | Gate | State | Evidence |
 | --- | --- | --- |
 | 1 Work is safe | Met but for the iPad | Safety spec in the browser and in Electron, 14 of 14. Save As on the iPad simulator not run |
-| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU15 and MU16 are open |
+| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU18 is open |
 | 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. After iteration 5 (20 scores): 29, 0, 12, 19, 16, 25, 31, 25; spellings rose because altered chords are drawn now, with letters (PG7). PG1 to PG16 |
 | 4 Speed | Not met | Baseline: the production numbers of 2026-11-11 in the [mastery ledger](./note-entry-mastery-ledger.md) under "Latency" (the drawing code has not changed since; on 2026-12-23 the load never fell below 4). Route decided by D1 |
 | 5 Jobs by keyboard | Not started | R1 to R6 of the mastery loop pass; J1 to J5 are not written |
@@ -72,9 +72,10 @@ diagnosis. Evidence labels:
 | MU12 | After an edit a whole-bar rest without `<type>` is written with one, in every bar of the score | script (j4, mu7, MuseScore exports). **Fixed:** `measureRest` says whether the rest came with a type | fixed |
 | MU13 | A whole-bar rest in 5/4, 7/8 or 9/8 was split into several rests after any edit, and `measure="yes"` was lost everywhere. Found while fixing MU12; corpus score `mu13-bar-rests`. **Fixed:** one rest in every meter, also when a rest is typed over it | script, 12 meter and type cases | fixed |
 | MU14 | New scores wrote transposing instruments upside down: a clarinet or trumpet in B flat sounded a tone above its notes, a horn in F a fifth, an alto saxophone a sixth, in playback and in the exported MusicXML. The part also got the concert key. Giving a part to such an instrument (assistant) did the same and changed its sound. Found while fixing MU4. **Fixed:** the right transposition and key; a part given to another instrument keeps its sound; files of versions up to 0.1.1 are recognised by name and value and open right | code, `test/part-key.test.ts` | fixed |
-| MU15 | Instruments that sound an octave below their notes do not in new scores: double bass and electric bass have no octave transposition, guitar and tenor no octave clef. The guitar has its own convention for tablature (`guitarWrittenToSoundingPitch`), so notes, TAB, playback and export have to be settled together | code | open |
-| MU16 | A rest whose length is no note value (a twelfth of a quarter, left beside a duplet entered off the triplet grid) is split into other rests when an edit of another voice makes the grid finer. Notes stay as they are. Also before iteration 7 | fuzzer: `runSequence("three parts", 5620049, ["N","Cmd+3","a","Cmd+Alt+2","a","e","b","g","Cmd+Alt+1","a","e","Q"])` | open |
+| MU15 | Instruments that sound an octave below their notes do not in new scores: double bass and electric bass have no octave transposition, guitar and tenor no octave clef. The guitar has its own convention for tablature (`guitarWrittenToSoundingPitch`), so notes, TAB, playback and export have to be settled together | code. **Fixed:** As the instruments of MuseScore Studio 4 (`share/instruments/instruments.xml`): guitar and tenor have a treble clef with an 8 below, double bass and electric bass transpose by an octave. Tablature, microphone and arrangements follow the clef (`src/score-core/guitar-octave.ts`), so older files with a plain clef keep their notation an octave above the tablature. New tablature staves state their strings; without them MuseScore showed fret 0 for every note. Stems and slashes follow the octave of the clef | fixed |
+| MU16 | A rest whose length is no note value (a twelfth of a quarter, left beside a duplet entered off the triplet grid) is split into other rests when an edit of another voice makes the grid finer. Notes stay as they are. Also before iteration 7 | fuzzer: `runSequence("three parts", 5620049, ["N","Cmd+3","a","Cmd+Alt+2","a","e","b","g","Cmd+Alt+1","a","e","Q"])`. **Fixed:** The step that keeps note values in step with lengths compared lengths in divisions, so a finer grid looked like a change | fixed |
 | MU17 | Backspace pressed right after a Shift-click on bars cleared only the bars of the selection before, though the page showed both as selected. Older than this loop; found when the commit hook failed. **Fixed:** the key handler reads what the page shows | `e2e/notation-tools.spec.ts` "measures selected with the mouse…": 7 of 14 runs failed before, 30 of 30 pass now | fixed |
+| MU18 | Tablature of bass and ukulele is entered with the strings of a guitar, and the notation of a bass with tablature sounds an octave too high (its part cannot transpose while the tablature holds sounding pitches) | code | open |
 
 ### PG: the page
 
@@ -277,6 +278,7 @@ One line per change the owner may want to revert.
 - Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 - A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
+- New scores for guitar and tenor have a treble clef with an 8 below, and double and electric bass sound an octave below their notes (MU15).
 - An insert or a new meter that would put a tuplet across a barline is refused with a message (MU8).
 - Setting a key names the sounding key; a clarinet in B flat then shows two sharps more (MU4). Scores made by versions up to 0.1.1 with clarinet, trumpet, horn or alto saxophone play lower than before, which is where these instruments sound (MU14).
 - A rest typed over a whole-bar rest leaves that rest as it is, in every meter (MU13).
@@ -292,6 +294,8 @@ Test, old assertion, new assertion, reason.
 - `e2e/notation-tools.spec.ts` "Electron menu history routes…": the word is entered in one step instead of five keys; under load Chrome split it into two undo steps (2 of 3 runs failed). The assertions are the same.
 - `test/score-roundtrip-golden.test.ts` "exports common chord-symbol suffixes…": expected `Bb7#11` as `<words>`, which was the loss of MU1. Now expects `dominant` with degree 11 raised, and no words.
 - `test/score-architecture.test.ts` "applyDocumentCommands can fit a part to a transposing instrument…": expected a clarinet with chromatic 2, which was MU14; now -2.
+- `test/guitar-tab-semantics.test.ts` "Guitar Pro 1-3-0 controls…" and `e2e/app.spec.ts` "visible guitar TAB controls…": the notation staff of a new guitar score holds C4 under an octave clef, not C5 under a plain one (MU15).
+- `test/new-score.test.ts` "combined notation and TAB staves…": the staff details now also state the open strings (MU15).
 - `test/note-duration-command.test.ts` "insertNoteAt leaves displaced tuplet events unsplit…": expected a tuplet that overflows its bar with a warning; the edit is refused now and nothing changes (MU8). `test/editor-fix-selection-clipboard.test.ts` "Copy after an eighth triplet…" expected a bar with its own `<divisions>`; a part has one grid now.
 - `test/core-fix-export-divisions.test.ts` allowed three sequences with overlapping voices; none is allowed now, the page corpus is included, and every event must have its own id (`test/support/round-trip.ts`, `test/edits-keep-*.test.ts`).
 - `scripts/page-report/music-facts.mjs`: beams are not compared when the source file has none, since the default groups are added on purpose (PG2).
@@ -307,3 +311,4 @@ Test, old assertion, new assertion, reason.
 | 5 | 2026-12-23 | MU1, MU2, MU3, MU5, MU6, MU7, MU9 to MU13, PG2, PG3 | The adapter keeps what it reads: chord degrees, offsets, tempo units, text styles, ending texts, collected and whole-bar rests. Beams belong to the document. One commit: the rows share the import, the export and the beam module | Music report 268 to 6 differences (one accepted case); page report 250 to 157 findings, beams 81 to 0; `npm test` 2,329 pass; 200 fresh fuzzer sequences (seeds 41001, 52001, 63001, 74001); build | this commit |
 | 6 | 2026-12-23 | MU4, MU14 | Keys and instruments of transposing parts. One commit: both rest on the same interval | `test/part-key.test.ts` (6); `npm test` 2,335 pass; 1,200 fresh fuzzer sequences (seed 81001); build | this commit |
 | 7 | 2026-12-23 | MU8, MU17 | One grid per part, own ids, chord tones in tuplets, tuplets at barlines, opening fermata | `test/one-grid-per-part.test.ts`, `test/chord-tones-and-ids.test.ts`, `test/edits-keep-*.test.ts` (1,944 random edits), 2,345 unit tests, 2,000 fresh fuzzer sequences (seed 120001): one finding, now MU16; quality cycle with 99 browser tests; page report unchanged at 157; `electron:refresh`, `ipad:sync`, `ipad:doctor` | this commit |
+| 8 | 2026-12-23 | MU15, MU16 | Octave instruments as in MuseScore; odd rests stay | `test/part-key.test.ts`, `test/entry-fuzz.test.ts` "kept"; new score of five instruments played and drawn by MuseScore 4.7.3 at the right octave and fret; unit tests; fresh fuzzer sequences (seed 131001) | this commit |

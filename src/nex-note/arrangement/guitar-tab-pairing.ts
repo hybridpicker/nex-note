@@ -1,6 +1,7 @@
 import type { DocumentState } from '@/src/score-core/commands/apply-document-commands';
 import type { MeasureNode, NoteEvent, ScoreDocumentModel } from '@/src/score-core/model/types';
-import { guitarWrittenToSoundingPitch, MAX_GUITAR_FRET, STANDARD_GUITAR_TUNING } from '@/src/score-input/guitar-fretboard';
+import { notationToTabPitch } from '@/src/score-core/guitar-octave';
+import { MAX_GUITAR_FRET, STANDARD_GUITAR_TUNING } from '@/src/score-input/guitar-fretboard';
 
 type ScorePart = ScoreDocumentModel['score']['parts'][number];
 
@@ -86,10 +87,11 @@ export function findPairedTabSourceNote(documentState: DocumentState, entry: Sco
 }
 
 export function guitarPlacementForPitch(
+  part: ScorePart | null | undefined,
   pitch: { step: string; alter: number; octave: number },
   sourceGuitar?: NonNullable<NoteEvent['guitar']>,
 ): NonNullable<NoteEvent['guitar']> | null {
-  const targetMidi = writtenPitchToMidi(guitarWrittenToSoundingPitch(pitch));
+  const targetMidi = writtenPitchToMidi(notationToTabPitch(part, pitch));
   const sourceString = sourceGuitar?.string;
   const sourceFret = sourceGuitar?.fret;
   const sourceTuning = sourceGuitar?.tuning;
@@ -127,8 +129,8 @@ export function guitarPlacementForPitch(
   };
 }
 
-export function describeGuitarPlacementFailure(pitch: { step: string; alter: number; octave: number }) {
-  const targetMidi = writtenPitchToMidi(guitarWrittenToSoundingPitch(pitch));
+export function describeGuitarPlacementFailure(part: ScorePart | null | undefined, pitch: { step: string; alter: number; octave: number }) {
+  const targetMidi = writtenPitchToMidi(notationToTabPitch(part, pitch));
   const minMidi = Math.min(...STANDARD_GUITAR_TUNING.map((entry) => entry.openMidi));
   const maxMidi = Math.max(...STANDARD_GUITAR_TUNING.map((entry) => entry.openMidi + MAX_GUITAR_FRET));
   if (targetMidi < minMidi) {

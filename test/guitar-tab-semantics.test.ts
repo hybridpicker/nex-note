@@ -189,7 +189,7 @@ test('setGuitarFret keeps paired standard notation one octave above the TAB note
   assert.deepEqual(tabNote?.kind === 'note' ? tabNote.guitar : null, { string: 6, fret: 3, tuning: 'standard', techniques: [] });
 });
 
-test('Guitar Pro 1-3-0 controls on the clickable notation rest write C5-D5-E5 above sounding C4-D4-E4 TAB', () => {
+test('Guitar Pro 1-3-0 controls on the clickable notation rest write the sounding C4-D4-E4 on both staves', () => {
   const draft = createDefaultNewScoreDraft();
   draft.instrumentIds = ['guitar-tab'];
   draft.measureCount = 1;
@@ -231,7 +231,8 @@ test('Guitar Pro 1-3-0 controls on the clickable notation rest write C5-D5-E5 ab
       fret: event.guitar?.fret,
     } : null);
 
-  assert.deepEqual(notationPitches, ['C5', 'D5', 'E5']);
+  // The treble clef has an 8 below: drawn as C5, D5 and E5, stored as they sound.
+  assert.deepEqual(notationPitches, ['C4', 'D4', 'E4']);
   assert.deepEqual(tabNotes, [
     { pitch: 'C4', string: 2, fret: 1 },
     { pitch: 'D4', string: 2, fret: 3 },
@@ -242,7 +243,7 @@ test('Guitar Pro 1-3-0 controls on the clickable notation rest write C5-D5-E5 ab
   const roundTripNotationPitches = roundTripped.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events
     .filter((event) => event.kind === 'note')
     .map((event) => event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : null);
-  assert.deepEqual(roundTripNotationPitches, ['C5', 'D5', 'E5']);
+  assert.deepEqual(roundTripNotationPitches, ['C4', 'D4', 'E4']);
 });
 
 test('tie toggles mirror matching pitches across paired notation and TAB staves', () => {

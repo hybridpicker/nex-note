@@ -1,3 +1,4 @@
+import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
 import { rebuildBeams } from '@/src/score-core/beaming';
@@ -9,8 +10,6 @@ import type { MeasureAttributes, ScoreDocumentModel, ScoreIndex, TimedEvent, Voi
 import {
   chooseDistinctGuitarFingeringsForPitches,
   chooseGuitarFingeringForPitch,
-  guitarSoundingToWrittenPitch,
-  guitarWrittenToSoundingPitch,
   pitchToMidi,
   resolveGuitarFretPitch,
   resolveGuitarTuning,
@@ -164,8 +163,13 @@ function clefMiddleLineDiatonicIndex(sign: string | undefined, line: number | un
   return anchorIndex + 2 * (3 - clefLine);
 }
 
-function resolveMeasureClef(document: ScoreDocumentModel, measureNumber: number, staffIndex: number) {
-  for (const part of document.score.parts) {
+function resolveMeasureClef(document: ScoreDocumentModel, event: TimedEvent) {
+  const { measureNumber, staffIndex } = event;
+  // The part the note is in: the staves of every part are counted from 1.
+  const own = document.score.parts.filter((part) => part.staves.some((staff) => staff.staffIndex === staffIndex && staff.measures.some((measure) => (
+    measure.measureNumber === measureNumber && measure.voices.some((voice) => voice.events.includes(event))
+  ))));
+  for (const part of own.length > 0 ? own : document.score.parts) {
     const staff = part.staves.find((entry) => entry.staffIndex === staffIndex);
     if (!staff) continue;
     const measures = [...staff.measures]
@@ -178,13 +182,13 @@ function resolveMeasureClef(document: ScoreDocumentModel, measureNumber: number,
       }
     }
   }
-  return { staffIndex, sign: 'G', line: 2 };
+  return { staffIndex, sign: 'G', line: 2, octaveChange: 0 };
 }
 
 function defaultStemDirection(document: ScoreDocumentModel, event: TimedEvent): 'up' | 'down' {
   if (event.kind !== 'note') return 'up';
-  const clef = resolveMeasureClef(document, event.measureNumber, event.staffIndex);
-  const middleLine = clefMiddleLineDiatonicIndex(clef.sign, clef.line);
+  const clef = resolveMeasureClef(document, event);
+  const middleLine = clefMiddleLineDiatonicIndex(clef.sign, clef.line) + 7 * (clef.octaveChange ?? 0);
   const pitch = diatonicPitchIndex(event.pitch.step, event.pitch.octave);
   return pitch < middleLine ? 'up' : 'down';
 }
@@ -808,8 +812,8 @@ function pitchForPairedGuitarStaff(
   pitch: { step: string; alter: number; octave: number },
 ) {
   const sourceIsTab = isTabStaff(part, sourceStaffIndex);
-  if (pairedIsTab && !sourceIsTab) return guitarWrittenToSoundingPitch(pitch);
-  if (!pairedIsTab && sourceIsTab) return guitarSoundingToWrittenPitch(pitch);
+  if (pairedIsTab && !sourceIsTab) return notationToTabPitch(part, pitch);
+  if (!pairedIsTab && sourceIsTab) return tabToNotationPitch(part, pitch);
   return pitch;
 }
 
@@ -1017,16 +1021,19 @@ function durationTypeForBeatType(beatType: number | undefined) {
 }
 
 function slashPitchForMeasure(
+  staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
   measure: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
   staffIndex: number,
 ) {
-  const clef = [...measure.attributes]
+  // The clef in force, which an earlier bar may have set.
+  const clef = [...staff.measures.slice(0, staff.measures.indexOf(measure) + 1)]
     .reverse()
-    .flatMap((attribute) => attribute.clefs)
-    .find((entry) => entry.staffIndex === staffIndex || measure.attributes.length === 1);
-  if (clef?.sign === 'F') return { step: 'D', alter: 0, octave: 3 };
-  if (clef?.sign === 'C') return { step: 'C', alter: 0, octave: 4 };
-  return { step: 'B', alter: 0, octave: 4 };
+    .flatMap((bar) => [...bar.attributes].reverse().flatMap((attribute) => attribute.clefs))
+    .find((entry) => entry.staffIndex === staffIndex);
+  const octaves = clef?.octaveChange ?? 0;
+  if (clef?.sign === 'F') return { step: 'D', alter: 0, octave: 3 + octaves };
+  if (clef?.sign === 'C') return { step: 'C', alter: 0, octave: 4 + octaves };
+  return { step: 'B', alter: 0, octave: 4 + octaves };
 }
 
 /**
@@ -1056,7 +1063,7 @@ function fillMeasureWithSlashes(
       const refreshedMeasure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber) ?? measure;
       const timing = resolveMeasureTiming(staff, refreshedMeasure);
       const slashDuration = requestedDurationDivisions(durationType, false, timing.divisions);
-      const pitch = slashPitchForMeasure(refreshedMeasure, staff.staffIndex);
+      const pitch = slashPitchForMeasure(staff, refreshedMeasure, staff.staffIndex);
       let voice = refreshedMeasure.voices.find((entry) => entry.voiceId === targetVoiceId);
       if (!voice) {
         voice = { id: `${refreshedMeasure.id}:voice:${targetVoiceId}`, voiceId: targetVoiceId, events: [] };
@@ -1741,9 +1748,9 @@ function mirrorGuitarInsertionToPairedStaff(input: {
 
   const sourceIsTab = isTabStaff(input.part, input.sourceStaffIndex);
   const pairedPitch = paired.isTab
-    ? guitarWrittenToSoundingPitch(input.sourceInserted.pitch)
+    ? notationToTabPitch(input.part, input.sourceInserted.pitch)
     : sourceIsTab
-      ? guitarSoundingToWrittenPitch(input.sourceInserted.pitch)
+      ? tabToNotationPitch(input.part, input.sourceInserted.pitch)
       : input.sourceInserted.pitch;
 
   ensureStaffDivisionsForDuration(paired.staff, paired.measure.measureNumber, input.command.durationType, input.command.isDotted);
@@ -2754,7 +2761,8 @@ function syncNotatedValuesToDurations(
             // An event that moved to another bar may now be read on another division grid.
             if (
               old
-              && old.durationDivisions === event.durationDivisions
+              // The same length, also when the edit put the bar on a finer grid.
+              && old.durationDivisions * event.timestampDen === event.durationDivisions * old.timestampDen
               && old.durationType === event.durationType
               && Boolean(old.isDotted) === Boolean(event.isDotted)
               && (old.dotCount ?? 0) === (event.dotCount ?? 0)
@@ -4642,9 +4650,9 @@ export function executeCoreCommands(
               paired.event.kind = 'note';
               const pairedNote = paired.event as Extract<TimedEvent, { kind: 'note' }>;
               const pairedPitch = paired.isTab
-                ? guitarWrittenToSoundingPitch(nextPitch)
+                ? notationToTabPitch(found.part, nextPitch)
                 : sourceIsTab
-                  ? guitarSoundingToWrittenPitch(nextPitch)
+                  ? tabToNotationPitch(found.part, nextPitch)
                   : nextPitch;
               const pairedSoundingPitchUnchanged = pitchMidiNumber(pairedNote.pitch) === pitchMidiNumber(pairedPitch);
               pairedNote.pitch = { ...pairedPitch };
@@ -4921,7 +4929,7 @@ export function executeCoreCommands(
           const tuning = resolveGuitarTuning(command.tuning ?? event.guitar?.tuning);
           const pitch = resolveGuitarFretPitch(command.string, command.fret, tuning);
           const sourceIsTab = found ? isTabStaff(found.part, command.staffIndex) : Boolean(event.guitar);
-          const sourcePitch = sourceIsTab ? pitch : guitarSoundingToWrittenPitch(pitch);
+          const sourcePitch = sourceIsTab ? pitch : tabToNotationPitch(found?.part, pitch);
           const previous = event.guitar;
           // Keep the existing spelling when the sounding pitch is unchanged —
           // a string change at constant pitch must not respell Bb as A#.
@@ -4950,7 +4958,7 @@ export function executeCoreCommands(
             command.timestampDen,
           );
           if (paired?.event) {
-            const pairedPitch = paired.isTab ? pitch : guitarSoundingToWrittenPitch(pitch);
+            const pairedPitch = paired.isTab ? pitch : tabToNotationPitch(found?.part, pitch);
             if (pitchMidiNumber(paired.event.pitch) !== pitchMidiNumber(pairedPitch)) {
               paired.event.pitch = { step: pairedPitch.step, alter: pairedPitch.alter, octave: pairedPitch.octave };
               paired.event.writtenAccidental = undefined;
@@ -6682,7 +6690,7 @@ export function executeCoreCommands(
           // notation+TAB score the clickable rest belongs to the notation
           // staff, so convert that source event to conventional guitar
           // notation before mirroring its sounding pitch to TAB.
-          inserted.pitch = guitarSoundingToWrittenPitch(inserted.pitch);
+          inserted.pitch = tabToNotationPitch(found.part, inserted.pitch);
           inserted.guitar = undefined;
         }
 

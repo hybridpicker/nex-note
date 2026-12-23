@@ -8,7 +8,7 @@ import {
   guitarPlacementForPitch,
   isTabStaffForArrangement,
 } from '@/src/nex-note/arrangement/guitar-tab-pairing';
-import { guitarWrittenToSoundingPitch } from '@/src/score-input/guitar-fretboard';
+import { notationToTabPitch } from '@/src/score-core/guitar-octave';
 
 interface Fraction {
   num: number;
@@ -249,16 +249,17 @@ function buildPairedTabMirrorTarget(params: {
   const mirrorTarget = findPairedTabTarget(coreDocument, params.target);
   if (!mirrorTarget) return null;
 
+  const notationPart = coreDocument.score.parts.find((part) => part.id === params.target.corePartId);
   const events = params.events.flatMap((event) => {
     if (event.kind !== 'note' || !event.pitch) return [];
     const existingSource = findExistingSourceNoteForEvent(coreDocument, params.target, event);
     const sourceGuitar = existingSource ? findPairedTabSourceNote(params.documentState, existingSource)?.note.guitar : undefined;
-    const guitar = guitarPlacementForPitch(event.pitch, sourceGuitar);
+    const guitar = guitarPlacementForPitch(notationPart, event.pitch, sourceGuitar);
     if (!guitar) {
       params.issues.push({
         code: 'paired-tab-not-mirrored',
         severity: 'warning',
-        message: `Could not mirror measure ${event.measureNumber}, voice ${event.voiceId} to paired TAB staff: ${describeGuitarPlacementFailure(event.pitch)}.`,
+        message: `Could not mirror measure ${event.measureNumber}, voice ${event.voiceId} to paired TAB staff: ${describeGuitarPlacementFailure(notationPart, event.pitch)}.`,
       });
       return [];
     }
@@ -266,7 +267,7 @@ function buildPairedTabMirrorTarget(params: {
       ...event,
       kind: 'note' as const,
       staffIndex: mirrorTarget.staffIndex,
-      pitch: guitarWrittenToSoundingPitch(event.pitch),
+      pitch: notationToTabPitch(notationPart, event.pitch),
       guitar,
     }];
   });

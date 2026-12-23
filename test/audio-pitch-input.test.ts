@@ -109,6 +109,8 @@ test('microphone input levels map to actionable user-facing quality states', () 
 test('guitar microphone mode writes sounding pitches one octave higher', () => {
   assert.deepEqual(notationMidisForInstrument([48, 53, 52], 'concert'), [48, 53, 52]);
   assert.deepEqual(notationMidisForInstrument([48, 53, 52], 'guitar'), [60, 65, 64]);
+  // Under a clef with an 8 below the pitch of the note is the sounding one.
+  assert.deepEqual(notationMidisForInstrument([48, 53, 52], 'guitar', true), [48, 53, 52]);
 });
 
 test('microphone spectrum detection resolves one played pitch without writing its overtones', () => {

@@ -1620,7 +1620,7 @@ test('multi-instrument playback loads each track sound plus percussion', async (
   ]);
 });
 
-test('visible guitar TAB controls write conventional notation one octave above the sounding fret', async ({ page }) => {
+test('visible guitar TAB controls write the sounding pitch under a treble clef with an 8 below', async ({ page }) => {
   await bootWithScore(page, 'guitar-tab-octave.musicxml', createNewScoreXml({
     instrumentIds: ['guitar-tab'],
     title: 'Guitar TAB Octave',
@@ -1654,7 +1654,7 @@ test('visible guitar TAB controls write conventional notation one octave above t
         fret: event.guitar?.fret ?? null,
       } : null));
   }).toEqual([
-    [{ pitch: 'E5', string: null, fret: null }],
+    [{ pitch: 'E4', string: null, fret: null }],
     [{ pitch: 'E4', string: 1, fret: 0 }],
   ]);
 });

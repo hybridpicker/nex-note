@@ -1,3 +1,4 @@
+import { notationToTabPitch } from '@/src/score-core/guitar-octave';
 import { documentConcertKey } from '@/src/score-core/part-key';
 import type { EditorSelection } from '@/hooks/useNoteEditor';
 import type { AiSessionContext } from '@/lib/prompts';
@@ -779,8 +780,10 @@ function buildMaterializedArrangementResponse(
           voiceId: pairedTabSource.note.voiceId,
         });
       }
-      const guitar = guitarPlacementForPitch(pitch, pairedTabSource.note.guitar);
+      const notationPart = documentState.coreDocument?.score.parts.find((part) => part.id === entry.corePartId);
+      const guitar = guitarPlacementForPitch(notationPart, pitch, pairedTabSource.note.guitar);
       if (guitar) {
+        const tabPitch = notationToTabPitch(notationPart, pitch);
         commands.push({
           type: 'insertNoteAt',
           corePartId: pairedTabSource.corePartId,
@@ -789,9 +792,9 @@ function buildMaterializedArrangementResponse(
           voiceId: pairedTabSource.note.voiceId,
           timestampNum: entry.note.timestampNum,
           timestampDen: entry.note.timestampDen,
-          step: pitch.step,
-          octave: pitch.octave,
-          alter: pitch.alter,
+          step: tabPitch.step,
+          octave: tabPitch.octave,
+          alter: tabPitch.alter,
           durationType: entry.note.durationType ?? 'quarter',
           ...(entry.note.isDotted ? { isDotted: true } : {}),
           preserveOverflow: false,

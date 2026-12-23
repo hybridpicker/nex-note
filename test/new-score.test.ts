@@ -101,8 +101,8 @@ test('createNewScoreXml builds combined notation and TAB staves for guitar-famil
   assert.match(xml, /<part-name>Electric Guitar \+ TAB<\/part-name>/);
   assert.match(xml, /<part-name>Electric Bass \+ TAB<\/part-name>/);
   assert.equal((xml.match(/<staves>2<\/staves>/g) ?? []).length, 2);
-  assert.match(xml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>6<\/staff-lines><\/staff-details>/);
-  assert.match(xml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>4<\/staff-lines><\/staff-details>/);
+  assert.match(xml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>6<\/staff-lines><staff-tuning line="1"><tuning-step>E<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="2"><tuning-step>A<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="3"><tuning-step>D<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="4"><tuning-step>G<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="5"><tuning-step>B<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="6"><tuning-step>E<\/tuning-step><tuning-octave>4<\/tuning-octave><\/staff-tuning><\/staff-details>/);
+  assert.match(xml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>4<\/staff-lines><staff-tuning line="1"><tuning-step>E<\/tuning-step><tuning-octave>1<\/tuning-octave><\/staff-tuning><staff-tuning line="2"><tuning-step>A<\/tuning-step><tuning-octave>1<\/tuning-octave><\/staff-tuning><staff-tuning line="3"><tuning-step>D<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="4"><tuning-step>G<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><\/staff-details>/);
   assert.equal((xml.match(/<clef number="2"><sign>TAB<\/sign><line>5<\/line><\/clef>/g) ?? []).length, 2);
   assert.match(xml, /<part-name>Electric Guitar \+ TAB<\/part-name>[\s\S]*?<midi-program>28<\/midi-program>/);
   assert.match(xml, /<part-name>Electric Bass \+ TAB<\/part-name>[\s\S]*?<midi-program>34<\/midi-program>/);
@@ -113,6 +113,6 @@ test('createNewScoreXml builds combined notation and TAB staves for guitar-famil
 
   assert.equal(projected.score.parts[0]?.staves.length, 2);
   assert.equal(projected.score.parts[1]?.staves.length, 2);
-  assert.match(renderXml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>6<\/staff-lines><\/staff-details>/);
+  assert.match(renderXml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>6<\/staff-lines><staff-tuning line="1"><tuning-step>E<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="2"><tuning-step>A<\/tuning-step><tuning-octave>2<\/tuning-octave><\/staff-tuning><staff-tuning line="3"><tuning-step>D<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="4"><tuning-step>G<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="5"><tuning-step>B<\/tuning-step><tuning-octave>3<\/tuning-octave><\/staff-tuning><staff-tuning line="6"><tuning-step>E<\/tuning-step><tuning-octave>4<\/tuning-octave><\/staff-tuning><\/staff-details>/);
   assert.match(renderXml, /<clef number="2"><sign>TAB<\/sign><line>5<\/line><\/clef>/);
 });

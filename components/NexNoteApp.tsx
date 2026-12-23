@@ -66,6 +66,7 @@ import type { BugReportChatMessage } from '@/lib/bug-report-export';
 import { isDebugEnabled } from '@/lib/debug';
 import { serializeEditorSelection } from '@/lib/chat-selection';
 import { recordBugReportEvent, setBugReportContext } from '@/lib/bug-report-recorder';
+import { resolveClefAtMeasure } from '@/src/score-input/staff-pitch';
 import { usePlayback } from '@/hooks/usePlayback';
 import type { PlaybackSampleBank } from '@/lib/playback-sample-bank';
 import { AdvancedNoteInput } from '@/components/AdvancedNoteInput';
@@ -1185,6 +1186,9 @@ export default function Home({ searchParams }: HomeProps) {
   activePlaybackNoteRef.current = activePlaybackNote;
   const playbackStartNoteKeyRef = useRef<string | null>(null);
 
+  const microphoneOctaveClef = Boolean(activePlaybackNote) && resolveClefAtMeasure(
+    coreDocument, activePlaybackNote!.measureNumber, activePlaybackNote!.staffIndex, { corePartId: activePlaybackNote!.corePartId },
+  ).octaveChange === -1;
   const preferFlatsForMidiInput = useMemo(() => {
     if (!coreDocument || !activePlaybackNote) return false;
     const part = coreDocument.score.parts.find((entry) => entry.id === activePlaybackNote.corePartId)
@@ -1265,6 +1269,7 @@ export default function Home({ searchParams }: HomeProps) {
     selectInputProfile: selectMicrophoneInputProfile,
   } = useMicrophonePitchInput({
     onChord: handleMicrophonePitches,
+    octaveClef: microphoneOctaveClef,
     preferFlats: preferFlatsForMidiInput,
   });
 

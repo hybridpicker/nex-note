@@ -33,3 +33,7 @@ for (const [fixtureIndex, fixture] of fixtures.entries()) {
 test('entry fuzzer, kept: a triplet asked for on a leftover inside a triplet is refused, not written with impossible lengths', () => {
   assert.equal(runSequence('tuplets and graces', 1391013, ['click:558', 'R', 'Cmd+3']), null);
 });
+
+test('entry fuzzer, kept: a rest without a note value stays as it is when another voice needs a finer grid', () => {
+  assert.equal(runSequence('three parts', 5620049, ['N', 'Cmd+3', 'a', 'Cmd+Alt+2', 'a', 'e', 'b', 'g', 'Cmd+Alt+1', 'a', 'e', 'Q']), null);
+});

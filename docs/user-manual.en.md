@@ -181,6 +181,8 @@ The Edit Palette can set regular, double, final, start repeat, and end repeat ba
 
 A key signature is chosen as it sounds. Transposing parts get the key they read: with concert C major a clarinet in B flat shows two sharps, a horn in F one.
 
+Guitar and tenor are written under a treble clef with an 8 below, so they sound an octave below a plain treble clef. Double bass and electric bass sound an octave below their notes.
+
 ## Beams
 
 Eighths and shorter notes are beamed in the groups MuseScore uses for the meter, for example 3+2 in 5/8. A file that brings its own beams keeps them; one without any gets these groups when it opens. An edit regroups only the beats whose rhythm it changes, so changing a pitch never touches a beam.
