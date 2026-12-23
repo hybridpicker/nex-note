@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 and 11 closed PG20 and PG21; `main` is at iteration 10. Next: PG10 with PG17 and PG18 (layout pass), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at iteration 10. Next: PG10 with PG17 (layout pass), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -101,7 +101,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG15 | The PDF collects empty bars into one rest across a change of meter and swallows the new meter: `mu13-bar-rests` prints "2" for bars 4 and 5 and never shows 3/4. The screen draws both bars. OSMD does the same with the untouched file | engraver; `autoGenerateMultipleRestMeasuresFromRestMeasures` | picture, page report. **Fixed:** Empty bars are no longer collected (`src/render-bridge/osmd/engraving-rules.ts`) | fixed |
 | PG16 | The last bar of j1 is drawn with a repeat sign the file does not have (`light-heavy` only). The untouched file shows it too, and the page checks did not notice: they need a check for barlines | engraver | picture, file. **Fixed:** Gone with OSMD 3.0.0. A page check for barlines is still missing (PG19) | fixed |
 | PG17 | A chord symbol between two notes is put above its neighbour when the bar is narrow (j1 bar 4: C7 over Gm7), and tempo words stand under the number instead of beside it | engraver; layout pass | picture | open |
-| PG18 | System and page breaks set by the user are never drawn: the rules `NewSystemAtXMLNewSystemAttribute` and `NewPageAtXMLNewPageAttribute` are off, and the projected XML marks the breaks of our own plan as well | own loss | code | open |
+| PG18 | System and page breaks set by the user are never drawn: the rules `NewSystemAtXMLNewSystemAttribute` and `NewPageAtXMLNewPageAttribute` are off, and the projected XML marks the breaks of our own plan as well | own loss | code | fixed: only the breaks of the user and the file reach the engraver, on screen and in print; the engraver's own break before a coda, one bar early, is taken out (`keepBreaksOfXml`). In continuous view a page break begins a system, in one line there is none; `e2e/system-breaks.spec.ts` |
 | PG19 | The page checks do not look at barlines, and in j5 the string number 2 touches a beam | page report | page report | open |
 | PG20 | Since OSMD 3.0.0 a grace note is drawn inside the group of its main note, and the app took the head of one for the head of the other: a click on a note with a grace note selected the grace note, and at 200 % a click with the preview on A5 entered nothing | own code; mapping of drawn notes | browser test | fixed: heads in the group of another note no longer count (`findNoteheadCandidates`); `e2e/grace-note-selection.spec.ts` |
 | PG21 | Chrome on Linux opens a new browser tab with `Ctrl+T`, and the page never sees the key (key listener on the page: no event, one more tab). So staff text had no working key in the web surface there, and R6 of `e2e/reference-tasks.spec.ts` failed on all three layouts | browser; keys | browser test | fixed: `Alt+Shift+X` staff text and `Alt+Shift+S` system text beside MuseScore's keys; R6 types the second key on Linux only |
@@ -283,6 +283,7 @@ One line per change the owner may want to revert.
 - Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 - A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
+- Breaks stored in a file are now drawn, so older scores with breaks can look different (PG18).
 - The engraver is OSMD 3.0.0, and pages break at A4 in print (PG12, PG13).
 - New scores for guitar and tenor have a treble clef with an 8 below, and double and electric bass sound an octave below their notes (MU15).
 - An insert or a new meter that would put a tuplet across a barline is refused with a message (MU8).
@@ -302,6 +303,7 @@ Test, old assertion, new assertion, reason.
 - `test/score-architecture.test.ts` "applyDocumentCommands can fit a part to a transposing instrument…": expected a clarinet with chromatic 2, which was MU14; now -2.
 - `test/guitar-tab-semantics.test.ts` "Guitar Pro 1-3-0 controls…" and `e2e/app.spec.ts` "visible guitar TAB controls…": the notation staff of a new guitar score holds C4 under an octave clef, not C5 under a plain one (MU15).
 - `test/render-bridge.test.ts` "engravedXml keeps the metronome mark…": the mark stays, where the old test wanted it removed (PG1).
+- `test/layout-render-xml.test.ts` and `test/perf-document-index.test.ts`: the projection no longer writes the breaks of our own plan; new tests ask for exactly the breaks of the user (PG18).
 - `test/support/reference-tasks.ts`: R2 expects `G7b9` as a chord symbol, not as words (MU1).
 - `e2e/inline-chord-visibility.spec.ts`: the page shows `F♯m7♭5`, not `F#m7b5` (PG7), and `B♭7♯11` is stored as a chord, not as words (MU1).
 - `test/new-score.test.ts` "combined notation and TAB staves…": the staff details now also state the open strings (MU15).
@@ -324,3 +326,4 @@ Test, old assertion, new assertion, reason.
 | 9 | 2026-12-23 | PG1, PG4–PG9, PG11–PG16 | OSMD 3.0.0, one pass before the engraver for screen and print, A4 pages | Page report 157 → 1, all 20 triptychs; `test/engraved-xml.test.ts`, `test/opening-tempo.test.ts`; 2,356 unit tests; browser suites on Linux 286 of 298 passed. Of the 12 failures six expected the old chord text, two pass alone on the Mac, three are PG21 (open) and one was PG20 (iteration 10). `ipad:sync` and `ipad:doctor` pass; no run on a real iPad | this commit |
 | 10 | 2026-12-23 | PG20 | Heads of grace notes and main notes told apart | Grace tests 3 of 3 on the Mac, 2,356 unit tests on Linux | this commit |
 | 11 | 2026-12-23 | PG21 | Second keys for staff and system text | R6 on three layouts and the new test in `e2e/entry-popover.spec.ts` on Linux and on the Mac; 2,356 unit tests | this commit |
+| 12 | 2026-12-23 | PG18 | System and page breaks are drawn | Triptychs of j1 and pg9 break where MuseScore does; page report still 1 finding (j5). 2,358 unit tests. The browser suites on Linux ran on the state before `keepBreaksOfXml`: three tests of `e2e/snap-ghost-debug.spec.ts` ran out of time under load and pass alone on the idle machine with the final state | this commit |

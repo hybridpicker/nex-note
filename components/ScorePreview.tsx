@@ -7,7 +7,7 @@ import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-disp
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { collectRenderedNotes } from '@/src/render-bridge/osmd/note-selection';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, applyPrintPageRules, PRINT_PAGE_WIDTH } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, applyPrintPageRules, keepBreaksOfXml, PRINT_PAGE_WIDTH } from '@/src/render-bridge/osmd/engraving-rules';
 import { drawNestedTupletBrackets, hasNestedTuplets, nestedTupletRenderXml } from '@/src/render-bridge/osmd/nested-tuplets';
 import { installOsmdGlyphBoundsCache } from '@/src/render-bridge/osmd/glyph-bounds-cache';
 
@@ -54,7 +54,9 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
         applyEngravingRules(osmd);
         applyPrintPageRules(osmd);
         publishEngraver('print', osmd, container);
-        await osmd.load(engravedXml(nestedTupletRenderXml(xml, core)));
+        const drawnXml = engravedXml(nestedTupletRenderXml(xml, core));
+        await osmd.load(drawnXml);
+        keepBreaksOfXml(osmd, drawnXml);
         if (cancelled) return;
         if (hasNestedTuplets(core)) {
           osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;

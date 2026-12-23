@@ -6,7 +6,7 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, keepBreaksOfXml } from '@/src/render-bridge/osmd/engraving-rules';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
 import { afterNextPaint, inputMetricsEnabled, recordInputMetric, markInputStart, markInputFeedback, markInputCommitted, markInputPainted } from '@/src/score-input/input-metrics';
@@ -12518,7 +12518,9 @@ export default function ScoreEditor({
     const osmd = initializeOsmd(OpenSheetMusicDisplay, candidateXml);
     if (!osmd) return null;
     const loadStarted = performance.now();
-    await osmd.load(nestedTupletRenderXml(candidateXml, coreDocument));
+    const drawnXml = nestedTupletRenderXml(candidateXml, coreDocument);
+    await osmd.load(drawnXml);
+    keepBreaksOfXml(osmd, drawnXml);
     if (hasNestedTuplets(coreDocument)) {
       osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;
       osmd.EngravingRules.TupletsBracketedUseXMLValue = true;

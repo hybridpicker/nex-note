@@ -149,13 +149,10 @@ function oracleProjectOsmdLayoutXml(xml: string, document: ScoreDocumentModel, b
     for (const measure of canonical) {
       const plan = plans.get(measure.id);
       const element = sourceMeasures.find(candidate => Number(candidate.getAttribute('number')) === (measure.sourceMeasureNumber ?? measure.measureNumber));
-      if (!plan || !element) continue;
+      if (plan?.staffSpacing == null || !element) continue;
       const prints = Array.from(element.childNodes).filter(node => node.nodeType === 1 && node.nodeName === 'print') as typeof element[];
-      for (const print of prints) { print.removeAttribute('new-system'); print.removeAttribute('new-page'); }
       const print = prints[0] ?? parsed.createElement('print');
       if (!prints.length) element.insertBefore(print, element.firstChild);
-      if (plan.breakBefore) print.setAttribute('new-system', 'yes');
-      if (plan.pageBreakBefore) print.setAttribute('new-page', 'yes');
       if (plan.staffSpacing != null) {
         const layouts = Array.from(print.getElementsByTagName('staff-layout'));
         const layout = layouts.find(candidate => !candidate.hasAttribute('number')) ?? parsed.createElement('staff-layout');
