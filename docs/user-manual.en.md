@@ -102,6 +102,7 @@ Turn note input on with the toolbar button or `N`.
 | Rests | `0` enters a rest with the active duration (in note input also `R` before the first note). Outside note input, `0` starts note input at the selected note and writes the rest over it; nothing is pushed later. |
 | Longer values over existing notes | A value longer than the note at the cursor overwrites the music that follows in the bar. A note that is cut leaves a rest; a tuplet that is reached is removed as a whole. |
 | Repeat last input | In note input, `R` repeats the last entered note. |
+| Context menu and rectangle | A right click (or `Shift+F10`) opens the commands for the selection at the pointer; on a note of a larger selection it is about all of it. `Shift` and a drag over the paper select the notes in a rectangle. |
 | Repeat selection | Outside note input, `R` repeats the selection directly after itself, over the music that follows, and selects the copy (MuseScore's Repeat selection). |
 | Voices | Toolbar or `Cmd/Ctrl+Alt/Option+1...4`. |
 | Insert/overwrite | `I` switches entry behavior. Paste always overwrites the music after the paste position, as in MuseScore; it never pushes notes into the next bar. |

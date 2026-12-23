@@ -13083,8 +13083,65 @@ export default function ScoreEditor({
   }, [processPointerMove]);
 
   // Pointer handler — convert DOM click to OSMD note
+  // Shift and a drag over the empty paper draw a rectangle, as in MuseScore: what lies in it is selected.
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // The press selects a bar first and renders the app anew: the drag must outlive that.
+  const marqueeActionsRef = useRef({ applyMeasureSelection, onNoteClick });
+  marqueeActionsRef.current = { applyMeasureSelection, onNoteClick };
+  const stopMarqueeRef = useRef<() => void>(() => {});
+  const beginMarquee = useCallback((event: globalThis.PointerEvent) => {
+    const container = containerRef.current;
+    const target = event.target as Element | null;
+    if (event.button !== 0 || !event.shiftKey || event.metaKey || event.ctrlKey || event.pointerType === 'touch' || !container || !viewportRef.current?.contains(target)
+      || target?.closest('button, a, input, select, textarea, [role="button"], [role="dialog"]')) return;
+    const at = (moved: globalThis.PointerEvent) => { const rect = container.getBoundingClientRect(); return { x: moved.clientX - rect.left, y: moved.clientY - rect.top }; };
+    const from = at(event);
+    let box: { left: number; top: number; width: number; height: number } | null = null;
+    const onMove = (moved: globalThis.PointerEvent) => {
+      const to = at(moved);
+      if (!box && Math.hypot(to.x - from.x, to.y - from.y) < 8) return;
+      moved.preventDefault();
+      moved.stopImmediatePropagation();
+      box = { left: Math.min(from.x, to.x), top: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) };
+      setMarquee(box);
+    };
+    const onUp = (released: globalThis.PointerEvent) => {
+      stop();
+      if (!box) return;
+      released.stopImmediatePropagation();
+      const { left, top, width, height } = box;
+      const inside = renderedNotesRef.current.filter(({ domCenter, note }) => (
+        !note.isRest && domCenter.x >= left && domCenter.x <= left + width && domCenter.y >= top && domCenter.y <= top + height
+      )).map((entry) => entry.note);
+      marqueeActionsRef.current.applyMeasureSelection([], null);
+      marqueeActionsRef.current.onNoteClick(inside[0] ?? null, inside.length > 1 ? { selectionNotes: inside } : undefined);
+    };
+    const onCancel = () => stop();
+    stopMarqueeRef.current();
+    const stop = () => {
+      setMarquee(null);
+      window.removeEventListener('pointermove', onMove, { capture: true });
+      window.removeEventListener('pointerup', onUp, { capture: true });
+      window.removeEventListener('pointercancel', onCancel);
+      stopMarqueeRef.current = () => {};
+    };
+    stopMarqueeRef.current = stop;
+    window.addEventListener('pointermove', onMove, { capture: true });
+    window.addEventListener('pointerup', onUp, { capture: true });
+    window.addEventListener('pointercancel', onCancel);
+  }, []);
+  useEffect(() => () => stopMarqueeRef.current(), []);
+
   const handlePointerDown = useCallback((e: PointerEvent) => {
     if (pencilOnlyInput && e.pointerType === 'touch') return;
+    if (!noteInputMode) beginMarquee(e);
+    // A right press on a note of a larger selection leaves it alone: the menu that follows is about all of it.
+    if (e.button === 2 && selectedNotes.length > 1 && containerRef.current) {
+      const box = containerRef.current.getBoundingClientRect();
+      const reach = 9 * Math.max(zoomPercentRef.current / 100, 0.5);
+      const ids = new Set(selectedNotes.map((note) => note.coreEntityId));
+      if (renderedNotesRef.current.some((entry) => ids.has(entry.coreEntityId) && Math.hypot(entry.domCenter.x - (e.clientX - box.left), entry.domCenter.y - (e.clientY - box.top)) < reach)) return;
+    }
     const osmd = osmdRef.current;
     const container = containerRef.current;
     if (!osmd?.GraphicSheet || !container) {
@@ -17271,6 +17328,7 @@ export default function ScoreEditor({
                     }}
                   />
                 )}
+                {marquee && <div data-testid="selection-rectangle" className="absolute border border-nex-accent bg-indigo-500/10" style={{ ...marquee, left: marquee.left + overlayLayerOffset.x, top: marquee.top + overlayLayerOffset.y }} />}
                 {measureLayoutOverlays.map((overlay) => {
                   const staffIndex = staffIndexForMeasureId(coreDocument, overlay.measureId);
                   const visibleRect = visibleMeasureRectForStaff(overlay, staffDetailsByMeasureRef.current, coreDocument);

@@ -8,7 +8,7 @@ import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/
 import { resolveKeyboardHistoryShortcut } from '@/src/score-input/keyboard-resolver';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import { resolveWorkspaceShortcut } from '@/lib/workspace-shortcuts';
-import { use, useState, useCallback, useEffect, useLayoutEffect, useRef, startTransition, useMemo, useDeferredValue, type ReactNode } from 'react';
+import { use, useState, useCallback, useEffect, useLayoutEffect, useRef, startTransition, useMemo, useDeferredValue, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { flushSync } from 'react-dom';
 import ProviderSelector from '@/components/ProviderSelector';
@@ -101,6 +101,7 @@ import {
 import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
 import { BEAM_MODES } from './BeamGlyph';
+import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { NOTE_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { createRandomId } from '@/lib/random-id';
@@ -235,9 +236,9 @@ const COMMAND_CENTER_ARTICULATION_ACTIONS: Array<{
   shortcut: string;
 }> = [
   { id: 'articulation-staccato', titleKey: 'command.articulation.staccato.title', articulation: 'staccato', shortcut: 'Shift S' },
-  { id: 'articulation-accent', titleKey: 'command.articulation.accent.title', articulation: 'accent', shortcut: 'Shift .' },
-  { id: 'articulation-marcato', titleKey: 'command.articulation.marcato.title', articulation: 'strong-accent', shortcut: 'Shift 6' },
-  { id: 'articulation-tenuto', titleKey: 'command.articulation.tenuto.title', articulation: 'tenuto', shortcut: 'Shift -' },
+  { id: 'articulation-accent', titleKey: 'command.articulation.accent.title', articulation: 'accent', shortcut: 'Shift V' },
+  { id: 'articulation-marcato', titleKey: 'command.articulation.marcato.title', articulation: 'strong-accent', shortcut: 'Shift O' },
+  { id: 'articulation-tenuto', titleKey: 'command.articulation.tenuto.title', articulation: 'tenuto', shortcut: 'Shift N' },
 ];
 
 const COMMAND_CENTER_DYNAMIC_ACTIONS: Array<{
@@ -805,6 +806,7 @@ export default function Home({ searchParams }: HomeProps) {
   // One part of the score, looked at and printed alone; the music is that of the score.
   const [viewedPartId, setViewedPartId] = useState('');
   const [printAllParts, setPrintAllParts] = useState(false);
+  const [contextMenuAt, setContextMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [bugReportDialogOpen, setBugReportDialogOpen] = useState(false);
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
   const [transposeMode, setTransposeMode] = useState<DragTransposeMode>('chromatic');
@@ -1410,9 +1412,10 @@ export default function Home({ searchParams }: HomeProps) {
   }, [applyCommands, clearSelection, coreDocument]);
 
   const handleDeleteSelection = useCallback(() => {
-    if (clearSelectedMeasures()) return;
+    // As with the Delete key: bars are cleared only where bars are selected, not around selected notes.
+    if (!selectedNote && selectedNotes.length === 0 && clearSelectedMeasures()) return;
     deleteSelectedNote();
-  }, [clearSelectedMeasures, deleteSelectedNote]);
+  }, [clearSelectedMeasures, deleteSelectedNote, selectedNote, selectedNotes.length]);
 
   const selectedBarlineMeasureNumber = selectedMeasureNumbers[selectedMeasureNumbers.length - 1] ?? null;
   const setBarlineAtSelection = useCallback((barline: BarlineKind) => {
@@ -1645,6 +1648,13 @@ export default function Home({ searchParams }: HomeProps) {
         e.stopPropagation();
         recordBugReportEvent('commands', 'redo');
         redo();
+        return;
+      }
+      if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && xml && !isTypingField) {
+        e.preventDefault();
+        const box = document.querySelector('[data-testid="score-viewport"]')?.getBoundingClientRect();
+        const caret = document.querySelector('[data-testid="note-input-caret"], [data-selected-note="true"]')?.getBoundingClientRect();
+        if (box) setContextMenuAt(caret ? { x: caret.right, y: caret.bottom } : { x: box.left + box.width / 3, y: box.top + box.height / 3 });
         return;
       }
       if (e.key === ' ' && !ownsSpaceKey(target, listUsedWithMouseRef.current)) {
@@ -4993,6 +5003,28 @@ export default function Home({ searchParams }: HomeProps) {
     xml,
   ]);
 
+  // Right click: the press has selected what is under the pointer, or left a larger selection around it alone.
+  const handleScoreContextMenu = useCallback((event: ReactMouseEvent) => {
+    if ((event.target as Element | null)?.closest('input, select, textarea, [contenteditable="true"]')) return;
+    event.preventDefault();
+    setContextMenuAt({ x: event.clientX, y: event.clientY });
+  }, []);
+  const contextMenuGroups = useMemo<ContextMenuItem[][]>(() => {
+    if (!contextMenuAt) return [];
+    const byId = new Map(commandCenterActions.map((action) => [action.id, action]));
+    const hasNote = Boolean(selectedNote && !selectedNote.isRest);
+    return [
+      ['cut-selection', 'copy-selection', 'paste-selection', 'duplicate-selection', 'delete-selection'],
+      hasNote ? ['articulation-staccato', 'articulation-accent', 'articulation-tenuto', 'note-mark-trill-mark', 'toggle-tie', 'toggle-slur'] : [],
+      hasNote && ['eighth', '16th', '32nd', '64th'].includes(selectedNote?.durationType ?? '') ? ['beam-join', 'beam-break'] : [],
+      selectedNote ? ['focus-chord-symbol', ...(['lyrics', 'dynamic', 'staffText', 'tempo', 'rehearsal'] as const).map((kind) => `inline-entry-${kind}`)] : [],
+      ['structure-insert-measure-after', 'structure-delete-measure', 'structure-system-break'],
+    ].map((ids) => ids.flatMap((id) => {
+      const action = byId.get(id);
+      return action ? [{ id, label: id.startsWith('inline-entry-') ? `${t(`entry.label.${id.slice(13) as 'chord'}`)}…` : action.title, shortcut: action.shortcut, disabled: action.disabled, onRun: () => { void action.onRun(); } }] : [];
+    }));
+  }, [commandCenterActions, contextMenuAt, selectedNote, t]);
+
   const fileMenuItems = useMemo<FileMenuItem[]>(() => {
     const hasScore = Boolean(xml);
     const scoreRequired = t('command.disabled.scoreRequired');
@@ -5480,6 +5512,9 @@ export default function Home({ searchParams }: HomeProps) {
         onSubmitQuery={handleCommandCenterQuerySubmit}
       />
       {appDialog}
+      {contextMenuAt && (
+        <ContextMenu groups={contextMenuGroups} x={contextMenuAt.x} y={contextMenuAt.y} label={t('contextMenu.label')} onClose={() => setContextMenuAt(null)} />
+      )}
       {pageSetupOpen && coreDocument && (
         <PageSetupDialog
           setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
@@ -6075,7 +6110,10 @@ export default function Home({ searchParams }: HomeProps) {
                       />
                     </LeftNotationSidebar>
                     <div className="flex-1 overflow-auto p-6 bg-nex-score-bg">
-                      {renderScoreEditor()}
+                      {/* `contents`: the wrapper only listens and takes no part in the layout. */}
+                      <div className="contents" onContextMenu={handleScoreContextMenu}>
+                        {renderScoreEditor()}
+                      </div>
                     </div>
                     <IpadSelectionActions
                       selectedNote={selectedNote}

@@ -43,6 +43,7 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'contextMenu.label': 'Actions for the selection',
   'partView.label': 'Score or part',
   'partView.score': 'Full score',
   'partView.show': 'Show part: {name}',
@@ -774,6 +775,7 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'contextMenu.label': 'Befehle für die Auswahl',
   'partView.label': 'Partitur oder Stimme',
   'partView.score': 'Partitur',
   'partView.show': 'Stimme zeigen: {name}',
@@ -1239,6 +1241,7 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'contextMenu.label': 'Actions pour la sélection',
   'partView.label': 'Partition ou partie',
   'partView.score': 'Partition complète',
   'partView.show': 'Afficher la partie : {name}',
@@ -1650,6 +1653,7 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'contextMenu.label': 'Acciones para la selección',
   'partView.label': 'Partitura o parte',
   'partView.score': 'Partitura completa',
   'partView.show': 'Mostrar la parte: {name}',
@@ -2061,6 +2065,7 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'contextMenu.label': '所选内容的操作',
   'partView.label': '总谱或分谱',
   'partView.score': '总谱',
   'partView.show': '显示分谱：{name}',
