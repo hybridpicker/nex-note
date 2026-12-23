@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Next: MU4 and MU8, then PG12, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14. Next: MU8 and MU15, then PG12, then PG13 (printing).
 
 ## Gates
 
@@ -61,7 +61,7 @@ diagnosis. Evidence labels:
 | MU1 | Chord alterations are lost on import: `C7♭9`, `D7♯9` and `E♭7♯11` become `C7`, `D7` and `E♭7`. The import does not read `<degree>`; the export can already write it (`splitHarmonySuffixDegrees`) | script: 3 `<degree>` in, 0 out; code. **Fixed:** `src/musicxml-adapter/chord-symbol.ts` reads and writes `<degree>`; the page draws the alterations now (their ♭ and ♯ are PG7) | fixed |
 | MU2 | A chord symbol that stands between two notes moves to the start of its bar. MuseScore writes it with `<offset>`, and `directionTimestamp` in `src/musicxml-adapter/import/import-musicxml.ts` ignores that. Example: a dotted half with `Gm7` on beat 1 and `C7` on beat 3 shows both on beat 1. The rule is decided by D5; "files saved by earlier nex-note versions (cursor plus equal offset) keep their direction position" in `test/direction-staff-roundtrip.test.ts` has to stay green | script, on a file MuseScore exported. **Fixed:** D5: position is cursor plus `<offset>`; files of older versions, where every offset repeats the cursor, are recognised and open as before | fixed |
 | MU3 | Changing the pitch of one note rewrites the beams of its voice in that bar. Eighths beamed in pairs by hand in 4/4 become groups of four; the 3+2 and 3+2+2 groups MuseScore writes in 5/8 and 7/8 disappear altogether. `rebuildDefaultBeams` counts pitch as a change of rhythm | script. **Fixed:** `src/score-core/beaming.ts`: an edit regroups only the beats whose rhythm it changed; pitch does not count | fixed |
-| MU4 | A key change writes the same key signature into every part. In a score with B♭ clarinet and horn in F, a change to concert C major leaves both without accidentals; right is two sharps and one sharp. `case 'setKey'` in `src/score-core/commands/core-command-executor.ts` | script | open |
+| MU4 | A key change writes the same key signature into every part. In a score with B♭ clarinet and horn in F, a change to concert C major leaves both without accidentals; right is two sharps and one sharp. `case 'setKey'` in `src/score-core/commands/core-command-executor.ts` | script. **Fixed:** The key is chosen as it sounds and every part gets the key it reads (`src/score-core/part-key.ts`), as with the key palette of MuseScore; Inspector, `K` field and assistant use the same command. A key past seven accidentals is respelled. The inverse of a key change names the right bar | fixed |
 | MU5 | `C7sus4` leaves the app as `<kind text="7sus4">other</kind>` instead of `suspended-fourth`, and the page shows `C` | script, picture. **Fixed:** `suspended-fourth` with degree 7 | fixed |
 | MU6 | Changing one note strips bold and italic from every tempo and staff text of the score: the export writes `<words>` without its attributes | script. **Fixed:** A direction is written back as it was read as long as it says the same; a changed word keeps its style | fixed |
 | MU7 | `<multiple-rest>` is neither imported nor exported | doc (matrix T7). **Fixed:** `multiMeasureRest` keeps the number of bars; a note typed into one of them shortens it | fixed |
@@ -71,6 +71,8 @@ diagnosis. Evidence labels:
 | MU11 | MuseScore writes a later tempo as text with a note glyph from its music font (`Più mosso`, glyph, `= 184`) and `<sound tempo>`. The import keeps `Più mosso` and drops the rest | script (j2, MuseScore export). **Fixed:** The glyph text becomes the metronome mark it stands for (accepted difference in the music report, j2 from MuseScore) | fixed |
 | MU12 | After an edit a whole-bar rest without `<type>` is written with one, in every bar of the score | script (j4, mu7, MuseScore exports). **Fixed:** `measureRest` says whether the rest came with a type | fixed |
 | MU13 | A whole-bar rest in 5/4, 7/8 or 9/8 was split into several rests after any edit, and `measure="yes"` was lost everywhere. Found while fixing MU12; corpus score `mu13-bar-rests`. **Fixed:** one rest in every meter, also when a rest is typed over it | script, 12 meter and type cases | fixed |
+| MU14 | New scores wrote transposing instruments upside down: a clarinet or trumpet in B flat sounded a tone above its notes, a horn in F a fifth, an alto saxophone a sixth, in playback and in the exported MusicXML. The part also got the concert key. Giving a part to such an instrument (assistant) did the same and changed its sound. Found while fixing MU4. **Fixed:** the right transposition and key; a part given to another instrument keeps its sound; files of versions up to 0.1.1 are recognised by name and value and open right | code, `test/part-key.test.ts` | fixed |
+| MU15 | Instruments that sound an octave below their notes do not in new scores: double bass and electric bass have no octave transposition, guitar and tenor no octave clef. The guitar has its own convention for tablature (`guitarWrittenToSoundingPitch`), so notes, TAB, playback and export have to be settled together | code | open |
 
 ### PG: the page
 
@@ -272,6 +274,7 @@ One line per change the owner may want to revert.
 - Opened files are still never overwritten; Save writes a file only after Save As has chosen it.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 - A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
+- Setting a key names the sounding key; a clarinet in B flat then shows two sharps more (MU4). Scores made by versions up to 0.1.1 with clarinet, trumpet, horn or alto saxophone play lower than before, which is where these instruments sound (MU14).
 - A rest typed over a whole-bar rest leaves that rest as it is, in every meter (MU13).
 
 ## Assertion changes
@@ -284,6 +287,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/app.spec.ts` "assistant workflow…": the Save button of the preset form is looked up beside its field. On this machine the AI connection card shows a second Save button; the test failed on the unchanged commit too.
 - `e2e/notation-tools.spec.ts` "Electron menu history routes…": the word is entered in one step instead of five keys; under load Chrome split it into two undo steps (2 of 3 runs failed). The assertions are the same.
 - `test/score-roundtrip-golden.test.ts` "exports common chord-symbol suffixes…": expected `Bb7#11` as `<words>`, which was the loss of MU1. Now expects `dominant` with degree 11 raised, and no words.
+- `test/score-architecture.test.ts` "applyDocumentCommands can fit a part to a transposing instrument…": expected a clarinet with chromatic 2, which was MU14; now -2.
 - `scripts/page-report/music-facts.mjs`: beams are not compared when the source file has none, since the default groups are added on purpose (PG2).
 
 ## Iteration log
@@ -295,3 +299,4 @@ Test, old assertion, new assertion, reason.
 | 3 | 2026-12-23 | LW4, LW5, LW6, LW7 | One leave check for close, open, new, part and quit; score files through the native dialog; project folder in the File menu; trash. Committed with iteration 2 | Safety specs 14 of 14 in browser and Electron, unit tests, build | this commit |
 | 4 | 2026-12-23 | Iteration 0 | Page corpus, triptychs, page report, music report, baseline. `lib/engraver-handle.ts` publishes the engraver's model for the checks | `test/page-checks.test.ts`; reports above. New rows MU9 to MU12, PG13, PG14 | this commit |
 | 5 | 2026-12-23 | MU1, MU2, MU3, MU5, MU6, MU7, MU9 to MU13, PG2, PG3 | The adapter keeps what it reads: chord degrees, offsets, tempo units, text styles, ending texts, collected and whole-bar rests. Beams belong to the document. One commit: the rows share the import, the export and the beam module | Music report 268 to 6 differences (one accepted case); page report 250 to 157 findings, beams 81 to 0; `npm test` 2,329 pass; 200 fresh fuzzer sequences (seeds 41001, 52001, 63001, 74001); build | this commit |
+| 6 | 2026-12-23 | MU4, MU14 | Keys and instruments of transposing parts. One commit: both rest on the same interval | `test/part-key.test.ts` (6); `npm test` 2,335 pass; 1,200 fresh fuzzer sequences (seed 81001); build | this commit |

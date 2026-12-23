@@ -1190,6 +1190,26 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
   });
 }
 
+/** Versions up to 0.1.1 wrote these instruments upside down: a clarinet that sounds above its notes. */
+const UPSIDE_DOWN: Record<string, { wrong: string; chromatic: number; diatonic: number }> = {
+  'Clarinet in Bb': { wrong: '1 2', chromatic: -2, diatonic: -1 },
+  'Trumpet in Bb': { wrong: '1 2', chromatic: -2, diatonic: -1 },
+  'Horn in F': { wrong: '4 7', chromatic: -7, diatonic: -4 },
+  'Alto Saxophone in Eb': { wrong: '6 9', chromatic: -9, diatonic: -5 },
+  'Alto Sax in Eb': { wrong: '6 9', chromatic: -9, diatonic: -5 },
+};
+
+function readTransposition(transpose: XmlElement | undefined, names: string[]) {
+  if (!transpose) return {};
+  const read = (tag: string) => transpose.getElementsByTagName(tag)[0]?.textContent?.trim();
+  const repair = names.map((name) => UPSIDE_DOWN[name]).find((entry) => entry?.wrong === `${read('diatonic')} ${read('chromatic')}`);
+  return {
+    chromaticTranspose: repair?.chromatic ?? (parseIntSafe(read('chromatic'), 0) || undefined),
+    diatonicTranspose: repair?.diatonic ?? (parseIntSafe(read('diatonic'), 0) || undefined),
+    transposeOctaveChange: parseIntSafe(read('octave-change'), 0) || undefined,
+  };
+}
+
 function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[] {
   const scoreParts = Array.from(doc.getElementsByTagName('score-part'));
   const parts = Array.from(doc.getElementsByTagName('part'));
@@ -1199,15 +1219,14 @@ function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[
     const sourcePartId = part.getAttribute('id') ?? 'P?';
     const scorePart = scoreParts.find((entry) => entry.getAttribute('id') === sourcePartId);
     const transpose = part.getElementsByTagName('transpose')[0];
+    const names = ['part-name', 'instrument-name'].map((tag) => scorePart?.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '');
     return {
       id: makeId('part', sourcePartId),
       sourcePartId,
       name: scorePart?.getElementsByTagName('part-name')[0]?.textContent ?? sourcePartId,
       abbreviation: scorePart?.getElementsByTagName('part-abbreviation')[0]?.textContent ?? undefined,
       instrumentName: scorePart?.getElementsByTagName('instrument-name')[0]?.textContent ?? undefined,
-      chromaticTranspose: transpose ? parseIntSafe(transpose.getElementsByTagName('chromatic')[0]?.textContent, 0) || undefined : undefined,
-      diatonicTranspose: transpose ? parseIntSafe(transpose.getElementsByTagName('diatonic')[0]?.textContent, 0) || undefined : undefined,
-      transposeOctaveChange: transpose ? parseIntSafe(transpose.getElementsByTagName('octave-change')[0]?.textContent, 0) || undefined : undefined,
+      ...readTransposition(transpose, names),
       staves: buildStaffs(part, collectors, offsetsRepeatCursor),
     };
   });

@@ -1,3 +1,4 @@
+import { concertKey } from '@/src/score-core/part-key';
 import type { ScoreCommand } from '@/lib/score-commands';
 import type { MeasureAttributes, PartNode, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import type { BarlineKind } from '@/lib/note-editor';
@@ -159,10 +160,13 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       }) : null;
     }
     case 'setKey': {
-      const matches = findMeasures(document, 1);
-      const values = matches.map(({ part, staffIndex, measure }) => getEffectiveAttributes(part, staffIndex, measure.measureNumber)?.keyFifths ?? 0);
+      const targetMeasure = command.measureNumber ?? 1;
+      const matches = findMeasures(document, targetMeasure);
+      // A new key change cannot be taken back by naming another key: that would leave one behind.
+      if (targetMeasure > 1 && matches.some(({ measure }) => !measure.attributes.some((attribute) => attribute.keyFifths != null))) return null;
+      const values = matches.map(({ part, staffIndex, measure }) => concertKey(getEffectiveAttributes(part, staffIndex, measure.measureNumber)?.keyFifths ?? 0, part));
       if (!hasUniformValue(values)) return null;
-      return stripEnvelopeMeta({ type: 'setKey', fifths: values[0] ?? 0 });
+      return stripEnvelopeMeta({ type: 'setKey', fifths: values[0] ?? 0, ...(command.measureNumber != null ? { measureNumber: command.measureNumber } : {}) });
     }
     case 'setTimeSignature': {
       const targetMeasure = command.measureNumber ?? 1;

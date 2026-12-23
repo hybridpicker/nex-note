@@ -2352,7 +2352,7 @@ test('applyDocumentCommands can fit a part to a transposing instrument and prese
   ]);
 
   assert.match(result.xml, /<instrument-name>Clarinet in Bb<\/instrument-name>/);
-  assert.match(result.xml, /<chromatic>2<\/chromatic>/);
+  assert.match(result.xml, /<chromatic>-2<\/chromatic>/);
   assert.match(result.xml, /<words>cantabile<\/words>/);
   assert.match(result.xml, /<technical><fingering>2<\/fingering><\/technical>/);
   assert.match(result.xml, /<ornaments><trill-mark\/><\/ornaments>/);

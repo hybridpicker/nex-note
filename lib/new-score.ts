@@ -1,3 +1,4 @@
+import { writtenKey } from '@/src/score-core/part-key';
 import { resolveMidiInstrumentSound } from './midi-instruments';
 
 export interface InstrumentDefinition {
@@ -12,6 +13,7 @@ export interface InstrumentDefinition {
     staffType: 'tab';
     staffLines: number;
   }>;
+  /** From the written to the sounding pitch, as in MusicXML: a clarinet in B flat is -2. */
   chromaticTranspose?: number;
   diatonicTranspose?: number;
 }
@@ -68,11 +70,11 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   { id: 'double-bass', name: 'Double Bass', shortName: 'Db.', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'flute', name: 'Flute', shortName: 'Fl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'oboe', name: 'Oboe', shortName: 'Ob.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'clarinet-bb', name: 'Clarinet in Bb', shortName: 'Cl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: 2, diatonicTranspose: 1 },
+  { id: 'clarinet-bb', name: 'Clarinet in Bb', shortName: 'Cl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
   { id: 'bassoon', name: 'Bassoon', shortName: 'Bsn.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'sax-alto-eb', name: 'Alto Saxophone in Eb', shortName: 'A. Sax.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: 9, diatonicTranspose: 6 },
-  { id: 'trumpet-bb', name: 'Trumpet in Bb', shortName: 'Tpt.', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: 2, diatonicTranspose: 1 },
-  { id: 'horn-f', name: 'Horn in F', shortName: 'Hn.', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: 7, diatonicTranspose: 4 },
+  { id: 'sax-alto-eb', name: 'Alto Saxophone in Eb', shortName: 'A. Sax.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -9, diatonicTranspose: -5 },
+  { id: 'trumpet-bb', name: 'Trumpet in Bb', shortName: 'Tpt.', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
+  { id: 'horn-f', name: 'Horn in F', shortName: 'Hn.', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -7, diatonicTranspose: -4 },
   { id: 'trombone', name: 'Trombone', shortName: 'Tbn.', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'tuba', name: 'Tuba', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'soprano', name: 'Soprano', shortName: 'S.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
@@ -324,7 +326,7 @@ function buildMeasureXml(params: {
     ? [
       '<attributes>',
       `<divisions>${divisions}</divisions>`,
-      `<key><fifths>${key.fifths}</fifths><mode>${key.mode}</mode></key>`,
+      `<key><fifths>${writtenKey(key.fifths, instrument)}</fifths><mode>${key.mode}</mode></key>`,
       `<time><beats>${timeBeats}</beats><beat-type>${timeBeatType}</beat-type></time>`,
       instrument.staves > 1 ? `<staves>${instrument.staves}</staves>` : '',
       ...(instrument.staffDetails ?? []).map((details) => [

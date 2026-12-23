@@ -1,3 +1,4 @@
+import { documentConcertKey } from '@/src/score-core/part-key';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { askProvider, type AIResponse } from '@/lib/ai-providers';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
@@ -293,20 +294,6 @@ function normalizeSignedSemitoneDistance(fromPitchClass: number, toPitchClass: n
   return upward > 6 ? upward - 12 : upward;
 }
 
-function getDocumentKeyFifths(coreDocument: ScoreDocumentModel | null) {
-  if (!coreDocument) return 0;
-  for (const part of coreDocument.score.parts) {
-    for (const staff of part.staves) {
-      const orderedMeasures = [...staff.measures].sort((a, b) => a.measureNumber - b.measureNumber);
-      for (const measure of orderedMeasures) {
-        const fifths = measure.attributes.find((attribute) => typeof attribute.keyFifths === 'number')?.keyFifths;
-        if (typeof fifths === 'number') return fifths;
-      }
-    }
-  }
-  return 0;
-}
-
 function expandKeyOnlyTransposeIntent(message: string, generatedCommands: unknown[], coreDocument: ScoreDocumentModel | null): unknown[] {
   if (!isTransposeIntent(message)) return generatedCommands;
 
@@ -326,7 +313,7 @@ function expandKeyOnlyTransposeIntent(message: string, generatedCommands: unknow
   ));
   if (!keyCommand || typeof keyCommand.fifths !== 'number') return generatedCommands;
 
-  const currentKeyFifths = getDocumentKeyFifths(coreDocument);
+  const currentKeyFifths = documentConcertKey(coreDocument);
   const semitones = normalizeSignedSemitoneDistance(
     keyFifthsToPitchClass(currentKeyFifths),
     keyFifthsToPitchClass(keyCommand.fifths),

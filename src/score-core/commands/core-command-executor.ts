@@ -1,3 +1,4 @@
+import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
 import { noteTypeToDivisions } from '@/lib/note-editor';
@@ -1355,8 +1356,8 @@ function ensureMeasure(
   return null;
 }
 
-function getMeasureKeyFifths(document: ScoreDocumentModel, measureNumber: number, staffIndex: number) {
-  for (const part of document.score.parts) {
+function getMeasureKeyFifths(document: ScoreDocumentModel, measureNumber: number, staffIndex: number, ofPart?: ScoreDocumentModel['score']['parts'][number]) {
+  for (const part of ofPart ? [ofPart] : document.score.parts) {
     const staff = part.staves.find((entry) => entry.staffIndex === staffIndex);
     if (!staff) continue;
     const measures = [...staff.measures]
@@ -1518,6 +1519,7 @@ function analysisTypeLabel(type?: string) {
 
 type InstrumentProfile = {
   instrumentName: string;
+  /** From the written to the sounding pitch, as in MusicXML. The range is what sounds. */
   chromaticTranspose?: number;
   diatonicTranspose?: number;
   minMidi: number;
@@ -1528,9 +1530,9 @@ const INSTRUMENT_PROFILES: Record<string, InstrumentProfile> = {
   voice: { instrumentName: 'Voice', minMidi: 55, maxMidi: 79 },
   flute: { instrumentName: 'Flute', minMidi: 60, maxMidi: 96 },
   violin: { instrumentName: 'Violin', minMidi: 55, maxMidi: 103 },
-  'clarinet-bb': { instrumentName: 'Clarinet in Bb', chromaticTranspose: 2, diatonicTranspose: 1, minMidi: 50, maxMidi: 91 },
-  'trumpet-bb': { instrumentName: 'Trumpet in Bb', chromaticTranspose: 2, diatonicTranspose: 1, minMidi: 54, maxMidi: 82 },
-  'alto-sax-eb': { instrumentName: 'Alto Sax in Eb', chromaticTranspose: 9, diatonicTranspose: 6, minMidi: 49, maxMidi: 81 },
+  'clarinet-bb': { instrumentName: 'Clarinet in Bb', chromaticTranspose: -2, diatonicTranspose: -1, minMidi: 50, maxMidi: 91 },
+  'trumpet-bb': { instrumentName: 'Trumpet in Bb', chromaticTranspose: -2, diatonicTranspose: -1, minMidi: 54, maxMidi: 82 },
+  'alto-sax-eb': { instrumentName: 'Alto Sax in Eb', chromaticTranspose: -9, diatonicTranspose: -5, minMidi: 49, maxMidi: 81 },
   cello: { instrumentName: 'Cello', minMidi: 36, maxMidi: 76 },
 };
 
@@ -4189,17 +4191,16 @@ export function executeCoreCommands(
         // From the given bar on (MusicXML: attributes hold until the next change); bar 1 by default.
         applyToMatchingMeasures(nextDocument, command.measureNumber ?? 1, ({ partIndex, staffIndex, measureIndex }) => {
           const attributes = ensureMeasureAttributes(nextDocument, partIndex, staffIndex, measureIndex);
-          attributes.keyFifths = command.fifths;
+          attributes.keyFifths = writtenKey(command.fifths, nextDocument.score.parts[partIndex]!);
         });
         break;
       case 'transposeDocumentChromatic': {
         nextDocument.score.parts.forEach((part) => {
           part.staves.forEach((staff) => {
             staff.measures.forEach((measure) => {
-              const measureKeyFifths = getMeasureKeyFifths(nextDocument, measure.measureNumber, staff.staffIndex);
-              const preferFlats = batchTargetKeyFifths != null
-                ? batchTargetKeyFifths < 0
-                : (measureKeyFifths ?? 0) < 0;
+              const preferFlats = (batchTargetKeyFifths != null
+                ? writtenKey(batchTargetKeyFifths, part)
+                : getMeasureKeyFifths(nextDocument, measure.measureNumber, staff.staffIndex, part) ?? 0) < 0;
               measure.voices.forEach((voice) => {
                 voice.events.forEach((event) => {
                   if (event.kind !== 'note') return;
@@ -4383,15 +4384,37 @@ export function executeCoreCommands(
         if (!profile) break;
         nextDocument.score.parts.forEach((part) => {
           if (command.partId && part.sourcePartId !== command.partId) return;
+          const before = { ...part };
+          const from = partTransposition(part);
           part.instrumentName = profile.instrumentName;
           part.chromaticTranspose = profile.chromaticTranspose;
           part.diatonicTranspose = profile.diatonicTranspose;
+          part.transposeOctaveChange = undefined;
+          // The music keeps its sound, so it is written anew for the instrument.
+          const to = partTransposition(part);
+          const semitones = from.chromatic - to.chromatic;
+          const steps = from.diatonic - to.diatonic;
           part.staves.forEach((staff) => {
             staff.measures.forEach((measure) => {
+              if (semitones || steps) {
+                measure.attributes.forEach((attribute) => {
+                  if (attribute.keyFifths != null) attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, before), part);
+                });
+                const preferFlats = (getMeasureKeyFifths(nextDocument, measure.measureNumber, staff.staffIndex, part) ?? 0) < 0;
+                measure.directions.forEach((direction) => {
+                  if (direction.kind === 'harmony') direction.value = transposeHarmonyValue(direction.value, semitones, preferFlats);
+                });
+              }
               measure.voices.forEach((voice) => {
                 voice.events.forEach((event) => {
                   if (event.kind !== 'note') return;
-                  let midi = noteToMidi(event.pitch.step, event.pitch.alter, event.pitch.octave);
+                  if (semitones || steps) {
+                    event.pitch = transposePitchByInterval(event.pitch, steps, semitones);
+                    event.writtenAccidental = undefined;
+                    event.accidentalCautionary = undefined;
+                    event.accidentalEnclosure = undefined;
+                  }
+                  let midi = noteToMidi(event.pitch.step, event.pitch.alter, event.pitch.octave) + to.chromatic;
                   while (midi < profile.minMidi) {
                     event.pitch.octave += 1;
                     midi += 12;

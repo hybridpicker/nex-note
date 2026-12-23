@@ -1,3 +1,4 @@
+import { documentConcertKey } from '@/src/score-core/part-key';
 import type { EditorSelection } from '@/hooks/useNoteEditor';
 import type { AiSessionContext } from '@/lib/prompts';
 import type { DocumentState } from '@/src/score-core/commands/apply-document-commands';
@@ -1959,7 +1960,7 @@ export function buildSimpleMelodyDraftResponse(message: string, documentState: D
   const character = detectSimpleMelodyCharacter(message);
   const seed = hashTextSeed(`${message}|${keyFifths}|${time.beats}/${time.beatType}|${staffIndex}`);
   const commands: ParsedIntentJson['commands'] = [
-    { type: 'setKey', fifths: keyFifths },
+    { type: 'setKey', fifths: documentConcertKey(documentState.coreDocument) },
     { type: 'setTimeSignature', beats: time.beats, beatType: time.beatType, measureNumber: 1 },
   ];
 
