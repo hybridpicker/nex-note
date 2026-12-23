@@ -6,7 +6,7 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, keepBreaksOfXml } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, drawBarlinesOfScore, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
 import { afterNextPaint, inputMetricsEnabled, recordInputMetric, markInputStart, markInputFeedback, markInputCommitted, markInputPainted } from '@/src/score-input/input-metrics';
@@ -12521,6 +12521,7 @@ export default function ScoreEditor({
     const drawnXml = nestedTupletRenderXml(candidateXml, coreDocument);
     await osmd.load(drawnXml);
     keepBreaksOfXml(osmd, drawnXml);
+    leaveRhythmToTheStaff(osmd);
     if (hasNestedTuplets(coreDocument)) {
       osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;
       osmd.EngravingRules.TupletsBracketedUseXMLValue = true;
@@ -14430,7 +14431,8 @@ export default function ScoreEditor({
           throw new Error(`Score render container was not ready after ${OSMD_LAYOUT_READY_TIMEOUT_MS}ms (${describeRenderableContainerSize(container, viewport)}).`);
         }
 
-        const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay');
+        const { OpenSheetMusicDisplay, MusicSystemBuilder } = await import('opensheetmusicdisplay');
+        drawBarlinesOfScore(MusicSystemBuilder);
         if (cancelled || !containerRef.current) return;
 
         const layoutStarted = performance.now();

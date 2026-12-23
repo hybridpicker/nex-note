@@ -101,6 +101,12 @@ export function comparePage(expected, drawn, { beams = null } = {}) {
     ...lost('mark', missing(expected.noteMarks, drawn.noteMarks, byBar)),
     ...lost('lyric', missing(expected.lyrics, texts)),
   ];
+  report.barlines = [
+    ...lost('no barline', missing(expected.barlines, drawn.barlines, byBar)),
+    ...lost('extra barline', missing(drawn.barlines, expected.barlines, byBar)),
+    ...lost('no ending', missing(expected.endings, drawn.endings, byBar)),
+    ...lost('extra ending', missing(drawn.endings, expected.endings, byBar)),
+  ];
   const count = (items) => { const counts = {}; items.forEach((item) => { counts[item.staff] = (counts[item.staff] ?? 0) + 1; }); return counts; };
   const dynamicsDrawn = count(drawn.dynamics);
   for (const [staff, wanted] of Object.entries(count(expected.dynamics))) {
@@ -148,7 +154,8 @@ export function comparePage(expected, drawn, { beams = null } = {}) {
   letters.forEach((a, index) => letters.slice(index + 1).forEach((b) => { if (overlap(a, b)) report.overlaps.push(`"${a.value}" on "${b.value}"`); }));
   const wedgeBoxes = drawn.wedges.flatMap((wedge) => wedge.segments.map((part) => ({ page: part.page, x: part.x, y: part.y, w: part.end - part.x, h: Math.max(4, part.bottom - part.y) })));
   for (const label of letters) {
-    for (const box of drawn.boxes) if (overlap(label, box, 2)) report.overlaps.push(`"${label.value}" on a ${box.kind}`);
+    const touches = (box) => !box.points?.length || box.points.some(([x, y]) => x > label.x + 1 && x < label.x + label.w - 1 && y > label.y + 1 && y < label.y + label.h - 1);
+    for (const box of drawn.boxes) if (overlap(label, box, 2) && touches(box)) report.overlaps.push(`"${label.value}" on a ${box.kind}`);
     for (const box of wedgeBoxes) if (overlap(label, box, 2)) report.overlaps.push(`"${label.value}" on a hairpin`);
     for (const curve of drawn.curves) {
       if (curve.page === label.page && curve.points.some(([x, y]) => x > label.x + 1 && x < label.x + label.w - 1 && y > label.y + 1 && y < label.y + label.h - 1)) report.overlaps.push(`"${label.value}" on a ${curve.kind}`);
@@ -159,6 +166,7 @@ export function comparePage(expected, drawn, { beams = null } = {}) {
   }
 
   report.spelling = drawn.chords.filter((chord) => /[A-G]b|b\d|#/.test(chord.value)).map((chord) => `chord symbol "${chord.value}" at ${where(chord)} has letters for its accidentals`);
+  report.spelling.push(...texts.filter((entry) => /(^| in )[A-G][b#]( |$)/.test(entry.value)).map((entry) => `"${entry.value}" has letters for its accidentals`));
 
   report.placement = [];
   const left = [...drawnChords];
@@ -194,7 +202,7 @@ export function checkPrint(expectedReport, printReport, layout) {
   const split = (value) => value.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).map((word) => ({ value: word }));
   const cut = missing(layout.texts.flatMap(split), layout.pages.flat().flatMap(split));
   if (cut.length) findings.push(`${cut.length} words are cut off: ${cut.slice(0, 6).map((word) => word.value).join(' ')}`);
-  for (const kind of ['missing', 'lines']) {
+  for (const kind of ['missing', 'lines', 'barlines']) {
     findings.push(...missing((printReport[kind] ?? []).map((value) => ({ value })), (expectedReport[kind] ?? []).map((value) => ({ value }))).map((item) => `only in the PDF: ${item.value}`));
   }
   layout.systems.forEach((system, index) => {

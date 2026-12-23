@@ -15,7 +15,7 @@ ${direction('<octave-shift type="down" number="1"/>')}${direction('<pedal type="
 ${note('C', 1, 1, '<beam number="1">begin</beam><notations><slur type="start" number="1"/><articulations><accent/></articulations></notations>', '<lyric><text>La</text></lyric>')}
 ${note('D', 1, 1, '<beam number="1">end</beam>')}${note('E', 1, 2)}${note('F', 1, 4, '<notations><slur type="stop" number="1"/></notations>')}
 ${direction('<wedge type="stop" number="1"/>')}${direction('<octave-shift type="stop" number="1"/>')}${direction('<pedal type="stop"/>')}
-<backup><duration>8</duration></backup>${note('A', 2, 8)}</measure></part></score-partwise>`;
+<backup><duration>8</duration></backup>${note('A', 2, 8)}<barline location="left"><ending number="1" type="start">1.</ending></barline><barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>`;
 
 const X = [100, 140, 180, 260];
 function clean() {
@@ -30,6 +30,7 @@ function clean() {
     slurs: [{ segments: [{ ...at, x: 100, end: 260 }] }],
     dynamics: [{ ...at, x: 60, y: 260, w: 10, h: 10 }],
     multiRests: [] as { value: string }[],
+    barlines: [{ ...at, value: 'repeat end' }], endings: [{ ...at, value: '1' }],
     signs: [] as { value: string }[], tempos: [{ ...at, value: '72' }],
     noteMarks: [{ ...at, value: 'accent' }],
     chords: [{ ...at, value: 'C7(♭9)', x: 100, y: 120, w: 30, h: 10 }],
@@ -37,7 +38,7 @@ function clean() {
     systems: [{ page: 0, x: 60, y: 150, w: 260, h: 100, firstBar: 1, lastBar: 1 }],
     bars: [{ bar: 0, staff: 0, system: 0, x: 60, end: 310 }],
     texts: [text('Calm', 60, 60), text('A', 60, 90), text('C7(♭9)', 100, 120), text('La', 100, 300)],
-    boxes: [{ kind: 'notehead', page: 0, x: 100, y: 180, w: 11, h: 10 }],
+    boxes: [{ kind: 'notehead', page: 0, x: 100, y: 180, w: 11, h: 10 }] as { kind: string; page: number; x: number; y: number; w: number; h: number; points?: number[][] }[],
     curves: [] as { kind: string; page: number; points: number[][] }[],
   };
 }
@@ -52,6 +53,12 @@ const findings = (plant: (drawn: Drawn) => void) => {
 
 test('a clean page gives no finding', () => {
   assert.deepEqual(findings(() => {}), {});
+});
+
+test('a text above a slanted beam is clear of it, though it is inside the box around the beam', () => {
+  const beam = { kind: 'beam', page: 0, x: 95, y: 295, w: 60, h: 40, points: [[95, 335], [125, 318], [155, 295]] };
+  assert.deepEqual(findings((drawn) => { drawn.boxes.push(beam); }), {});
+  assert.match(findings((drawn) => { drawn.boxes.push({ ...beam, points: [[95, 335], [110, 305], [155, 295]] }); }).overlaps!.join(), /"La" on a beam/);
 });
 
 const planted: [string, string, RegExp, (drawn: Drawn) => void][] = [
@@ -77,6 +84,10 @@ const planted: [string, string, RegExp, (drawn: Drawn) => void][] = [
   ['a hairpin on a dynamic', 'overlaps', /hairpin on a dynamic/, (drawn) => { drawn.dynamics[0].x = 95; }],
   ['a slur through a syllable', 'overlaps', /"La" on a slur/, (drawn) => { drawn.curves.push({ kind: 'slur', page: 0, points: [[110, 305]] }); }],
   ['letters for accidentals', 'spelling', /letters for its accidentals/, (drawn) => { drawn.chords[0].value = 'C7b9'; }],
+  ['letters in the name of an instrument', 'spelling', /"Clarinet in Bb" has letters/, (drawn) => { drawn.texts.push({ value: 'Clarinet in Bb', page: 0, x: 10, y: 10, w: 30, h: 10 }); }],
+  ['another barline', 'barlines', /no barline "repeat end" .*\nextra barline "double"/, (drawn) => { drawn.barlines[0].value = 'double'; }],
+  ['a barline the score does not have', 'barlines', /extra barline "double"/, (drawn) => { drawn.barlines.push({ ...drawn.barlines[0], value: 'double' }); }],
+  ['a lost ending', 'barlines', /no ending "1"/, (drawn) => { drawn.endings = []; }],
   ['a chord symbol on another beat', 'placement', /stands \d+ spaces from its beat/, (drawn) => { drawn.chords[0].x = 180; }],
   ['a bar number inside a system', 'placement', /bar numbers inside: 3/, (drawn) => { drawn.barNumbers.push({ value: '3', system: 0 }); }],
 ];

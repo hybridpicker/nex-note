@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Next: PG19, MU18, then PG10 with PG17 (layout pass); see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Next: MU18, then PG24, PG10 with PG17 (layout pass); see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
 
 ## Gates
 
@@ -103,9 +103,12 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG16 | The last bar of j1 is drawn with a repeat sign the file does not have (`light-heavy` only). The untouched file shows it too, and the page checks did not notice: they need a check for barlines | engraver | picture, file. **Fixed:** Gone with OSMD 3.0.0. A page check for barlines is still missing (PG19) | fixed |
 | PG17 | A chord symbol between two notes is put above its neighbour when the bar is narrow (j1 bar 4: C7 over Gm7), and tempo words stand under the number instead of beside it | engraver; layout pass | picture | open |
 | PG18 | System and page breaks set by the user are never drawn: the rules `NewSystemAtXMLNewSystemAttribute` and `NewPageAtXMLNewPageAttribute` are off, and the projected XML marks the breaks of our own plan as well | own loss | code | fixed: only the breaks of the user and the file reach the engraver, on screen and in print; the engraver's own break before a coda, one bar early, is taken out (`keepBreaksOfXml`). In continuous view a page break begins a system, in one line there is none; `e2e/system-breaks.spec.ts` |
-| PG19 | The page checks do not look at barlines, and in j5 the string number 2 touches a beam | page report | page report | open |
+| PG19 | The page checks do not look at barlines, and in j5 the string number 2 touches a beam | page report | page report. **Fixed:** The report compares barlines, repeats and endings with the file (three planted defects), and measures a slanted beam by its outline: the string number stands clear of it. It found double barlines before each key change (j2, j4) that no file asks for: the engraver's habit, switched off (`drawBarlinesOfScore`). Page report: 0 findings over 20 scores | fixed |
 | PG20 | Since OSMD 3.0.0 a grace note is drawn inside the group of its main note, and the app took the head of one for the head of the other: a click on a note with a grace note selected the grace note, and at 200 % a click with the preview on A5 entered nothing | own code; mapping of drawn notes | browser test | fixed: heads in the group of another note no longer count (`findNoteheadCandidates`); `e2e/grace-note-selection.spec.ts` |
 | PG21 | Chrome on Linux opens a new browser tab with `Ctrl+T`, and the page never sees the key (key listener on the page: no event, one more tab). So staff text had no working key in the web surface there, and R6 of `e2e/reference-tasks.spec.ts` failed on all three layouts | browser; keys | browser test | fixed: `Alt+Shift+X` staff text and `Alt+Shift+S` system text beside MuseScore's keys; R6 types the second key on Linux only |
+| PG22 | Tablature under a staff showed beams over its eighths but no stems for the longer notes (j5). **Fixed:** the staff above has the rhythm, as in MuseScore's common tablature style; tablature on its own keeps its beams (`leaveRhythmToTheStaff`) | own choice of rule | picture | fixed |
+| PG23 | Instrument names were printed with a letter, "Clarinet in Bb" (j4). **Fixed:** the page shows ♭ and ♯, the document keeps the name (`instrumentNameOnPage`), with a page check | own loss | picture | fixed |
+| PG24 | "rit." that the file puts below the staff in italics is drawn above it and bold (j2 bar 23): the engraver takes the word for a tempo mark | engraver | picture | open |
 
 ### WF: missing steps
 
@@ -291,6 +294,7 @@ One line per change the owner may want to revert.
 - Previews in the library are drawn for scores under 96 KB, as before; larger ones, which are complete now, show an empty frame.
 - A file without any beams gets the default beam groups when it is opened, and saving writes them (PG2).
 - Playback right after opening or an edit uses the app's own rendering, and MuseScore's from the next start on; ornaments can sound slightly different between the two (WF11).
+- No double barline before a key change unless the score has one; no beams in tablature under a staff (PG19, PG22).
 - The start screen has no header of the editor any more; settings are at the bottom left, and there is a lead sheet template (DS1).
 - Breaks stored in a file are now drawn, so older scores with breaks can look different (PG18).
 - The engraver is OSMD 3.0.0, and pages break at A4 in print (PG12, PG13).
@@ -341,3 +345,4 @@ Test, old assertion, new assertion, reason.
 | 14 | 2026-12-23 | WF9 | Space plays after lists, sliders and number fields | New browser test failed before and passes after; 2,360 unit tests; browser suites on Linux with two failures that the state before has too (WF10) | `b15bfe1` |
 | 15 | 2026-12-23 | WF11, MU19 | Play starts without waiting for MuseScore; chord symbols sound without it | 2,365 unit tests; `e2e/app.spec.ts`, `e2e/notation-tools.spec.ts` and `e2e/playback-sync.spec.ts` 131 of 133, one of the two failures passes alone, the other is WF12. Every check ran on the Mac: the Linux machine was not reachable | this commit |
 | 16 | 2026-12-23 | WF10, WF13 | The save message waits for a page that is busy; documents alone do not rebuild the Developer App | Safety spec 10 of 10 in the browser; unit tests; Ctrl+wheel and 100 KB cases 24 of 24 under load | this commit |
+| 17 | 2026-12-23 | PG19, PG22, PG23 | Barlines in the page report, and what it found | Page report 4 → 0 findings; triptychs of j1, j2, j4 and j5 looked at; unit tests | this commit |

@@ -162,11 +162,27 @@ function writeChordsOut(doc: Document) {
   }
 }
 
+/** "Clarinet in Bb" and "Eb Horn" with the sign, as MuseScore prints them. The document keeps its letters. */
+export function instrumentNameOnPage(name: string) {
+  return name.replace(/(^|\s|\()([A-G])([b#])(?=$|[\s),.])/g, (_, before: string, step: string, sign: string) => `${before}${step}${sign === 'b' ? '♭' : '♯'}`);
+}
+
+function writeInstrumentNamesOut(doc: Document) {
+  for (const tag of ['part-name', 'part-abbreviation']) {
+    for (const element of Array.from(doc.getElementsByTagName(tag))) {
+      const name = element.textContent ?? '';
+      const shown = instrumentNameOnPage(name);
+      if (shown !== name) element.textContent = shown;
+    }
+  }
+}
+
 export function engravedXml(xml: string) {
   try {
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     dropWhatCannotBeDrawn(doc);
     writeChordsOut(doc);
+    writeInstrumentNamesOut(doc);
     for (const part of Array.from(doc.getElementsByTagName('part'))) {
       let before: MeasureContent | null = null;
       for (const measure of childrenOf(part)) {

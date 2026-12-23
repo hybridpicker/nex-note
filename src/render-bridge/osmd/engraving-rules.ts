@@ -1,4 +1,4 @@
-import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import type { MusicSystemBuilder, OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
@@ -27,6 +27,25 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay) {
 export function keepBreaksOfXml(osmd: OpenSheetMusicDisplay, xml: string) {
   const broken = barsWithSystemBreak(xml);
   osmd.Sheet?.SourceMeasures.forEach((measure, index) => { measure.printNewSystemXml = broken.has(index); });
+}
+
+/**
+ * Tablature under a staff of the same instrument shows no beams: that staff has the rhythm, and beams
+ * without the stems of the longer notes would tell half of it. Tablature on its own keeps them. To be
+ * called between `load` and `render`.
+ */
+export function leaveRhythmToTheStaff(osmd: OpenSheetMusicDisplay) {
+  osmd.EngravingRules.TabBeamsRendered = !osmd.Sheet?.Instruments.some((instrument) => (
+    instrument.Staves.some((staff) => staff.isTab) && instrument.Staves.some((staff) => !staff.isTab)
+  ));
+}
+
+/**
+ * The engraver draws a double barline before every change of key. The page shows the barlines of the
+ * score, as MuseScore does; a double one there is the user's to set.
+ */
+export function drawBarlinesOfScore(builder: typeof MusicSystemBuilder) {
+  Object.assign(builder.prototype, { nextMeasureHasKeyInstructionChange: () => false });
 }
 
 /** The bars, counted from 0, that begin a new system in the XML. A text scan: this runs with every drawing. */

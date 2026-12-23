@@ -181,7 +181,7 @@ try {
 
 const ordered = Object.fromEntries(jobs.map((job) => [job.name, report[job.name]]));
 writeFileSync(path.join(out, 'report.json'), `${JSON.stringify(ordered, null, 2)}\n`);
-const kinds = ['missing', 'beams', 'lines', 'stems', 'overlaps', 'spelling', 'placement', 'print'];
+const kinds = ['missing', 'barlines', 'beams', 'lines', 'stems', 'overlaps', 'spelling', 'placement', 'print'];
 const totals = Object.fromEntries(kinds.map((kind) => [kind, 0]));
 console.log(['score'.padEnd(26), ...kinds.map((kind) => kind.padStart(9))].join(''));
 for (const [name, entry] of Object.entries(ordered)) {

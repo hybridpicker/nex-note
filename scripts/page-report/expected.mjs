@@ -41,7 +41,7 @@ function chordName(harmony) {
 
 export function readExpected(xml) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
-  const items = { tempos: [], words: [], marks: [], chords: [], dynamics: [], wedges: [], ottavas: [], pedals: [], slurs: [], signs: [], multiRests: [], noteMarks: [], lyrics: [], notes: [], bars: [], beams: [] };
+  const items = { tempos: [], words: [], marks: [], chords: [], dynamics: [], wedges: [], ottavas: [], pedals: [], slurs: [], signs: [], multiRests: [], noteMarks: [], lyrics: [], notes: [], bars: [], barlines: [], endings: [], beams: [] };
   let firstStaff = 0;
   const parts = children(doc.documentElement, 'part');
   parts.forEach((part, partIndex) => {
@@ -67,6 +67,14 @@ export function readExpected(xml) {
           }
         } else if (item.tagName === 'backup') cursor -= quarters(text(item, 'duration'));
         else if (item.tagName === 'forward') cursor += quarters(text(item, 'duration'));
+        else if (item.tagName === 'barline' && partIndex === 0) {
+          const repeat = child(item, 'repeat')?.getAttribute('direction');
+          const style = { 'light-light': 'double', 'light-heavy': 'final' }[text(item, 'bar-style')];
+          const value = repeat ? `repeat ${repeat === 'forward' ? 'start' : 'end'}` : style;
+          if (value) items.barlines.push({ value, bar, staff: 0 });
+          const ending = child(item, 'ending');
+          if (ending?.getAttribute('type') === 'start') items.endings.push({ value: (text(ending) || ending.getAttribute('number')).replace(/[.\s]+$/, ''), bar, staff: 0 });
+        }
         else if (item.tagName === 'harmony') {
           const name = chordName(item);
           if (name) items.chords.push({ value: name, bar, staff: firstStaff + Number(text(item, 'staff') || 1) - 1, time: barStart + cursor + quarters(text(item, 'offset')) });

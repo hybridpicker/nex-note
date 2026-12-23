@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { chordOnPage, engravedXml } from '../src/render-bridge/osmd/engraved-xml.ts';
+import { chordOnPage, engravedXml, instrumentNameOnPage } from '../src/render-bridge/osmd/engraved-xml.ts';
+import { leaveRhythmToTheStaff } from '../src/render-bridge/osmd/engraving-rules.ts';
 
 Object.assign(globalThis, { DOMParser, XMLSerializer });
 
@@ -72,4 +73,21 @@ test('chord symbols are written out as the page shows them', () => {
   assert.equal(chord('D', 0, 'minor', null), 'Dm');
   assert.equal(chord('B', -1, 'major', '', '<bass><bass-step>E</bass-step><bass-alter>-1</bass-alter></bass>'), 'B♭/E♭');
   assert.equal(chord('C', 0, 'none', 'N.C.'), 'N.C.');
+});
+
+test('the key of an instrument is written with its sign, other names stay', () => {
+  for (const [name, shown] of [['Clarinet in Bb', 'Clarinet in B♭'], ['Bb Trumpet 1', 'B♭ Trumpet 1'], ['Alto Sax (Eb)', 'Alto Sax (E♭)'], ['F# Pipe', 'F♯ Pipe'], ['Horn in F', 'Horn in F'], ['Abt Vogler', 'Abt Vogler'], ['Glockenspiel', 'Glockenspiel']]) assert.equal(instrumentNameOnPage(name), shown);
+  const xml = '<score-partwise><part-list><score-part id="P1"><part-name>Clarinet in Bb</part-name><part-abbreviation>Bb Cl.</part-abbreviation></score-part></part-list></score-partwise>';
+  assert.match(engravedXml(xml), /<part-name>Clarinet in B♭<\/part-name><part-abbreviation>B♭ Cl\.</);
+});
+
+test('tablature has beams only where no staff above it has the rhythm', () => {
+  const beams = (...instruments: boolean[][]) => {
+    const osmd = { EngravingRules: { TabBeamsRendered: true }, Sheet: { Instruments: instruments.map((tabs) => ({ Staves: tabs.map((isTab) => ({ isTab })) })) } };
+    leaveRhythmToTheStaff(osmd as never);
+    return osmd.EngravingRules.TabBeamsRendered;
+  };
+  assert.equal(beams([false, true]), false);
+  assert.equal(beams([true]), true);
+  assert.equal(beams([false], [true]), true);
 });

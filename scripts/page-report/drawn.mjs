@@ -8,7 +8,7 @@ export function readDrawn(which) {
   const { osmd, container } = handle;
   const svgs = [...container.querySelectorAll('svg')].filter((svg) => svg.querySelector('.vf-stavenote, .vf-stave, path'));
   const U = 10;
-  const drawn = { pages: svgs.length, notes: [], beams: [], wedges: [], ottavas: [], pedals: [], slurs: [], dynamics: [], signs: [], multiRests: [], tempos: [], noteMarks: [], chords: [], barNumbers: [], systems: [], bars: [], texts: [], boxes: [], curves: [] };
+  const drawn = { pages: svgs.length, notes: [], beams: [], wedges: [], ottavas: [], pedals: [], slurs: [], dynamics: [], signs: [], multiRests: [], tempos: [], noteMarks: [], chords: [], barNumbers: [], systems: [], bars: [], barlines: [], endings: [], texts: [], boxes: [], curves: [] };
   const beamIds = new Map();
   osmd.GraphicSheet.MusicPages.forEach((page, pageIndex) => {
     const origin = page.PositionAndShape.AbsolutePosition;
@@ -22,6 +22,19 @@ export function readDrawn(which) {
       const numbers = system.GraphicalMeasures.flatMap((row) => row.map((measure) => measure.MeasureNumber));
       drawn.systems.push({ ...systemBox, firstBar: Math.min(...numbers), lastBar: Math.max(...numbers) });
       system.MeasureNumberLabels.forEach((label) => drawn.barNumbers.push({ value: label.Label.text, system: index }));
+      // Barlines and endings go through the whole score: the top staff tells them all.
+      system.StaffLines[0]?.Measures.forEach((measure) => {
+        const bar = osmd.Sheet.SourceMeasures.indexOf(measure.parentSourceMeasure);
+        if (measure.isExtraGraphicalMeasure || bar < 0) return;
+        const last = bar + Math.max(1, measure.multiRestElement?.number_of_measures ?? 1) - 1;
+        const [begin, ...ends] = (measure.getVFStave?.()?.modifiers ?? []).filter((modifier) => modifier.getCategory?.() === 'barlines').map((modifier) => modifier.type);
+        if (begin === 4) drawn.barlines.push({ value: 'repeat start', bar, staff: 0 });
+        const names = { 2: ['double'], 3: ['final'], 5: ['repeat end'], 6: ['repeat end', 'repeat start'] };
+        for (const end of ends) (names[end] ?? []).forEach((value) => drawn.barlines.push({ value, bar: value === 'repeat start' ? last + 1 : last, staff: 0 }));
+        for (const modifier of measure.getVFStave?.()?.modifiers ?? []) {
+          if (modifier.getCategory?.() === 'voltas' && (modifier.volta === 2 || modifier.volta === 5)) drawn.endings.push({ value: String(modifier.number ?? '').replace(/[.\s]+$/, ''), bar, staff: 0 });
+        }
+      });
       system.StaffLines.forEach((line) => {
         const staff = line.ParentStaff.idInMusicSheet;
         const lineBox = box(line.PositionAndShape);
@@ -126,12 +139,20 @@ export function readDrawn(which) {
       drawn.texts.push({ value, ...box, y: box.y + box.h * 0.2, h: box.h * 0.6 });
     });
     svg.querySelectorAll('.vf-notehead').forEach((element) => { if (seen(element)) drawn.boxes.push({ kind: 'notehead', ...boxOf(element) }); });
-    svg.querySelectorAll('.vf-beam, .vf-beams > *').forEach((element) => { if (seen(element)) drawn.boxes.push({ kind: 'beam', ...boxOf(element) }); });
+    const matrix = (element) => inverse.multiply(element.getScreenCTM());
+    // A slanted beam fills only a strip of its box: its outline says where it is.
+    svg.querySelectorAll('.vf-beam, .vf-beams > *').forEach((element) => {
+      if (!seen(element)) return;
+      const points = [...(element.getTotalLength ? [element] : element.querySelectorAll('path, rect, polygon'))].flatMap((shape) => {
+        const total = shape.getTotalLength(); const m = matrix(shape); const count = Math.max(8, Math.ceil(total / 2));
+        return Array.from({ length: count }, (_, i) => { const p = shape.getPointAtLength((total * i) / count).matrixTransform(m); return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; });
+      });
+      drawn.boxes.push({ kind: 'beam', ...boxOf(element), points });
+    });
     svg.querySelectorAll('.vf-modifiers > *').forEach((element) => {
       if (element.tagName === 'text' || element.querySelector('text') || !seen(element)) return;
       drawn.boxes.push({ kind: 'mark', ...boxOf(element) });
     });
-    const matrix = (element) => inverse.multiply(element.getScreenCTM());
     svg.querySelectorAll('.vf-curve path, .slur path, path.slur, .vf-slur path').forEach((path) => {
       if (!path.getTotalLength) return;
       const total = path.getTotalLength(); const m = matrix(path);
