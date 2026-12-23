@@ -460,7 +460,19 @@ function isPlausibleSvgDomCenter(svgCenterDom: PointLike | null, domCenter: Poin
     && Math.abs(svgCenterDom.y - domCenter.y) <= tolerance;
 }
 
+/** A grace note is drawn inside the group of its main note, among the modifiers. */
+function graceGroupOf(element: Element | null | undefined) {
+  return element?.closest('.vf-modifiers .vf-stavenote, .vf-modifiers .vf-tabnote') ?? null;
+}
+
 function findNoteheadCandidates(svgElement: SVGGElement | null): SVGElement[] {
+  const heads = findNoteheadsInGroup(svgElement);
+  const grace = graceGroupOf(svgElement);
+  const own = heads.filter((head) => graceGroupOf(head) === grace);
+  return own.length > 0 ? own : heads;
+}
+
+function findNoteheadsInGroup(svgElement: SVGGElement | null): SVGElement[] {
   if (!svgElement) return [];
   const direct = [
     ...(svgElement.matches('.vf-notehead') ? [svgElement] : []),
@@ -527,6 +539,8 @@ function repairRenderedChordNoteheadGeometry(notes: RenderedNote[], container: H
       note.note.voiceId,
       note.note.timestampNum,
       note.note.timestampDen,
+      // A grace note has the time of its main note and is no tone of its chord.
+      graceGroupOf(note.svgElement)?.id ?? '',
     ].join(':');
     const group = chordGroups.get(key) ?? [];
     group.push(note);
