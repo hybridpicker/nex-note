@@ -3549,7 +3549,7 @@ export function useNoteEditor(
     });
   }, [commitResolvedNoteEntry, coreDocument, resolveEventTimingFromDocument, selectedNote, setIsDottedLive, setSelectedDurationLive]);
 
-  const addIntervalAbove = useCallback((interval: DiatonicIntervalNumber) => {
+  const addIntervalAbove = useCallback((interval: DiatonicIntervalNumber, below = false) => {
     const targetNote = noteInputModeRef.current
       ? (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote)
       : (selectedNoteRef.current ?? selectedNote);
@@ -3559,7 +3559,7 @@ export function useNoteEditor(
       staffIndex: targetNote.staffIndex,
       partId: targetNote.corePartId,
     });
-    const pitch = resolveDiatonicIntervalAbove(targetNote, interval, keyFifths);
+    const pitch = resolveDiatonicIntervalAbove(targetNote, interval, keyFifths, below);
     insertNote(pitch.step, pitch.octave, {
       alter: pitch.alter,
       asChord: true,
@@ -5892,7 +5892,7 @@ export function useNoteEditor(
         : (selectedNoteRef.current ?? selectedNote);
       if (currentSelectedNote && !currentSelectedNote.isRest) {
         e.preventDefault();
-        addIntervalAbove(intervalShortcut);
+        addIntervalAbove(intervalShortcut, e.shiftKey);
       }
       return;
     }

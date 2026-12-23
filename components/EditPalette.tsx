@@ -150,18 +150,18 @@ const SECTION_ICONS: { id: SectionId; titleKey: TranslationKey; icon: React.Reac
 ];
 
 const PALETTE_SHORTCUTS = {
-  copy: formatShortcutHint('Cmd/Ctrl+C'),
-  cut: formatShortcutHint('Cmd/Ctrl+X'),
-  paste: formatShortcutHint('Cmd/Ctrl+V'),
-  duplicate: formatShortcutHint('Cmd/Ctrl+D'),
+  copy: 'Cmd/Ctrl+C',
+  cut: 'Cmd/Ctrl+X',
+  paste: 'Cmd/Ctrl+V',
+  duplicate: 'Cmd/Ctrl+D',
   delete: 'Delete / Backspace',
   clearSelection: 'Escape',
-  tie: formatShortcutHint('T'),
-  slur: formatShortcutHint('S'),
+  tie: 'T',
+  slur: 'S',
 } as const;
 
 function withShortcut(label: string, shortcut: string) {
-  return `${label} (${shortcut})`;
+  return `${label} (${formatShortcutHint(shortcut)})`;
 }
 
 export default function EditPalette({

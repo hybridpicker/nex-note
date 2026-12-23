@@ -122,6 +122,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Cmd/Ctrl+Shift+H` | Chord Input Mode ein-/ausschalten | Noteneingabe |
 | `P` | QWERTY-Step-Keyboard ein-/ausblenden; aktiviert bei Bedarf zugleich die Noteneingabe | Noteneditor |
 | `Shift+A` ... `Shift+G` | Akkordton oberhalb des höchsten Tons zur zuletzt eingegebenen Note hinzufügen (wie MuseScore); der Eingabecursor bleibt auf dem nächsten Einsatz. Ohne vorherige Eingabe gilt die ausgewählte Note | Noteneingabe |
+| `Alt/Option+Shift+1` ... `9` | dasselbe Intervall unter der aktiven Note | wie `Alt/Option+1` ... `9` |
 | `Alt/Option+1` ... `9` | diatonisches Intervall (Prime bis None) über der aktiven Note als Akkordton hinzufügen; Tonart und physische Zifferntaste werden berücksichtigt | Noteneditor oder Noteneingabe, Tonhöhe ausgewählt |
 | `Cmd/Ctrl+Shift+A` ... `G` | Note explizit am Cursor einfügen | Noteneingabe |
 | `Z` `S` `X` `D` `C` `V` `G` `B` `H` `N` `J` `M` | QWERTY-Piano: `C4` bis `B4` eingeben | Noteneingabe, QWERTY-Step-Keyboard aktiv |
@@ -223,7 +224,7 @@ Bis November 2026 hing die Platzierung davon ab, ob der Zeiger links, auf oder r
 
 ## Tastatur-Presets für Umsteiger (November 2026)
 
-Im Kopfbereich neben der Sprachauswahl steht die Auswahl `Tastaturbelegung`. Sie wird pro Gerät gespeichert (`nex-note.keyboardPreset`). Ein Preset ändert nur die unten genannten Tasten der Noteneingabe; alle übrigen Tasten dieser Datei gelten weiter. Die Tooltips der Werkzeugleisten zeigen weiterhin die Nex-Note-Tasten.
+Im Kopfbereich neben der Sprachauswahl steht die Auswahl `Tastaturbelegung`. Sie wird pro Gerät gespeichert (`nex-note.keyboardPreset`). Ein Preset ändert nur die unten genannten Tasten der Noteneingabe; alle übrigen Tasten dieser Datei gelten weiter. Tooltips und Kurzbefehl-Anzeigen nennen die Taste des gewählten Presets.
 
 Technisch übersetzt ein Preset die gedrückte Taste in die Nex-Note-Taste derselben Aktion, bevor die bestehenden Handler sie sehen (`src/score-input/keyboard-preset.ts`, Test: `test/keyboard-preset.test.ts`). In Eingabefeldern und Menüs greift es nicht.
 
@@ -238,6 +239,8 @@ Technisch übersetzt ein Preset die gedrückte Taste in die Nex-Note-Taste derse
 | Ziffernblock `Enter` | Haltebogen |
 | Ziffernblock `/` `*` `-` | Akzent, Staccato, Tenuto |
 | `1` … `9` (Ziffernreihe) | Intervall darüber hinzufügen |
+| `Shift+1` … `9` | Intervall darunter hinzufügen |
+| `T` | Taktart (der Haltebogen liegt auf dem Ziffernblock) |
 | `Alt/Option+1` … `4` | Stimme 1 … 4 |
 | `H` / `Shift+H` | Crescendo- / Decrescendo-Gabel |
 
@@ -253,6 +256,9 @@ Wie oben, aber die Ziffernreihe ist das Keypad: `1` … `6` Notenwerte, `7`/`8`/
 | --- | --- |
 | Ziffernblock `1` … `8`, `Cmd/Ctrl+Option+1` … `8` | 64tel … Doppelganze (wie die Nex-Note-Ziffern) |
 | `1` … `8` (Ziffernreihe) | Intervall darüber hinzufügen |
+| `Shift+1` … `8` | Intervall darunter hinzufügen |
+| `Option/Alt+C` / `T` / `K` | Schlüssel / Taktart / Tonart |
+| `X` | Vortragsangabe (Dynamik und Gabeln) |
 | `9` | Triole |
 | `=` oder `+` / `-` / `N` | Kreuz / B / Auflösungszeichen |
 | `Shift+N` | Noteneingabe ein/aus (statt `N`) |
@@ -261,7 +267,7 @@ Wie oben, aber die Ziffernreihe ist das Keypad: `1` … `6` Notenwerte, `7`/`8`/
 | `Option/Alt+G` | Vorschlagsnote |
 | `Shift+Option/Alt+1` … `4` | Ebene (Stimme) 1 … 4 |
 
-Nicht abgebildet: Sibelius' weitere Keypad-Layouts (F7–F12), Intervalle nach unten (`Shift+Ziffer`), Finales Speedy Entry und die Meta-Tools. Im Finale-Preset entfällt `Shift+N` für Tenuto (`Shift+-` bleibt).
+Nicht abgebildet: Sibelius' weitere Keypad-Layouts (F7–F12) und Tasten für Schlüssel, Tonart, Linien, Instrumente und Text, Finales Speedy Entry und die Meta-Tools. Im Finale-Preset entfällt `Shift+N` für Tenuto (`Shift+-` bleibt).
 
 ## Aktuelle Lücken im Vergleich zu MuseScore und Finale
 

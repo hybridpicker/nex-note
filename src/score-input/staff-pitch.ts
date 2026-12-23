@@ -287,15 +287,16 @@ export function resolveKeyFifthsAtMeasure(
   return 0;
 }
 
+/** The note an interval above a pitch in the key, or below it. */
 export function resolveDiatonicIntervalAbove(
   pitch: { step: string; alter: number; octave: number },
   interval: DiatonicIntervalNumber,
   keyFifths: number,
+  below = false,
 ) {
-  const diatonicSteps = Math.max(0, Math.min(8, interval - 1));
+  const diatonicSteps = Math.max(0, Math.min(8, interval - 1)) * (below ? -1 : 1);
   if (diatonicSteps === 0) return { ...pitch };
-  const maximumIndex = diatonicPitchIndex('B', 9);
-  const targetIndex = Math.min(maximumIndex, diatonicPitchIndex(pitch.step, pitch.octave) + diatonicSteps);
+  const targetIndex = Math.max(diatonicPitchIndex('C', 0), Math.min(diatonicPitchIndex('B', 9), diatonicPitchIndex(pitch.step, pitch.octave) + diatonicSteps));
   const target = pitchFromDiatonicIndex(targetIndex);
   return {
     ...target,

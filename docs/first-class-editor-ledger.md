@@ -10,7 +10,7 @@ change.
 ## Handoff (kept current after every iteration)
 
 Iteration 5 closed all MU rows but MU4 and MU8. `test/music-survives.test.ts` holds the corpus at zero
-differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Iteration 18 closed MU18, the last MU row. Iteration 19 closed PG10, PG17 and PG24. Iteration 20 closed WF6, WF8 and MU20, iteration 21 WF5, iteration 22 WF1, iteration 23 WF4, iteration 24 WF2. Iteration 25 played job J1 by keys in the app and closed what it found (MU21, WF16, WF18). Iteration 26 closed WF19 and MU22. Next: WF3, WF17, PG25; see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. The latency table and a job in the real app are overdue, then PG13 (printing).
+differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7 MU8. The state after iteration 7 went to `main` on 2026-12-23 at the wish of the owner, with the open rows below still open. Iteration 8 closed MU15 and MU16. Iteration 9 closed PG1, PG4 to PG9 and PG11 to PG16. The page report fell from 157 findings to 1 (j5). Iterations 10 to 12 closed PG20, PG21 and PG18; `main` is at `15138a6`. Iterations 13 and 14 closed DS1 and WF9. Iteration 15 closed WF11 and MU19. Iteration 16 closed WF10 and WF13. Iteration 17 closed PG19, PG22 and PG23: the page report has no finding left. Iteration 18 closed MU18, the last MU row. Iteration 19 closed PG10, PG17 and PG24. Iteration 20 closed WF6, WF8 and MU20, iteration 21 WF5, iteration 22 WF1, iteration 23 WF4, iteration 24 WF2. Iteration 25 played job J1 by keys in the app and closed what it found (MU21, WF16, WF18). Iteration 26 closed WF19 and MU22. Iteration 27 closed SW2 to SW4 and measured the latency (below the SP rows). Next: WF17, WF3, PG25; see [night-shift-prompt.md](./night-shift-prompt.md), MU18, then WF. Then PG13 (printing).
 
 ## Gates
 
@@ -150,6 +150,16 @@ file with the app's options (engraver), and where the repair probably lies.
 | SP3 | Pointer preview p95 34 to 36 ms against 33. The stage is taken one frame after the preview is visible: settle first whether the code or the measurement is late | doc | open |
 | SP4 | On very large scores a second click made while the drawing of the first is on its way is dropped (reason `drawing-pending`); from MU8 | doc | open |
 
+Measured on 2026-12-24 (production build after iteration 26, MacBook, load 3 to 4, 20 samples, median / p95 in ms; 4,096 notes not run):
+
+| Notes | Edit visible | Command | Projection | OSMD load | Render | Preview | Typed note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 32 | 62 / 66 | - | - | - | - | 26 / 34 | 14 / 20 |
+| 512 | 145 / 186 | 16 / 20 | 10 / 21 | 14 / 31 | 35 / 42 | 28 / 35 | 26 / 30 |
+| 2,048 | 482 / 540 | 55 / 59 | 48 / 61 | 52 / 60 | 138 / 155 | 31 / 35 | 72 / 77 |
+
+The edits are faster than on 2026-11-11 (p95 314 and 1,234 at 512 and 2,048) but still over the budget of gate 4.
+
 ### SW: people who come from MuseScore, Sibelius or Finale
 
 Added on 2026-12-22 at the owner's request. Selected like `WF` rows, after those that J1 to J5 need.
@@ -160,9 +170,10 @@ editing behaviour. Every reference key is read in the maker's own documentation 
 | ID | Finding | Evidence | Status |
 | --- | --- | --- | --- |
 | SW1 | There is no preset called MuseScore: the default is only "close to MuseScore", and nobody has compared it key by key with the MuseScore 4 defaults. Do that; then either name the default after it or add a preset for the differences | code | open |
-| SW2 | The Sibelius preset lacks the keypad layouts behind F7 to F12, intervals below (`Shift`+digit) and all keys with Cmd/Ctrl (`translateSibelius` returns early), so the program's own keys for text, lyrics, chord symbols, expression, clef, key, time signature, lines and instruments do nothing or do something else | code, doc (keyboard-shortcuts.md) | open |
-| SW3 | The Finale preset covers part of Simple Entry; Speedy Entry and the keys for articulations, expressions, clef, key and time signature are missing | code, doc (keyboard-shortcuts.md) | open |
-| SW4 | Tooltips, Command Center and the shortcut overview show Nex Note's keys whichever preset is active | doc (keyboard-shortcuts.md); not run | open |
+| SW2 | The Sibelius preset lacks the keypad layouts behind F7 to F12, intervals below (`Shift`+digit) and all keys with Cmd/Ctrl (`translateSibelius` returns early), so the program's own keys for text, lyrics, chord symbols, expression, clef, key, time signature, lines and instruments do nothing or do something else | code, doc (keyboard-shortcuts.md). **Fixed:** `Shift`+1 to 9 adds the interval below and `T` opens the time signature, as a [library guide to Sibelius](https://libguides.library.nd.edu/notation/sibelius-shortcuts) lists them; the rest is SW9 | fixed |
+| SW3 | The Finale preset covers part of Simple Entry; Speedy Entry and the keys for articulations, expressions, clef, key and time signature are missing | code, doc (keyboard-shortcuts.md). **Fixed:** intervals below, clef, time and key signature (`Alt+C`, `T`, `K`) and expression (`X`), from the [Finale 2012 manual](https://usermanuals.finalemusic.com/Finale2012Win/Content/Finale/Simple_Entry2.htm) and the [Finale blog](https://www.finalemusic.com/blog/finale-quick-tips-keeping-it-simple/); the rest is SW9 | fixed |
+| SW4 | Tooltips, Command Center and the shortcut overview show Nex Note's keys whichever preset is active | doc (keyboard-shortcuts.md); not run. **Fixed:** tooltips, menus and Command Center name the key of the active preset and change with it. Some fixed texts ("Insert rest (R or 0)") still name ours | fixed |
+| SW9 | Rest of SW2 and SW3: Sibelius' keypad layouts behind F7 to F12 and its keys for text, clef, key signature, lines and instruments; Finale's Speedy Entry and articulation keys. No page of the makers could be read for the Sibelius keys on 2026-12-24; do not add them from memory | code | open |
 | SW5 | The choice is a small select in the header. Ask on first start "Which program do you come from?", with a way to skip it, and keep it changeable in the settings | code | open |
 | SW6 | Functions are hard to find under the names people know. The Command Center finds an action by the MuseScore, Sibelius and Finale term too, in every language, and shows its key in the active preset | not checked | open |
 | SW7 | Single keys cannot be reassigned (K9 of the mastery ledger). Own keys on top of a preset, with a warning for a key already in use, reset, and export and import as a file | doc (mastery ledger K9) | open |
@@ -339,6 +350,7 @@ Test, old assertion, new assertion, reason.
 - `test/note-duration-command.test.ts` "insertNoteAt leaves displaced tuplet events unsplit…": expected a tuplet that overflows its bar with a warning; the edit is refused now and nothing changes (MU8). `test/editor-fix-selection-clipboard.test.ts` "Copy after an eighth triplet…" expected a bar with its own `<divisions>`; a part has one grid now.
 - `test/core-fix-export-divisions.test.ts` allowed three sequences with overlapping voices; none is allowed now, the page corpus is included, and every event must have its own id (`test/support/round-trip.ts`, `test/edits-keep-*.test.ts`).
 - `scripts/page-report/music-facts.mjs`: beams are not compared when the source file has none, since the default groups are added on purpose (PG2).
+- `test/score-input-resolvers.test.ts` "resolveKeyboardIntervalShortcut…": Alt+Shift+digit was no key; now it adds the interval below (SW2).
 
 ## Iteration log
 
@@ -370,3 +382,4 @@ Test, old assertion, new assertion, reason.
 | 24 | 2026-12-24 | WF2 | Parts as views with a layout of their own | Unit and browser tests, PDF of the four parts of j4 looked at page by page | this commit |
 | 25 | 2026-12-24 | MU21, WF16, WF18 | Job J1 played from the empty app | `e2e/job-lead-sheet.spec.ts`: notes, chords, two verses, tempo, marks, endings and jumps equal to the fixture; unit tests | this commit |
 | 26 | 2026-12-24 | WF19, MU22 | Context menu, rectangle selection, Delete from the menu | `e2e/context-menu.spec.ts` (3); browser suites of selection and entry | this commit |
+| 27 | 2026-12-24 | SW2, SW3, SW4 | Keys of Sibelius and Finale for intervals below, clef, key, time signature and expression; shown keys follow the preset; latency measured | `test/keyboard-preset.test.ts` (3 new), `e2e/entry-popover.spec.ts` "SW2, SW3", latency run | this commit |

@@ -114,14 +114,14 @@ export default function NoteInputBar({
     >
       <div className="flex items-center" data-armed-field="value" data-armed-value={armedValue.name}>
         {!hasOwnButton && (
-          <BarButton title={t(armedValue.titleKey)} active set={`value:${armedValue.name}`} onClick={() => onDurationChange(selectedDuration)}>
+          <BarButton title={formatShortcutHint(t(armedValue.titleKey))} active set={`value:${armedValue.name}`} onClick={() => onDurationChange(selectedDuration)}>
             <NoteDurationGlyph duration={selectedDuration} className="h-[18px] w-[18px]" />
           </BarButton>
         )}
         {VALUES.map((entry) => (
           <BarButton
             key={entry.duration}
-            title={t(entry.titleKey)}
+            title={formatShortcutHint(t(entry.titleKey))}
             active={selectedDuration === entry.duration}
             set={`value:${entry.name}`}
             onClick={() => onDurationChange(entry.duration)}
@@ -131,7 +131,7 @@ export default function NoteInputBar({
         ))}
       </div>
       <div className="flex items-center" data-armed-field="dot" data-armed-value={isDotted ? 'on' : 'off'}>
-        <BarButton title={t('note.dotted')} active={isDotted} set="dot:toggle" onClick={onToggleDotted}>
+        <BarButton title={formatShortcutHint(t('note.dotted'))} active={isDotted} set="dot:toggle" onClick={onToggleDotted}>
           <span className="text-base leading-none">•</span>
         </BarButton>
       </div>

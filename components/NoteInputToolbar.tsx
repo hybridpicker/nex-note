@@ -515,9 +515,10 @@ export default function NoteInputToolbar({
     () => QWERTY_PIANO_KEYS.filter((entry) => entry.row === 'upper'),
     [],
   );
-  const noteSectionShortcutTitle = useMemo(() => {
+  // Named anew on every render: another keyboard preset gives other keys.
+  const noteSectionShortcutTitle = (() => {
     const durationLines = DURATIONS.map((duration) => (
-      `${stripShortcutSuffix(t(duration.titleKey))}: ${DURATION_SHORTCUTS[duration.key]}`
+      `${stripShortcutSuffix(t(duration.titleKey))}: ${formatShortcutHint(DURATION_SHORTCUTS[duration.key])}`
     ));
     const accidentalLines = ACCIDENTALS.map((accidental) => (
       `${accidental.title}: ${formatShortcutHint(ACCIDENTAL_SHORTCUTS[accidental.value])}`
@@ -526,15 +527,15 @@ export default function NoteInputToolbar({
     return [
       'Duration shortcuts (only when Note Input is active)',
       ...durationLines,
-      `${stripShortcutSuffix(t('note.dotted'))}: .`,
+      `${stripShortcutSuffix(t('note.dotted'))}: ${formatShortcutHint('.')}`,
       '',
       'Accidental shortcuts',
       ...accidentalLines,
     ].join('\n');
-  }, [t]);
+  })();
 
   const durationTitle = (duration: (typeof DURATIONS)[number]) => [
-    `${stripShortcutSuffix(t(duration.titleKey))}: ${DURATION_SHORTCUTS[duration.key]}`,
+    `${stripShortcutSuffix(t(duration.titleKey))}: ${formatShortcutHint(DURATION_SHORTCUTS[duration.key])}`,
     '',
     noteSectionShortcutTitle,
   ].join('\n');
@@ -619,7 +620,7 @@ export default function NoteInputToolbar({
           {NOTE_ICONS[d.key]}
         </TBtn>
       ))}
-      <TBtn onClick={onToggleDotted} title={t('note.dotted')} active={isDotted}>
+      <TBtn onClick={onToggleDotted} title={formatShortcutHint(t('note.dotted'))} active={isDotted}>
         <svg width="6" height="6" viewBox="0 0 6 6" fill="currentColor" aria-hidden>
           <circle cx="3" cy="3" r="2.2" />
         </svg>
@@ -663,7 +664,7 @@ export default function NoteInputToolbar({
       <TBtn
         onClick={onToggleSlur}
         disabled={!selectedNote || isRest}
-        title={t('note.slur')}
+        title={formatShortcutHint(t('note.slur'))}
         disabledReason={pitchedSelectionDisabledReason}
       >
         <svg width="16" height="9" viewBox="0 0 18 10" fill="none" aria-hidden>

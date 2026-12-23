@@ -1346,7 +1346,7 @@ test('resolveKeyboardIntervalShortcut supports physical Alt/Option digit keys wi
     metaKey: false,
     ctrlKey: false,
     altKey: true,
-  }), null);
+  }), 3, 'with Shift the same interval, counted down by the caller');
   assert.equal(resolveKeyboardIntervalShortcut({
     key: '3',
     code: 'Digit3',

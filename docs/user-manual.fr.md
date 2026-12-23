@@ -48,7 +48,7 @@ L'ordre des instruments devient l'ordre des portees.
 
 L'en-tete contient un selecteur de langue compact. nex-note prend en charge Deutsch, English, Francais, Espanol et 中文. La langue choisie est enregistree localement, restauree au prochain lancement et met a jour l'interface sans rechargement. Le lien **Manual** ouvre le manuel correspondant a la langue selectionnee.
 
-A cote se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note / MuseScore` (par defaut), `Sibelius (keypad)`, `Sibelius (laptop)` et `Finale (Simple Entry)`. Un preset ne change que les touches principales de la saisie (valeurs, alterations, silence, liaison, intervalles, voix). Le choix est enregistre par appareil; les infobulles affichent toujours les touches Nex Note. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+A cote se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note / MuseScore` (par defaut), `Sibelius (keypad)`, `Sibelius (laptop)` et `Finale (Simple Entry)`. Un preset ne change que les touches principales de la saisie (valeurs, alterations, silence, liaison, intervalles, voix). Le choix est enregistre par appareil; les infobulles affichent les touches du preset choisi. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 ## Selection et navigation
 

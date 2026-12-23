@@ -32,7 +32,7 @@ import type { AiConnectionState } from '@/components/WelcomeScreen';
 import LanguageSettings from '@/components/LanguageSettings';
 import { IMPORT_FILE_ACCEPT } from '@/lib/score-import-formats';
 import KeyboardPresetSettings from '@/components/KeyboardPresetSettings';
-import { applyKeyboardPreset } from '@/src/score-input/keyboard-preset';
+import { applyKeyboardPreset, KEYBOARD_PRESET_EVENT } from '@/src/score-input/keyboard-preset';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { BENCHMARK_SUITE, OLLAMA_MODEL_SUITE } from '@/lib/benchmark-suite';
 import { OLLAMA_MODELS } from '@/lib/ai-provider-config';
@@ -1524,6 +1524,14 @@ export default function Home({ searchParams }: HomeProps) {
     const onFocus = () => { void refreshActiveKeyboardLayout(); };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
+  // Tooltips and lists name the keys of the chosen preset.
+  const [, setShownPreset] = useState(0);
+  useEffect(() => {
+    const onPreset = () => setShownPreset((current) => current + 1);
+    window.addEventListener(KEYBOARD_PRESET_EVENT, onPreset);
+    return () => window.removeEventListener(KEYBOARD_PRESET_EVENT, onPreset);
   }, []);
 
   // Global keyboard handler for note editing

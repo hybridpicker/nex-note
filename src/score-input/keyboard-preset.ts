@@ -47,6 +47,8 @@ function canonical(key: string, code: string, modifiers: Modifiers = {}): Preset
 const DURATION_DIGIT = { '32nd': 2, '16th': 3, eighth: 4, quarter: 5, half: 6, whole: 7 } as const;
 const duration = (digit: number) => canonical(String(digit), `Digit${digit}`);
 const intervalAbove = (digit: number) => canonical(String(digit), `Digit${digit}`, { altKey: true });
+const intervalBelow = (digit: number) => canonical(String(digit), `Digit${digit}`, { altKey: true, shiftKey: true });
+const typed = (name: 'K' | 'M' | 'C' | 'D') => canonical(name, `Key${name}`, { altKey: true, shiftKey: true });
 const voice = (digit: number) => canonical(String(digit), `Digit${digit}`, { metaKey: true, altKey: true });
 const tuplet = (digit: number) => canonical(String(digit), `Digit${digit}`, { metaKey: true });
 const letter = (name: string, modifiers: Modifiers = {}) => canonical(
@@ -136,9 +138,12 @@ function translateSibelius(event: PresetKeyEvent, laptop: boolean): PresetKeyEve
       if (laptop) return SIBELIUS_KEYPAD_DIGITS[row] ?? null;
       return row >= 1 && row <= 9 ? intervalAbove(row) : null;
     }
+    if (event.shiftKey && !event.altKey) return row >= 1 && row <= 9 ? intervalBelow(row) : null;
     return null;
   }
 
+  // T is the time signature; the tie is on the keypad.
+  if (plain(event) && printedLetter(event) === 'T') return typed('M');
   if (!event.altKey && printedLetter(event) === 'H') return event.shiftKey ? DIMINUENDO : CRESCENDO;
   return null;
 }
@@ -154,12 +159,18 @@ function translateFinale(event: PresetKeyEvent): PresetKeyEvent | null {
       if (row >= 1 && row <= 8) return intervalAbove(row);
       if (row === 9) return tuplet(3);
     }
+    if (!command(event) && event.shiftKey && !event.altKey) return row >= 1 && row <= 8 ? intervalBelow(row) : null;
     return null;
   }
 
   if (command(event)) return null;
   const name = printedLetter(event);
-  if (event.altKey) return !event.shiftKey && name === 'G' ? GRACE_NOTE : null;
+  if (event.altKey) {
+    if (event.shiftKey) return null;
+    if (name === 'G') return GRACE_NOTE;
+    return name === 'C' ? typed('C') : name === 'T' ? typed('M') : name === 'K' ? typed('K') : null;
+  }
+  if (name === 'X' && !event.shiftKey) return typed('D');
   if (!event.shiftKey && event.key === '=') return SHARP;
   if (!event.shiftKey && event.key === '\\') return ENHARMONIC;
   if (name === 'N') return event.shiftKey ? NOTE_INPUT : NATURAL;
@@ -189,6 +200,8 @@ export function translatePresetKey(preset: KeyboardPresetId, event: PresetKeyEve
 const SIBELIUS_SHARED_BINDINGS: KeyboardPresetBinding[] = [
   { keys: 'Alt/Option+1 … 4', action: 'Voice 1 … 4' },
   { keys: 'H / Shift+H', action: 'Crescendo / diminuendo hairpin' },
+  { keys: 'Shift+1 … 9', action: 'Add the interval below' },
+  { keys: 'T', action: 'Time signature' },
   { keys: 'N, A–G, R, S, X', action: 'Note input, pitches, repeat, slur, flip stem (same as Nex Note)' },
 ];
 
@@ -219,7 +232,10 @@ export const KEYBOARD_PRESET_BINDINGS: Record<KeyboardPresetId, KeyboardPresetBi
   finale: [
     { keys: 'Keypad 1 … 8, Cmd/Ctrl+Option+1 … 8', action: '64th … double whole (as Nex Note’s digits)' },
     { keys: '1 … 8', action: 'Add the interval above' },
+    { keys: 'Shift+1 … 8', action: 'Add the interval below' },
     { keys: '9', action: 'Triplet' },
+    { keys: 'Option/Alt+C / T / K', action: 'Clef, time signature, key signature' },
+    { keys: 'X', action: 'Expression (dynamics and hairpins)' },
     { keys: '= or +, -, N', action: 'Sharp, flat, natural' },
     { keys: 'Shift+N', action: 'Note input on/off' },
     { keys: 'L', action: 'Flip stem' },
@@ -256,8 +272,43 @@ export function getActiveKeyboardPreset(): KeyboardPresetId {
   return activeKeyboardPreset;
 }
 
+/** Told on the window when another preset is chosen: every shown key has to be named anew. */
+export const KEYBOARD_PRESET_EVENT = 'nex-note:keyboard-preset';
+
+const range = (from: number, to: number, entry: (digit: number) => [string, string]) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, index) => entry(from + index)));
+const SIBELIUS_LABELS: Record<string, string> = {
+  T: 'Keypad Enter', '.': 'Keypad .', '<': 'H', '>': 'Shift+H', 'Shift+V': 'Keypad /', 'Shift+S': 'Keypad *', 'Shift+N': 'Keypad -', 'Alt+Shift+M': 'T',
+  ...range(1, 4, (digit) => [`Cmd+Alt+${digit}`, `Alt/Option+${digit}`]),
+  ...range(1, 9, (digit) => [`Alt+Shift+${digit}`, `Shift+${digit}`]),
+};
+/** The key of a preset for an action, by the Nex Note key that a tooltip or a list would name. */
+const PRESET_LABELS: Record<KeyboardPresetId, Record<string, string>> = {
+  nexnote: {},
+  sibelius: {
+    ...SIBELIUS_LABELS, 0: 'Keypad 0', '=': 'Keypad 7', '+': 'Keypad 8', '-': 'Keypad 9',
+    ...range(2, 7, (digit) => [String(digit), `Keypad ${digit - 1}`]), ...range(1, 9, (digit) => [`Alt+${digit}`, String(digit)]), 'Alt+1–9': '1–9',
+  },
+  'sibelius-laptop': { ...SIBELIUS_LABELS, '=': '7', '+': '8', '-': '9', ...range(2, 7, (digit) => [String(digit), String(digit - 1)]) },
+  finale: {
+    '=': 'N', N: 'Shift+N', X: 'L', J: '\\', '/': 'Alt/Option+G', 'Cmd+3': '9', 'Alt+Shift+C': 'Alt/Option+C', 'Alt+Shift+M': 'Alt/Option+T', 'Alt+Shift+K': 'Alt/Option+K', 'Alt+Shift+D': 'X',
+    'Alt+1–9': '1–8', ...range(1, 8, (digit) => [`Alt+${digit}`, String(digit)]), ...range(1, 8, (digit) => [`Alt+Shift+${digit}`, `Shift+${digit}`]),
+    ...range(1, 8, (digit) => [String(digit), `Keypad ${digit}`]), ...range(1, 4, (digit) => [`Cmd+Alt+${digit}`, `Shift+Alt/Option+${digit}`]),
+  },
+};
+
+/** The key of the preset for a Nex Note key, also inside a tooltip: "Tie (T)", "Interval: Alt/Option+1–9". */
+export function presetShortcutLabel(shortcut: string, preset: KeyboardPresetId = getActiveKeyboardPreset()): string {
+  const labels = PRESET_LABELS[preset];
+  const named = (text: string) => labels[
+    text.replace(/Cmd\/Ctrl|Ctrl\/Cmd/g, 'Cmd').replace(/Alt\/Option|Option\/Alt|\bOption\b/g, 'Alt').replace(/(?<=\w) (?=\S)/g, '+')
+  ];
+  return named(shortcut)
+    ?? shortcut.replace(/(?<=\()[^()]+(?=\))|(?<=: )\S+$/g, (text) => named(text) ?? text);
+}
+
 export function setActiveKeyboardPreset(preset: KeyboardPresetId) {
   activeKeyboardPreset = preset;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent(KEYBOARD_PRESET_EVENT));
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(KEYBOARD_PRESET_STORAGE_KEY, preset);
   } catch {

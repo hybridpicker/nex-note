@@ -74,7 +74,7 @@ The selected instrument order becomes the staff order in the score.
 
 The header includes a compact language selector. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
 
-Next to it, the **Keyboard shortcuts** selector helps people who come from another program: `Nex Note / MuseScore` (default), `Sibelius (keypad)`, `Sibelius (laptop)` and `Finale (Simple Entry)`. A preset changes the core note-entry keys only (values, accidentals, rest, tie, intervals, voices); every other shortcut stays. The choice is stored per device, and tooltips keep showing the Nex Note keys. The exact keys are listed in [keyboard-shortcuts.md](./keyboard-shortcuts.md). The selector is hidden in narrow windows.
+Next to it, the **Keyboard shortcuts** selector helps people who come from another program: `Nex Note / MuseScore` (default), `Sibelius (keypad)`, `Sibelius (laptop)` and `Finale (Simple Entry)`. A preset changes the note-entry keys (values, accidentals, rest, tie, intervals above and below, voices) and a few signs such as the time signature; every other shortcut stays. The choice is stored per device, and tooltips name the keys of the chosen preset. The exact keys are listed in [keyboard-shortcuts.md](./keyboard-shortcuts.md). The selector is hidden in narrow windows.
 
 ## Selection and Navigation
 

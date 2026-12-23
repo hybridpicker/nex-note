@@ -46,7 +46,7 @@ El orden de instrumentos seleccionado define el orden de pentagramas.
 
 La cabecera incluye un selector de idioma compacto. nex-note admite Deutsch, English, Francais, Espanol y 中文. El idioma elegido se guarda localmente, se restaura al abrir la app de nuevo y actualiza la interfaz sin recargar. El enlace **Manual** abre el manual correspondiente al idioma seleccionado.
 
-Al lado esta el selector **Atajos de teclado** para quien viene de otro programa: `Nex Note / MuseScore` (por defecto), `Sibelius (keypad)`, `Sibelius (laptop)` y `Finale (Simple Entry)`. Un preset solo cambia las teclas principales de la entrada de notas (valores, alteraciones, silencio, ligadura, intervalos, voces). La eleccion se guarda por dispositivo; los tooltips siguen mostrando las teclas de Nex Note. Detalle: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Al lado esta el selector **Atajos de teclado** para quien viene de otro programa: `Nex Note / MuseScore` (por defecto), `Sibelius (keypad)`, `Sibelius (laptop)` y `Finale (Simple Entry)`. Un preset solo cambia las teclas principales de la entrada de notas (valores, alteraciones, silencio, ligadura, intervalos, voces). La eleccion se guarda por dispositivo; los tooltips muestran las teclas del preset elegido. Detalle: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 ## Seleccion y navegacion
 

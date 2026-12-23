@@ -191,7 +191,8 @@ export function resolveKeyboardDurationShortcut(
 export function resolveKeyboardIntervalShortcut(
   input: ResolveKeyboardIntervalShortcutInput,
 ): DiatonicIntervalNumber | null {
-  if (!input.altKey || input.shiftKey || input.metaKey || input.ctrlKey) return null;
+  // With Shift the interval is counted down; the caller asks for that itself.
+  if (!input.altKey || input.metaKey || input.ctrlKey) return null;
   const digit = resolveKeyboardDigit(input);
   const interval = digit ? Number(digit) : 0;
   return interval >= 1 && interval <= 9 ? interval as DiatonicIntervalNumber : null;

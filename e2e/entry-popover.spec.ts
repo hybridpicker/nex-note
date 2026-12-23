@@ -235,3 +235,34 @@ test('WF5: beams are joined and broken from the command center, and the page sho
   await expect.poll(beams).toBe('bccebcce');
   await expect.poll(drawn).toBe(before);
 });
+
+test('SW2, SW3: the keys of Sibelius and Finale open the same fields, and a tooltip names them', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: TUNE });
+  const popover = page.getByTestId('inline-entry-popover');
+  const choose = (preset: string) => page.locator('#nex-note-keyboard-preset').selectOption(preset);
+  const tooltip = (key: string) => page.locator(`button[title$="(${key})"]`);
+  await session.clickNotehead(8);
+  await session.keys('n');
+  await expect(tooltip('5').first()).toBeAttached();
+
+  await choose('sibelius');
+  await expect(tooltip('5')).toHaveCount(0);
+  await expect(tooltip('Keypad 4').first()).toBeAttached();
+  await page.keyboard.press('Escape');
+  await session.clickNotehead(8);
+  await session.keys('t');
+  await expect(popover).toBeVisible();
+  await type(session, '3/4');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => lines(session, /^m3 time/)).toEqual(['m3 time 3/4']);
+
+  await choose('finale');
+  for (const [key, text, expected] of [['Alt+c', 'bass', 'm3 clef F4'], ['Alt+k', 'D', 'm3 key 2'], ['x', 'mf', 'm3 @0 dynamics mf']] as const) {
+    await session.clickNotehead(8);
+    await session.keys(key);
+    await expect(popover, key).toBeVisible();
+    await type(session, text);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => lines(session, /./), key).toContain(expected);
+  }
+});

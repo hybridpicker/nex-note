@@ -11,6 +11,7 @@ import {
   applyKeyboardPreset,
   describeKeyboardPreset,
   isKeyboardPreset,
+  presetShortcutLabel,
   translatePresetKey,
   type KeyboardPresetId,
   type PresetKeyEvent,
@@ -185,4 +186,38 @@ test('Finale keys write the same music as the Nex Note keys', () => {
 test('keyEvent tokens of the harness still mean Nex Note keys under the default preset', () => {
   const event = keyEvent('5');
   assert.equal(applyKeyboardPreset(event, 'nexnote'), event);
+});
+
+test('intervals below: Alt+Shift+digit, and Shift+digit for Sibelius and Finale', () => {
+  const below = typeNexNote('N 5 e Alt+Shift+3');
+  assert.match(below, /<step>E<\/step>[\s\S]*<chord\/>[\s\S]*<step>C<\/step>/, 'a third below E is C');
+  assert.notEqual(below, typeNexNote('N 5 e Alt+3'));
+  assert.equal(typeWithPreset('sibelius', ['KeyN', 'Numpad4', 'KeyE', 'Shift+Digit3']), below);
+  assert.equal(typeWithPreset('sibelius-laptop', ['KeyN', 'Digit4', 'KeyE', 'Shift+Digit3']), below);
+  assert.equal(typeWithPreset('finale', ['Shift+KeyN', 'Numpad5', 'KeyE', 'Shift+Digit3']), below);
+});
+
+test('clef, key, time signature and expression open the field of the same name', () => {
+  const field = (preset: KeyboardPresetId, token: string) => {
+    const key = translatePresetKey(preset, pressed(token));
+    return key && [key.key, key.altKey, key.shiftKey];
+  };
+  assert.deepEqual(field('sibelius', 'KeyT'), ['M', true, true]);
+  assert.deepEqual(field('finale', 'Alt+KeyT'), ['M', true, true]);
+  assert.deepEqual(field('finale', 'Alt+KeyC'), ['C', true, true]);
+  assert.deepEqual(field('finale', 'Alt+KeyK'), ['K', true, true]);
+  assert.deepEqual(field('finale', 'KeyX'), ['D', true, true]);
+  assert.equal(field('finale', 'KeyT'), null, 'T stays the tie of Simple Entry');
+});
+
+test('a shown key is the key of the active preset', () => {
+  assert.equal(presetShortcutLabel('T', 'nexnote'), 'T');
+  assert.equal(presetShortcutLabel('T', 'sibelius'), 'Keypad Enter');
+  assert.equal(presetShortcutLabel('Alt/Option+Shift+M', 'sibelius'), 'T');
+  assert.equal(presetShortcutLabel('5', 'sibelius'), 'Keypad 4');
+  assert.equal(presetShortcutLabel('5', 'sibelius-laptop'), '4');
+  assert.equal(presetShortcutLabel('X', 'finale'), 'L');
+  assert.equal(presetShortcutLabel('Add third above (Alt/Option+3)', 'finale'), 'Add third above (3)');
+  assert.equal(presetShortcutLabel('Add interval above: Alt/Option+1–9', 'sibelius'), 'Add interval above: 1–9');
+  assert.equal(presetShortcutLabel('Cmd/Ctrl+C', 'finale'), 'Cmd/Ctrl+C', 'keys no preset changes stay');
 });
