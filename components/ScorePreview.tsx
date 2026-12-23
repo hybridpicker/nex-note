@@ -2,13 +2,14 @@
 
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-display';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { collectRenderedNotes } from '@/src/render-bridge/osmd/note-selection';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, applyPrintPageRules, keepBreaksOfXml, leaveRhythmToTheStaff, PRINT_PAGE_WIDTH } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, applyPageSetup, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
+import { DEFAULT_PAGE_SETUP, pageWidthInUnits } from '@/src/layout/page-setup';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import { drawNestedTupletBrackets, hasNestedTuplets, nestedTupletRenderXml } from '@/src/render-bridge/osmd/nested-tuplets';
 import { installOsmdGlyphBoundsCache } from '@/src/render-bridge/osmd/glyph-bounds-cache';
@@ -25,6 +26,7 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
   onRenderedRef.current = onRendered;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(DEFAULT_PAGE_SETUP);
 
   useEffect(() => {
     if (!xml || !containerRef.current) return;
@@ -47,16 +49,17 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
         const metadataDrawOptions = resolveMusicXmlMetadataDrawOptions(xml, core);
         container.innerHTML = '';
         // The engraver lays the page out in the width of its container.
-        container.style.width = `${PRINT_PAGE_WIDTH}px`;
+        const setup = core.pageSetup ?? DEFAULT_PAGE_SETUP;
+        setPage(setup);
+        container.style.width = `${pageWidthInUnits(setup)}px`;
         const osmd = new OpenSheetMusicDisplay(container, {
             autoResize: false,
             ...metadataDrawOptions,
             drawingParameters: 'default',
-            pageFormat: 'A4_P',
         });
         applyNotationFont(osmd);
+        applyPageSetup(osmd, setup);
         applyEngravingRules(osmd);
-        applyPrintPageRules(osmd);
         publishEngraver('print', osmd, container);
         const drawnXml = engravedXml(nestedTupletRenderXml(xml, core));
         await osmd.load(drawnXml);
@@ -117,7 +120,9 @@ export default function ScorePreview({ xml, className = '', onRendered }: Props)
       {error && (
         <div className="p-4 text-red-600 text-sm bg-red-50 rounded">{error}</div>
       )}
-      <div ref={containerRef} className="w-full" />
+      {/* The paper of this score: `@page` takes no variables. */}
+      <style>{`@media print { @page { size: ${page.width}mm ${page.height}mm; margin: 0; } }`}</style>
+      <div ref={containerRef} className="w-full" style={{ '--nex-page-width': `${page.width}mm`, '--nex-page-height': `${page.height}mm` } as CSSProperties} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-tim
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
 import { parseChordSuffix } from '../chord-symbol';
 import { resolveMidiInstrumentSound } from '@/lib/midi-instruments';
+import { pageDefaults, readPageSetup } from '../page-defaults';
 import { readPartGroups } from '../part-groups';
 import { openStringName } from '@/src/score-core/tab-tuning';
 import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
@@ -385,6 +386,29 @@ function syncPartMeasures(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     }
     measureIndexByPart.delete(xmlPart);
   }
+}
+
+/** Writes the page of the score where the file states another one. */
+function updatePageSetup(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  const { pageSetup } = coreDocument;
+  if (!pageSetup || !doc.documentElement || JSON.stringify(readPageSetup(doc)) === JSON.stringify(pageSetup)) return;
+  const defaults = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'defaults');
+  const values = pageDefaults(pageSetup);
+  for (const tag of ['scaling', 'page-layout']) removeDirectChildrenByTag(defaults, tag);
+  const scaling = doc.createElement('scaling');
+  setOrCreateTextElement(doc, scaling, 'millimeters', values.millimeters);
+  setOrCreateTextElement(doc, scaling, 'tenths', values.tenths);
+  const page = doc.createElement('page-layout');
+  setOrCreateTextElement(doc, page, 'page-height', values.height);
+  setOrCreateTextElement(doc, page, 'page-width', values.width);
+  const margins = doc.createElement('page-margins');
+  margins.setAttribute('type', 'both');
+  for (const side of ['left', 'right', 'top', 'bottom'] as const) setOrCreateTextElement(doc, margins, `${side}-margin`, values.margins[side]);
+  page.appendChild(margins);
+  // MusicXML order: scaling, then the page (after the unused concert-score).
+  const rest = defaults.firstChild;
+  defaults.insertBefore(scaling, rest);
+  defaults.insertBefore(page, rest);
 }
 
 /** The parts of the file: which there are, their order and their brackets. Untouched where the model agrees. */
@@ -1805,6 +1829,7 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
     field.textContent = coreDocument.accidentalPolicy;
   }
 
+  updatePageSetup(doc, coreDocument);
   updatePartList(doc, coreDocument);
   updateTranspose(doc, coreDocument);
   updateTabTunings(doc, coreDocument);

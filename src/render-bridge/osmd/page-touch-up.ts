@@ -41,11 +41,13 @@ function putTempoBesideItsWord(svg: SVGSVGElement) {
       ));
     if (!word) continue;
     // Boxes of a line of text are higher than its letters; the number and the word share a baseline.
-    const others = Array.from(svg.querySelectorAll('text, .vf-notehead, .vf-beam, .vf-stem, .vf-curve, .vf-modifiers > *'))
+    const others = Array.from(svg.querySelectorAll('text, .vf-notehead, .vf-beam, .vf-stem, .vf-flag, .vf-curve, .vf-modifiers > *'))
       .filter((element) => element !== word.element && !mark.contains(element))
-      .map((element) => element.getBoundingClientRect())
-      .filter((other) => other.width > 0)
-      .map(({ left, right, top, bottom, height }) => ({ left, right, top: top + height * 0.2, bottom: bottom - height * 0.2 }));
+      .map((element) => {
+        const { left, right, top, bottom, height } = element.getBoundingClientRect();
+        const slack = element.tagName === 'text' ? height * 0.2 : 0;
+        return { left, right: Math.max(right, left + 1), top: top + slack, bottom: bottom - slack };
+      });
     const size = { left: Math.min(box.left, numberBox.left), right: Math.max(box.right, numberBox.right), top: box.top, bottom: numberBox.bottom };
     const move = onOneLine(size, word.box, others, space);
     if (!move) continue;

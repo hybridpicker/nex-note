@@ -6,8 +6,9 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, applyPageSetup, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
+import { DEFAULT_PAGE_SETUP, pageWidthInUnits } from '@/src/layout/page-setup';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
@@ -12495,17 +12496,21 @@ export default function ScoreEditor({
   const initializeOsmd = useCallback((OpenSheetMusicDisplay: any, candidateXml: string) => {
     if (!containerRef.current) return null;
     containerRef.current.innerHTML = '';
-    const pageFormat = viewMode === 'page' ? 'A4_P' : 'Endless';
+    // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
+    const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
+    if (setup) containerRef.current.style.width = `${pageWidthInUnits(setup) * zoomPercent / 100}px`;
+    else containerRef.current.style.removeProperty('width');
     const osmd = new OpenSheetMusicDisplay(containerRef.current, {
       autoResize: false,
       ...resolveMusicXmlMetadataDrawOptions(candidateXml, coreDocument),
       drawingParameters: 'default',
       zoom: zoomPercent / 100,
-      pageFormat,
+      pageFormat: 'Endless',
       renderSingleHorizontalStaffline: viewMode === 'continuous-horizontal',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
     applyNotationFont(osmd);
+    if (setup) applyPageSetup(osmd, setup);
     applyEngravingRules(osmd);
     osmdRef.current = osmd;
     publishEngraver('screen', osmd, containerRef.current);
@@ -17219,10 +17224,10 @@ export default function ScoreEditor({
             </div>
           )}
           <div className={`relative min-h-full min-w-full ${viewMode === 'page' ? 'bg-stone-200/70 p-6' : ''}`}>
-            <div className={`relative ${viewMode === 'page' ? 'mx-auto w-full max-w-[1120px]' : 'min-w-full'}`}>
+            <div className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}>
               <div
                 ref={containerRef}
-                className={`bg-white ${viewMode === 'page' ? 'max-w-[1120px] rounded-[28px] border border-stone-300 px-6 py-8 shadow-[0_24px_70px_-38px_rgba(15,23,42,0.35)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}
+                className={`bg-white ${viewMode === 'page' ? 'nex-page-canvas shadow-[0_1px_3px_rgba(15,23,42,0.12),0_8px_24px_-12px_rgba(15,23,42,0.25)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}
           data-testid="score-canvas"
           // The newest document of the app, not the deferred copy the editor holds: a reader that
           // waits for it to equal `data-rendered-revision` waits for the drawing of the last edit.

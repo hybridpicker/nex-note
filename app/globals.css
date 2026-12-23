@@ -502,8 +502,8 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   }
 
   .nex-print-preview .nex-print-page {
-    width: 210mm;
-    height: 297mm;
+    width: var(--nex-page-width, 210mm);
+    height: var(--nex-page-height, 297mm);
     margin: 0;
     box-shadow: none;
     break-inside: avoid;
@@ -604,8 +604,8 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   }
 }
 
-/* PDF/print: A4 with zero page margin (the margin area would otherwise show the window background);
-   the margins are part of each drawn page (`applyPrintPageRules`). */
+/* PDF/print: the paper of the score is set by ScorePreview, A4 without one. Zero page margin (the margin area would otherwise show the window background);
+   the margins are part of each drawn page (`applyPageSetup`). */
 @page {
   size: A4;
   margin: 0;

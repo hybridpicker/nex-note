@@ -1,8 +1,11 @@
+import type { PageSetup } from '@/src/layout/page-setup';
 import type { AccidentalEnclosure, WrittenAccidental } from '@/src/shared/music/accidentals';
 
 export interface ScoreDocumentModel {
   score: ScoreNode;
   metadata: ScoreMetadata;
+  /** Paper, margins and staff size; without it the score takes the default page. */
+  pageSetup?: PageSetup;
   index: ScoreIndex;
   slurs: SlurSpan[];
   beams: BeamGroup[];

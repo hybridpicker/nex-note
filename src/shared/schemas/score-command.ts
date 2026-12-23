@@ -1,3 +1,4 @@
+import { pageSetupProblem, type PageSetup } from '@/src/layout/page-setup';
 import type { ArrangedGroup, ArrangedPart } from '@/src/score-core/part-arrangement';
 import { isNoteMark, type NoteMark } from '@/lib/note-marks';
 import type { NoteEditOperation } from '@/lib/note-editor';
@@ -118,6 +119,8 @@ export type LegacyScoreOperation =
    * and an existing part with an instrument is handed over to it. Parts that are not named are removed.
    */
   | { type: 'arrangeParts'; parts: ArrangedPart[]; groups?: ArrangedGroup[] }
+  /** Paper, margins and staff size of the score, in millimetres. */
+  | { type: 'setPageSetup'; setup: PageSetup }
   | { type: 'fitRangeOctaves'; minMidi: number; maxMidi: number; staffIndex?: number; voiceId?: number; startMeasureNumber?: number; endMeasureNumber?: number }
   | { type: 'fitPartToInstrument'; instrument: 'voice' | 'flute' | 'violin' | 'clarinet-bb' | 'trumpet-bb' | 'alto-sax-eb' | 'cello'; partId?: string }
   | { type: 'applyPracticeProfile'; profile: 'rehearsal' | 'roomy' | 'compact'; startMeasureNumber?: number; endMeasureNumber?: number }
@@ -846,6 +849,11 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'chromatic', issues, { min: -24, max: 24 });
       if (command.diatonic != null) ensureNumber(command, 'diatonic', issues, { min: -14, max: 14 });
       break;
+    case 'setPageSetup': {
+      const problem = command.setup && typeof command.setup === 'object' ? pageSetupProblem(command.setup as PageSetup) : 'setup is missing';
+      if (problem) issues.push(problem);
+      break;
+    }
     case 'arrangeParts': {
       const parts = command.parts;
       if (!Array.isArray(parts) || parts.length === 0 || parts.length > 64) issues.push('parts must name 1 to 64 instruments');

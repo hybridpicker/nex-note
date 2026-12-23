@@ -1,4 +1,5 @@
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
@@ -52,16 +53,14 @@ export function barsWithSystemBreak(xml: string) {
   return bars;
 }
 
-/** MuseScore's page: A4 with a staff space of 1.75 mm is 120 spaces wide, a space is 10 px here. */
-export const PRINT_PAGE_WIDTH = 1200;
-/** 15 mm on every side. */
-const PRINT_MARGIN = 15 / 1.75;
-
-export function applyPrintPageRules(osmd: OpenSheetMusicDisplay) {
+/** Paper and margins of the score; to be called before `load`. The container then has the width of the page. */
+export function applyPageSetup(osmd: OpenSheetMusicDisplay, setup: PageSetup) {
   const rules = osmd.EngravingRules;
-  rules.PageLeftMargin = PRINT_MARGIN;
-  rules.PageRightMargin = PRINT_MARGIN;
-  rules.PageTopMargin = PRINT_MARGIN;
-  rules.PageTopMarginNarrow = PRINT_MARGIN;
-  rules.PageBottomMargin = PRINT_MARGIN;
+  const spaces = unitsPerMillimetre(setup) / 10;
+  osmd.setCustomPageFormat(setup.width, setup.height);
+  rules.PageLeftMargin = setup.margins.left * spaces;
+  rules.PageRightMargin = setup.margins.right * spaces;
+  rules.PageTopMargin = setup.margins.top * spaces;
+  rules.PageTopMarginNarrow = setup.margins.top * spaces;
+  rules.PageBottomMargin = setup.margins.bottom * spaces;
 }

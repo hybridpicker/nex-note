@@ -159,6 +159,8 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         diatonic: part.diatonicTranspose,
       }) : null;
     }
+    case 'setPageSetup':
+      return document.pageSetup ? stripEnvelopeMeta({ type: 'setPageSetup', setup: structuredClone(document.pageSetup) }) : null;
     case 'setTabTuning': {
       const strings = findPart(document, command.partId)?.tabTunings?.[0]?.strings;
       return strings ? stripEnvelopeMeta({ type: 'setTabTuning', partId: command.partId, strings: [...strings] }) : null;

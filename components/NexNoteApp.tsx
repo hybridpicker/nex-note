@@ -139,6 +139,7 @@ const ScoreEditor = dynamic(() => import('@/components/ScoreEditor'), { ssr: fal
 const ScorePreview = dynamic(() => import('@/components/ScorePreview'), { ssr: false });
 const ChatPanel = dynamic(() => import('@/components/ChatPanel'), { ssr: false });
 const BenchmarkPanel = dynamic(() => import('@/components/BenchmarkPanel'), { ssr: false });
+const PageSetupDialog = dynamic(() => import('@/components/PageSetupDialog'), { ssr: false });
 const InstrumentsDialog = dynamic(() => import('@/components/InstrumentsDialog'), { ssr: false });
 const NewScoreDialog = dynamic(() => import('@/components/NewScoreDialog'), { ssr: false });
 const EditLibrary = dynamic(() => import('@/components/EditLibrary'), { ssr: false });
@@ -798,6 +799,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [userTemplateStatus, setUserTemplateStatus] = useState('');
   const [pendingAutoNoteInput, setPendingAutoNoteInput] = useState(false);
   const [instrumentsOpen, setInstrumentsOpen] = useState(false);
+  const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [bugReportDialogOpen, setBugReportDialogOpen] = useState(false);
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
   const [transposeMode, setTransposeMode] = useState<DragTransposeMode>('chromatic');
@@ -3844,6 +3846,9 @@ export default function Home({ searchParams }: HomeProps) {
         case 'edit:deleteSelectedNote':
           handleDeleteSelection();
           break;
+        case 'file:pageSetup':
+          setPageSetupOpen(true);
+          break;
         case 'edit:instruments':
           setInstrumentsOpen(true);
           break;
@@ -4482,6 +4487,16 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => focusInspectorTarget('selection'),
       },
       {
+        id: 'page-setup',
+        title: t('pageSetup.menu'),
+        description: t('pageSetup.changed'),
+        group: t('command.group.layout'),
+        keywords: ['page setup paper size orientation landscape portrait margins staff size a4 letter'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => setPageSetupOpen(true),
+      },
+      {
         id: 'instruments',
         title: t('instruments.menu'),
         description: t('instruments.changed'),
@@ -4976,11 +4991,18 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => { void handleDownloadPracticePack(); },
       },
       {
+        id: 'page-setup',
+        label: t('pageSetup.menu'),
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        separatorBefore: true,
+        onRun: () => setPageSetupOpen(true),
+      },
+      {
         id: 'print',
         label: t('app.printScore'),
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
-        separatorBefore: true,
         onRun: handlePrintScore,
       },
       {
@@ -5377,6 +5399,16 @@ export default function Home({ searchParams }: HomeProps) {
         onSubmitQuery={handleCommandCenterQuerySubmit}
       />
       {appDialog}
+      {pageSetupOpen && coreDocument && (
+        <PageSetupDialog
+          setup={coreDocument.pageSetup}
+          onClose={() => setPageSetupOpen(false)}
+          onApply={(setup) => {
+            handleApplyCommands([{ type: 'setPageSetup', setup }], t('pageSetup.changed'));
+            setPageSetupOpen(false);
+          }}
+        />
+      )}
       {instrumentsOpen && coreDocument && (
         <InstrumentsDialog
           document={coreDocument}

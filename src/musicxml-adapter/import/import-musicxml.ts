@@ -1,3 +1,4 @@
+import { readPageSetup } from '../page-defaults';
 import { readPartGroups } from '../part-groups';
 import { DOMParser, XMLSerializer, type Document as XmlDocument } from '@xmldom/xmldom';
 import { describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
@@ -1293,10 +1294,12 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
   }
 
   const partGroups = readPartGroups(doc);
+  const pageSetup = readPageSetup(doc);
   const document: ScoreDocumentModel = {
     score: { id: 'score:root', parts, ...(partGroups.length > 0 ? { partGroups } : {}) },
     accidentalPolicy: (() => { const value = Array.from(doc.getElementsByTagName('miscellaneous-field')).find(field => field.getAttribute('name') === 'nex-note:accidental-policy')?.textContent; return value === 'always' || value === 'barline' || value === 'none' ? value : undefined; })(),
     metadata,
+    ...(pageSetup ? { pageSetup } : {}),
     index: { measureIds, voiceIds, eventIds },
     slurs: collectors.slurs,
     beams: collectors.beams,

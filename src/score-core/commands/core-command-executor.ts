@@ -41,6 +41,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setPartTranspose',
   'setTabTuning',
   'arrangeParts',
+  'setPageSetup',
   'fitRangeOctaves',
   'fitPartToInstrument',
   'applyPracticeProfile',
@@ -4443,6 +4444,9 @@ export function executeCoreCommands(
         }
         break;
       }
+      case 'setPageSetup':
+        nextDocument.pageSetup = structuredClone(command.setup);
+        break;
       case 'arrangeParts': {
         const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue });
         if (reason) diagnostics.push({ level: 'warning', code: 'parts_command_rejected', message: reason });
