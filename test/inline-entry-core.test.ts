@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { Midi } from '@tonejs/midi';
+import { buildFallbackMidiFromMusicXml } from '../lib/midi-export.ts';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import type { ScoreCommand } from '../src/shared/schemas/score-command.ts';
 import { BASS, CLARINET_BB, PIANO, TREBLE, scoreXml } from './support/entry-fixtures.ts';
@@ -95,6 +97,23 @@ test('F52: a tempo mark with a word and a metronome number keeps both', () => {
   const foreign = xml.replace('</attributes>', '</attributes><direction placement="above"><direction-type><words font-weight="bold">Vivace</words></direction-type><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>144</per-minute></metronome></direction-type><sound tempo="144"/></direction>');
   assert.ok(summarizeScore(foreign).includes('m1 @0 metronome 144 "Vivace"'));
   assert.ok(run(foreign, [{ type: 'setSystemBreak', measureNumber: 2 } as ScoreCommand]).includes('m1 @0 metronome 144 "Vivace"'), 'and keeps them through an edit');
+});
+
+test('WF8: a tempo mark stands on any beat, counts any note value and leaves the others alone', () => {
+  const xml = scoreXml({ beats: 4, beatType: 4, measures: 2, parts: [{ ...TREBLE, content: { '1:1': quarters('CDEF'), '2:1': quarters('CDEF') } }] });
+  const marks = run(xml, [
+    { type: 'addTempoText', text: 'Allegro ♩ = 120', measureNumber: 1, bpm: 120 },
+    { type: 'addTempoText', text: 'Meno mosso ♪. = 60', measureNumber: 2, bpm: 60, beatUnit: 'eighth', beatUnitDots: 1, timestampNum: 2, timestampDen: 4 },
+    { type: 'addTempoText', text: '♩ = 80', measureNumber: 2, bpm: 80 },
+  ]).filter((line) => /metronome/.test(line));
+  assert.deepEqual(marks, ['m1 @0 metronome 120 "Allegro"', 'm2 @0 metronome 80', 'm2 @2 metronome 60 "Meno mosso"']);
+  const written = applyDocumentCommands(buildDocumentState(xml), [
+    { type: 'addTempoText', text: 'Meno mosso ♪. = 60', measureNumber: 2, bpm: 60, beatUnit: 'eighth', beatUnitDots: 1, timestampNum: 2, timestampDen: 4 },
+  ]).xml.replace(/>\s+</g, '><');
+  assert.match(written, /<beat-unit>eighth<\/beat-unit><beat-unit-dot\/><per-minute>60</);
+  assert.match(written, /<sound tempo="45"/, 'playback counts quarters');
+  const midi = new Midi(buildFallbackMidiFromMusicXml(written).data);
+  assert.deepEqual(midi.header.tempos.map((tempo) => [tempo.ticks / midi.header.ppq, Math.round(tempo.bpm)]), [[0, 120], [6, 45]]);
 });
 
 test('F54: a slur over a selection that crosses a barline is written', () => {

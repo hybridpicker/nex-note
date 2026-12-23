@@ -38,6 +38,10 @@ test('K5: time signatures, clefs and tempo marks', () => {
   assert.deepEqual(parseTempoText('Allegro'), { text: 'Allegro' });
   assert.deepEqual(parseTempoText('q=96'), { text: '♩ = 96', bpm: 96 });
   assert.deepEqual(parseTempoText('Andante q=72'), { text: 'Andante ♩ = 72', bpm: 72 });
+  assert.deepEqual(parseTempoText('q.=60'), { text: '♩. = 60', bpm: 60, beatUnitDots: 1 });
+  assert.deepEqual(parseTempoText('Presto h=88'), { text: 'Presto 𝅗𝅥 = 88', bpm: 88, beatUnit: 'half' });
+  assert.deepEqual(parseTempoText('e = 184'), { text: '♪ = 184', bpm: 184, beatUnit: 'eighth' });
+  assert.equal(parseTempoText('Swing the q')!.bpm, undefined);
   assert.equal(commands('clef', 'bass')[0]!.measureNumber, 9);
   assert.equal(commands('time', '6/8')[0]!.beats, 6);
 });

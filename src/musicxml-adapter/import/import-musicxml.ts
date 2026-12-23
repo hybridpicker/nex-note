@@ -201,7 +201,8 @@ function collectPreservedNoteXml(note: XmlElement, options?: { omitSlashNotehead
       const notationElement = notationChild as XmlElement;
       if (['articulations', 'tied', 'slur', 'tuplet', 'fermata', 'tremolo', 'glissando', 'arpeggiate'].includes(notationElement.tagName)) continue;
       if (notationElement.tagName === 'slide' && options?.omitGuitarSlide) continue;
-      if (notationElement.tagName === 'ornaments' && options?.omitGuitarVibrato) {
+      // The tremolo is part of the model, and so is the vibrato of a guitar.
+      if (notationElement.tagName === 'ornaments' && (options?.omitGuitarVibrato || notationElement.getElementsByTagName('tremolo').length > 0)) {
         const ownerDocument = note.ownerDocument ?? notationElement.ownerDocument;
         if (!ownerDocument) continue;
         const ornaments = ownerDocument.createElement('ornaments') as XmlElement;
@@ -209,7 +210,7 @@ function collectPreservedNoteXml(note: XmlElement, options?: { omitSlashNotehead
           const ornamentChild = notationElement.childNodes[childIndex];
           if (ornamentChild.nodeType !== 1) continue;
           const childElement = ornamentChild as XmlElement;
-          if (childElement.tagName === 'wavy-line') continue;
+          if (childElement.tagName === 'tremolo' || (childElement.tagName === 'wavy-line' && options?.omitGuitarVibrato)) continue;
           ornaments.appendChild(childElement.cloneNode(true));
         }
         if (ornaments.childNodes.length > 0) notationChildren.push(serializeElement(ornaments));

@@ -43,6 +43,19 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'palette.ornaments': 'Ornaments',
+  'mark.trill-mark': 'Trill',
+  'mark.inverted-mordent': 'Short trill',
+  'mark.mordent': 'Mordent',
+  'mark.turn': 'Turn',
+  'mark.inverted-turn': 'Inverted turn',
+  'mark.tremolo-1': 'Tremolo in eighths',
+  'mark.tremolo-2': 'Tremolo in sixteenths',
+  'mark.tremolo-3': 'Tremolo in thirty-seconds',
+  'mark.arpeggio': 'Arpeggio',
+  'mark.arpeggio-up': 'Arpeggio upwards',
+  'mark.arpeggio-down': 'Arpeggio downwards',
+  'command.noteMark.description': 'Put the mark on the selected notes, or take it away',
   'dialog.cancel': 'Cancel',
   'unsaved.title': 'Your last changes to {name} are not saved',
   'unsaved.body': 'The library could not store them, for example because the disk is full. Save the score as a file to keep them.',
@@ -709,6 +722,19 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'palette.ornaments': 'Verzierungen',
+  'mark.trill-mark': 'Triller',
+  'mark.inverted-mordent': 'Pralltriller',
+  'mark.mordent': 'Mordent',
+  'mark.turn': 'Doppelschlag',
+  'mark.inverted-turn': 'Umgekehrter Doppelschlag',
+  'mark.tremolo-1': 'Tremolo in Achteln',
+  'mark.tremolo-2': 'Tremolo in Sechzehnteln',
+  'mark.tremolo-3': 'Tremolo in Zweiunddreißigsteln',
+  'mark.arpeggio': 'Arpeggio',
+  'mark.arpeggio-up': 'Arpeggio aufwärts',
+  'mark.arpeggio-down': 'Arpeggio abwärts',
+  'command.noteMark.description': 'Zeichen an die gewählten Noten setzen oder wieder entfernen',
   'dialog.cancel': 'Abbrechen',
   'unsaved.title': 'Die letzten Änderungen an {name} sind nicht gespeichert',
   'unsaved.body': 'Die Bibliothek konnte sie nicht ablegen, zum Beispiel weil der Speicher voll ist. Speichere die Partitur als Datei, um sie zu behalten.',
@@ -1109,6 +1135,19 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'palette.ornaments': 'Ornements',
+  'mark.trill-mark': 'Trille',
+  'mark.inverted-mordent': 'Trille court',
+  'mark.mordent': 'Mordant',
+  'mark.turn': 'Gruppetto',
+  'mark.inverted-turn': 'Gruppetto inversé',
+  'mark.tremolo-1': 'Trémolo en croches',
+  'mark.tremolo-2': 'Trémolo en doubles croches',
+  'mark.tremolo-3': 'Trémolo en triples croches',
+  'mark.arpeggio': 'Arpège',
+  'mark.arpeggio-up': 'Arpège vers le haut',
+  'mark.arpeggio-down': 'Arpège vers le bas',
+  'command.noteMark.description': 'Placer le signe sur les notes sélectionnées ou le retirer',
   'dialog.cancel': 'Annuler',
   'unsaved.title': 'Les dernières modifications de {name} ne sont pas enregistrées',
   'unsaved.body': 'La bibliothèque n’a pas pu les stocker, par exemple parce que le disque est plein. Enregistrez la partition dans un fichier pour les conserver.',
@@ -1455,6 +1494,19 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'palette.ornaments': 'Adornos',
+  'mark.trill-mark': 'Trino',
+  'mark.inverted-mordent': 'Trino corto',
+  'mark.mordent': 'Mordente',
+  'mark.turn': 'Grupeto',
+  'mark.inverted-turn': 'Grupeto invertido',
+  'mark.tremolo-1': 'Trémolo en corcheas',
+  'mark.tremolo-2': 'Trémolo en semicorcheas',
+  'mark.tremolo-3': 'Trémolo en fusas',
+  'mark.arpeggio': 'Arpegio',
+  'mark.arpeggio-up': 'Arpegio ascendente',
+  'mark.arpeggio-down': 'Arpegio descendente',
+  'command.noteMark.description': 'Poner el signo en las notas seleccionadas o quitarlo',
   'dialog.cancel': 'Cancelar',
   'unsaved.title': 'Los últimos cambios de {name} no están guardados',
   'unsaved.body': 'La biblioteca no pudo guardarlos, por ejemplo porque el disco está lleno. Guarda la partitura como archivo para conservarlos.',
@@ -1801,6 +1853,19 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'palette.ornaments': '装饰音',
+  'mark.trill-mark': '颤音',
+  'mark.inverted-mordent': '短颤音',
+  'mark.mordent': '波音',
+  'mark.turn': '回音',
+  'mark.inverted-turn': '逆回音',
+  'mark.tremolo-1': '八分音符震音',
+  'mark.tremolo-2': '十六分音符震音',
+  'mark.tremolo-3': '三十二分音符震音',
+  'mark.arpeggio': '琶音',
+  'mark.arpeggio-up': '上行琶音',
+  'mark.arpeggio-down': '下行琶音',
+  'command.noteMark.description': '为所选音符添加或移除该记号',
   'dialog.cancel': '取消',
   'unsaved.title': '对 {name} 的最新更改尚未保存',
   'unsaved.body': '曲库无法存储这些更改，例如磁盘已满。请将乐谱另存为文件以保留更改。',

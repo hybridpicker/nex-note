@@ -190,3 +190,28 @@ test('staff and system text open with a key that no browser keeps for itself', a
   }
   expect(await lines(session, /^m1 v1/)).toEqual(['m1 v1 @0 C5 quarter', 'm1 v1 @1 D5 quarter', 'm1 v1 @2 E5 quarter', 'm1 v1 @3 F5 quarter']);
 });
+
+test('WF6, WF8: ornaments from the palette and the command center, and a tempo on the third beat', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: TUNE });
+  await session.clickNotehead(0);
+  const showTools = page.getByRole('button', { name: 'Show notation tools' });
+  if (await showTools.isVisible()) await showTools.click();
+  await page.locator('[data-palette-section="ornaments"]').click();
+  await page.getByRole('button', { name: 'Trill', exact: true }).first().click();
+  await expect.poll(() => session.xml()).toMatch(/<ornaments>\s*<trill-mark\/>\s*<\/ornaments>/);
+  await page.getByRole('button', { name: 'Trill', exact: true }).first().click();
+  await expect.poll(() => session.xml()).not.toContain('<trill-mark');
+
+  await session.clickNotehead(2);
+  await page.getByTitle(/^Search commands \(/).click();
+  await page.getByPlaceholder('Search commands, exports, notation tools...').fill('tremolo in six');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => session.xml()).toMatch(/<tremolo type="single">2<\/tremolo>/);
+
+  await session.clickNotehead(2);
+  await session.keys('Alt+Shift+T');
+  await type(session, 'Presto h=88');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => lines(session, /metronome/)).toEqual(['m1 @2 metronome 88 "Presto"']);
+  expect(await session.xml()).toMatch(/<beat-unit>half<\/beat-unit>/);
+});

@@ -1,6 +1,7 @@
 import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
+import type { NoteMark } from '@/lib/note-marks';
 import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
 import { rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
@@ -116,6 +117,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'addFermata',
   'removeFermata',
   'addTremolo',
+  'toggleNoteMark',
   'addGlissando',
   'addArpeggio',
   'addSegno',
@@ -1551,6 +1553,43 @@ function ensureNotationFragment(event: TimedEvent, containerTag: string, innerXm
   event.preservedXml = {
     ...event.preservedXml,
     notationChildren: fragments,
+  };
+}
+
+const ORNAMENT_ELEMENT = /<(trill-mark|mordent|inverted-mordent|turn|inverted-turn)\b[^>]*?(?:\/>|>[^<]*<\/\1>)/g;
+
+/** Sets a mark on a note or chord, in the place of another of its kind, or removes the same one. */
+function toggleNoteMark(document: ScoreDocumentModel, voice: VoiceNode, event: TimedEvent, mark: NoteMark) {
+  const chord = voice.events.filter((other) => other.kind === 'note' && other.timestampNum === event.timestampNum && (other.durationDivisions === 0) === (event.durationDivisions === 0));
+  if (mark.startsWith('tremolo-')) {
+    const lines = Number(mark.slice(-1));
+    const before = document.tremolos.find((tremolo) => tremolo.eventId === event.id);
+    document.tremolos = document.tremolos.filter((tremolo) => tremolo.eventId !== event.id);
+    if (before?.type !== 'single' || before.lines !== lines) document.tremolos.push({ id: `tremolo:${event.id}`, eventId: event.id, lines: lines as 1 | 2 | 3, type: 'single' });
+    return;
+  }
+  if (mark.startsWith('arpeggio')) {
+    const direction = mark === 'arpeggio' ? undefined : mark === 'arpeggio-up' ? 'up' as const : 'down' as const;
+    const before = document.arpeggios.find((arpeggio) => arpeggio.eventId === event.id);
+    const ids = new Set(chord.map((note) => note.id));
+    document.arpeggios = document.arpeggios.filter((arpeggio) => !ids.has(arpeggio.eventId));
+    // MusicXML writes the sign at every note of the chord.
+    if (!before || before.nonArpeggiate || before.direction !== direction) {
+      for (const id of ids) document.arpeggios.push({ id: `arpeggio:${id}`, eventId: id, direction });
+    }
+    return;
+  }
+  const fragments = event.preservedXml?.notationChildren ?? [];
+  const isOrnaments = (fragment: string) => /^\s*<ornaments[\s/>]/.test(fragment);
+  const old = fragments.filter(isOrnaments);
+  const had = old.some((fragment) => new RegExp(`<${mark}[\\s/>]`).test(fragment));
+  const kept = old
+    .map((fragment) => fragment.replace(/^\s*<ornaments[^>]*>|<\/ornaments>\s*$/g, '').replace(ORNAMENT_ELEMENT, '').replace(/<accidental-mark\b[^>]*>[^<]*<\/accidental-mark>/g, ''))
+    .join('').trim();
+  const inner = `${had ? '' : `<${mark}/>`}${had ? kept.replace(/<wavy-line\b[^>]*\/>/g, '') : kept}`;
+  event.preservedXml = {
+    ...event.preservedXml,
+    notationChildren: [...fragments.filter((fragment) => !isOrnaments(fragment)), ...(inner ? [`<ornaments>${inner}</ornaments>`] : [])],
   };
 }
 
@@ -6828,6 +6867,12 @@ export function executeCoreCommands(
         }
         break;
       }
+      case 'toggleNoteMark': {
+        const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
+        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        if (found && event?.kind === 'note') toggleNoteMark(nextDocument, found.voice, event, command.mark);
+        break;
+      }
       case 'addTremolo': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
         const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
@@ -6986,15 +7031,22 @@ export function executeCoreCommands(
         const staff = part?.staves.find((s) => s.staffIndex === (command.staffIndex ?? 1));
         const measure = staff?.measures.find((m) => m.measureNumber === command.measureNumber);
         if (measure) {
-          // A new tempo mark replaces the one at this bar (a batch can hold both: the staff of a
+          const at = { timestampNum: command.timestampNum ?? 0, timestampDen: command.timestampDen ?? Math.max((measure.attributes[0]?.divisions ?? 1) * 4, 1) };
+          // A new tempo mark replaces the one at this place (a batch can hold both: the staff of a
           // direction written a moment ago is still unset).
-          measure.directions = measure.directions.filter((d) => d.kind !== 'metronome' || (d.staffIndex ?? 1) !== (command.staffIndex ?? 1));
+          measure.directions = measure.directions.filter((d) => (
+            d.kind !== 'metronome' || (d.staffIndex ?? 1) !== (command.staffIndex ?? 1)
+            || !timestampsEqual(d.timestampNum ?? 0, d.timestampDen ?? 1, at.timestampNum, at.timestampDen)
+          ));
           const dir: any = {
-            id: `tempo:${command.measureNumber}`,
+            id: `tempo:${command.measureNumber}${at.timestampNum ? `:${at.timestampNum}/${at.timestampDen}` : ''}`,
             kind: 'metronome',
             value: String(command.bpm ?? 120),
             measureNumber: command.measureNumber,
             staffIndex: command.staffIndex,
+            ...(at.timestampNum ? at : {}),
+            ...(command.beatUnit && command.beatUnit !== 'quarter' ? { beatUnit: command.beatUnit } : {}),
+            ...(command.beatUnitDots ? { beatUnitDots: command.beatUnitDots } : {}),
           };
           if (command.bpm == null && command.text) {
             dir.kind = 'words';
@@ -7002,7 +7054,7 @@ export function executeCoreCommands(
           }
           // "Allegro ♩ = 120" is a word and a number: the word stays with the metronome mark (F52:
           // only the number was stored).
-          const tempoWords = command.bpm != null ? (command.text ?? '').replace(/\s*(?:♩|q)?\s*=\s*\d+\s*$/, '').trim() : '';
+          const tempoWords = command.bpm != null ? (command.text ?? '').replace(/\s*(?:(?:♩|♪|𝅝|𝅗𝅥|𝅘𝅥𝅯|\b[whqes])\.{0,2})?\s*=\s*\d+\s*$/u, '').trim() : '';
           if (tempoWords) dir.text = tempoWords;
           measure.directions.push(dir);
         }

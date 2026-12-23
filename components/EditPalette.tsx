@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { SelectedNote, ArticulationKind, DynamicKind, BarlineKind } from '@/hooks/useNoteEditor';
 import { BarlineGlyph } from '@/components/NotationGlyphs';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { NOTE_MARKS, noteMarkTitleKey, type NoteMark } from '@/lib/note-marks';
+import NoteMarkGlyph from './NoteMarkGlyph';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import type { AccidentalEnclosure } from '@/src/shared/music/accidentals';
 
@@ -13,6 +15,7 @@ interface Props {
   noteInputMode?: boolean;
   selectedBarlineMeasureNumber?: number | null;
   onToggleArticulation: (a: ArticulationKind) => void;
+  onToggleNoteMark: (mark: NoteMark) => void;
   onSetAccidentalDisplay: (cautionary: boolean, enclosure: AccidentalEnclosure) => void;
   onClearArticulations: () => void;
   onAddDynamic: (d: DynamicKind) => void;
@@ -30,7 +33,7 @@ interface Props {
   iconMode?: boolean;
 }
 
-export type EditPaletteSectionId = 'selection' | 'transpose' | 'accidentals' | 'articulations' | 'dynamics' | 'ties' | 'barlines';
+export type EditPaletteSectionId = 'selection' | 'transpose' | 'accidentals' | 'articulations' | 'ornaments' | 'dynamics' | 'ties' | 'barlines';
 
 type SectionId = EditPaletteSectionId;
 
@@ -39,6 +42,7 @@ const DEFAULT_OPEN: Record<SectionId, boolean> = {
   transpose: true,
   accidentals: true,
   articulations: true,
+  ornaments: false,
   dynamics: false,
   ties: false,
   barlines: false,
@@ -107,6 +111,11 @@ const SECTION_ICONS: { id: SectionId; titleKey: TranslationKey; icon: React.Reac
     ),
   },
   {
+    id: 'ornaments',
+    titleKey: 'palette.ornaments',
+    icon: <NoteMarkGlyph mark="trill-mark" />,
+  },
+  {
     id: 'dynamics',
     titleKey: 'palette.dynamics',
     icon: (
@@ -152,6 +161,7 @@ export default function EditPalette({
   noteInputMode = false,
   selectedBarlineMeasureNumber = null,
   onToggleArticulation,
+  onToggleNoteMark,
   onSetAccidentalDisplay,
   onClearArticulations,
   onAddDynamic,
@@ -395,6 +405,7 @@ export default function EditPalette({
                 onClearSelection={onClearSelection}
                 onTransposeSemitones={onTransposeSemitones}
                 onToggleArticulation={onToggleArticulation}
+                onToggleNoteMark={onToggleNoteMark}
                 onSetAccidentalDisplay={onSetAccidentalDisplay}
                 onClearArticulations={onClearArticulations}
                 onAddDynamic={onAddDynamic}
@@ -527,6 +538,16 @@ export default function EditPalette({
           </button>
         </PaletteSection>
 
+        <PaletteSection id="ornaments" title={t('palette.ornaments')} open={openSections.ornaments} onToggle={toggleSection}>
+          <div className="grid grid-cols-4 gap-1">
+            {NOTE_MARKS.map((mark) => (
+              <PaletteButton key={mark} title={t(noteMarkTitleKey(mark))} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleNoteMark(mark)}>
+                <NoteMarkGlyph mark={mark} />
+              </PaletteButton>
+            ))}
+          </div>
+        </PaletteSection>
+
         <PaletteSection id="dynamics" title={t('palette.dynamics')} open={openSections.dynamics} onToggle={toggleSection}>
           <div className="grid grid-cols-4 gap-1">
             {DYNAMICS.map(d => (
@@ -583,6 +604,7 @@ function PanelSectionContent({
   onClearSelection,
   onTransposeSemitones,
   onToggleArticulation,
+  onToggleNoteMark,
   onSetAccidentalDisplay,
   onClearArticulations,
   onAddDynamic,
@@ -606,6 +628,7 @@ function PanelSectionContent({
   onClearSelection: () => void;
   onTransposeSemitones: (n: number) => void;
   onToggleArticulation: (a: ArticulationKind) => void;
+  onToggleNoteMark: (mark: NoteMark) => void;
   onSetAccidentalDisplay: (cautionary: boolean, enclosure: AccidentalEnclosure) => void;
   onClearArticulations: () => void;
   onAddDynamic: (d: DynamicKind) => void;
@@ -701,6 +724,18 @@ function PanelSectionContent({
         >
           {t('palette.clearArticulations')}
         </button>
+      </div>
+    );
+  }
+
+  if (section === 'ornaments') {
+    return (
+      <div className="grid grid-cols-4 gap-1">
+        {NOTE_MARKS.map((mark) => (
+          <PaletteButton key={mark} title={t(noteMarkTitleKey(mark))} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleNoteMark(mark)}>
+            <NoteMarkGlyph mark={mark} />
+          </PaletteButton>
+        ))}
       </div>
     );
   }

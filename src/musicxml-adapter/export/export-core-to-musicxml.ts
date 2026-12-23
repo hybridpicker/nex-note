@@ -970,7 +970,10 @@ function buildEventElement(
       const tremolo = doc.createElement('tremolo');
       tremolo.textContent = String(eventTremolo.lines);
       tremolo.setAttribute('type', eventTremolo.type);
-      notations.appendChild(tremolo);
+      // MusicXML knows it only as an ornament; elsewhere no program reads it.
+      const ornaments = doc.createElement('ornaments');
+      ornaments.appendChild(tremolo);
+      notations.appendChild(ornaments);
     }
     eventGlissandos.forEach((gliss) => {
       const glissando = doc.createElement('glissando');

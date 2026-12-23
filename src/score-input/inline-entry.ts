@@ -12,7 +12,7 @@ import type { NoteLocatorLike, ScoreCommand } from '@/src/shared/schemas/score-c
  *   clef        treble, bass, alto, tenor (or g, f, c3, c4)
  *   repeat      |: start repeat, :| end repeat, || double, |] final, 1. 2. endings over the range
  *   line        8va, 8vb, 15ma, 15mb, ped over the selected range
- *   staffText, systemText, expression, rehearsal, tempo (Allegro, q=96, Allegro q=96)
+ *   staffText, systemText, expression, rehearsal, tempo (Allegro, q=96, Allegro q.=60)
  */
 
 export type InlineEntryKind =
@@ -91,16 +91,33 @@ export function parseClefText(text: string): { sign: 'G' | 'F' | 'C'; line: 1 | 
   }
 }
 
-export function parseTempoText(text: string): { text: string; bpm?: number } | null {
+const BEAT_UNITS: Record<string, { unit: string; sign: string }> = {
+  w: { unit: 'whole', sign: '𝅝' }, h: { unit: 'half', sign: '𝅗𝅥' }, q: { unit: 'quarter', sign: '♩' }, e: { unit: 'eighth', sign: '♪' }, s: { unit: '16th', sign: '𝅘𝅥𝅯' },
+  whole: { unit: 'whole', sign: '𝅝' }, half: { unit: 'half', sign: '𝅗𝅥' }, quarter: { unit: 'quarter', sign: '♩' }, eighth: { unit: 'eighth', sign: '♪' }, '16th': { unit: '16th', sign: '𝅘𝅥𝅯' },
+  '♩': { unit: 'quarter', sign: '♩' }, '♪': { unit: 'eighth', sign: '♪' },
+};
+
+export interface TempoText { text: string; bpm?: number; beatUnit?: string; beatUnitDots?: number }
+
+/** "Allegro", "q=96", "Lively q.=60", "96": a word, a note value with its number, or both. */
+export function parseTempoText(text: string): TempoText | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
-  const metronome = /(?:^|\s)(?:q|♩|quarter)?\s*=\s*(\d{2,3})$/.exec(trimmed);
+  const metronome = /(?:^|\s)(?:(w|h|q|e|s|whole|half|quarter|eighth|16th|♩|♪)(\.{0,2}))?\s*=\s*(\d{2,3})$/.exec(trimmed);
   const plainNumber = /^(\d{2,3})$/.exec(trimmed);
   if (plainNumber) return { text: `♩ = ${plainNumber[1]}`, bpm: Number(plainNumber[1]) };
   if (!metronome) return { text: trimmed };
-  const bpm = Number(metronome[1]);
+  const bpm = Number(metronome[3]);
+  const { unit, sign } = BEAT_UNITS[metronome[1] ?? 'q']!;
+  const dots = metronome[2] ?? '';
   const words = trimmed.slice(0, metronome.index).trim();
-  return { text: words ? `${words} ♩ = ${bpm}` : `♩ = ${bpm}`, bpm };
+  const mark = `${sign}${dots} = ${bpm}`;
+  return {
+    text: words ? `${words} ${mark}` : mark,
+    bpm,
+    ...(unit !== 'quarter' ? { beatUnit: unit } : {}),
+    ...(dots ? { beatUnitDots: dots.length } : {}),
+  };
 }
 
 function spanOf(context: InlineEntryContext) {
@@ -197,7 +214,7 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
     case 'tempo': {
       const tempo = parseTempoText(value);
       if (!tempo) return fail('Type a tempo word, a metronome mark such as q=96, or both.');
-      return { ok: true, summary: `Tempo ${tempo.text} at bar ${anchor.measureNumber}`, commands: [{ type: 'addTempoText', text: tempo.text, measureNumber: anchor.measureNumber, ...(tempo.bpm ? { bpm: tempo.bpm } : {}) }] };
+      return { ok: true, summary: `Tempo ${tempo.text} at bar ${anchor.measureNumber}`, commands: [{ type: 'addTempoText', text: tempo.text, measureNumber: anchor.measureNumber, timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen, ...(tempo.bpm ? { bpm: tempo.bpm } : {}), ...(tempo.beatUnit ? { beatUnit: tempo.beatUnit } : {}), ...(tempo.beatUnitDots ? { beatUnitDots: tempo.beatUnitDots } : {}) }] };
     }
     default:
       return fail('Unknown entry.');

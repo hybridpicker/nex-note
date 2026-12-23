@@ -192,6 +192,7 @@ function toolbarProps(overrides: Partial<React.ComponentProps<typeof NotationToo
     canRedo: false,
     onUndo() {},
     onRedo() {},
+    onToggleNoteMark() {},
     onToggleArticulation() {},
     onAddDynamic() {},
     onSetBarline() {},

@@ -1,3 +1,4 @@
+import { isNoteMark, type NoteMark } from '@/lib/note-marks';
 import type { NoteEditOperation } from '@/lib/note-editor';
 import type { ScoreClipboardPayload, ClipboardTargetOffset } from '@/src/shared/schemas/clipboard';
 import { CommandValidationError } from '@/src/shared/errors/command-errors';
@@ -188,6 +189,8 @@ export type LegacyScoreOperation =
     }
   | ({ type: 'addFermata'; placement?: 'above' | 'below' } & NoteLocatorLike)
   | ({ type: 'removeFermata' } & NoteLocatorLike)
+  /** An ornament, tremolo strokes or an arpeggio on a note or chord; the same mark again takes it away. */
+  | ({ type: 'toggleNoteMark'; mark: NoteMark } & NoteLocatorLike)
   | ({ type: 'addTremolo'; lines: 1 | 2 | 3; tremoloType: 'single' | 'start' | 'stop' } & NoteLocatorLike)
   | {
       type: 'addGlissando';
@@ -204,7 +207,8 @@ export type LegacyScoreOperation =
   | { type: 'addFine'; measureNumber: number; staffIndex?: number }
   | { type: 'addToCoda'; measureNumber: number; staffIndex?: number }
   | { type: 'setMeasureRepeat'; measureNumber: number; repeatCount: number }
-  | { type: 'addTempoText'; text: string; measureNumber: number; bpm?: number; staffIndex?: number }
+  /** `bpm` counts `beatUnit` (a quarter without one); without a timestamp the mark stands at the start of the bar. */
+  | { type: 'addTempoText'; text: string; measureNumber: number; bpm?: number; beatUnit?: string; beatUnitDots?: number; staffIndex?: number; timestampNum?: number; timestampDen?: number }
   | { type: 'setSwing'; ratio: number }
   | { type: 'setInstrumentChange'; measureNumber: number; instrumentName: string; partId?: string }
   | ({ type: 'setCueNote'; isCue: boolean } & NoteLocatorLike)
@@ -274,6 +278,7 @@ const NOTE_EDIT_TYPES = new Set([
   'setGuitarFret',
   'toggleGuitarTechnique',
   'toggleArticulation',
+  'toggleNoteMark',
   'setArticulationPlacement',
   'clearArticulations',
   'addDynamic',
@@ -396,7 +401,7 @@ function getCategory(type: string): ScoreCommandCategory {
   if (['setSwing'].includes(type)) return 'layoutHints';
   if (['setInstrumentChange', 'setMultiMeasureRest'].includes(type)) return 'structure';
   if (['addGuitarBend', 'addGuitarTap'].includes(type)) return 'notation';
-  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'setHarmonyAt', 'setNoteStyle', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio'].includes(type)) return 'notation';
+  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'setHarmonyAt', 'setNoteStyle', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark'].includes(type)) return 'notation';
   return 'content';
 }
 
@@ -576,6 +581,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'deleteNote':
     case 'rippleDelete':
     case 'toggleArticulation':
+    case 'toggleNoteMark':
     case 'setArticulationPlacement':
     case 'clearArticulations':
     case 'addDynamic':
@@ -612,6 +618,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
         ensureString(command, 'durationType', issues);
         ensureBoolean(command, 'isDotted', issues);
       }
+      if (type === 'toggleNoteMark' && !isNoteMark(command.mark)) issues.push('mark must be a known ornament, tremolo or arpeggio');
       if (type === 'toggleArticulation' || type === 'setArticulationPlacement') {
         ensureString(command, 'articulation', issues);
       }
@@ -992,6 +999,10 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'addTempoText':
       ensureString(command, 'text', issues);
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
+      if (command.beatUnit != null && !['whole', 'half', 'quarter', 'eighth', '16th'].includes(String(command.beatUnit))) issues.push('beatUnit must be a note value from whole to 16th');
+      if (command.beatUnitDots != null) ensureNumber(command, 'beatUnitDots', issues, { min: 0, max: 2 });
+      if (command.timestampNum != null) ensureNumber(command, 'timestampNum', issues, { min: 0 });
+      if (command.timestampDen != null) ensureNumber(command, 'timestampDen', issues, { min: 1 });
       break;
     case 'setSwing':
       ensureNumber(command, 'ratio', issues, { min: 0.5, max: 0.75 });

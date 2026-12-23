@@ -60,6 +60,7 @@ const CORE_SAFE_WITH_UNSAFE_ROUNDTRIP_TAGS = new Set([
   'setKey',
   'setGuitarFret',
   'setTabTuning',
+  'toggleNoteMark',
   // Linked notation/TAB deletion needs the same core pairing as insertion.
   'deleteNote',
   'deleteRange',

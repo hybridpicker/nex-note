@@ -97,6 +97,7 @@ import {
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
+import { NOTE_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
@@ -1162,7 +1163,7 @@ export default function Home({ searchParams }: HomeProps) {
     editorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
-    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
+    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
     transposeSemitones, commitDraggedPitch, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, placeNoteAt,
   } = useNoteEditor(
     xml,
@@ -4605,6 +4606,16 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: pitchedSelectionDisabledReason,
         onRun: () => toggleArticulation(action.articulation),
       })),
+      ...NOTE_MARKS.map((mark) => ({
+        id: `note-mark-${mark}`,
+        title: t(noteMarkTitleKey(mark)),
+        description: t('command.noteMark.description'),
+        group: t('palette.ornaments'),
+        keywords: ['ornament', mark.replace(/-/g, ' ')],
+        disabled: Boolean(pitchedSelectionDisabledReason),
+        disabledReason: pitchedSelectionDisabledReason,
+        onRun: () => toggleNoteMark(mark),
+      })),
       ...COMMAND_CENTER_DYNAMIC_ACTIONS.map((action) => ({
         id: action.id,
         title: t(action.titleKey),
@@ -4859,6 +4870,7 @@ export default function Home({ searchParams }: HomeProps) {
     stop,
     t,
     toggleArticulation,
+    toggleNoteMark,
     toggleChordInputMode,
     toggleSlur,
     toggleTie,
@@ -5807,6 +5819,7 @@ export default function Home({ searchParams }: HomeProps) {
                         noteInputMode={noteInputMode}
                         selectedBarlineMeasureNumber={selectedBarlineMeasureNumber}
                         onToggleArticulation={toggleArticulation}
+                        onToggleNoteMark={toggleNoteMark}
                         onSetAccidentalDisplay={setAccidentalDisplay}
                         onClearArticulations={clearArticulations}
                         onAddDynamic={addDynamic}

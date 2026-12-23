@@ -32,6 +32,7 @@ import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-tim
 import { buildDurationCandidates, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
+import type { NoteMark } from '@/lib/note-marks';
 import { tuningForPart, tuningOfPart, openStringsOf } from '@/src/score-core/tab-tuning';
 import { resolveGuitarFretPitch, resolveGuitarTuning, type GuitarFretPitch, type GuitarTuningId } from '@/src/score-input/guitar-fretboard';
 import { resolveQwertyPianoKeyEvent } from '@/src/score-input/repitch-mode';
@@ -4479,6 +4480,27 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
 
+  /** Sets an ornament, tremolo or arpeggio on the selected notes, or takes it away where all have it. */
+  const toggleNoteMark = useCallback((mark: NoteMark) => {
+    const editTargets = resolveEditTargets();
+    const seen = new Set<string>();
+    const commands = selectedTargets(editTargets.note, editTargets.notes)
+      .filter((note) => !note.isRest)
+      // The notes of a chord share the mark.
+      .filter((note) => {
+        const key = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}:${note.measureNumber}:${note.timestampNum / Math.max(note.timestampDen, 1)}`;
+        return !seen.has(key) && Boolean(seen.add(key));
+      })
+      .map((note) => ({ type: 'toggleNoteMark' as const, mark, coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }));
+    if (!commands.length) return;
+    const next = applyEditorCommands(commands);
+    if (next.xml === xml) {
+      warnNoOpEdit('toggleNoteMark', commands[0]!);
+      return;
+    }
+    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
+  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
+
   /** A hairpin over the selection (or the note just entered), up to the end of its last note. */
   const addHairpin = useCallback((kind: 'crescendo' | 'diminuendo') => {
     const editTargets = resolveEditTargets();
@@ -6220,6 +6242,7 @@ export function useNoteEditor(
     navigateToScoreBoundary,
     selectAllInVoice,
     toggleArticulation,
+    toggleNoteMark,
     setAccidentalDisplay,
     clearArticulations,
     addDynamic,

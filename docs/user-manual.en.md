@@ -163,6 +163,7 @@ Press `J` repeatedly to cycle a note, chord, or range through conventional enhar
 | Area | Features |
 | --- | --- |
 | Articulations | Staccato, staccatissimo, accent, marcato, tenuto, fermata. |
+| Ornaments | Trill, short trill, mordent, turn and inverted turn, tremolo strokes for eighths to thirty-seconds, and arpeggio (plain, upwards, downwards). Choose them in the Ornaments palette or by name in the Command Center. The same mark again takes it away; one ornament replaces another. |
 | Dynamics | `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`. From the keyboard, `Alt/Option+.` makes the dynamic of the note just entered (or of the selection) one level louder and `Alt/Option+,` one level softer; a note without a dynamic starts from `mf`. `Cmd/Ctrl+D` stays Duplicate (MuseScore uses it to add a dynamic). |
 | Tie | In normal mode, links selected pitches to the next matching onset. In Note Input, creates the next note or chord and its ties atomically. Shortcut: `T`. |
 | Slur | Spans the selection or the next note. Shortcut: `S`. In Note Input, `S` after an entry opens a slur that each following note extends; `S` again ends it. |

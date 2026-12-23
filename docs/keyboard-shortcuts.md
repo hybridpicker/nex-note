@@ -200,7 +200,7 @@ Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. 
 | `Cmd/Ctrl+Shift+T` oder `Alt/Option+Shift+S` | Systemtext (wie MuseScore) | beliebiger Text |
 | `Cmd/Ctrl+E` | Vortragsbezeichnung (wie MuseScore) | z. B. `dolce` |
 | `Cmd/Ctrl+M` | Studierzeichen (wie MuseScore) | Buchstabe oder Zahl |
-| `Alt/Option+Shift+T` | Tempo (wie MuseScore) | `Allegro`, `q=96`, `Allegro q=96` |
+| `Alt/Option+Shift+T` | Tempo (wie MuseScore) | `Allegro`, `q=96`, `Allegro q.=60`; Notenwerte `w` `h` `q` `e` `s`, mit Punkt; steht an der gewählten Note |
 | `Alt/Option+Shift+K` | Tonart ab dem Takt der Auswahl | `D`, `Bb`, `f#m`, `2#`, `3b`, `0` |
 | `Alt/Option+Shift+M` | Taktart ab dem Takt | `3/4`, `6/8`, `c`, `3+2/8` |
 | `Alt/Option+Shift+C` | Schlüssel ab dem Takt, nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor` (auch `g`, `f`, `c3`, `c4`) |

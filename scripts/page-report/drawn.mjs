@@ -73,8 +73,9 @@ export function readDrawn(which) {
               }
               for (const modifier of vf.modifiers ?? []) {
                 const type = modifier.getCategory?.() ?? '';
+                if (type === 'tremolo') drawn.noteMarks.push({ value: 'tremolo', bar, staff, time });
                 if (type === 'articulations' || type === 'ornaments') {
-                  const names = { 'a.': 'staccato', 'a>': 'accent', 'a-': 'tenuto', 'a^': 'strong-accent', 'a@a': 'fermata', 'a@u': 'fermata', tr: 'trill-mark', mordent: 'inverted-mordent', mordent_inverted: 'mordent', turn: 'turn' };
+                  const names = { 'a.': 'staccato', 'a>': 'accent', 'a-': 'tenuto', 'a^': 'strong-accent', 'a@a': 'fermata', 'a@u': 'fermata', tr: 'trill-mark', mordent: 'inverted-mordent', mordent_inverted: 'mordent', turn: 'turn', turn_inverted: 'inverted-turn' };
                   drawn.noteMarks.push({ value: names[modifier.type] ?? modifier.type, bar, staff, time });
                 }
               }
