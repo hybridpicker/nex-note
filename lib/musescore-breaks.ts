@@ -66,6 +66,14 @@ export async function readMuseScoreFileBreaks(file: Buffer, compressed: boolean)
   return mscx ? readMuseScoreBreaks(mscx) : null;
 }
 
+/**
+ * A scan is recognized line by line, so every line of the paper arrives as a break. On another size of
+ * page they only leave bars alone on a line. The staves find their own lines instead.
+ */
+export function dropAutomaticBreaks(xml: string): string {
+  return xml.replace(/<print\b[^>]*>/g, (print) => print.replace(/\s(?:new-system|new-page|page-number)=(?:"[^"]*"|'[^']*')/g, ''));
+}
+
 /** Leaves only the breaks of `breaks` in a MusicXML export of the same score. */
 export function keepOnlyMuseScoreBreaks(xml: string, breaks: MuseScoreBreaks | null): string {
   if (!breaks) return xml;

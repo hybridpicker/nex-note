@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { spawn } from 'child_process';
 import { PDFDocument } from 'pdf-lib';
 import { writeFile, readFile, unlink, mkdir, rm, readdir, access } from 'fs/promises';
-import { constants as fsConstants } from 'fs';
+import { constants as fsConstants, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, delimiter, dirname, extname, join } from 'path';
 import { extractXmlFromMxl } from '@/lib/mxl-utils';
@@ -16,7 +16,6 @@ import {
   sortScoreImagePages,
 } from '@/lib/score-image-pages';
 import { analyzeMidiBuffer } from '@/src/nex-note/midi/analyze-midi';
-import { applyMidiImportLayout } from '@/src/nex-note/midi/apply-midi-import-layout';
 import { convertGuitarProBufferToTabbedMusicXml } from '@/lib/alphatab-guitar-pro-import';
 import {
   MISSING_TOOL_HTTP_STATUS,
@@ -33,7 +32,7 @@ import {
   readMuseScoreCliVersion,
   resolveMuseScoreCli,
 } from '@/lib/musescore-cli';
-import { keepOnlyMuseScoreBreaks, readMuseScoreFileBreaks, type MuseScoreBreaks } from '@/lib/musescore-breaks';
+import { dropAutomaticBreaks, keepOnlyMuseScoreBreaks, readMuseScoreFileBreaks, type MuseScoreBreaks } from '@/lib/musescore-breaks';
 import {
   formatMsczVersionMismatchError,
   inspectMsczArchive,
@@ -130,7 +129,7 @@ export async function POST(req: NextRequest) {
 
     if (fmt === 'musescore-cli') {
       // Formats MuseScore reads itself: uncompressed MuseScore, Capella, Power Tab, MEI, Overture …
-      const breaks = origExt === 'mscx' ? await readMuseScoreFileBreaks(buffer, false) : null;
+      const breaks = origExt === 'mscx' ? await readMuseScoreFileBreaks(buffer, false) : undefined;
       const xml = await runMscoreToMxl(inputPath, outputMxl, { breaks });
       return NextResponse.json({ xml, filename: singleFile.name.replace(/\.[^.]+$/, '.mxl') });
     }
@@ -169,24 +168,17 @@ export async function POST(req: NextRequest) {
       // and spelling pass before Nex Note imports the resulting MusicXML.
       const analysis = analyzeMidiBuffer(buffer);
       const xml = await runMscoreToMxl(inputPath, outputMxl);
-      const layout = applyMidiImportLayout(xml, analysis);
       return NextResponse.json({
-        xml: layout.xml,
+        xml,
         filename: singleFile.name.replace(/\.[^.]+$/, '.mxl'),
         midiAnalysis: analysis,
-        midiLayout: {
-          profile: layout.profile,
-          systemBreakCount: layout.systemBreaks.length,
-          pageBreakCount: layout.pageBreaks.length,
-          staffSpacingCount: layout.staffSpacingMeasures.length,
-        },
       });
     }
 
     if (fmt === 'pdf') {
       const { xml, pageCount, warnings } = await convertPdf(buffer, inputPath, tmpDir, outputMxl);
       return NextResponse.json({
-        xml,
+        xml: dropAutomaticBreaks(xml),
         filename: singleFile.name.replace(/\.[^.]+$/i, '.mxl'),
         pageCount,
         ...(warnings.length > 0 ? { warnings } : {}),
@@ -195,7 +187,7 @@ export async function POST(req: NextRequest) {
 
     // Image OMR: run the configured Audiveris conversion script.
     const xml = await runOmrConversion(inputPath, tmpDir, outputMxl);
-    return NextResponse.json({ xml, filename: singleFile.name.replace(/\.[^.]+$/i, '.mxl') });
+    return NextResponse.json({ xml: dropAutomaticBreaks(xml), filename: singleFile.name.replace(/\.[^.]+$/i, '.mxl') });
   } catch (err) {
     if (isMissingExternalToolError(err)) {
       // No file name or path: only which converter is absent.
@@ -250,7 +242,7 @@ async function convertImagePageBatch(files: File[], requestedBatchName: string) 
     const { xml, skippedSheets } = await runOmrAllSheets(inputPath, tmpDir, outputMxl);
     const skipped = describeSkippedPdfPages(skippedSheets, sortedFiles.length);
     return NextResponse.json({
-      xml,
+      xml: dropAutomaticBreaks(xml),
       filename: `${batchBaseName}.mxl`,
       ...(skipped ? { warnings: [skipped] } : {}),
     });
@@ -317,8 +309,18 @@ async function assertMsczSupportedByServerMuseScore(archive: MsczArchiveInfo | u
 function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserveTabs?: boolean; archive?: MsczArchiveInfo; breaks?: MuseScoreBreaks | null } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     const timeoutMs = 60000;
-    const finish = (xml: string) => normalizeConvertedMusicXml(keepOnlyMuseScoreBreaks(xml, options.breaks ?? null), options);
-    const proc = spawn(resolveMuseScoreCli(), [inputPath, '-o', outputMxl], {
+    // Other formats: MuseScore writes a score of its own beside the export, which tells the breaks it
+    // read from the file from those of its own layout. It comes first, so a complete export has it.
+    const ownScore = options.breaks === undefined ? join(dirname(outputMxl), 'own.mscx') : null;
+    const jobFile = join(dirname(outputMxl), 'job.json');
+    if (ownScore) writeFileSync(jobFile, JSON.stringify([{ in: inputPath, out: [ownScore, outputMxl] }]));
+    const finish = async (xml: string) => {
+      const breaks = ownScore
+        ? await readFile(ownScore).then((file) => readMuseScoreFileBreaks(file, false)).catch(() => null)
+        : options.breaks ?? null;
+      return normalizeConvertedMusicXml(keepOnlyMuseScoreBreaks(xml, breaks), options);
+    };
+    const proc = spawn(resolveMuseScoreCli(), ownScore ? ['-j', jobFile] : [inputPath, '-o', outputMxl], {
       env: museScoreSpawnEnv(),
       cwd: dirname(outputMxl),
     });

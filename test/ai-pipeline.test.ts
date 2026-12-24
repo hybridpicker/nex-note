@@ -1708,6 +1708,6 @@ test('runAiCommandPipeline applies deterministic MIDI reconstruction without cal
   assert.equal(result.model, 'midi-reconstruction-engine');
   assert.equal(result.requiresConfirmation, false);
   assert.ok(result.commands.some((command) => command.type === 'setTempo'));
-  assert.ok(result.commands.some((command) => command.type === 'setMeasureLayoutHint' || command.type === 'setSystemBreak'));
-  assert.equal(result.commands.some((command) => command.type === 'setPageBreak'), false);
+  // A MIDI file has no layout, and an import does not invent one (FB3).
+  assert.ok(!result.commands.some((command) => ['setMeasureLayoutHint', 'setSystemBreak', 'setPageBreak'].includes(command.type)));
 });

@@ -47,68 +47,13 @@ function buildProfileCommands(document: ScoreDocumentModel, analysis?: MidiImpor
   return commands;
 }
 
-function buildReadabilityCommands(document: ScoreDocumentModel, analysis?: MidiImportAnalysis | null): ScoreCommand[] {
-  const commands: ScoreCommand[] = [];
-  const measureNumbers = Array.from(new Set(
-    document.score.parts.flatMap((part) => part.staves.flatMap((staff) => staff.measures.map((measure) => measure.measureNumber))),
-  )).sort((a, b) => a - b);
-  const isLargeMidi = (analysis?.noteCount ?? 0) > 4000;
-  const interval = analysis?.profile === 'ensemble' ? 4 : 6;
-  if (measureNumbers[0] != null && (analysis?.profile === 'piano' || analysis?.profile === 'ensemble')) {
-    commands.push({
-      type: 'setMeasureLayoutHint',
-      measureNumber: measureNumbers[0],
-      hint: 'staffSpacing',
-      value: analysis.profile === 'piano' ? 108 : 104,
-    });
-  }
-  measureNumbers.forEach((measureNumber) => {
-    if (measureNumber > 1 && (measureNumber - 1) % interval === 0) {
-      commands.push({ type: 'setSystemBreak', measureNumber, value: true });
-    }
-  });
-
-  const denseMeasures = new Set<number>();
-  document.score.parts.forEach((part) => {
-    part.staves.forEach((staff) => {
-      staff.measures.forEach((measure) => {
-        const eventCount = measure.voices.reduce((sum, voice) => sum + voice.events.length, 0);
-        const voiceCount = measure.voices.filter((voice) => voice.events.length > 0).length;
-        if (eventCount >= 16 || voiceCount >= 3) denseMeasures.add(measure.measureNumber);
-      });
-    });
-  });
-  Array.from(denseMeasures).slice(0, isLargeMidi ? 96 : 240).forEach((measureNumber) => {
-    commands.push({
-      type: 'setMeasureLayoutHint',
-      measureNumber,
-      hint: 'staffSpacing',
-      value: analysis?.profile === 'piano' ? 112 : 104,
-    });
-  });
-
-  return commands;
-}
-
-function dedupeCommands(commands: ScoreCommand[]) {
-  const seen = new Set<string>();
-  return commands.filter((command) => {
-    const key = JSON.stringify(command);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export function generateMidiReconstructionIntent(
   document: ScoreDocumentModel,
   params?: { analysis?: MidiImportAnalysis | null; filename?: string | null; locale?: string | null },
 ): MidiReconstructionIntent {
   const analysis = params?.analysis ?? null;
-  const commands = dedupeCommands([
-    ...buildProfileCommands(document, analysis, params?.filename),
-    ...buildReadabilityCommands(document, analysis),
-  ]);
+  // Breaks and staff distances are no part of a MIDI file: the bars fill the lines by themselves (FB3).
+  const commands = buildProfileCommands(document, analysis, params?.filename);
   const german = params?.locale === 'de';
   const summary = analysis?.summary ?? 'MIDI import analyzed after conversion.';
   return {
@@ -121,7 +66,7 @@ export function generateMidiReconstructionIntent(
     plan: [
       'Analyze MIDI tracks and timing',
       `Apply ${analysis?.quantization ?? 'auto'} readability target`,
-      'Normalize metadata, tempo, and layout',
+      'Normalize metadata and tempo',
       'Keep the converted notes editable',
     ],
   };
