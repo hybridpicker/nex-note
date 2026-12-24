@@ -7,7 +7,8 @@ import type { DirectionNode, MeasureNode, PartNode, StaffNode, TimedEvent, Tremo
 import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
 import { chordSymbolMidiKeys } from './chord-symbol-playback';
 import { cleanMuseScoreStderr } from './musescore-stderr';
-import { buildPlaybackMeasureOrder } from './playback-measure-order';
+import { writeOutJumps } from './playback-jumps-xml';
+import { buildScorePlaybackOrder } from './playback-measure-order';
 import {
   musicXmlProgramToToneProgram,
   instrumentContextFromPart,
@@ -356,7 +357,7 @@ function buildMeasureTiming(staff: StaffNode, order: number[] | null) {
 }
 
 function scorePlaybackOrder(parts: PartNode[]) {
-  return buildPlaybackMeasureOrder(parts[0]?.staves[0]?.measures);
+  return buildScorePlaybackOrder(parts);
 }
 
 function tempoFromDirection(direction: DirectionNode) {
@@ -1197,6 +1198,7 @@ export function sanitizeXmlForMidiExport(xml: string) {
   const doc = parser.parseFromString(xml, 'application/xml');
   const renamedParts: Array<{ id: string; from: string; to: string }> = [];
   const renamedInstruments: Array<{ id: string; from: string; to: string }> = [];
+  const wroteOutJumps = writeOutJumps(doc, xml);
   const removedMalformedTieStarts = stripMalformedTieStarts(doc);
   // Read the source's <instrument-sound> and <midi-program> before they are stripped.
   const partInfos = readScorePartsPlaybackInfo(doc);
@@ -1237,5 +1239,6 @@ export function sanitizeXmlForMidiExport(xml: string) {
     removedDuplicateTabParts,
     removedMalformedTieStarts,
     strippedPlaybackMetadata,
+    wroteOutJumps,
   };
 }

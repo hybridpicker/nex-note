@@ -45,6 +45,9 @@ export interface FixtureMeasureInfo {
   repeatStart?: boolean;
   repeatEnd?: boolean;
   ending?: { number: string; start: boolean; stop: boolean | 'discontinue' };
+  sign?: 'segno' | 'coda';
+  /** Obeyed at the end of the bar: "To Coda", "D.S. al Coda". */
+  words?: string;
 }
 
 export interface SyncFixture {
@@ -76,7 +79,7 @@ function measureLengthDivisions(time: [number, number]) {
   return (time[0] * 4 * DIVISIONS) / time[1];
 }
 
-export function buildSyncFixture(name: string, parts: FixturePart[], infos: FixtureMeasureInfo[]): SyncFixture {
+export function buildSyncFixture(name: string, parts: FixturePart[], infos: FixtureMeasureInfo[], order = playbackOrder(infos)): SyncFixture {
   const measureCount = infos.length;
   for (const part of parts) {
     if (part.measures.length !== measureCount) throw new Error(`${name}: part ${part.id} has ${part.measures.length} measures, expected ${measureCount}`);
@@ -140,7 +143,9 @@ export function buildSyncFixture(name: string, parts: FixturePart[], infos: Fixt
         ${leftBarline.length ? `<barline location="left">${leftBarline.join('')}</barline>` : ''}
         ${attributes.length ? `<attributes>${attributes.join('')}</attributes>` : ''}
         ${tempo}
+        ${info.sign && partIndex === 0 ? `<direction placement="above"><direction-type><${info.sign}/></direction-type></direction>` : ''}
         ${staves}
+        ${info.words && partIndex === 0 ? `<direction placement="above"><direction-type><words>${info.words}</words></direction-type></direction>` : ''}
         ${rightBarline.length ? `<barline location="right">${rightBarline.join('')}</barline>` : ''}
       </measure>`;
     }).join('');
@@ -176,7 +181,6 @@ export function buildSyncFixture(name: string, parts: FixturePart[], infos: Fixt
     }));
   });
 
-  const order = playbackOrder(infos);
   const expected = order.flatMap((measureIndex) => onsetsByMeasure[measureIndex]!);
 
   let tempo = infos[0]?.tempo ?? 120;
@@ -286,4 +290,21 @@ export function structureFixture() {
   return buildSyncFixture('Sync Structure', [
     { id: 'P1', name: 'Piano', program: 1, clefs: ['G'], measures },
   ], infos);
+}
+
+/** A repeat, then D.S. al Coda back into a slower bar: the tempo of the segno is in force again. */
+export function jumpFixture() {
+  const infos: FixtureMeasureInfo[] = [
+    { time: [4, 4], tempo: 100, repeatStart: true },
+    { sign: 'segno', repeatEnd: true },
+    { words: 'To Coda' },
+    { tempo: 160 },
+    { words: 'D.S. al Coda' },
+    { sign: 'coda' },
+    {},
+  ];
+  const measures = infos.map((_, index) => ({ staves: [melody([4, 2, 2, 4, 4], index * 3)] }));
+  return buildSyncFixture('Sync Jumps', [
+    { id: 'P1', name: 'Piano', program: 1, clefs: ['G'], measures },
+  ], infos, [0, 1, 0, 1, 2, 3, 4, 1, 2, 5, 6]);
 }

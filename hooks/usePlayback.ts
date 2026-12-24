@@ -29,7 +29,7 @@ import {
 } from '@/lib/playback-sample-bank';
 import type { SelectedNote } from '@/hooks/useNoteEditor';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import { buildPlaybackMeasureOrder } from '@/lib/playback-measure-order';
+import { buildScorePlaybackOrder } from '@/lib/playback-measure-order';
 import type { ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { partTransposition } from '@/src/score-core/query/clipboard';
 import { MASTER_GAIN, bufferPeak, velocityToGain } from '@/lib/playback-dynamics';
@@ -824,7 +824,7 @@ export function buildPlaybackMeasureBeatRanges(
   parsed: ParsedMidi,
 ): MeasureBeatRange[] {
   const writtenRanges = buildMeasureBeatRanges(coreDocument, parsed);
-  const order = buildPlaybackMeasureOrder(coreDocument?.score.parts[0]?.staves[0]?.measures);
+  const order = buildScorePlaybackOrder(coreDocument?.score.parts);
   if (!order) return writtenRanges;
 
   const playbackRanges: MeasureBeatRange[] = [];
@@ -860,7 +860,7 @@ export function resolveRenderedMeasureBeatRanges(
     return writtenRanges;
   }
   if (lastNoteEndBeats > unrolledEnd + 0.25) {
-    dbg.warn('playback', `MIDI rendering is longer than the unrolled score (${lastNoteEndBeats.toFixed(2)} > ${unrolledEnd.toFixed(2)} beats): jumps such as D.C./D.S. are not followed by the playhead`);
+    dbg.warn('playback', `MIDI rendering is longer than the unrolled score (${lastNoteEndBeats.toFixed(2)} > ${unrolledEnd.toFixed(2)} beats): the playhead follows the unrolled score`);
   }
   return playbackRanges;
 }

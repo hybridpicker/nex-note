@@ -13,8 +13,10 @@ how this is measured, and the budgets the measurement enforces.
   again when locating, so a swung offbeat is highlighted when it sounds.
 - **The renderer and the timeline agree.** MuseScore and the built-in fallback renderer
   (`lib/midi-export.ts`) unroll repeats in the same order as the timeline. If a rendering did not
-  unroll them, `resolveRenderedMeasureBeatRanges` falls back to the written order. D.C./D.S.
-  jumps are not modelled yet; a warning is logged when the MIDI is longer than the unrolled score.
+  unroll them, `resolveRenderedMeasureBeatRanges` falls back to the written order. D.C., D.S.,
+  To Coda and Fine are followed too: MuseScore's importer keeps them as text, so
+  `lib/playback-jumps-xml.ts` writes the bars out in playing order before a renderer sees them. After
+  a jump no repeat is taken and only the last ending is played.
 - **Audio** (`hooks/usePlayback.ts`) is scheduled against the AudioContext clock from a worker
   timer (`lib/playback-ticker.ts`, 25 ms ticks, 0.3 s look-ahead). The timer keeps running in
   hidden tabs and occluded windows. Notes are never shifted late or dropped. If the main thread is

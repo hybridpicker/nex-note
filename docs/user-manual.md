@@ -199,6 +199,8 @@ Die Edit Palette setzt Barlines am Ende des ausgewaehlten Takts:
 | Start repeat | Wiederholungsanfang. |
 | End repeat | Wiederholungsende. |
 
+Segno, Coda, To Coda, Fine, D.C. und D.S. werden mit `Alt/Option+Shift+R` getippt. Die Wiedergabe folgt ihnen: Nach einem Sprung wird keine Wiederholung mehr genommen und nur die letzte Klammer gespielt.
+
 Zusaetzliche Funktionen:
 
 | Funktion | Beschreibung |

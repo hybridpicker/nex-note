@@ -176,7 +176,7 @@ Direction and placement editing remains intentionally conservative: the Inspecto
 
 ## Barlines, Repeats, and Slashes
 
-The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. The Inspector adds start/end repeats and first/second endings. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
+The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. The Inspector adds start/end repeats and first/second endings. Segno, coda, To Coda, Fine, D.C. and D.S. are typed with `Alt/Option+Shift+R`; playback follows them, takes no repeat again after a jump and plays only the last ending. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
 
 ## Keys and Transposing Instruments
 

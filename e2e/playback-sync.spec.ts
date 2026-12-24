@@ -17,6 +17,7 @@ import {
 } from '../lib/playback-sync-probe';
 import {
   denseFixture,
+  jumpFixture,
   longMultiPartFixture,
   smallFixture,
   structureFixture,
@@ -133,7 +134,7 @@ function writeReport(name: string, payload: unknown) {
   fs.writeFileSync(path.join(OUTPUT_DIR, `${LABEL}-${name}.json`), `${JSON.stringify(payload, null, 2)}\n`);
 }
 
-function expectWithinBudget(report: PlaybackSyncReport, expected: ExpectedOnset[]) {
+function expectWithinBudget(report: PlaybackSyncReport, expected: ExpectedOnset[], { drift = true } = {}) {
   if (REPORT_ONLY) return;
   expect(report.audio.skipped, 'no note is skipped').toBe(0);
   expect(report.audio.shiftedLate, 'no note is shifted late').toBe(0);
@@ -145,7 +146,7 @@ function expectWithinBudget(report: PlaybackSyncReport, expected: ExpectedOnset[
     expect(Math.abs(stats.median ?? Infinity), `${kind}: median offset`).toBeLessThanOrEqual(BUDGET.medianAbsMs);
     expect(stats.p95Abs ?? Infinity, `${kind}: p95 |offset|`).toBeLessThanOrEqual(BUDGET.p95AbsMs);
     expect(stats.maxAbs ?? Infinity, `${kind}: max |offset|`).toBeLessThanOrEqual(BUDGET.maxAbsMs);
-    expect(Math.abs(stats.driftMsPerMinute ?? 0), `${kind}: drift`).toBeLessThanOrEqual(BUDGET.driftMsPerMinute);
+    if (drift) expect(Math.abs(stats.driftMsPerMinute ?? 0), `${kind}: drift`).toBeLessThanOrEqual(BUDGET.driftMsPerMinute);
   }
 }
 
@@ -187,6 +188,13 @@ test.describe('playback sync probe', () => {
     const fixture = structureFixture();
     const report = await measureFullPlay(page, fixture, 'structure');
     expectWithinBudget(report, fixture.expected);
+  });
+
+  test('D.S. al Coda: sound, playhead and highlight follow the jump', async ({ page }) => {
+    const fixture = jumpFixture();
+    const report = await measureFullPlay(page, fixture, 'jumps');
+    // 23 seconds are too short for a slope per minute (docs/playback-sync.md); the long score judges it.
+    expectWithinBudget(report, fixture.expected, { drift: false });
   });
 
   test('long multi-part score stays in sync without drift', async ({ page }) => {

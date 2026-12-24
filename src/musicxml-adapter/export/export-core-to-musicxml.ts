@@ -1306,7 +1306,23 @@ function buildDirectionElement(
     sound.setAttribute('tempo', quarters === null ? value : String(Math.round(quarters * 1000) / 1000));
     direction.appendChild(sound);
   }
+  const jump = jumpSound(kind, value);
+  if (jump) {
+    // What a player obeys: the words alone are only text for another program.
+    const sound = doc.createElement('sound');
+    sound.setAttribute(...jump);
+    direction.appendChild(sound);
+  }
   return direction;
+}
+
+function jumpSound(kind: string, value: string): [string, string] | null {
+  if (kind === 'segno' || kind === 'coda') return [kind, kind];
+  if (kind !== 'words') return null;
+  if (/^D\.C\./.test(value)) return ['dacapo', 'yes'];
+  if (/^D\.S\./.test(value)) return ['dalsegno', 'segno'];
+  if (value === 'To Coda') return ['tocoda', 'coda'];
+  return value === 'Fine' ? ['fine', 'yes'] : null;
 }
 
 /** Parsed once per text: a score repeats its directions from edit to edit. */
