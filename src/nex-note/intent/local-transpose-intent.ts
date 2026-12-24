@@ -88,6 +88,12 @@ export function readLocalTransposeIntent(
   appLocale?: SupportedAppLocale,
 ): ParsedIntentJson | null {
   if (/\p{Script=Han}/u.test(message)) {
+    const [, sign, letter, mode] = message.match(/^\s*(?:请)?(?:(?:把|将)?(?:整首|全曲|整个乐谱|乐谱)(?:曲子)?)?移调?到\s*(降|升)?\s*([A-Ga-g])\s*(大|小)调\s*[。！]?\s*$/u) ?? [];
+    if (letter) {
+      const moved = readLocalTransposeIntent(`transpose to ${letter}${sign === '降' ? ' flat' : sign === '升' ? ' sharp' : ''} ${mode === '小' ? 'minor' : 'major'}`, document);
+      const key = `${sign ?? ''}${letter.toUpperCase()}${mode}调`;
+      return moved && { ...moved, explanation: moved.commands?.length ? `已将整首乐曲移到${key}。` : `乐谱已经是${key}。` };
+    }
     const [, up, minor, step] = message.match(/^\s*(?:请)?(?:把|将)?(?:整首|全曲|整个乐谱|乐谱)(?:曲子)?(?:移(高|低)|(?:升|降)[高低]?|向[上下]移)[^大小纯度]*(?:一个)?(大|小|纯)?([二三四五八])度\s*[。！]?\s*$/u) ?? [];
     if (!step) return null;
     const down = up === '低' || /降|向下/u.test(message);
@@ -102,7 +108,8 @@ export function readLocalTransposeIntent(
   const germanOrder = plain ? /^transponier/i.test(plain) : /\b(?:dur|moll|alles|das|tiefer|höher|oktave|bringe?|setze?|mache?)\b/i.test(message);
   const german = germanOrder || (appLocale === 'de' && !/^transpose/i.test(verb) && languageOf(message, 'de') === 'de');
   const guess = languageOf(message);
-  const language = german ? 'de' : guess === 'fr' || guess === 'es' ? guess : 'en';
+  // "Mayor" and "sol" alone leave French and Spanish open; the verb does not.
+  const language = german ? 'de' : /^transp(?:oner?|ón)$/i.test(verb) ? 'es' : guess === 'fr' || guess === 'es' ? guess : 'en';
   let text = message.replace(plain ? VERBS : LOOSE_VERBS, ' ').replace(plain ? /(?!)/ : /\bdas ganze\b/iu, ' ').replace(POLITE, ' ').replace(/[.!?,]/g, ' ');
   const said = fold(verb);
   const direction = said === 'drop' || said === 'baisse' ? -1 : said === 'monte' ? 1 : UP.test(text) ? 1 : DOWN.test(text) ? -1 : 0;

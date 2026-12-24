@@ -18,7 +18,8 @@ import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { describeCommandChanges, type CommandChange } from '@/lib/command-preview';
 import SparkleIcon from '@/components/SparkleIcon';
 import { explainChatError } from '@/lib/chat-error';
-import { ARRANGER_PRESETS, arrangerPresetText } from '@/lib/arranger-presets';
+import { askAssistant } from '@/src/nex-note/pipeline/ask-assistant';
+import { ARRANGER_PRESETS, ARRANGER_PRESETS_WITHOUT_PROVIDER, arrangerPresetText } from '@/lib/arranger-presets';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -87,6 +88,8 @@ interface Props {
   onTranscriptChange?: (messages: Message[]) => void;
   /** ollama.com turned the key down: the status must not go on saying that the assistant is ready. */
   onOllamaKeyRejected?: () => void;
+  /** False in an app without a server, as on the iPad: only what works there is offered. */
+  providerReachable?: boolean;
 }
 
 const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
@@ -226,7 +229,10 @@ function isSafeWholeScoreTransposePreview(
   return hasTranspose && hasSetKey;
 }
 
-export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scoreKey, scoreRevision, scoreSessionReady = false, selection, onXmlUpdate, onApplyCommands, onUndo, onRedo, onBenchmark, isBenchmark, onOperationsApplied, onTranscriptChange, onOllamaKeyRejected }: Props) {
+const CHAT_EXAMPLES = ['chat.example.remove', 'chat.example.key', 'chat.example.chords', 'chat.example.melody', 'chat.example.lyrics', 'chat.example.layout', 'chat.example.cleanup'] as const;
+export const CHAT_EXAMPLES_WITHOUT_PROVIDER = ['chat.example.transpose', 'chat.example.dynamics', 'chat.example.tempo', 'chat.example.cleanup'] as const;
+
+export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scoreKey, scoreRevision, scoreSessionReady = false, selection, onXmlUpdate, onApplyCommands, onUndo, onRedo, onBenchmark, isBenchmark, onOperationsApplied, onTranscriptChange, onOllamaKeyRejected, providerReachable = true }: Props) {
   const { locale, t } = useI18n();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -390,20 +396,22 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         appLocale: locale,
         sessionContext: { ...nextSessionContext, chatHistory },
       };
-      const postChat = (payloadXml: string | undefined) => fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...chatRequestBody, xml: payloadXml }),
+      const postChat = (payloadXml: string | undefined) => askAssistant({ ...chatRequestBody, xml: payloadXml }, {
+        message: msg,
+        xml,
+        provider,
+        selection: scopedSelection,
+        sessionContext: { ...chatRequestBody.sessionContext, appLocale: locale },
       });
       let res = await postChat(scoreSessionReady ? undefined : xml);
-      let data = await res.json();
+      let data = res.data;
       if (!res.ok && data?.code === 'score_session_unavailable' && xml) {
         // The server lost the synced score session (restart or cache
         // eviction); retry once with the full score, which also re-primes
         // the server-side session cache.
         dbg.warn('chat', 'score session unavailable, retrying with inline xml');
         res = await postChat(xml);
-        data = await res.json();
+        data = res.data;
       }
       const nextTaskState = typeof data.taskState === 'object' && data.taskState
         ? data.taskState as PersistedChatTaskState
@@ -577,7 +585,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
           <div className="space-y-3 text-sm leading-6 text-slate-600">
             <p>{t('chat.empty', { language: t('manual.languageName') })}</p>
             <ul className="space-y-1.5">
-              {(['chat.example.remove', 'chat.example.key', 'chat.example.chords', 'chat.example.melody', 'chat.example.lyrics', 'chat.example.layout', 'chat.example.cleanup'] as const).map((key) => (
+              {(providerReachable ? CHAT_EXAMPLES : CHAT_EXAMPLES_WITHOUT_PROVIDER).map((key) => (
                 <li key={key}>
                   <button type="button" className="text-left text-[13px] text-slate-600 hover:text-nex-accent" onClick={() => setInput(t(key))}>{t(key)}</button>
                 </li>
@@ -640,7 +648,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       {/* Arranger quick actions: one click sends the request, Alt/Option+click puts it in the input to edit. */}
       {xml && !isBenchmark && !pendingConfirmation && (
         <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label={t('chat.arrange')} data-testid="arranger-presets">
-          {ARRANGER_PRESETS.map((preset) => {
+          {(providerReachable ? ARRANGER_PRESETS : ARRANGER_PRESETS_WITHOUT_PROVIDER).map((preset) => {
             const text = arrangerPresetText(preset, locale);
             return (
               <button

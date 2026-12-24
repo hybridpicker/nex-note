@@ -168,14 +168,20 @@ again and press Run once in Xcode. This does not affect a standalone build.
 
 ## Current private-test boundaries
 
-- Server-backed AI, MuseScore conversion, server export routes, and Fast Refresh
-  require live mode. The standalone editor and its client MIDI playback do not.
+- AI providers, MuseScore and PDF conversion, and Fast Refresh require live mode.
+  The standalone editor plays, exports, prints, opens `.musicxml`, `.xml`, `.mxl`
+  and `.nxn`, and carries out the orders its assistant reads without a provider
+  (IP3 in `docs/first-class-editor-ledger.md`).
+- A new call of an `/api/` route goes through `askServer` (`lib/ask-server.ts`):
+  without a server Capacitor answers it with the page of the app and status 200.
+  A new file goes out through `deliverFile` (`lib/deliver-file.ts`), because the
+  web view has no downloads.
 - The debug build deliberately permits unencrypted local-network HTTP. This
   exception is used only when `npm run ipad:dev` generates a live configuration
   and must be removed before any public distribution.
-- Browser-based import through the iPad Files picker is available. Native
-  document export/share behavior and microphone pitch entry should be verified
-  on the physical iPad before treating them as complete. The same holds for the
+- Import through the Files dialog, the share sheet and the print dialog were
+  checked in the simulator; AirDrop, a real printer and microphone pitch entry
+  should be verified on the physical iPad before treating them as complete. The same holds for the
   `Guitar amp · USB` input profile: iPadOS accepts a class-compliant USB audio
   interface such as a Spark amp as an audio input, but detection through it, the
   automatic amp choice and the AudioWorklet sample tap in WKWebView have not been

@@ -75,6 +75,8 @@ Sin lapiz hay dos maneras de escribir una nota, ambas con la duracion elegida so
 
 Un toque lleva el cursor a la nota o el silencio mas cercano, deslizar desplaza y dos dedos amplian o mueven la pagina; nada de eso escribe. En cuanto se usa un lapiz, solo escribe el lapiz y los dedos desplazan; **Escribir con los dedos** vuelve atras. **Signos** sale de la entrada de notas y abre las paletas.
 
+La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para compartir: guardar en Archivos, AirDrop, Mail. La impresion abre el dialogo con el papel de la partitura. Abre `.musicxml`, `.xml`, `.mxl` y `.nxn`; los PDF, las imagenes, los archivos de MuseScore y los demas los convierte nex-note en el ordenador. El asistente cumple ordenes sencillas como "transponer a sol mayor", "quitar todas las dinámicas" o "tempo 90"; lo que necesita un proveedor de IA necesita el ordenador.
+
 ### Teclado y raton
 
 | Funcion | Descripcion |

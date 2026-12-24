@@ -112,6 +112,8 @@ Ohne Stift fuehren zwei Wege zur Note; beide verwenden den Notenwert, der ueber 
 
 Tippen setzt die Marke auf die naechste Note oder Pause, Wischen blaettert, zwei Finger zoomen oder verschieben die Seite; nichts davon schreibt. Sobald ein Stift benutzt wird, schreibt nur noch der Stift und die Finger blaettern, damit eine aufliegende Hand nichts eingibt; **Mit Fingern schreiben** schaltet zurueck. **Zeichen** beendet die Noteneingabe und oeffnet die Paletten.
 
+Die iPad-App arbeitet ohne den Computer. Jeder Export oeffnet das Teilen-Menue: **In Dateien sichern**, AirDrop, Mail. **Drucken oder als PDF sichern** oeffnet den Druckdialog mit dem Papier der Partitur. Sie oeffnet `.musicxml`, `.xml`, `.mxl` und `.nxn`; PDF, Bilder, MuseScore- und andere Dateien wandelt nex-note am Computer um. Der Assistent fuehrt klare Anweisungen aus, zum Beispiel "nach G-Dur transponieren", "alle Dynamikzeichen entfernen" oder "Tempo 90"; was einen KI-Anbieter braucht, braucht den Computer.
+
 ### Tastatur und Maus
 
 Note Input wird mit dem Button `Note Input` oder `N` aktiviert. Die Eingabe ist an MuseScore angelehnt:

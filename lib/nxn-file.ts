@@ -1,3 +1,4 @@
+import { deliverFile } from '@/lib/deliver-file';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import {
   DEFAULT_SCORE_DOCUMENT_SESSION,
@@ -261,12 +262,5 @@ export function downloadNxnFile(input: CreateNxnFileInput, filename: string) {
   if (typeof document === 'undefined') {
     throw new NxnFileError('Downloading .nxn files requires a browser document context.');
   }
-
-  const blob = createNxnBlob(input);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = buildNxnFilename(filename);
-  link.click();
-  URL.revokeObjectURL(url);
+  return deliverFile(createNxnBlob(input), buildNxnFilename(filename));
 }

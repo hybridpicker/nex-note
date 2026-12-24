@@ -54,6 +54,10 @@ import {
   writeAiModelSettings,
   type AiModelSettings,
 } from '@/lib/ai-model-settings';
+import { askServer } from '@/lib/ask-server';
+import { askAssistant } from '@/src/nex-note/pipeline/ask-assistant';
+import { deliverFile, printPage } from '@/lib/deliver-file';
+import { extractXmlFromMxl, packMxl } from '@/lib/mxl-utils';
 import { buildNxnFilename, createNxnFile, downloadNxnFile, isNxnFilename, readNxnFile } from '@/lib/nxn-file';
 import {
   chooseBugReportDirectoryHandle,
@@ -757,6 +761,8 @@ export default function Home({ searchParams }: HomeProps) {
   const aiKeys = useAiKeyStore({ hydrated: aiModelSettingsHydrated, setAiModelSettings });
   const { applySessionKey } = aiKeys;
   const [connectAiDismissed, setConnectAiDismissed] = useState(false);
+  // Without a server, as on the iPad, no provider can be reached: a key would be of no use.
+  const [hasServer, setHasServer] = useState(true);
   const [workspaceTab, setWorkspaceTab] = useState<'assistant' | 'library' | 'inspector'>('inspector');
   /** A window with room for the palette, the paper and the inspector side by side (design concept, picture 01). */
   const roomyWindowRef = useRef(false);
@@ -1087,12 +1093,16 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     if (!aiModelSettingsHydrated) return;
     setOllamaConnectionState('checking');
-    fetch('/api/ollama-models', {
+    askServer('/api/ollama-models', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ aiSettings: aiProviderRequestSettings }),
     })
-      .then((res) => res.json())
+      .then((res) => {
+        setHasServer(Boolean(res));
+        if (!res) throw new Error('No server');
+        return res.json();
+      })
       .then((data) => {
         // `aiEnabled: false` is the server saying this page is the Browser Preview.
         aiKeys.noteServerAiAccess(data?.aiEnabled !== false);
@@ -1853,13 +1863,7 @@ export default function Home({ searchParams }: HomeProps) {
       return JSON.stringify(project, null, 2);
     }
     if (format !== 'mxl') return open.xml;
-    const response = await fetch('/api/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ xml: open.xml, filename: 'score.mxl' }),
-    });
-    if (!response.ok) throw new Error('The compressed file could not be built.');
-    return new Uint8Array(await response.arrayBuffer());
+    return packMxl(open.xml);
   }, []);
 
   /** Desktop app: ask where to save and write the file. Null when the user cancels. */
@@ -1902,12 +1906,13 @@ export default function Home({ searchParams }: HomeProps) {
         }
       } else {
         const music = new Blob([openDocumentRef.current.xml], { type: 'application/vnd.recordare.musicxml+xml' });
-        const url = URL.createObjectURL(music);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${identity.name.replace(/\.[^.]+$/, '')}.musicxml`;
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        try {
+          // Closed without a choice: the music is nowhere but here, so the score stays open.
+          if (!(await deliverFile(music, `${identity.name.replace(/\.[^.]+$/, '')}.musicxml`))) return false;
+        } catch (error) {
+          setImportError(error instanceof Error ? error.message : String(error));
+          return false;
+        }
       }
     }
     scoreAutosave.discard(identity.id);
@@ -2359,7 +2364,15 @@ export default function Home({ searchParams }: HomeProps) {
         form.append('file', file);
       }
 
-      const res = await fetch('/api/convert-pdf', { method: 'POST', body: form });
+      const res = await askServer('/api/convert-pdf', { method: 'POST', body: form });
+      if (!res) {
+        if (isMultiImageImport || !/\.mxl$/i.test(file.name)) throw new Error(t('import.needsComputer', { name: originalFilename }));
+        const { xml: unpackedXml } = await extractXmlFromMxl(await file.arrayBuffer());
+        const saved = handleXmlFileLoaded(unpackedXml, file.name, { cacheNativeProject: Boolean(projectDirectory) });
+        addRecentFile(file.name, file.size, { libraryScoreId: saved.id, importedName: saved.name });
+        recordBugReportEvent('workspace', 'import-file:success', { originalFilename: file.name, importedFilename: file.name, format: 'mxl' });
+        return;
+      }
       const text = await res.text();
       const data = text
         ? (() => {
@@ -2886,12 +2899,12 @@ export default function Home({ searchParams }: HomeProps) {
       session,
       sourceMusicXml: sourceMusicXml || xml,
     });
-    downloadNxnFile(project, filename || 'score.nxn');
-    recordBugReportEvent('workspace', 'download-nxn:success', {
-      filename: filename || 'score.nxn',
-      revision: coreDocument.revision,
-    });
-  }, [coreDocument, filename, session, sourceMusicXml, xml]);
+    const name = filename || 'score.nxn';
+    void downloadNxnFile(project, name).then(
+      (delivered) => recordBugReportEvent('workspace', `download-nxn:${delivered ? 'success' : 'cancelled'}`, { filename: name, revision: coreDocument.revision }),
+      (error) => setImportError(t('export.failed', { name, error: error instanceof Error ? error.message : String(error) })),
+    );
+  }, [coreDocument, filename, session, sourceMusicXml, t, xml]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2994,7 +3007,7 @@ export default function Home({ searchParams }: HomeProps) {
         const part = printAllParts ? t('partView.printAll') : coreDocument?.score.parts.find((entry) => entry.sourcePartId === viewedPartId)?.name;
         void electronApi.exportPdf(`${(filename || 'score').replace(/\.[^.]+$/, '')}${part ? ` - ${part}` : ''}.pdf`);
       } else {
-        window.print();
+        void printPage((filename || 'score').replace(/\.[^.]+$/, '')).catch((error) => setImportError(error instanceof Error ? error.message : String(error)));
       }
       setPendingPrint(false);
       setPendingPdfExport(false);
@@ -3521,79 +3534,59 @@ export default function Home({ searchParams }: HomeProps) {
     void handleRunSuite(['ollama']);
   }, [handleRunSuite]);
 
-  function downloadBlob(blob: Blob, downloadName: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = downloadName;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  /** Builds a file and hands it over. What goes wrong is said, never swallowed. */
+  async function exportFile(build: () => Promise<Blob>, name: string, event: string) {
+    setImportError('');
+    try {
+      const delivered = await deliverFile(await build(), name);
+      recordBugReportEvent('workspace', `${event}:${delivered ? 'success' : 'cancelled'}`, { filename: name });
+    } catch (error) {
+      recordBugReportEvent('workspace', `${event}:failed`, { filename: name });
+      setImportError(t('export.failed', { name, error: error instanceof Error ? error.message : String(error) }));
+    }
   }
 
   async function handleDownload() {
     const downloadName = getMxlFilename(filename);
     recordBugReportEvent('workspace', 'download-mxl:start', { filename: downloadName });
-    const res = await fetch('/api/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ xml, filename: downloadName }),
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    downloadBlob(blob, downloadName);
-    recordBugReportEvent('workspace', 'download-mxl:success', { filename: downloadName });
+    await exportFile(async () => new Blob([await packMxl(xml)], { type: 'application/vnd.recordare.musicxml+zip' }), downloadName, 'download-mxl');
   }
 
   async function handleDownloadAbc() {
     recordBugReportEvent('workspace', 'download-abc:start', { filename });
-    const res = await fetch('/api/export-abc', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ xml, filename }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(`ABC export failed: ${data.error ?? res.statusText}`);
-      return;
-    }
-    const blob = await res.blob();
-    const downloadName = filename.replace(/\.[^.]+$/, '') + '.abc' || 'score.abc';
-    downloadBlob(blob, downloadName);
-    recordBugReportEvent('workspace', 'download-abc:success', { filename: downloadName });
+    await exportFile(async () => {
+      const res = await askServer('/api/export-abc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ xml, filename }),
+      });
+      if (!res) {
+        const { musicXmlToAbc } = await import('@/lib/abc-export');
+        return new Blob([musicXmlToAbc(xml, filename)], { type: 'text/plain;charset=utf-8' });
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? res.statusText);
+      }
+      return res.blob();
+    }, `${filename.replace(/\.[^.]+$/, '') || 'score'}.abc`, 'download-abc');
   }
 
   async function handleDownloadParts() {
     if (!xml) return;
-    try {
+    await exportFile(async () => {
       const { buildPartsArchive } = await import('@/lib/parts-archive');
-      const { bytes, entries } = await buildPartsArchive(xml, filename);
-      const downloadName = `${filename.replace(/\.[^.]+$/, '') || 'score'}-parts.zip`;
-      downloadBlob(new Blob([bytes as BlobPart], { type: 'application/zip' }), downloadName);
-      recordBugReportEvent('workspace', 'download-parts:success', { filename: downloadName, parts: entries.length });
-    } catch (error) {
-      alert(`Parts export failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
+      const { bytes } = await buildPartsArchive(xml, filename);
+      return new Blob([bytes as BlobPart], { type: 'application/zip' });
+    }, `${filename.replace(/\.[^.]+$/, '') || 'score'}-parts.zip`, 'download-parts');
   }
 
   async function handleDownloadPracticePack() {
     recordBugReportEvent('workspace', 'download-practice-pack:start', { filename });
-    const res = await fetch('/api/export-practice-pack', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ xml, filename }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(`Practice pack export failed: ${data.error ?? res.statusText}`);
-      return;
-    }
-    const blob = new Blob([JSON.stringify(await res.json(), null, 2)], { type: 'application/json' });
-    const downloadName = `${filename.replace(/\.[^.]+$/, '') || 'score'}.practice-pack.json`;
-    downloadBlob(blob, downloadName);
-    recordBugReportEvent('workspace', 'download-practice-pack:success', { filename: downloadName });
+    await exportFile(async () => {
+      const { buildPracticePack } = await import('@/lib/practice-pack');
+      return new Blob([JSON.stringify(buildPracticePack({ xml, filename, instrument: null }), null, 2)], { type: 'application/json' });
+    }, `${filename.replace(/\.[^.]+$/, '') || 'score'}.practice-pack.json`, 'download-practice-pack');
   }
 
   useEffect(() => {
@@ -3700,20 +3693,19 @@ export default function Home({ searchParams }: HomeProps) {
 
     setLayoutCleanupLoading(true);
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: '/layout-cleanup tidy up the score layout',
-          ...buildScoreRequestPayload(),
-          xml,
-          provider: provider === 'benchmark' ? 'ollama' : provider,
-          ollamaModel,
-          aiSettings: aiProviderRequestSettings,
-          appLocale: locale,
-        }),
-      });
-      const data = await res.json();
+      const request = {
+        message: '/layout-cleanup tidy up the score layout',
+        xml,
+        provider: provider === 'benchmark' ? 'ollama' as const : provider,
+      };
+      const res = await askAssistant({
+        ...buildScoreRequestPayload(),
+        ...request,
+        ollamaModel,
+        aiSettings: aiProviderRequestSettings,
+        appLocale: locale,
+      }, { ...request, sessionContext: { appLocale: locale } });
+      const data = res.data;
 
       // Cleanup commands describe the requested document. Even confirmed
       // commands must never be applied to an edited or newly opened score.
@@ -6367,7 +6359,7 @@ export default function Home({ searchParams }: HomeProps) {
               <div className="flex-1 p-3 overflow-hidden">
                 {workspaceTab === 'assistant' && (
                   <div className="flex h-full min-h-0 flex-col overflow-y-auto [&>*]:shrink-0">
-                  {aiModelSettingsHydrated && !aiUsable && (aiKeys.browserPreview || !connectAiDismissed) && (
+                  {aiModelSettingsHydrated && hasServer && !aiUsable && (aiKeys.browserPreview || !connectAiDismissed) && (
                     <ConnectAiPanel
                       browserPreview={aiKeys.browserPreview}
                       canSaveKeys={aiKeys.secureKeysAvailable}
@@ -6399,6 +6391,7 @@ export default function Home({ searchParams }: HomeProps) {
                       onOperationsApplied={setLastOperations}
                       onTranscriptChange={setChatTranscript}
                       onOllamaKeyRejected={() => setOllamaConnectionState('rejected')}
+                      providerReachable={hasServer}
                     />
                     <EditLibrary
                       xml={xml}

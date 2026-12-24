@@ -6,6 +6,7 @@ import Darwin
 class NexNoteBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NativeMidiPlugin())
+        bridge?.registerPluginInstance(NativeFilesPlugin())
     }
 }
 

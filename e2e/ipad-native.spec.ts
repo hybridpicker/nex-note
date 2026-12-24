@@ -158,3 +158,56 @@ test('native iPad plays and enters without a server that renders MIDI @smoke', a
   await expect.poll(() => page.evaluate(() => (window as unknown as { __offlineAudioProbe: { starts: number } }).__offlineAudioProbe.starts)).toBeGreaterThan(heardOnTap);
   expect((await state()).error).toBeNull();
 });
+
+test('native iPad exports, opens and answers without a server @smoke', async ({ page }) => {
+  // The bundled app answers every route with its own page (see "plays and enters without a server").
+  await page.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Nex Note</body></html>' }));
+  await page.addInitScript(({ xml }) => {
+    localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'ipad-offline.musicxml' }));
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.classList.add('nex-note-native', 'nex-note-ios');
+    });
+  }, { xml: fixtureXml });
+  await page.goto('/nex-note-app/');
+  await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 20_000 });
+  const scoreXml = () => page.evaluate(() => (window as typeof window & { __NEX_NOTE_E2E_STATE__?: { xml: string } }).__NEX_NOTE_E2E_STATE__?.xml ?? '');
+
+  // A browser downloads where the iPad opens its share sheet; the file is the same.
+  const exported = async (label: string) => {
+    const download = page.waitForEvent('download');
+    await page.getByTestId('export-menu').tap();
+    await page.getByRole('menuitem', { name: label }).tap();
+    const file = await download;
+    return { name: file.suggestedFilename(), bytes: fs.readFileSync((await file.path())!) };
+  };
+  const abc = await exported('ABC notation');
+  expect(abc.name).toBe('ipad-offline.abc');
+  expect(abc.bytes.toString('utf8')).toMatch(/^X:/m);
+  const practice = await exported('Practice pack');
+  expect(Object.keys(JSON.parse(practice.bytes.toString('utf8')))).not.toHaveLength(0);
+  const mxl = await exported('MusicXML');
+  expect(mxl.name).toBe('ipad-offline.mxl');
+  expect(mxl.bytes.subarray(0, 2).toString()).toBe('PK');
+
+  await page.getByTestId('workspace-collapsed-rail').getByRole('button').tap();
+  await page.getByRole('button', { name: 'AI assistant' }).tap();
+  const chat = page.locator('[data-chat-panel="true"]');
+  await expect(chat).toBeVisible();
+  // No server, no provider: a key would be of no use here.
+  await expect(page.getByText('Connect AI')).toHaveCount(0);
+  await expect(page.getByTestId('arranger-presets').getByRole('button')).toHaveCount(2);
+  await chat.getByRole('button', { name: 'Tempo 90', exact: true }).tap();
+  await chat.getByRole('textbox').press('Enter');
+  await expect.poll(scoreXml).toMatch(/tempo="90"/);
+  await chat.getByRole('textbox').fill('Make it sound like a lazy summer evening');
+  await chat.getByRole('textbox').press('Enter');
+  await expect(chat.getByText(/needs an AI provider/)).toBeVisible();
+
+  // The exported file opens again, and a file that needs a converter says where it can be converted.
+  const input = page.locator('input[type="file"]').first();
+  await input.setInputFiles({ name: 'back-again.mxl', mimeType: 'application/vnd.recordare.musicxml', buffer: mxl.bytes });
+  await expect(page.getByTitle('back-again.mxl').first()).toBeVisible();
+  expect(await scoreXml()).not.toMatch(/tempo="90"/);
+  await input.setInputFiles({ name: 'song.mscz', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') });
+  await expect(page.getByText(/song\.mscz can only be converted on the computer/).first()).toBeVisible();
+});

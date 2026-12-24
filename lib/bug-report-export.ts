@@ -7,6 +7,7 @@ import {
   supportsBugReportDirectoryExport,
   writeBlobToBugReportDirectory,
 } from '@/lib/bug-report-directory';
+import { deliverFile } from '@/lib/deliver-file';
 import { getBugReportContext, getBugReportEvents, type BugReportContextSnapshot, type BugReportEvent } from '@/lib/bug-report-recorder';
 
 export interface BugReportChatMessage {
@@ -226,12 +227,7 @@ export async function downloadBugReportBundle(report: BugReportBundle) {
     zip.file(report.currentScore.filename || 'current-score.musicxml', report.currentScore.xml);
   }
   const blob = await zip.generateAsync({ type: 'blob' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = archiveName;
-  link.click();
-  URL.revokeObjectURL(url);
+  await deliverFile(blob, archiveName);
 }
 
 async function buildBugReportArchiveBlob(report: BugReportBundle) {

@@ -22,12 +22,7 @@ const SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?><score-partwise versio
 type Renderer = ReturnType<typeof create>;
 
 function createFetchResponse(body: unknown, ok = true) {
-  return {
-    ok,
-    async json() {
-      return body;
-    },
-  };
+  return Response.json(body, { status: ok ? 200 : 400 });
 }
 
 function collectText(root: Renderer['root']) {

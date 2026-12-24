@@ -590,6 +590,11 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   .nex-print-preview .nex-print-page + .nex-print-page {
     break-before: page;
   }
+
+  /* iPadOS rounds the sheet down: a page of its full height would leave a blank sheet behind it. */
+  .nex-note-ios .nex-print-preview .nex-print-page {
+    height: calc(var(--nex-page-height, 297mm) - 2px);
+  }
 }
 
 @media (max-width: 900px) {

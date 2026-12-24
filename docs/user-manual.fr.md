@@ -77,6 +77,8 @@ Sans crayon, deux chemins menent a la note, avec la duree choisie au-dessus des 
 
 Un toucher place le curseur sur la note ou le silence le plus proche, un balayage fait defiler, deux doigts zooment ou deplacent la page; rien de cela n'ecrit. Des qu'un crayon est utilise, lui seul ecrit et les doigts font defiler; **Écrire avec les doigts** revient en arriere. **Signes** quitte la saisie et ouvre les palettes.
 
+L'application iPad fonctionne sans l'ordinateur. Chaque export ouvre le menu de partage: enregistrer dans Fichiers, AirDrop, Mail. L'impression ouvre sa boite de dialogue avec le papier de la partition. Elle ouvre `.musicxml`, `.xml`, `.mxl` et `.nxn`; les PDF, les images, les fichiers MuseScore et les autres sont convertis par nex-note sur l'ordinateur. L'assistant execute les consignes simples comme "transposer en sol majeur", "supprimer toutes les nuances" ou "tempo 90"; ce qui demande un fournisseur d'IA demande l'ordinateur.
+
 ### Clavier et souris
 
 | Fonction | Description |

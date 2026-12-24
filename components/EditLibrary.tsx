@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { askServer } from '@/lib/ask-server';
 import { BUILT_IN_PRESETS, getUserPresets, saveUserPreset, deleteUserPreset, type EditPreset } from '@/lib/edit-presets';
 import { useI18n } from '@/lib/i18n';
 import type { ScoreCommand } from '@/lib/score-commands';
@@ -27,11 +28,17 @@ export default function EditLibrary({ xml, lastOperations, onXmlUpdate }: Props)
     if (!xml) return;
     setApplying(preset.id);
     try {
-      const res = await fetch('/api/apply-operations', {
+      const res = await askServer('/api/apply-operations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ xml, operations: preset.operations }),
       });
+      if (!res) {
+        const { applyDocumentCommands, buildDocumentState } = await import('@/src/score-core/commands/apply-document-commands');
+        const applied = applyDocumentCommands(buildDocumentState(xml), preset.operations as ScoreCommand[]);
+        onXmlUpdate(applied.xml, { label: preset.name, commands: applied.appliedCommands });
+        return;
+      }
       const data = await res.json();
       if (res.ok) onXmlUpdate(data.xml, { label: preset.name, commands: data.commands ?? data.operations });
     } finally {

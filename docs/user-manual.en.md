@@ -97,6 +97,8 @@ Without a pencil, two ways lead to a note; both use the note value chosen above 
 
 A tap moves the cursor to the nearest note or rest, a swipe scrolls, and two fingers zoom or move the page; none of them writes. As soon as a pencil is used, only the pencil writes and fingers scroll, so a resting hand enters nothing; **Write with fingers** switches back. **Markings** leaves note input and opens the palettes.
 
+The iPad app works without the computer. Every export opens the share sheet: **Save to Files**, AirDrop, Mail. **Print or save as PDF** opens the print dialog with the paper of the score. It opens `.musicxml`, `.xml`, `.mxl` and `.nxn`; PDF, images, MuseScore and other files are converted by nex-note on the computer. The assistant carries out plain orders such as "transpose to G major", "remove all dynamics" or "tempo 90"; what needs an AI provider needs the computer.
+
 ### Keyboard and mouse
 
 | Feature | Description |

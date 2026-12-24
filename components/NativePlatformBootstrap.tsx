@@ -29,7 +29,15 @@ export function NativePlatformBootstrap() {
       });
     }
 
+    // The Files dialog of iPadOS knows no type for .mxl, .nxn and the like and greys out what a filter
+    // names by its extension. Without a filter every file can be chosen; the import checks it.
+    const dropFileFilter = (event: MouseEvent) => {
+      if (event.target instanceof HTMLInputElement && event.target.type === 'file') event.target.removeAttribute('accept');
+    };
+    document.addEventListener('click', dropFileFilter, true);
+
     return () => {
+      document.removeEventListener('click', dropFileFilter, true);
       document.documentElement.classList.remove('nex-note-native', `nex-note-${platform}`);
       delete document.documentElement.dataset.nexNotePlatform;
     };

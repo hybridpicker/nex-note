@@ -80,3 +80,6 @@ export function arrangerPresetText(preset: ArrangerPreset, locale: string): { la
   const language = locale === 'de' ? 'de' : 'en';
   return { label: preset.label[language], hint: preset.hint[language] };
 }
+
+/** Without a provider every other preset ends in the same suggestion of chords, whatever it promises. */
+export const ARRANGER_PRESETS_WITHOUT_PROVIDER = ARRANGER_PRESETS.filter((preset) => preset.id === 'chord-symbols' || preset.id === 'range-check');
