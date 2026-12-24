@@ -24,6 +24,10 @@ import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo, use
 import { flushSync } from 'react-dom';
 import { VOICE_COLOURS } from '@/components/QuickNoteTools';
 import HeadingEditor from '@/components/HeadingEditor';
+import { PitchLoupe } from '@/components/PitchLoupe';
+import { useFingerEntry } from '@/hooks/useFingerEntry';
+import { nearestPlaceForTap } from '@/src/score-input/finger-gesture';
+import { describePosition } from '@/src/score-input/position-label';
 import InlineEntryHost, { type InlineEntryFlowKind, type InlineEntryRequest } from '@/components/InlineEntryHost';
 import type { EntryPosition } from '@/src/score-input/inline-entry-navigation';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -97,6 +101,7 @@ import { resolveDragTransposePitch, type DragTransposeMode } from '@/src/score-i
 import { captureZoomAnchor, readZoomWheel, resolveZoomScroll, widerSheet, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 import {
+  formatPitchLabel,
   resolveClefAtMeasure,
   resolveStaffStepPitch,
   resolveMeasureAccidentalAlter,
@@ -191,6 +196,8 @@ interface Props {
   selectedNotes: SelectedNote[];
   noteInputMode: boolean;
   pencilOnlyInput?: boolean;
+  /** Fingers write notes and still scroll and zoom: no pencil is in use on this touch screen. */
+  fingerEntry?: boolean;
   inputByDurationMode?: boolean;
   preparedDurationActivePitch?: { step: string; octave: number; alter: number } | null;
   selectedDuration: NoteDuration;
@@ -11874,6 +11881,7 @@ export default function ScoreEditor({
   selectedNotes,
   noteInputMode,
   pencilOnlyInput = false,
+  fingerEntry = false,
   inputByDurationMode = false,
   preparedDurationActivePitch = null,
   selectedDuration,
@@ -12073,7 +12081,8 @@ export default function ScoreEditor({
   const pointerMapsAreCurrent = useCallback(() => (
     pointerMapsDescribeDocument(renderedRevisionRef.current, latestDocumentRevisionRef.current)
   ), []);
-  const handlePointerDownRef = useRef<((event: PointerEvent) => void) | null>(null);
+  const handlePointerDownRef = useRef<((event: PointerEvent, holdsNote?: boolean) => void) | null>(null);
+  const cancelGesturesRef = useRef<(() => void) | null>(null);
   const handleDoubleClickRef = useRef<((event: MouseEvent) => void) | null>(null);
   const lastEmittedMeasureSelectionRef = useRef<{ measureIds: string[]; measureNumbers: number[] }>({
     measureIds: [],
@@ -12639,7 +12648,8 @@ export default function ScoreEditor({
   }, [initializeOsmd, coreDocument, unitPx]);
 
   const processPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (pencilOnlyInput && e.pointerType === 'touch') return;
+    // A finger that has not taken hold of a note yet taps, scrolls or zooms (`useFingerEntry`).
+    if (e.pointerType === 'touch' && (pencilOnlyInput || (fingerEntry && !tabletEntrySessionRef.current && !dragSessionRef.current))) return;
     // An entry that changed nothing has no drawing to wait for: the next move publishes again.
     if (mouseCommitAwaitingDrawingRef.current && pointerMapsAreCurrent() && renderedRevisionRef.current === (coreDocument?.revision ?? 0)) {
       mouseCommitAwaitingDrawingRef.current = false;
@@ -13097,7 +13107,7 @@ export default function ScoreEditor({
       if (ghostTargetsEqual(current, nextGhost)) return current;
       return nextGhost;
     });
-  }, [pencilOnlyInput, chordInputMode, coreDocument, dragTransposeMode, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onDragPitchPreview, pointerMapsAreCurrent, selectedAccidental, selectedDuration, selectedNote, selectedVoice, zoomPercent]);
+  }, [pencilOnlyInput, fingerEntry, chordInputMode, coreDocument, dragTransposeMode, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onDragPitchPreview, pointerMapsAreCurrent, selectedAccidental, selectedDuration, selectedNote, selectedVoice, zoomPercent]);
 
   const discardPendingTabletPointerMove = useCallback(() => {
     if (tabletPointerMoveFrameRef.current != null) {
@@ -13234,8 +13244,8 @@ export default function ScoreEditor({
     }));
   }, [coreDocument, overlayLayerOffset]);
 
-  const handlePointerDown = useCallback((e: PointerEvent) => {
-    if (pencilOnlyInput && e.pointerType === 'touch') return;
+  const handlePointerDown = useCallback((e: PointerEvent, holdsNote = false) => {
+    if (e.pointerType === 'touch' && (pencilOnlyInput || (fingerEntry && !holdsNote))) return;
     if (!noteInputMode) beginMarquee(e);
     // A right press on a note of a larger selection leaves it alone: the menu that follows is about all of it.
     if (e.button === 2 && selectedNotes.length > 1 && containerRef.current) {
@@ -13381,7 +13391,8 @@ export default function ScoreEditor({
       domPoint,
       selectedVoice: pointerInputVoice,
       selectedPartId: selectedNote?.corePartId ?? null,
-      hitTolerancePx: e.pointerType === 'touch' ? 32 : 24 * Math.min(unitPxRef.current, 1),
+      // Held under the loupe a finger is as exact as a pointer: only a note it lies on is taken.
+      hitTolerancePx: holdsNote ? 14 : e.pointerType === 'touch' ? 32 : 24 * Math.min(unitPxRef.current, 1),
     });
     const renderedGlyphReport = {
       ...renderedGlyphHit.report,
@@ -14460,7 +14471,7 @@ export default function ScoreEditor({
       applyMeasureSelection([], null);
       onNoteClick(null);
     }
-  }, [pencilOnlyInput, applyMeasureSelection, openHarmonyEntry, chordInputMode, coreDocument, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onNoteClick, onPlaceNoteAt, overlayLayerOffset, scheduleRenderedGeometryRefresh, selectedAccidental, selectedDuration, selectedNote, selectedVoice, visualDebugEnabled, zoomPercent]);
+  }, [pencilOnlyInput, fingerEntry, applyMeasureSelection, openHarmonyEntry, chordInputMode, coreDocument, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onNoteClick, onPlaceNoteAt, overlayLayerOffset, scheduleRenderedGeometryRefresh, selectedAccidental, selectedDuration, selectedNote, selectedVoice, visualDebugEnabled, zoomPercent]);
 
   const handleDoubleClick = useCallback((event: MouseEvent) => {
     const container = containerRef.current;
@@ -15587,6 +15598,45 @@ export default function ScoreEditor({
     viewportRef.current?.setAttribute('data-playback-time-ms', playbackPlayhead ? String(playbackPlayhead.currentTimeMs) : '');
   }, [playbackActive, playbackPlayhead]);
 
+  const holdingFinger = useFingerEntry(viewportRef, fingerEntry && !inputByDurationMode, {
+    hold: (event) => {
+      const box = containerRef.current?.getBoundingClientRect();
+      if (!box) return false;
+      const barAt = (x: number) => findMeasureOverlayForPoint(measureLayoutOverlaysRef.current, { x: x - box.left, y: event.clientY - box.top });
+      const bar = barAt(event.clientX);
+      // No note is placed right beside a barline. A finger there means the nearest place in its bar.
+      for (const aside of [0, -12, 12, -24, 24]) {
+        const clientX = event.clientX + aside;
+        if (aside !== 0 && (!bar || barAt(clientX) !== bar)) continue;
+        handlePointerDownRef.current?.(aside === 0 ? event : new PointerEvent('pointerdown', {
+          pointerId: event.pointerId, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX, clientY: event.clientY, bubbles: true, cancelable: true,
+        }), true);
+        if (tabletEntrySessionRef.current || dragSessionRef.current) return true;
+      }
+      return false;
+    },
+    drop: (pointerId) => {
+      if (tabletEntrySessionRef.current?.pointerId === pointerId || dragSessionRef.current?.pointerId === pointerId) cancelGesturesRef.current?.();
+    },
+    tap: ({ clientX, clientY }) => {
+      const box = containerRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const point = { x: clientX - box.left, y: clientY - box.top };
+      const bar = findMeasureOverlayForPoint(measureLayoutOverlaysRef.current, point);
+      const staff = bar && findNearestStaffDetail(staffDetailsByMeasureRef.current.get(bar.measureNumber) ?? [], null, point.y);
+      if (!staff) return;
+      const voice = resolveStoredInputVoiceAtPoint(measureLayoutOverlaysRef.current, point, coreDocument, selectedVoice);
+      const place = nearestPlaceForTap(renderedNotesRef.current, {
+        measureNumber: bar.measureNumber, staffIndex: staff.staffIndex, corePartId: staff.corePartId,
+      }, point, voice);
+      if (!place) return;
+      applyMeasureSelection([], null);
+      onNoteClick(place.note, {
+        singleSelectionOnly: true, visualOnly: false, visualMeasureNumber: place.note.measureNumber, visualStaffIndex: place.note.staffIndex,
+      });
+    },
+  }, viewportShown);
+
   // Attach/detach pointer listener on the window so clicks always arrive even
   // when OSMD's inner <svg> elements swallow the event. The handler itself
   // ignores anything outside the score container. Keep the native listeners
@@ -15753,6 +15803,7 @@ export default function ScoreEditor({
       setGhostNoteTarget(null);
       setDragPreviewTarget(null);
     };
+    cancelGesturesRef.current = cancelActiveGestures;
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') cancelActiveGestures();
     };
@@ -17299,13 +17350,37 @@ export default function ScoreEditor({
   const joinedChord = visibleScoreInputTarget?.placementMode === 'chord'
     ? anchorChordAt(visibleScoreInputTarget, visibleScoreInputTarget.voiceId, coreDocument, selectedDuration, isDotted)
     : null;
-
   const armedType = ({ '1': 'whole', '2': 'half', '4': 'quarter', '8': 'eighth' } as Record<string, string>)[selectedDuration] ?? (selectedDuration === '32' ? '32nd' : `${selectedDuration}th`);
   // On a note that is already there the click is about that note (FB18): it takes the armed value.
   const noteUnderPreview = visibleScoreInputTarget && noteInputMode && !inputByDurationMode && !chordInputMode
     && !visibleScoreInputTarget.isGraceTarget && !visibleScoreInputTarget.placementLockedByModifier && visibleScoreInputTarget.tabFret == null
     ? noteAtPreview(coreDocument, visibleScoreInputTarget, graceEventIds)
     : null;
+
+  // What the loupe over a finger shows: the previewed note, at its true place on the staff.
+  const heldNote = (() => {
+    const target = visibleScoreInputTarget;
+    if (!holdingFinger || !target) return null;
+    const scope = { corePartId: target.corePartId, measureId: target.measureId };
+    const staff = findNearestStaffDetail(staffDetailsByMeasureRef.current.get(target.measureNumber) ?? [], target.staffIndex, null, target.corePartId);
+    const clef = resolveClefAtMeasure(coreDocument, target.measureNumber, target.staffIndex, scope);
+    return {
+      finger: holdingFinger,
+      pitch: formatPitchLabel(target.step, target.alter, target.octave, { showNatural: selectedAccidental === 'natural' && target.alter === 0 }),
+      where: text('status.position', describePosition(coreDocument, {
+        measureNumber: target.measureNumber, staffIndex: target.staffIndex, coreMeasureId: target.measureId, corePartId: target.corePartId,
+        timestampNum: target.timestampNum, timestampDen: target.timestampDen,
+      })),
+      staffStep: target.tabString != null ? (target.tabString - 1) * 2 : topLineDiatonicIndex(clef) - diatonicPitchIndex(target.step, target.octave),
+      lineCount: staff?.lineCount ?? 5,
+      duration: noteUnderPreview ? selectedDuration : joinedChord?.duration ?? selectedDuration,
+      dotted: joinedChord && !noteUnderPreview ? joinedChord.isDotted : isDotted,
+      alter: target.alter,
+      stemDirection: target.stemDirection,
+      color: VOICE_COLOURS[inputVoiceOf(target.voiceId)] ?? VOICE_COLOURS[1]!,
+      fret: target.tabFret ?? null,
+    };
+  })();
 
   if (!xml) {
     return (
@@ -17531,9 +17606,11 @@ export default function ScoreEditor({
           data-playback-timestamp={playbackCursorTarget ? `${playbackCursorTarget.timestampNum}/${playbackCursorTarget.timestampDen}` : ''}
           data-note-input-gesture-policy={noteInputMode && !inputByDurationMode ? 'direct-entry' : 'navigation'}
           data-tablet-entry-phase={tabletEntryVisual.phase}
+          data-finger-entry={fingerEntry ? 'true' : undefined}
           className="h-full overflow-auto outline-none"
           style={{
-            touchAction: noteInputMode && !inputByDurationMode && !pencilOnlyInput ? 'none' : 'pan-x pan-y pinch-zoom',
+            // Two fingers zoom the score, not the page, while fingers write (`useFingerEntry`).
+            touchAction: fingerEntry ? 'pan-x pan-y' : noteInputMode && !inputByDurationMode && !pencilOnlyInput ? 'none' : 'pan-x pan-y pinch-zoom',
           }}
           // A click puts the keys on the score without a frame around it; Tab still shows where it is.
           onPointerDown={() => {
@@ -18067,6 +18144,7 @@ export default function ScoreEditor({
                   showNaturalAccidental={selectedAccidental === 'natural'}
                   leadingGuardRightX={visibleScoreInputTarget?.cursorOnly ? null : scoreInputLeadingGuardRightX}
                   tabletEntryPhase={tabletEntryVisual.phase}
+                  ownLoupe={!fingerEntry}
                   previewPointerType={tabletEntryVisual.pointerType}
                   contactPoint={tabletEntryVisual.point}
                   viewportBounds={{
@@ -18076,6 +18154,7 @@ export default function ScoreEditor({
                     height: viewportBox.height,
                   }}
                 />
+                {heldNote && <PitchLoupe {...heldNote} />}
               </div>
             </div>
           </div>

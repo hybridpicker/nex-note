@@ -1491,3 +1491,11 @@ summary {
   }
 }
 /* === ui-chrome: end === */
+
+/* === touch entry without a pencil (IP2) === */
+/* A finger that holds a note selects no text and opens no callout. */
+[data-finger-entry="true"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nex-touch-keyboard { padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nex-touch-piano-row { height: clamp(7.5rem, 20vh, 12rem); }
+/* A key sounds on contact, for several fingers at once. */
+.nex-touch-keyboard [data-midi] { touch-action: none; }

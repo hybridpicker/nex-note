@@ -6,6 +6,7 @@ import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-tim
 import type { DirectionNode, MeasureNode, PartNode, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
 import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
 import { chordSymbolMidiKeys } from './chord-symbol-playback';
+import { isCompleteStandardMidiFile } from './midi-file';
 import { cleanMuseScoreStderr } from './musescore-stderr';
 import { writeOutJumps } from './playback-jumps-xml';
 import { writeOutTempoChanges } from './playback-tempo-changes';
@@ -22,7 +23,7 @@ import {
 
 type XmlEl = XmlElement;
 
-export { cleanMuseScoreStderr };
+export { cleanMuseScoreStderr, isCompleteStandardMidiFile };
 
 const MIDI_PPQ = 480;
 const DEFAULT_TEMPO_BPM = 120;
@@ -65,40 +66,6 @@ function museScoreExitReason(input: MuseScoreMidiExit) {
 export function formatMuseScoreMidiExportError(input: MuseScoreMidiExit) {
   const cleanedStderr = cleanMuseScoreStderr(input.stderr);
   return `MuseScore MIDI export failed: ${museScoreExitReason(input)}${cleanedStderr ? `: ${cleanedStderr}` : ''}`;
-}
-
-function readUint32(data: Uint8Array, offset: number) {
-  return ((data[offset] << 24) >>> 0) + (data[offset + 1] << 16) + (data[offset + 2] << 8) + data[offset + 3];
-}
-
-function chunkTag(data: Uint8Array, offset: number) {
-  return String.fromCharCode(data[offset], data[offset + 1], data[offset + 2], data[offset + 3]);
-}
-
-/**
- * A Standard MIDI File whose every chunk is present in full: the header, as many `MTrk` chunks
- * as it announces, and an end-of-track event at the end of each of them. A file cut off while
- * it was written fails this check even when a lenient parser still reads some notes from it.
- */
-export function isCompleteStandardMidiFile(data: Uint8Array | null | undefined) {
-  if (!data || data.length < 14 || chunkTag(data, 0) !== 'MThd') return false;
-  const headerLength = readUint32(data, 4);
-  if (headerLength < 6 || 8 + headerLength > data.length) return false;
-  const trackCount = (data[10] << 8) + data[11];
-  if (trackCount < 1) return false;
-  let offset = 8 + headerLength;
-  let tracks = 0;
-  while (offset + 8 <= data.length) {
-    const length = readUint32(data, offset + 4);
-    const end = offset + 8 + length;
-    if (end > data.length) return false;
-    if (chunkTag(data, offset) === 'MTrk') {
-      if (length < 3 || data[end - 3] !== 0xff || data[end - 2] !== 0x2f || data[end - 1] !== 0x00) return false;
-      tracks++;
-    }
-    offset = end;
-  }
-  return offset === data.length && tracks === trackCount;
 }
 
 function countMidiNotes(data: Uint8Array) {
@@ -1062,10 +1029,7 @@ export function buildFallbackMidiFromMusicXml(xml: string) {
     }
   }
 
-  if (noteCount === 0) {
-    throw new Error('Internal MIDI fallback could not find playable notes in the score.');
-  }
-
+  // A score of rests alone, as every new one is, renders to silence and not to an error.
   return {
     data: midi.toArray(),
     noteCount,

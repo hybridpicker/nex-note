@@ -217,6 +217,13 @@ again and press Run once in Xcode. This does not affect a standalone build.
   load over the internet; if they are unavailable, Nex Note falls back to its
   built-in oscillator player.
 
+### "Playback failed: Failed to load MIDI."
+
+Builds before 2026-12-24 showed this offline. The app has no server, and Capacitor answers
+`/api/midi`, like every path without a file extension, with the bundled `index.html` and status
+200. Code that calls a route from the standalone app must check what it got, not only
+`response.ok`. Install a newer build.
+
 ### Xcode reports a signing error
 
 - Confirm the Apple Account is present in Xcode settings.
@@ -252,12 +259,21 @@ after a development pairing has started. Then enable Developer Mode in Privacy
 
 ## Pencil and finger workspace milestone
 
-Open **Pencil · Notes** to enter notation with Pencil using large duration,
-accidental, voice, rest and delete targets. Finger contact does not enter notes
-in this mode. The full header and AI panel are hidden while the score and
-essential entry controls stay visible.
+**Notes** enters notation, with whatever touches the screen (IP2 in
+`docs/first-class-editor-ledger.md`):
 
-Choose **Finger · Markings** to leave Note Input and open the ordinary notation
+- Without a pencil a piano under the score writes at the input cursor. A finger
+  that rests on a staff for about 0.2 s takes hold of a note, shown in a loupe
+  above it, and writes it when it is lifted. A tap moves the cursor, a swipe
+  scrolls, two fingers zoom or move the page.
+- The first event of a pencil, hovering or in contact, takes writing away from
+  the fingers: they only navigate, and a resting palm enters nothing. After its
+  first stroke the layout for the pencil appears: the header and AI panel are
+  hidden, and large duration, accidental, voice, rest and delete targets stand
+  beside the score. **Write with fingers** in the mode bar goes back. Each start
+  of the app begins with fingers.
+
+Choose **Markings** to leave Note Input and open the ordinary notation
 tools. Use a finger to select existing notes and apply markings, text and
 barlines. AI and notation sidebars start closed on ordinary score opening;
 explicit mode/panel controls open them. The AI panel remains independent.

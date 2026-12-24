@@ -45,6 +45,7 @@ import {
 import { isSustainingSoundfont, prepareSoundfontBuffers, shouldLoopNote, type SampleLoopPoints } from '@/lib/sample-loop';
 import { SUSTAIN_PEDAL_CONTROLLER, applySustainPedal } from '@/lib/playback-midi-controllers';
 import { METRONOME_CLICK, drumVoicePeak, playDrumHit, renderMetronomeClick, type DrumHitHandle } from '@/lib/drum-synth';
+import { isCompleteStandardMidiFile } from '@/lib/midi-file';
 import { allowRemoteSoundfontFallback } from '@/lib/soundfont-source';
 
 const LOCAL_SOUNDFONT_OPTIONS = {
@@ -228,12 +229,14 @@ export async function loadPlaybackMidiBuffer(
       body: JSON.stringify({ xml }),
     });
     if (response.ok) {
-      return {
-        buffer: await response.arrayBuffer(),
-        renderer: 'server' as const,
-      };
+      const buffer = await response.arrayBuffer();
+      // A success is no proof of a server: the bundled iPad app answers every path without a file
+      // extension with its own index.html and status 200.
+      if (isCompleteStandardMidiFile(new Uint8Array(buffer))) return { buffer, renderer: 'server' as const };
+      serverError = new Error('The answer to the MIDI request was no MIDI file.');
+    } else {
+      serverError = await response.json().catch(() => ({ error: 'MIDI export failed.' }));
     }
-    serverError = await response.json().catch(() => ({ error: 'MIDI export failed.' }));
   } catch (error) {
     serverError = error;
   }

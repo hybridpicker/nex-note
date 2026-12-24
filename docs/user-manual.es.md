@@ -66,6 +66,17 @@ Find/Go to se abre desde abajo o con `Cmd/Ctrl+F` y acepta objetivos como numero
 
 Activa Note Input con `N` o el boton de la barra.
 
+### Pantalla tactil e iPad
+
+Sin lapiz hay dos maneras de escribir una nota, ambas con la duracion elegida sobre las teclas:
+
+- **Teclas**: el piano bajo la partitura escribe en el cursor y suena al instante. Los dedos que tocan a la vez forman un acorde; **Acorde** anade cada tecla siguiente a la ultima nota. `♭`, `♮` y `♯` valen para la tecla siguiente: dan nombre a una tecla negra y alteran una blanca. Las flechas junto a las teclas cambian de octava, las de arriba mueven el cursor y **Última nota** retira la ultima entrada.
+- **Dedo en el pentagrama**: mantenlo un momento y una lupa sobre el dedo muestra la nota. Desliza hasta la altura y el tiempo y levanta: solo entonces se escribe. Un segundo dedo la suelta.
+
+Un toque lleva el cursor a la nota o el silencio mas cercano, deslizar desplaza y dos dedos amplian o mueven la pagina; nada de eso escribe. En cuanto se usa un lapiz, solo escribe el lapiz y los dedos desplazan; **Escribir con los dedos** vuelve atras. **Signos** sale de la entrada de notas y abre las paletas.
+
+### Teclado y raton
+
 | Funcion | Descripcion |
 | --- | --- |
 | Duraciones | `1` a `9` seleccionan de semifusa a longa; `8` es breve/doble redonda y `9` es longa. |

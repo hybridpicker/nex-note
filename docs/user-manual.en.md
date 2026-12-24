@@ -88,6 +88,17 @@ Find/Go to opens from the footer or `Cmd/Ctrl+F`. It accepts measure/page-style 
 
 Turn note input on with the toolbar button or `N`.
 
+### Touch screen and iPad
+
+Without a pencil, two ways lead to a note; both use the note value chosen above the keys:
+
+- **Keys**: the piano under the score writes at the cursor and is heard at once. Fingers that land together play a chord; **Chord** adds every further key to the last note. `♭`, `♮` and `♯` apply to the next key: they spell a black key and alter a white one. The arrows beside the keys change the octave, those above them move the cursor, and **Last note** takes back what was entered last.
+- **Finger on the staff**: hold it for a moment and a loupe above the finger shows the note. Slide to the pitch and beat you want and lift: only then is the note written. A second finger lets go of it.
+
+A tap moves the cursor to the nearest note or rest, a swipe scrolls, and two fingers zoom or move the page; none of them writes. As soon as a pencil is used, only the pencil writes and fingers scroll, so a resting hand enters nothing; **Write with fingers** switches back. **Markings** leaves note input and opens the palettes.
+
+### Keyboard and mouse
+
 | Feature | Description |
 | --- | --- |
 | Durations | `1` to `9` select 64th through longa; `8` is breve/double whole and `9` is longa. |
