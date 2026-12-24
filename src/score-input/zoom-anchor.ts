@@ -32,3 +32,12 @@ export function resolveAnchoredScroll(anchor: ZoomAnchor, zoom: number) {
     top: Math.max(0, Math.round(anchor.contentY * scale - anchor.pointerY)),
   };
 }
+
+/** Sheets of the endless view are as wide as the window, but never so narrow that music is crushed. */
+const NARROWEST_SHEET = 640;
+
+/** The width of the sheet when it has to be wider than the window, else null (FB7). */
+export function widerSheet(windowWidth: number, zoom: number) {
+  const needed = Math.ceil(Math.min(windowWidth, NARROWEST_SHEET) * zoom / 100);
+  return needed > windowWidth ? needed : null;
+}

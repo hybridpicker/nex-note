@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { scoreXml, TREBLE } from '../test/support/entry-fixtures';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
 import { EntrySession } from './support/entry-session';
@@ -115,4 +115,45 @@ test('FB3: opening a score leaves its line breaks alone and fills the lines', as
   const systems = await page.evaluate(() => new Set([...document.querySelectorAll('[data-testid="score-canvas"] .vf-stave')]
     .map((stave) => Math.round(stave.getBoundingClientRect().top))).size / 3);
   expect(systems, 'lines for 13 empty bars').toBeLessThanOrEqual(5);
+});
+
+const SIXTEENTHS = 'CDEFGAGF'.repeat(2).split('').map((step) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>16th</type></note>`).join('');
+/** Thirteen bars of sixteenths. */
+const DENSE = `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">${
+  Array.from({ length: 13 }, (_, index) => `<measure number="${index + 1}">${index ? '' : '<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${SIXTEENTHS}</measure>`).join('')
+}</part></score-partwise>`;
+
+const drawn = (page: Page) => expect(page.getByTestId('score-canvas')).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
+
+test('FB7: staff lines and notes stay on the sheet at every zoom and beside the navigator', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await EntrySession.boot(page, testInfo, { xml: DENSE });
+  const outside = () => page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+    const sheet = canvas.getBoundingClientRect();
+    const staves = [...canvas.querySelectorAll('.vf-stave')].map((stave) => stave.getBoundingClientRect());
+    const end = Math.max(...staves.map((stave) => stave.right));
+    return {
+      lines: staves.filter((stave) => stave.right > sheet.right + 1).length,
+      notes: [...canvas.querySelectorAll('.vf-notehead')].filter((head) => head.getBoundingClientRect().right > end + 1).length,
+    };
+  });
+  const zoom = page.getByLabel('Zoom percent');
+  for (const value of ['100', '200', '300']) {
+    await zoom.fill(value);
+    await zoom.press('Enter');
+    await page.waitForTimeout(200);
+    await drawn(page);
+    expect(await outside(), `${value} %`).toEqual({ lines: 0, notes: 0 });
+  }
+  await page.getByTestId('score-viewport').focus();
+  // The second score of a session: the first drawing of it had no viewport to watch (DS11).
+  await page.keyboard.press('Control+w');
+  await page.getByRole('button', { name: 'New score', exact: true }).click();
+  await expect(page.locator('[data-testid="score-canvas"] .vf-stave').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Navigator', exact: true }).first().click();
+  await expect(page.getByTestId('score-navigator')).toBeVisible();
+  await page.waitForTimeout(400);
+  await drawn(page);
+  expect(await outside(), 'beside the navigator').toEqual({ lines: 0, notes: 0 });
 });

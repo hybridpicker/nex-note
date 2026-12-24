@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { captureZoomAnchor, resolveAnchoredScroll } from '../src/score-input/zoom-anchor.ts';
+import { captureZoomAnchor, resolveAnchoredScroll, widerSheet } from '../src/score-input/zoom-anchor.ts';
 
 test('the score point under the pointer stays under the pointer after zooming in', () => {
   const anchor = captureZoomAnchor({ scrollLeft: 100, scrollTop: 50, pointerX: 200, pointerY: 120, renderedZoom: 100 });
@@ -23,4 +23,13 @@ test('an unchanged zoom keeps the scroll position', () => {
 
 test('a non-positive rendered zoom is rejected instead of dividing by zero', () => {
   assert.equal(captureZoomAnchor({ scrollLeft: 0, scrollTop: 0, pointerX: 0, pointerY: 0, renderedZoom: 0 }), null);
+});
+
+test('FB7: the sheet grows with the zoom instead of crushing the music', () => {
+  assert.equal(widerSheet(760, 100), null);
+  assert.equal(widerSheet(760, 110), null);
+  assert.equal(widerSheet(760, 200), 1280);
+  assert.equal(widerSheet(440, 100), null);
+  assert.equal(widerSheet(440, 150), 660);
+  assert.equal(widerSheet(1600, 200), null);
 });

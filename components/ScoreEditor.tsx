@@ -90,7 +90,7 @@ import {
 import { fretForMidiOnString } from '@/src/score-input/guitar-fretboard';
 import { tuningForPart } from '@/src/score-core/tab-tuning';
 import { resolveDragTransposePitch, type DragTransposeMode } from '@/src/score-input/transpose-logic';
-import { captureZoomAnchor, resolveAnchoredScroll, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
+import { captureZoomAnchor, resolveAnchoredScroll, widerSheet, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 import {
   resolveClefAtMeasure,
@@ -12600,7 +12600,9 @@ export default function ScoreEditor({
     containerRef.current.innerHTML = '';
     // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
     const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
+    const wide = viewMode === 'continuous-vertical' ? widerSheet(viewportRef.current?.clientWidth ?? 0, zoomPercent) : null;
     if (setup) containerRef.current.style.width = `${pageWidthInUnits(setup) * zoomPercent / 100}px`;
+    else if (wide) containerRef.current.style.width = `${wide}px`;
     else containerRef.current.style.removeProperty('width');
     const osmd = new OpenSheetMusicDisplay(containerRef.current, {
       autoResize: false,
