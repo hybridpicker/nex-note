@@ -414,6 +414,7 @@ Test, old assertion, new assertion, reason.
 - `test/zoom-anchor.test.ts` on the width of the sheet: the narrowest sheet counts in units, not px (FB9).
 - Tests that measured px at the old 100 % (FB9): `e2e/app.spec.ts` "near-note fallback…" 12 px instead of 18, the two drag tests 16 and 9 px instead of 24 and 14; `e2e/entry-trust.spec.ts` F42, `e2e/print-output.spec.ts` "blank page canvas…" and `e2e/score-navigation.spec.ts` "playback cursor…" at 150 %, because the score fits the window at 100 %; `e2e/mouse-precision-stress.spec.ts` "…second cluster…" also looks 3 px below. The assertions are the same.
 - `e2e/feedback-errors.spec.ts` "FB5": the pointer rests on the note it follows, in a score with room to scroll. The bounds are the same.
+- `e2e/feedback-errors-electron.spec.ts`: the first message after opening a file is written down when it appears; the test looked for it and missed it in 3 of 11 runs. It must now be the first one (FB2).
 - `e2e/playback-sync.spec.ts` "…repeat structure…" and "start from a selected note…": no drift from a short run, as in the jumps test; the second plays 18 s instead of 5 s and must see more than 20 onsets. All other budgets are the same.
 
 ## Iteration log

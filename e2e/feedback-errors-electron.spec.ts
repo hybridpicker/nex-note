@@ -31,8 +31,19 @@ test('FB2: a file from the Finder is named at once, and one that cannot be read 
 
     const file = path.join(userData, 'invented.musicxml');
     fs.writeFileSync(file, pianoScoreOfSize(20 * 1024));
+    // The next message can follow within a few milliseconds: write down each one instead of looking for it.
+    await page.evaluate(() => {
+      const shown: string[] = [];
+      Object.assign(window, { __STATUS_SHOWN__: shown });
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid="embed-status"]')?.textContent;
+        if (text && shown.at(-1) !== text) shown.push(text);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await openFromFinder(app, file);
-    await expect(page.getByTestId('embed-status')).toContainText('invented.musicxml');
+    await expect.poll(() => page.evaluate(() => (
+      (window as typeof window & { __STATUS_SHOWN__?: string[] }).__STATUS_SHOWN__?.[0]
+    ))).toContain('invented.musicxml');
     await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('embed-error')).toHaveCount(0);
   } finally {
