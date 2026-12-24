@@ -17,11 +17,13 @@ Auf dem Willkommensscreen stehen diese Einstiege zur Verfuegung:
 | Funktion | Beschreibung |
 | --- | --- |
 | Neue Partitur | Erstellt direkt eine neue leere Partitur. |
-| Vorlage waehlen | Oeffnet den New-Score-Dialog mit Instrumenten, Templates und Score-Informationen. |
-| Datei oeffnen | Importiert eine lokale Datei. |
-| Drag & Drop Upload | Laedt Dateien ueber die Upload-Zone. |
-| Zuletzt geoeffnet | Zeigt zuletzt importierte Dateien. |
-| Library | Oeffnet lokal gespeicherte Partituren. |
+| Datei oeffnen | Importiert eine lokale Datei. Dateien lassen sich auch ueberall auf dem Startbildschirm ablegen. |
+| Zuletzt geoeffnet | Die letzten zwei Partituren mit Notenbild, Instrumenten und Zeit, darunter Vorlagen und aeltere Partituren. |
+| Alle Partituren | Die ganze Bibliothek. Der Stern merkt einen Favoriten, `…` oeffnet weitere Aktionen. |
+| Favoriten | Nur Partituren mit Stern. |
+| Vorlagen | Klavier, Gitarre mit TAB, Streichquartett, Leadsheet und der volle Vorlagenkatalog. |
+| Papierkorb | Geloeschte Partituren wiederherstellen oder endgueltig loeschen. |
+| Befehle suchen, Zahnrad | Befehlssuche und Einstellungen, auch ohne offene Partitur. |
 
 Unterstuetzte Importformate:
 
@@ -61,13 +63,14 @@ Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
 | Note Input Toolbar | Dauern, Vorzeichen, Artikulationen, Stimmen, Insert/Overwrite, Akkordsymbole, Rest, Copy/Paste/Delete. |
 | Edit Palette | Linke Werkzeugpalette fuer Auswahl, Transposition, Artikulationen, Dynamics, Ties/Slurs und Barlines. |
 | Workspace Panel | Rechter Bereich mit AI, Library und Inspector; kann eingeklappt werden. |
+| Modi | **Schreiben** zeigt die Paletten, **Layout** die Seiten mit Navigator und Seiteneinrichtung, **Wiedergabe** den Mixer. |
 | Footer Controls | Navigator, Find/Go to, Zoom und View Mode. |
 
 ## Sprache und Hilfe
 
-Die Sprachauswahl steht hinter dem Zahnrad in der Kopfzeile. nex-note unterstuetzt Deutsch, English, Francais, Espanol und 中文. Die Auswahl wird lokal im Browser gespeichert, beim naechsten Start wiederhergestellt und aktualisiert die App-Oberflaeche ohne Neuladen. Der Link **Handbuch/Manual** oeffnet automatisch die Manual-Version der aktuell gewaehlten Sprache.
+Das Zahnrad in der Kopfzeile oeffnet die Einstellungen: **Allgemein** (Sprache, Tastaturbelegung), **Noteneingabe** (Noten hoeren, MIDI-Tastatur, Mikrofon), **Wiedergabe** (Mitlaufen, Metronom, Schleife, Gesamtlautstaerke), **Tastenkuerzel** (Belegung und Liste aller Tasten) und **KI-Assistent** (Verbindung, Anbieter, Schluessel, Modelle). Aenderungen gelten sofort. nex-note unterstuetzt Deutsch, English, Francais, Espanol und 中文. Die Auswahl wird lokal im Browser gespeichert, beim naechsten Start wiederhergestellt und aktualisiert die App-Oberflaeche ohne Neuladen. Der Link **Handbuch/Manual** oeffnet automatisch die Manual-Version der aktuell gewaehlten Sprache.
 
-Daneben steht die Auswahl **Tastaturbelegung** fuer Umsteiger: `Nex Note / MuseScore` (Standard), `Sibelius (Keypad)`, `Sibelius (Laptop)` und `Finale (Simple Entry)`. Ein Preset aendert nur die Kerntasten der Noteneingabe (Notenwerte, Vorzeichen, Pause, Haltebogen, Intervalle, Stimmen); alle uebrigen Kuerzel bleiben. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.md](./keyboard-shortcuts.md). Auf schmalen Fenstern ist die Auswahl ausgeblendet.
+Unter **Allgemein** steht auch die **Tastaturbelegung** fuer Umsteiger: `Nex Note / MuseScore` (Standard), `Sibelius (Keypad)`, `Sibelius (Laptop)` und `Finale (Simple Entry)`. Ein Preset aendert nur die Kerntasten der Noteneingabe (Notenwerte, Vorzeichen, Pause, Haltebogen, Intervalle, Stimmen); alle uebrigen Kuerzel bleiben. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 Das Command Center (`Cmd/Ctrl+K`) findet nicht nur Datei-, Text- und Bearbeitungsbefehle, sondern jetzt auch Navigator-, Find/Go to-, Zoom- und View-Mode-Aktionen ueber Suchbegriffe wie `navigator`, `find`, `zoom` oder `page view`.
 Strukturaktionen aus dem Inspector wie `insert measure`, `repeat`, `ending`, `system break` oder `page break` sind ebenfalls direkt ueber das Command Center such- und ausfuehrbar, ohne erst den Inspector manuell zu oeffnen.
 Die Inspector-Sektionen selbst sind jetzt als Gruppe `Inspector` auffindbar. Suchbegriffe wie `inspector score setup`, `inspector key signature`, `inspector measure tools`, `inspector lyrics` oder `inspector parts instruments` oeffnen direkt den passenden Inspector-Bereich und setzen den Fokus auf das erste relevante Feld oder Preset.
@@ -270,6 +273,8 @@ Viele Werkzeuge sind deaktiviert, bis eine Note oder ein Bereich ausgewaehlt ist
 
 ## Playback
 
+Der Modus **Wiedergabe** zeigt neben der Partitur den Mixer: Stumm, Solo und Lautstaerke in dB fuer jede Stimme, einen Pegel, der zeigt, was die Stimme gerade klingt, und die Gesamtlautstaerke. Die Schleife in der Werkzeugleiste wiederholt die ausgewaehlten Takte, ohne Auswahl die ganze Partitur.
+
 Die Playback-Leiste bietet:
 
 | Funktion | Beschreibung |
@@ -296,7 +301,7 @@ Ueber dem Eingabefeld stehen Arrangier-Schnellaktionen, sobald eine Partitur off
 
 Score-aendernde Arrangements, Layout-Aenderungen und andere riskante Batches bleiben preview-gated. Die Partitur aendert sich nicht, wenn die Vorschau erscheint. Klicke **Apply** oder tippe `apply`, um die Operationen in die Partitur zu schreiben; klicke **Cancel** oder tippe `cancel`, um sie zu verwerfen. Die Preview listet betroffene Takte, Risiken, Validator-Hinweise und eine Zusammenfassung der vorbereiteten Commands.
 
-Provider richtest du in **AI model settings** ein. Claude und Gemini benoetigen dort ihre API-Keys; Ollama nutzt deinen lokalen Ollama-Server und kann erkannte Modelle oder ein eigenes `model:tag` verwenden. Ausgewaehlter Provider und Modell werden in der Kopfzeile und in Assistant-Antworten angezeigt.
+Provider richtest du unter **Einstellungen → KI-Assistent** ein. Claude und Gemini benoetigen dort ihre API-Keys; Ollama nutzt deinen lokalen Ollama-Server und kann erkannte Modelle oder ein eigenes `model:tag` verwenden. Provider und Modell stehen in den Assistant-Antworten.
 
 Wenn kein Provider eingerichtet ist, ein Provider-Aufruf fehlschlaegt oder die Anfrage zu einem deterministischen lokalen Workflow passt, nutzt nex-note lokale Helfer. Diese koennen die Partitur analysieren, Practice-Versionen vorschlagen, Akkord-/Ausdrucks-Previews erzeugen, einfache Arrangements behandeln und Layout Cleanup ausfuehren, ohne die Partitur an einen Cloud-Provider zu senden. Score-aendernde lokale Fallbacks verwenden dasselbe Preview/Apply/Cancel-Modell.
 
@@ -353,20 +358,23 @@ Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im ge
 | --- | --- |
 | Save as library score | Speichert die aktuelle Partitur in der lokalen Library. |
 | Save project `.nxn` | Exportiert ein editierbares nex-note Projekt. |
-| Export compressed MusicXML | Laedt eine `.mxl` Datei herunter. |
-| Export ABC notation | Laedt `.abc`; nutzt MuseScore CLI oder internen Fallback. |
-| Export practice pack | Erstellt ein JSON Practice Pack. |
+| Exportieren → Als PDF sichern | Desktop-App: schreibt eine PDF-Datei. Im Browser und auf dem iPad sichert der Druckdialog das PDF (**Drucken oder als PDF sichern**). |
+| Exportieren → MusicXML | Laedt eine `.mxl` Datei herunter. |
+| Exportieren → ABC-Notation | Laedt `.abc`; nutzt MuseScore CLI oder internen Fallback. |
+| Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
 | Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. |
 
 MXL ist der wichtigste Rueckweg nach MuseScore, Finale, Dorico oder Sibelius. Fuer Entwickler- und Release-Pruefungen gibt es zusaetzlich `npm run smoke:musescore-roundtrip`; dieser Harness prueft MusicXML, app-style MXL und MSCZ ueber MuseScore CLI und schreibt Diagnose-Artefakte unter `.nex/musescore-roundtrip-smoke-*`.
 
 ## Layout und Ansicht
 
+Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur.
+
 | Funktion | Beschreibung |
 | --- | --- |
 | Zoom | Buttons, Prozentfeld, Presets und Shortcuts. |
 | View Mode | Wechsel zwischen verfuegbaren Score-Ansichten. |
-| Navigator | Mini-Uebersicht ueber Seiten und aktuelle Viewport-Position. |
+| Navigator | Bilder aller Seiten; die aktuelle ist umrandet. |
 | Find/Go to | Direkt zu Takt, Seite oder Ziel springen. |
 | Layout Cleanup | AI-gestuetzte Layout-Bereinigung mit Preview/Confirm. |
 | System/Page Breaks | Inspector setzt Breaks fuer aktuellen Takt oder Part. |

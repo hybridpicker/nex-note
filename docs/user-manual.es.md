@@ -42,11 +42,19 @@ El orden de instrumentos seleccionado define el orden de pentagramas.
 | Panel lateral | AI, Biblioteca e Inspector; se puede plegar. |
 | Controles inferiores | Navigator, Find/Go to, zoom y modo de vista. |
 
+## Modos, paneles y ajustes
+
+- **Pantalla de inicio**: partitura nueva, abrir archivos (tambien arrastrandolos) y la biblioteca con las partituras recientes, todas las partituras, los favoritos (estrella), las plantillas y la papelera.
+- **Escribir** muestra las paletas. **Diseno** muestra las paginas, a la izquierda el navegador con una imagen de cada pagina y a la derecha papel, orientacion, margenes, tamano de los pentagramas, distancia entre ellos y encabezado. La barra muestra u oculta los margenes y los saltos.
+- **Reproduccion** muestra el mezclador: silencio, solo y volumen en dB por parte, un medidor de nivel y el volumen general. El boton de bucle repite los compases seleccionados, o toda la partitura.
+- **Exportar** reune impresion y PDF, MusicXML, ABC, paquete de practica y guardado. La app de escritorio escribe el PDF ella misma; en el navegador y en el iPad lo guarda el dialogo de impresion.
+- La **rueda dentada** abre los ajustes: general (idioma, teclado), entrada de notas, reproduccion, atajos y asistente de IA (conexion, proveedor, claves, modelos). Un cambio se aplica al momento.
+
 ## Idioma y ayuda
 
-La cabecera incluye un selector de idioma compacto. nex-note admite Deutsch, English, Francais, Espanol y 中文. El idioma elegido se guarda localmente, se restaura al abrir la app de nuevo y actualiza la interfaz sin recargar. El enlace **Manual** abre el manual correspondiente al idioma seleccionado.
+El selector de idioma esta en los ajustes, en **General**. nex-note admite Deutsch, English, Francais, Espanol y 中文. El idioma elegido se guarda localmente, se restaura al abrir la app de nuevo y actualiza la interfaz sin recargar. El enlace **Manual** abre el manual correspondiente al idioma seleccionado.
 
-Al lado esta el selector **Atajos de teclado** para quien viene de otro programa: `Nex Note / MuseScore` (por defecto), `Sibelius (keypad)`, `Sibelius (laptop)` y `Finale (Simple Entry)`. Un preset solo cambia las teclas principales de la entrada de notas (valores, alteraciones, silencio, ligadura, intervalos, voces). La eleccion se guarda por dispositivo; los tooltips muestran las teclas del preset elegido. Detalle: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+En el mismo lugar esta el selector **Atajos de teclado** para quien viene de otro programa: `Nex Note / MuseScore` (por defecto), `Sibelius (keypad)`, `Sibelius (laptop)` y `Finale (Simple Entry)`. Un preset solo cambia las teclas principales de la entrada de notas (valores, alteraciones, silencio, ligadura, intervalos, voces). La eleccion se guarda por dispositivo; los tooltips muestran las teclas del preset elegido. Detalle: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 ## Seleccion y navegacion
 
@@ -144,7 +152,7 @@ Con una partitura abierta aparecen acciones rapidas de arreglo sobre el campo de
 
 Los arreglos, cambios de layout y otros lotes con riesgo quedan protegidos por preview. La partitura no cambia cuando aparece la preview. Haz clic en **Apply** o escribe `apply` para escribir las operaciones en la partitura; haz clic en **Cancel** o escribe `cancel` para descartarlas. La preview lista compases afectados, riesgos, diagnosticos y el resumen de comandos preparados.
 
-La configuracion de proveedores esta en **AI model settings**. Claude y Gemini necesitan sus API keys alli; Ollama usa tu servidor local de Ollama y puede usar modelos detectados o un `model:tag` personalizado. El proveedor y modelo elegidos aparecen en la cabecera y en las respuestas del asistente.
+La configuracion de proveedores esta en **Ajustes → Asistente de IA**. Claude y Gemini necesitan sus API keys alli; Ollama usa tu servidor local de Ollama y puede usar modelos detectados o un `model:tag` personalizado. El proveedor y modelo elegidos aparecen en la cabecera y en las respuestas del asistente.
 
 Si no hay proveedor configurado, si una llamada falla o si la solicitud coincide con un workflow local determinista, nex-note usa ayudas locales. Pueden analizar la partitura, sugerir versiones de practica, preparar previews de acordes o expresion, manejar arreglos simples y ejecutar limpieza de layout sin enviar la partitura a un proveedor cloud. Los fallbacks locales que cambian la partitura usan el mismo modelo preview/apply/cancel.
 
@@ -162,9 +170,9 @@ La Biblioteca guarda partituras en el almacenamiento local del navegador. Puedes
 | --- | --- |
 | Save as library score | Guarda en la biblioteca local. |
 | Save project `.nxn` | Descarga un proyecto editable. |
-| Export compressed MusicXML | Descarga `.mxl`. |
-| Export ABC notation | Descarga `.abc`. |
-| Export practice pack | Crea un pack JSON. |
+| Exportar → MusicXML | Descarga `.mxl`. |
+| Exportar → Notacion ABC | Descarga `.abc`. |
+| Exportar → Paquete de practica | Crea un pack JSON. |
 | Print view / Print score | Abre vista de pagina o impresion del navegador. |
 
 MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.

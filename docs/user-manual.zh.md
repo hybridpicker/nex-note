@@ -42,11 +42,19 @@ nex-note 是面向 MuseScore 类工作流的 MusicXML 编辑器。你可以导�
 | 工作区侧栏 | AI、Library 和 Inspector，可折叠。 |
 | 底部控制 | Navigator、Find/Go to、缩放和视图模式。 |
 
+## 模式、面板和设置
+
+- **开始页面**：新建乐谱、打开文件（也可拖放），以及乐谱库：最近打开、所有乐谱、收藏（星标）、模板和废纸篓。
+- **书写** 显示符号面板。**版面** 显示页面，左侧导航器有每一页的图像，右侧是纸张、方向、页边距、谱表大小、谱表间距和页眉。工具栏可显示或隐藏页边距和换行标记。
+- **播放** 显示混音器：每个声部的静音、独奏和以 dB 表示的音量、电平表以及总音量。循环按钮重复所选小节，没有选择时重复整份乐谱。
+- **导出** 包含打印与 PDF、MusicXML、ABC、练习包和保存。桌面应用直接写入 PDF；在浏览器和 iPad 上由打印对话框保存。
+- **齿轮** 打开设置：通用（语言、键盘）、音符输入、播放、快捷键和 AI 助手（连接、提供方、密钥、模型）。更改立即生效。
+
 ## 语言和帮助
 
-顶部栏提供紧凑的语言选择器。nex-note 支持 Deutsch、English、Français、Español 和 中文。所选语言会保存在本地，下次启动时自动恢复，并且无需重新加载即可更新界面。**Manual** 链接会打开当前语言对应的手册。
+语言选择器在设置的 **通用** 中。nex-note 支持 Deutsch、English、Français、Español 和 中文。所选语言会保存在本地，下次启动时自动恢复，并且无需重新加载即可更新界面。**Manual** 链接会打开当前语言对应的手册。
 
-旁边是 **键盘快捷键** 选择器，方便从其他软件转来的用户：`Nex Note / MuseScore`（默认）、`Sibelius (keypad)`、`Sibelius (laptop)` 和 `Finale (Simple Entry)`。预设只改变音符输入的核心按键（时值、变音记号、休止符、延音线、音程、声部）。选择按设备保存；工具提示显示所选预设的按键。具体按键见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
+同一处还有 **键盘快捷键** 选择器，方便从其他软件转来的用户：`Nex Note / MuseScore`（默认）、`Sibelius (keypad)`、`Sibelius (laptop)` 和 `Finale (Simple Entry)`。预设只改变音符输入的核心按键（时值、变音记号、休止符、延音线、音程、声部）。选择按设备保存；工具提示显示所选预设的按键。具体按键见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
 
 ## 选择和导航
 
@@ -144,7 +152,7 @@ AI 标签页会打开聊天面板，用自然语言处理乐谱工作。你可�
 
 编曲、布局修改和其他风险较高的批量操作都会停留在预览确认状态。预览出现时，乐谱还没有被修改。点击 **Apply** 或输入 `apply` 会把操作写入乐谱；点击 **Cancel** 或输入 `cancel` 会放弃。预览会列出受影响小节、风险、验证信息以及准备好的命令摘要。
 
-提供方在 **AI model settings** 中配置。Claude 和 Gemini 需要在这里填写 API key；Ollama 使用你的本地 Ollama 服务器，可以选择发现到的模型，也可以添加自定义 `model:tag`。当前提供方和模型会显示在顶部栏，并出现在助手回复中。
+提供方在 **设置 → AI 助手** 中配置。Claude 和 Gemini 需要在这里填写 API key；Ollama 使用你的本地 Ollama 服务器，可以选择发现到的模型，也可以添加自定义 `model:tag`。当前提供方和模型会显示在顶部栏，并出现在助手回复中。
 
 如果没有配置提供方、提供方调用失败，或者请求匹配确定性的本地工作流，nex-note 会使用本地辅助逻辑。它们可以分析乐谱、建议练习版本、准备和弦/表情预览、处理简单编曲，并在不把乐谱发送到云提供方的情况下运行布局清理。会修改乐谱的本地 fallback 仍然使用同样的 preview/apply/cancel 模型。
 
@@ -162,9 +170,9 @@ Library 将乐谱保存到浏览器本地存储。你可以打开乐谱、标记
 | --- | --- |
 | Save as library score | 保存到本地 Library。 |
 | Save project `.nxn` | 下载可编辑的 nex-note 项目。 |
-| Export compressed MusicXML | 下载 `.mxl`。 |
-| Export ABC notation | 下载 `.abc`。 |
-| Export practice pack | 创建 JSON 练习包。 |
+| 导出 → MusicXML | 下载 `.mxl`。 |
+| 导出 → ABC 记谱 | 下载 `.abc`。 |
+| 导出 → 练习包 | 创建 JSON 练习包。 |
 | Print view / Print score | 打开页面预览或浏览器打印。 |
 
 MXL 是与 MuseScore、Finale、Dorico 和 Sibelius 往返的主要格式。

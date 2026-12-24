@@ -33,15 +33,15 @@ nex-note is a MusicXML editor for MuseScore-style workflows. You can import scor
 
 ## Start and Files
 
-The start screen appears whenever no score is open. **New score** starts a blank piano score with note entry ready. To choose instruments and score information first, open **File → New file**.
+The start screen appears whenever no score is open. **New score** starts a blank piano score with note entry ready. To choose instruments and score information first, use **Templates → Choose template**.
 
 - **Open file** imports a score. You can also drop it anywhere on the start screen. Drop several page images together to import them as one score.
-- **Recent** shows the last three scores above the templates and older scores below them. Click a score to reopen it. Grid view renders the first systems as cards come into view. List view shows titles and local times without previews.
-- **Library** shows saved scores. Use the **…** button to mark a favorite or move a score to the trash. Select **Favorites** to see only starred scores.
+- **Recently opened** shows the last two scores above the templates and older scores below them, with instruments and time. The dashed field below the templates opens files, by a click or by dropping them. Click a score to reopen it. Grid view renders the first systems as cards come into view. List view shows titles and local times without previews.
+- **All scores** shows the library. The star marks a favorite, the **…** button opens a score or moves it to the trash. **Favorites** shows only starred scores.
 - **Templates** starts a piano, guitar with TAB, string quartet or lead sheet in one click. The lead sheet uses a single concert-pitch treble staff. **Choose template** opens the full catalog, including user templates and template import.
 - **Trash** lets you restore scores or permanently delete them after confirmation. Emptying the trash leaves copies saved outside the library alone.
 
-The search box filters scores by title or format. In Templates, it filters the four quick starts by name. Open **Settings** for language, keyboard shortcuts, AI status, providers and models. In the Browser Preview only cloud providers with session keys are available.
+The search box filters scores by title or format. In Templates, it filters the four quick starts by name. The gear opens the settings with language, keyboard preset, AI status, providers and models; the search field at the top finds commands. In the Browser Preview only cloud providers with session keys are available.
 
 Supported import formats include `.musicxml`, `.xml`, `.mxl`, `.pdf`, image files (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif`), `.mscz` and `.mscx`, GuitarPro files (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), MIDI (`.mid`, `.midi`, `.kar`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`), and `.nxn` project files. PDF/image import needs Audiveris; a PDF with several pages is read completely, and if that fails the first page is imported with a notice. Pages without staves, such as a title page, are skipped and named in a notice. Password-protected PDFs are refused with a reason. MSCZ, GuitarPro, MIDI, the other notation formats, and best-effort ABC workflows depend on MuseScore CLI. Sibelius, Finale and Dorico files cannot be opened directly; export MusicXML from those programs.
 
@@ -64,7 +64,7 @@ The selected instrument order becomes the staff order in the score.
 | Area | Purpose |
 | --- | --- |
 | Score view | Rendered notation, selection, navigation, ghost-note targets, and playback cursor. |
-| Header | File, Edit and View menus, the modes Write, Layout and Playback, command search, Library, Export, and the gear with AI provider, keyboard preset and language. |
+| Header | File, Edit and View menus, the modes Write, Layout and Playback, command search, Library, Export, and the gear with the settings. |
 | Modes | Write shows the palettes, Layout the pages with paper, margins and staff size beside them, Playback the mixer. Turning note input on returns to Write. |
 | Notation toolbar | Undo/redo, playback, tempo, metronome, note input, lead mode, drag-transpose mode, and layout cleanup. |
 | Note input toolbar | Durations, accidentals, articulations, voices, insert/overwrite, chord symbols, rests, copy/paste/delete. |
@@ -74,7 +74,7 @@ The selected instrument order becomes the staff order in the score.
 
 ## Language and Help
 
-The language selector is behind the gear in the header. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
+The gear in the header opens the settings: **General** (language, keyboard preset), **Note input** (hearing notes, MIDI keyboard, microphone), **Playback** (follow, metronome, repeat, master volume), **Keyboard shortcuts** (preset and the list of all keys) and **AI assistant** (connection, provider, keys and models). A change applies at once. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
 
 Next to it, the **Keyboard shortcuts** selector helps people who come from another program: `Nex Note / MuseScore` (default), `Sibelius (keypad)`, `Sibelius (laptop)` and `Finale (Simple Entry)`. A preset changes the note-entry keys (values, accidentals, rest, tie, intervals above and below, voices) and a few signs such as the time signature; every other shortcut stays. On a first start the start screen asks which program you come from. The choice is stored per device, and tooltips name the keys of the chosen preset. The exact keys are listed in [keyboard-shortcuts.md](./keyboard-shortcuts.md). The selector is hidden in narrow windows.
 
@@ -233,6 +233,8 @@ Selection and tie/slur palette actions now expose the same shortcut hints on hov
 
 ## Playback
 
+The mode **Playback** shows the mixer beside the score: mute, solo and volume in dB for every part, a level meter that shows what the part sounds like at that moment, and the master volume. The repeat button in the toolbar plays the selected bars again and again, or the whole score if nothing is selected.
+
 Playback includes play/pause (`Space`), stop, tempo slider, metronome, progress-bar seeking, and a score cursor. The slider starts at the tempo of the score (120 if it names none). A tempo you set there applies to playback of the open score only and changes no mark on the page. If playback is stopped and a note is selected, Play starts from that note. Playback starts at once, also right after an edit; only the sounds of an instrument used for the first time take a moment, and the Play button shows it. Where MuseScore is installed, its rendering of the score takes over at the next start. Chord symbols are played, with the bass low and the chord above middle C.
 
 Sound: every part has its own place in the stereo picture and a share of a common room reverb. Loudness follows the written dynamics; accent, staccato, marcato and sforzato are played, and so is the sustain pedal. Long notes of strings, winds and organ hold for their written length. Percussion staves sound with a built-in drum kit (General MIDI notes 35 to 81), and the metronome click is a woodblock. A clicked note sounds at once, at sounding pitch in transposing parts. There are 22 instrument sounds; an instrument without a sound of its own gets the closest relative.
@@ -247,9 +249,9 @@ Once a score is open, arranger quick actions appear above the input: **Four-part
 
 Score-changing arrangement, layout, and other risky batches stay preview-gated. The score is not changed when the preview appears. Click **Apply** or type `apply` to write it into the score; click **Cancel** or type `cancel` to discard it. The preview lists affected measures, risks, validator findings, and the prepared command summary. Local chat commands include `undo`, `redo`, `apply`, `confirm`, `yes`, `cancel`, `no`, and their German equivalents.
 
-Provider setup is in **AI model settings**. Claude and Gemini need their API keys there; Ollama uses your local Ollama server and can use discovered models or a custom `model:tag`. The selected provider and model are shown in the header and included in assistant responses.
+Provider setup is in **Settings → AI assistant**. Claude and Gemini need their API keys there; Ollama uses your local Ollama server and can use discovered models or a custom `model:tag`. The provider and model are named in assistant responses.
 
-The opening screen also shows AI readiness before you open a score. It reports whether local Ollama was detected, whether Claude or Gemini keys are saved, and whether local helper workflows are available. Use **AI settings** there to add keys, set an Ollama base URL, or adjust default models before starting an assistant task.
+The same area shows AI readiness, also before you open a score. It reports whether local Ollama was detected, whether Claude or Gemini keys are saved, and whether local helper workflows are available. Add keys there, set an Ollama base URL, or adjust default models before starting an assistant task.
 
 When no provider is configured, a provider call fails, or the request matches a deterministic local workflow, nex-note falls back to local helpers. These can analyze the score, suggest practice versions, add chord/expression previews, handle simple arrangements, and run layout cleanup without sending the score to a cloud provider. Local fallbacks still use the same preview/apply/cancel model for score-changing batches.
 
@@ -276,14 +278,17 @@ Opening a file whose name is already in the Library never replaces an edited sco
 | Save (`Cmd/Ctrl+S`) | Stores the current score in the local library. In the Mac and Linux app it also writes the file chosen with Save As. |
 | Save As (`Cmd/Ctrl+Shift+S`) | Mac and Linux app: asks for a name, a folder and a format (`.musicxml`, `.mxl`, `.nxn`) and writes the file. Browser and iPad: stores a copy under a new name in the Library. |
 | Save project `.nxn` | Downloads an editable nex-note project. |
-| Export compressed MusicXML | Downloads `.mxl`. |
-| Export ABC notation | Downloads `.abc` using MuseScore CLI or fallback exporter. |
-| Export practice pack | Creates a JSON practice pack. |
+| Export → Save as PDF | Desktop app: writes a PDF file. In the browser and on the iPad the print dialog saves the PDF (**Print or save as PDF**). |
+| Export → MusicXML | Downloads `.mxl`. |
+| Export → ABC notation | Downloads `.abc` using MuseScore CLI or fallback exporter. |
+| Export → Practice pack | Creates a JSON practice pack. |
 | Print view / Print score | Opens page preview or browser print. The preview shows the A4 pages as they are printed. |
 
 MXL is the main round-trip format for MuseScore, Finale, Dorico, and Sibelius. Developer and release checks can also run `npm run smoke:musescore-roundtrip`; that harness checks MusicXML, app-style MXL, and MSCZ through MuseScore CLI and writes diagnostics under `.nex/musescore-roundtrip-smoke-*`.
 
 ## Layout and View
+
+The mode **Layout** shows the pages at a size that fits. On the left the **Navigator** shows a picture of every page; a click goes there. The toolbar shows or hides the margins and the breaks written in the score. On the right are paper, orientation, margins (the chain changes all four together), staff size, the distance between the staves in the whole score, and title, subtitle, composer and arranger.
 
 Use zoom controls, view mode, Navigator, Find/Go to, AI layout cleanup, system/page breaks, staff spacing, and part layout presets (`Compact`, `Balanced`, `Roomy`, `Choir`) to prepare readable pages. Automatic horizontal layout reserves additional minimum width for long lyric syllables, chord symbols, and expression text, and reflows systems when those measures no longer fit safely. Vertical lyric spacing follows the number of stacked verses rather than the number of syllables, so long vocal passages stay compact while multi-verse text remains separated. A staff-spacing value applies from its measure onward until a later applicable value replaces it; a staff/part-specific value takes precedence over a global value at the same measure. The Measure Inspector also provides `Balanced`, `Relaxed`, and `Open` collision spacing. This policy applies from the selected measure onward on that staff; a later policy replaces it, and the roomier modes enforce additional vertical clearance.
 
