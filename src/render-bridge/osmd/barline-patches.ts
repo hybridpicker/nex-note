@@ -1,0 +1,142 @@
+import type * as Engraver from 'opensheetmusicdisplay';
+import type { GraphicalMeasure, Instrument, StaffLine } from 'opensheetmusicdisplay';
+
+type EngraverModule = Pick<typeof Engraver, 'MusicSheetReader' | 'VexFlowMusicSystem' | 'SystemLinesEnum' | 'SystemLinePosition'>;
+
+export type DrawnBarStyle = 'dashed' | 'dotted' | 'heavy' | 'heavy-light' | 'tick' | 'short';
+export interface BarRect { x: number; y: number; width: number; height: number }
+
+interface PartListEntry {
+  name: string;
+  value?: string;
+  attribute(name: string): { value: string } | null;
+  element(name: string): PartListEntry | null | undefined;
+}
+interface Stave {
+  modifiers: Array<Drawn & { x: number }>;
+  width: number;
+  checkContext(): { fillRect(x: number, y: number, width: number, height: number): void };
+  getX(): number;
+  getTopLineTopY(): number;
+  getBottomLineBottomY(): number;
+}
+interface Drawn { draw?: (stave: Stave) => void; setRendered(): void }
+interface Connector extends Drawn { top_stave: Stave; bottom_stave: Stave }
+
+const SPACE = 10;
+const linesOf = (stave: Stave) => ({ top: stave.getTopLineTopY(), bottom: stave.getBottomLineBottomY() });
+
+/**
+ * The black of a barline that ends at `x`, from the top line to the bottom line of a staff. The heavy line is as thick as the engraver's own final barline.
+ */
+export function barlineRects(style: DrawnBarStyle, x: number, top: number, bottom: number): BarRect[] {
+  const line = (left: number, width: number, from = top, to = bottom) => ({ x: left, y: from, width, height: to - from });
+  if (style === 'heavy') return [line(x - 2, 3)];
+  if (style === 'heavy-light') return [line(x - 5, 3), line(x, 1)];
+  if (style === 'tick') return [line(x, 1, top - SPACE / 2, top + SPACE / 2)];
+  if (style === 'short') return [line(x, 1, top + SPACE, bottom - SPACE)];
+  const [mark, gap, width] = style === 'dashed' ? [5, 3, 1] : [1.5, 2, 1.5];
+  // Marks at both ends, so the pattern is stretched a little to fit.
+  const gaps = Math.max(1, Math.round((bottom - top - mark) / (mark + gap)));
+  const step = (bottom - top - mark) / gaps;
+  return Array.from({ length: gaps + 1 }, (_, index) => ({ x: x - (width - 1) / 2, y: top + index * step, width, height: mark }));
+}
+
+/** The same barline between two staves, which draw their own part of it. */
+export function connectorRects(style: DrawnBarStyle, x: number, upper: { top: number; bottom: number }, lower: { top: number; bottom: number }): BarRect[] {
+  if (style === 'tick') return [{ x, y: upper.top - SPACE / 2, width: 1, height: lower.bottom - upper.top }];
+  if (style === 'short') return barlineRects(style, x, upper.top, lower.bottom);
+  return barlineRects(style, x, upper.bottom, lower.top);
+}
+
+/** The parts whose barlines go on into the next part: inside a group, unless `<group-barline>` says no. */
+export function partsWithJoinedBarlines(entries: PartListEntry[]): Set<string> {
+  const joined = new Set<string>();
+  const open = new Map<string, { goesOn: boolean; parts: string[] }>();
+  const close = (number: string) => {
+    const group = open.get(number);
+    if (group?.goesOn) group.parts.slice(0, -1).forEach((id) => joined.add(id));
+    open.delete(number);
+  };
+  for (const entry of entries) {
+    if (entry.name === 'score-part') {
+      const id = entry.attribute('id')?.value;
+      if (id) for (const group of open.values()) group.parts.push(id);
+    } else if (entry.name === 'part-group') {
+      const number = entry.attribute('number')?.value ?? '1';
+      close(number);
+      if (entry.attribute('type')?.value === 'start') {
+        open.set(number, { goesOn: entry.element('group-barline')?.value?.trim() !== 'no', parts: [] });
+      }
+    }
+  }
+  [...open.keys()].forEach(close);
+  return joined;
+}
+
+/**
+ * The engraver ends every barline at the staves of one part, whatever `<group-barline>` says, and draws
+ * dashed, dotted, heavy, tick and short barlines as plain ones. Both are completed here.
+ */
+export function patchBarlines({ MusicSheetReader, VexFlowMusicSystem, SystemLinesEnum, SystemLinePosition }: EngraverModule) {
+  const joinedToNext = new WeakSet<Instrument>();
+  const reader = MusicSheetReader.prototype as unknown as { createInstrumentGroups: (entries: PartListEntry[]) => unknown };
+  const readGroups = reader.createInstrumentGroups;
+  reader.createInstrumentGroups = function readGroupsWithBarlines(this: { musicSheet: { Instruments: Instrument[] } }, entries) {
+    const result = readGroups.call(this, entries);
+    const joined = partsWithJoinedBarlines(entries);
+    for (const instrument of this.musicSheet.Instruments) if (joined.has(instrument.IdString)) joinedToNext.add(instrument);
+    return result;
+  };
+
+  const styles = new Map<number, DrawnBarStyle>([
+    [SystemLinesEnum.Dashed, 'dashed'], [SystemLinesEnum.Dotted, 'dotted'], [SystemLinesEnum.Bold, 'heavy'],
+    [SystemLinesEnum.BoldThin, 'heavy-light'], [SystemLinesEnum.Tick, 'tick'], [SystemLinesEnum.Short, 'short'],
+  ]);
+  type CreateLine = (x: number, width: number, type: number, position: number, system: unknown, top: GraphicalMeasure, bottom?: GraphicalMeasure) => unknown;
+  type CreateVertical = (x: number, width: number, type: number, position: number, index: number, measure: GraphicalMeasure) => void;
+  const system = VexFlowMusicSystem.prototype as unknown as { createSystemLine: CreateLine; createVerticalLineForMeasure: CreateVertical };
+
+  const createLine = system.createSystemLine;
+  system.createSystemLine = function createStyledLine(this: unknown, x, width, type, position, parent, top, bottom) {
+    const created = createLine.call(this, x, width, type, position, parent, top, bottom);
+    if (position !== SystemLinePosition.MeasureEnd) return created;
+    const style = styles.get(type);
+    for (const measure of [top, bottom]) {
+      const barline = (measure as unknown as { getVFStave(): Stave } | undefined)?.getVFStave().modifiers[1];
+      if (!barline) continue;
+      if (!style) {
+        delete barline.draw;
+        continue;
+      }
+      barline.draw = function drawStyledBarline(this: Drawn & { x: number }, stave) {
+        const context = stave.checkContext();
+        this.setRendered();
+        for (const rect of barlineRects(style, this.x, stave.getTopLineTopY(), stave.getBottomLineBottomY())) context.fillRect(rect.x, rect.y, rect.width, rect.height);
+      };
+    }
+    const connector = bottom && style ? (bottom as unknown as { connectors: Connector[] }).connectors.at(-1) : undefined;
+    if (connector && style) {
+      connector.draw = function drawStyledConnector(this: Connector) {
+        const context = this.top_stave.checkContext();
+        this.setRendered();
+        for (const rect of connectorRects(style, this.top_stave.getX() + this.top_stave.width, linesOf(this.top_stave), linesOf(this.bottom_stave))) {
+          context.fillRect(rect.x, rect.y, rect.width, rect.height);
+        }
+      };
+    }
+    return created;
+  };
+
+  const createVertical = system.createVerticalLineForMeasure;
+  system.createVerticalLineForMeasure = function createJoinedLine(this: { staffLines: StaffLine[]; createSystemLine: CreateLine }, x, width, type, position, index, measure) {
+    createVertical.call(this, x, width, type, position, index, measure);
+    // From the last staff of this part to the first staff of the next one.
+    const at = this.staffLines.indexOf(measure.ParentStaffLine);
+    const instrument = measure.ParentStaffLine.ParentStaff.ParentInstrument;
+    const next = this.staffLines[at + 1];
+    if (!next || next.ParentStaff.ParentInstrument === instrument || !joinedToNext.has(instrument)) return;
+    const below = next.Measures[index];
+    if (below) this.createSystemLine(x, width, type, position, this, measure, below);
+  };
+}

@@ -8,6 +8,7 @@ import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
 import { chordSymbolMidiKeys } from './chord-symbol-playback';
 import { cleanMuseScoreStderr } from './musescore-stderr';
 import { writeOutJumps } from './playback-jumps-xml';
+import { writeOutTempoChanges } from './playback-tempo-changes';
 import { buildScorePlaybackOrder } from './playback-measure-order';
 import {
   musicXmlProgramToToneProgram,
@@ -1199,6 +1200,7 @@ export function sanitizeXmlForMidiExport(xml: string) {
   const renamedParts: Array<{ id: string; from: string; to: string }> = [];
   const renamedInstruments: Array<{ id: string; from: string; to: string }> = [];
   const wroteOutJumps = writeOutJumps(doc, xml);
+  const tempoSteps = writeOutTempoChanges(doc, xml);
   const removedMalformedTieStarts = stripMalformedTieStarts(doc);
   // Read the source's <instrument-sound> and <midi-program> before they are stripped.
   const partInfos = readScorePartsPlaybackInfo(doc);
@@ -1240,5 +1242,6 @@ export function sanitizeXmlForMidiExport(xml: string) {
     removedMalformedTieStarts,
     strippedPlaybackMetadata,
     wroteOutJumps,
+    tempoSteps,
   };
 }

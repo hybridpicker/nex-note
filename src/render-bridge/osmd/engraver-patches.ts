@@ -1,7 +1,8 @@
 import type * as Engraver from 'opensheetmusicdisplay';
+import { patchBarlines } from './barline-patches';
 import type { GraphicalChordSymbolContainer, GraphicalMeasure } from 'opensheetmusicdisplay';
 
-type EngraverModule = Pick<typeof Engraver, 'MusicSystemBuilder' | 'MusicSheetCalculator' | 'VexFlowMusicSheetCalculator'>;
+type EngraverModule = typeof Engraver;
 
 interface ChordOnPage { container: GraphicalChordSymbolContainer; share: number; betweenNotes: boolean; noteX: number }
 
@@ -42,17 +43,43 @@ export function keepChordSymbolsApart(measure: GraphicalMeasure, spacing: number
   }
 }
 
+interface SystemBuilder {
+  currentSystemParams: { currentSystemFixWidth: number; currentSystemVarWidth: number };
+  rules: { RenderSingleHorizontalStaffline: boolean };
+  calculateXScalingFactor(fixed: number, notes: number): number;
+}
+
+const LAST_SYSTEM_FILL_LIMIT = 0.3;
+
+/** The last system goes to the right margin when its music fills 30 % of the line, MuseScore's default. */
+export function fillsLastSystem(fixed: number, notes: number, factor: number) {
+  return (fixed + notes) / (fixed + notes * factor) > LAST_SYSTEM_FILL_LIMIT;
+}
+
 /**
  * Where the engraver has no rule for what the page needs, its methods are replaced or completed:
  * - it draws a double barline before every change of key; the page shows the barlines of the score, as
  *   MuseScore does, and a double one there is the user's to set;
  * - it gives a bar no room for chord symbols between its notes, and measures their distance to the
- *   symbol before them from the wrong place, so that it put one above the other.
+ *   symbol before them from the wrong place, so that it put one above the other;
+ * - it stops the last system short however full it is;
+ * - barlines: see `barline-patches.ts`.
  */
-export function patchEngraver({ MusicSystemBuilder, MusicSheetCalculator, VexFlowMusicSheetCalculator }: EngraverModule) {
+export function patchEngraver(engraver: EngraverModule) {
+  const { MusicSystemBuilder, MusicSheetCalculator, VexFlowMusicSheetCalculator } = engraver;
   const marked = MusicSystemBuilder.prototype as unknown as Record<string, unknown>;
   if (marked.nexNotePatched) return;
   marked.nexNotePatched = true;
+  patchBarlines(engraver);
+
+  const builder = MusicSystemBuilder.prototype as unknown as { stretchMusicSystem: (this: SystemBuilder, endsPart: boolean) => void };
+  const stretch = builder.stretchMusicSystem;
+  builder.stretchMusicSystem = function stretchFullEnoughSystem(endsPart) {
+    const { currentSystemFixWidth: fixed, currentSystemVarWidth: notes } = this.currentSystemParams;
+    const full = endsPart && !this.rules.RenderSingleHorizontalStaffline
+      && fillsLastSystem(fixed, notes, this.calculateXScalingFactor(fixed, notes));
+    stretch.call(this, endsPart && !full);
+  };
   marked.nextMeasureHasKeyInstructionChange = () => false;
 
   const sheet = MusicSheetCalculator.prototype as unknown as { calculateChordSymbolsXPositions: (measure: GraphicalMeasure, ...rest: unknown[]) => void };

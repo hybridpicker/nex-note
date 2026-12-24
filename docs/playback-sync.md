@@ -16,7 +16,8 @@ how this is measured, and the budgets the measurement enforces.
   unroll them, `resolveRenderedMeasureBeatRanges` falls back to the written order. D.C., D.S.,
   To Coda and Fine are followed too: MuseScore's importer keeps them as text, so
   `lib/playback-jumps-xml.ts` writes the bars out in playing order before a renderer sees them. After
-  a jump no repeat is taken and only the last ending is played.
+  a jump no repeat is taken and only the last ending is played. In the same step "rit.", "accel." and the like
+  become one tempo per quarter note (`lib/playback-tempo-changes.ts`).
 - **Audio** (`hooks/usePlayback.ts`) is scheduled against the AudioContext clock from a worker
   timer (`lib/playback-ticker.ts`, 25 ms ticks, 0.3 s look-ahead). The timer keeps running in
   hidden tabs and occluded windows. Notes are never shifted late or dropped. If the main thread is

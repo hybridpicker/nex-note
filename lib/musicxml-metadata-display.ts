@@ -1,6 +1,7 @@
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 
 const METADATA_PLACEHOLDER_TEXT = new Set(['title', 'subtitle', 'work number', 'composer', 'arranger', 'lyricist']);
+const LYRICIST = /<creator\b[^>]*\btype=["'](?:lyricist|poet)["'][^>]*>([^<]*)</;
 let cachedMetadataXml = '';
 let cachedMetadataDrawOptions: ReturnType<typeof buildMusicXmlMetadataDrawOptions> | null = null;
 
@@ -25,7 +26,8 @@ export function resolveMusicXmlMetadataDrawOptions(xml: string, coreDocument?: S
       drawTitle: hasConcreteText(coreDocument.metadata.title),
       drawSubtitle: hasConcreteText(coreDocument.metadata.subtitle),
       drawComposer: hasConcreteText(coreDocument.metadata.composer),
-      drawLyricist: false,
+      // Not part of the model; it stands at the head of the file, before the parts.
+      drawLyricist: hasConcreteText(LYRICIST.exec(xml.slice(0, Math.max(0, xml.indexOf('<part-list'))))?.[1]),
     };
   }
 
