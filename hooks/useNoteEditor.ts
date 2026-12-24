@@ -27,6 +27,7 @@ import { resolveKeyboardAccidentalShortcut, resolveKeyboardArticulationShortcut,
 import { getActiveKeyboardLayoutContext, isRepeatableNavigationKey, shortcutDigit } from '@/src/score-input/keyboard-layout';
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
 import { endOfEvent } from '@/src/score-input/inline-entry-navigation';
+import { atOneOnset } from '@/src/score-input/selection-onset';
 import { publishPendingEntry } from '@/src/score-input/pending-entry';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { buildDurationCandidates, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
@@ -929,15 +930,10 @@ function selectedTargets(selectedNote: SelectedNote | null, selectedNotes: Selec
   return [...targets].sort(compareSelectedNotes);
 }
 
-function isSingleOnsetChordVisualSelection(selectedNote: SelectedNote | null, selectedNotes: SelectedNote[]) {
-  if (!selectedNote || selectedNote.isRest || selectedNotes.length < 2) return false;
-  return selectedNotes.every((note) => (
-    !note.isRest
-    && note.measureNumber === selectedNote.measureNumber
-    && note.staffIndex === selectedNote.staffIndex
-    && note.voiceId === selectedNote.voiceId
-    && timestampsEqual(note.timestampNum, note.timestampDen, selectedNote.timestampNum, selectedNote.timestampDen)
-  ));
+/** What reaches from one time to another starts at the clicked note when all selected notes start together (FB12). */
+function selectedSpan(selectedNote: SelectedNote | null, selectedNotes: SelectedNote[]) {
+  const targets = selectedTargets(selectedNote, selectedNotes);
+  return selectedNote && targets.length > 1 && atOneOnset(targets) ? [selectedNote] : targets;
 }
 
 function selectionRange(targets: SelectedNote[]) {
@@ -968,6 +964,13 @@ function selectionRange(targets: SelectedNote[]) {
 function sameSelectionOnset(a: SelectedNote, b: SelectedNote) {
   return a.measureNumber === b.measureNumber
     && timestampsEqual(a.timestampNum, a.timestampDen, b.timestampNum, b.timestampDen);
+}
+
+/** One note for each chord: for commands that act on the whole chord, however many of its tones are selected. */
+function oncePerChord(notes: SelectedNote[], ofStaff = false) {
+  return notes.filter((note, index) => index === notes.findIndex((other) => (
+    other.corePartId === note.corePartId && other.staffIndex === note.staffIndex && (ofStaff || other.voiceId === note.voiceId) && sameSelectionOnset(other, note)
+  )));
 }
 
 /**
@@ -1857,10 +1860,7 @@ export function useNoteEditor(
     }
     const currentSelectedNote = selectedNoteRef.current ?? lastSelectedRef.current ?? selectedNote;
     const currentSelectedNotes = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
-    const targets: SelectedNote[] = (isSingleOnsetChordVisualSelection(currentSelectedNote, currentSelectedNotes)
-      ? [currentSelectedNote]
-      : selectedTargets(currentSelectedNote, currentSelectedNotes))
-      .filter((note): note is SelectedNote => Boolean(note));
+    const targets = selectedTargets(currentSelectedNote, currentSelectedNotes);
     if (!targets.length) return;
     dbg.editor(`deleteSelection count=${targets.length}`);
     // One range per contiguous run in one lane, the per-note command elsewhere: a range over a
@@ -1977,7 +1977,7 @@ export function useNoteEditor(
   const duplicateSelection = useCallback(() => {
     const currentSelectedNote = selectedNoteRef.current ?? lastSelectedRef.current ?? selectedNote;
     const currentSelectedNotes = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
-    const targets = selectedTargets(currentSelectedNote, currentSelectedNotes);
+    const targets = oncePerChord(selectedTargets(currentSelectedNote, currentSelectedNotes));
     if (!targets.length) return;
     dbg.editor(`duplicateSelection count=${targets.length}`);
     const commands = targets.map((note) => ({
@@ -2159,6 +2159,7 @@ export function useNoteEditor(
   const changePitch = useCallback((step: string, accidental: AccidentalChoice) => {
     if (!selectedNote || selectedNote.isRest) return;
     const currentPitch = extractPitchSnapshotFromDocument(coreDocument, {
+      coreEntityId: selectedNote.coreEntityId ?? null,
       coreMeasureId: selectedNote.coreMeasureId ?? null,
       corePartId: selectedNote.corePartId ?? null,
       measureNumber: selectedNote.measureNumber,
@@ -2319,6 +2320,7 @@ export function useNoteEditor(
     if (selectedPitchedTargets.length > 1) {
       const updatedTargets = selectedPitchedTargets.map((entry) => {
         const currentPitch = extractPitchSnapshotFromDocument(coreDocument, {
+          coreEntityId: entry.coreEntityId ?? null,
           coreMeasureId: entry.coreMeasureId ?? null,
           corePartId: entry.corePartId ?? null,
           measureNumber: entry.measureNumber,
@@ -2358,6 +2360,7 @@ export function useNoteEditor(
       return;
     }
     const currentPitch = extractPitchSnapshotFromDocument(coreDocument, {
+      coreEntityId: targetNote.coreEntityId ?? null,
       coreMeasureId: targetNote.coreMeasureId ?? null,
       corePartId: targetNote.corePartId ?? null,
       measureNumber: targetNote.measureNumber,
@@ -4517,7 +4520,7 @@ export function useNoteEditor(
 
   const toggleArticulation = useCallback((articulation: ArticulationKind) => {
     const editTargets = resolveEditTargets();
-    const targets = selectedTargets(editTargets.note, editTargets.notes);
+    const targets = oncePerChord(selectedTargets(editTargets.note, editTargets.notes));
     if (!targets.length) return;
     dbg.editor(`toggleArticulation ${articulation} count=${targets.length}`);
     const commands = targets.map((loc) => ({ type: 'toggleArticulation' as const, articulation, coreMeasureId: loc.coreMeasureId ?? null, corePartId: loc.corePartId ?? null, measureNumber: loc.measureNumber, staffIndex: loc.staffIndex, voiceId: loc.voiceId, timestampNum: loc.timestampNum, timestampDen: loc.timestampDen }));
@@ -4574,7 +4577,7 @@ export function useNoteEditor(
   /** A hairpin over the selection (or the note just entered), up to the end of its last note. */
   const addHairpin = useCallback((kind: 'crescendo' | 'diminuendo') => {
     const editTargets = resolveEditTargets();
-    const targets = [...selectedTargets(editTargets.note, editTargets.notes)].sort(compareSelectedNotes);
+    const targets = [...selectedSpan(editTargets.note, editTargets.notes)].sort(compareSelectedNotes);
     const first = targets[0];
     const last = targets[targets.length - 1];
     if (!first || !last) return;
@@ -4744,7 +4747,7 @@ export function useNoteEditor(
   }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, warnNoOpEdit, xml]);
 
   const addDynamic = useCallback((dynamic: DynamicKind) => {
-    const targets = selectedTargets(selectedNote, selectedNotes);
+    const targets = oncePerChord(selectedTargets(selectedNote, selectedNotes), true);
     if (!targets.length) return;
     dbg.editor(`addDynamic ${dynamic} count=${targets.length}`);
     const commands = targets.map((loc) => ({ type: 'addDynamic' as const, dynamic, corePartId: loc.corePartId ?? null, measureNumber: loc.measureNumber, staffIndex: loc.staffIndex, voiceId: loc.voiceId, timestampNum: loc.timestampNum, timestampDen: loc.timestampDen }));
@@ -4789,7 +4792,7 @@ export function useNoteEditor(
   }, [insertTiedNote, toggleTie]);
 
   const toggleSlur = useCallback(() => {
-    const targets = selectedTargets(selectedNote, selectedNotes).filter((entry) => !entry.isRest);
+    const targets = selectedSpan(selectedNote, selectedNotes).filter((entry) => !entry.isRest);
     if (!targets.length) return;
     const first = targets[0];
     const last = targets[targets.length - 1];
@@ -4930,7 +4933,7 @@ export function useNoteEditor(
   }, [selectedNote, selectedNotes, xml, applyEditorCommands, onApplyCommands, warnNoOpEdit, resolveEditTargets]);
 
   const addTupletToSelection = useCallback((preset: TupletPreset) => {
-    const targets = selectedTargets(selectedNote, selectedNotes);
+    const targets = selectedSpan(selectedNote, selectedNotes);
     if (targets.length !== 1) {
       warnRejectedEdit('addTuplet', {
         rejectionReason: 'Select exactly one note or rest whose duration should be divided into the tuplet.',
@@ -5317,14 +5320,15 @@ export function useNoteEditor(
       warnNoOpEdit('commitDraggedPitch', command);
       return;
     }
-    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
+    // Of a chord that is selected as a whole only the grabbed note has moved: it is what stays selected.
+    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(target.note, [target.note]) });
     const updated = { ...target.note, step: target.step, alter: target.alter, octave: target.octave };
     setSelectedNote(updated);
     selectedNotesRef.current = [updated];
     setSelectedNotes([updated]);
     lastSelectedRef.current = updated;
     options?.onActiveNotePreview?.(updated);
-  }, [applyEditorCommands, onApplyCommands, options, selectedNote, selectedNotes, warnNoOpEdit, xml]);
+  }, [applyEditorCommands, onApplyCommands, options, warnNoOpEdit, xml]);
 
   // Commit a TAB-staff string drag: same pitch, new string, fret recomputed by
   // the caller from the tuning. Reuses setGuitarFret so paired staves stay in sync.

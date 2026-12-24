@@ -1350,7 +1350,8 @@ test('polyphonic note clicks activate, highlight, and preview the clicked note i
   await bootWithScore(page, 'polyphonic-click.musicxml', buildPolyphonicFixtureXml());
   await waitForRenderedScore(page);
 
-  for (const noteheadIndex of [0, 4]) {
+  // The first click takes both voices that start there, a click on the other tone only that one (FB12).
+  for (const [noteheadIndex, count] of [[0, 2], [4, 1]] as const) {
     await page.evaluate(() => {
       (window as typeof window & {
         __NEX_NOTE_E2E_PREVIEW_STARTS__?: Array<{ note: string | number }>;
@@ -1359,12 +1360,12 @@ test('polyphonic note clicks activate, highlight, and preview the clicked note i
     const target = await noteheadCenter(page, noteheadIndex);
     await page.mouse.click(target.x, target.y);
 
-    await expect.poll(async () => (await readE2EState(page))?.selectionCount ?? 0).toBe(1);
+    await expect.poll(async () => (await readE2EState(page))?.selectionCount ?? 0).toBe(count);
     await expect.poll(async () => page.evaluate(() => (
       (window as typeof window & {
         __NEX_NOTE_E2E_PREVIEW_STARTS__?: Array<{ note: string | number }>;
       }).__NEX_NOTE_E2E_PREVIEW_STARTS__?.length ?? 0
-    ))).toBeGreaterThan(0);
+    ))).toBe(count);
 
     await expect.poll(async () => page.evaluate(() => (
       [...document.querySelectorAll('*')].filter((element) => {
@@ -1379,7 +1380,7 @@ test('polyphonic note clicks activate, highlight, and preview the clicked note i
   }
 });
 
-test('compact polyphonic note clicks keep the selection on the clicked note', async ({ page }) => {
+test('compact polyphonic note clicks keep the clicked note active', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 760 });
   await bootWithScore(page, 'compact-polyphonic-click.musicxml', buildPolyphonicFixtureXml());
   await waitForRenderedScore(page);
@@ -1393,7 +1394,7 @@ test('compact polyphonic note clicks keep the selection on the clicked note', as
   // reachable note farther into the measure instead of clicking through UI.
   await clickRenderedNotehead(page, 2);
 
-  await expect.poll(async () => (await readE2EState(page))?.selectionCount ?? 0).toBe(1);
+  await expect.poll(async () => (await readE2EState(page))?.selectionCount ?? 0).toBeGreaterThan(0);
   await expect.poll(async () => {
     const selected = (await readE2EState(page))?.selectedNote;
     return selected
@@ -1888,6 +1889,8 @@ test('browser cross-staff shortcut moves the selected chord tone to the lower st
   await bootWithScore(page, 'cross-staff-chord-shortcut.musicxml', buildTwoStaffCrossStaffChordFixtureXml());
   await waitForRenderedScore(page);
 
+  // The first click takes the chord, the second the tone (FB12).
+  await clickRenderedNotehead(page, 0);
   await clickRenderedNotehead(page, 0);
   await expect.poll(async () => (await readE2EState(page))?.selectionCount).toBe(1);
 
@@ -2135,6 +2138,8 @@ test('browser Delete removes only the selected chord tone', async ({ page }) => 
   await bootWithScore(page, 'chord-tone-delete.musicxml', buildChordDeleteFixtureXml());
   await waitForRenderedScore(page);
 
+  // The first click takes the chord, the second the tone (FB12).
+  await clickRenderedNotehead(page, 1);
   await clickRenderedNotehead(page, 1);
   const selected = (await readE2EState(page))?.selectedNote ?? null;
   expect(selected?.step).toBe('E');

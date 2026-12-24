@@ -3753,6 +3753,13 @@ export default function Home({ searchParams }: HomeProps) {
     await play();
   }, [activePlaybackNote, ensureMidiLoaded, markMidiReady, play, playbackState, prewarm, startFromNote, xml]);
 
+  const chordClickRef = useRef<string | null>(null);
+  useEffect(() => {
+    // With another selection, or none, the next click is a first one again. A second click that comes
+    // before the first is drawn still counts as the second.
+    const clicked = chordClickRef.current?.split('|');
+    if (clicked && !(selectedNotes.length > 0 && selectedNotes.every((entry) => clicked.includes(entry.coreEntityId ?? '')))) chordClickRef.current = null;
+  }, [selectedNotes]);
   const handleScoreNoteClick = useCallback((note: SelectedNote | null, options?: {
     additive?: boolean;
     range?: boolean;
@@ -3765,11 +3772,17 @@ export default function Home({ searchParams }: HomeProps) {
     visualPartId?: string | null;
     visualMark?: ScoreMark | null;
   }) => {
-    const simultaneousNotes = !options?.additive && !options?.range && !options?.singleSelectionOnly && !options?.visualOnly
+    // The first click takes everything that starts there on the staff, another click only the note
+    // under the pointer (FB12). Note input always means the one note.
+    const together = !options?.additive && !options?.range && !options?.singleSelectionOnly && !options?.visualOnly
       ? (options?.selectionNotes && options.selectionNotes.length > 0
         ? options.selectionNotes
         : resolveSimultaneousNoteSelection(coreDocument, note))
       : [];
+    const chordKey = together.length > 1 ? together.map((entry) => entry.coreEntityId ?? '').join('|') : null;
+    const again = chordKey != null && chordClickRef.current === chordKey;
+    chordClickRef.current = chordKey;
+    const simultaneousNotes = again ? [] : together;
     const clickOptions = simultaneousNotes.length > 1
       ? { ...options, selectionNotes: simultaneousNotes }
       : options;
@@ -3816,7 +3829,7 @@ export default function Home({ searchParams }: HomeProps) {
       }
       await audition;
     })();
-  }, [coreDocument, ensureMidiLoaded, handleNoteClick, markMidiReady, playbackSampleBank, playbackState, previewNotes, seekToCursorTarget, startFromNote, xml]);
+  }, [coreDocument, ensureMidiLoaded, handleNoteClick, markMidiReady, playbackSampleBank, playbackState, previewNotes, seekToCursorTarget, selectedNotes, startFromNote, xml]);
 
   useEffect(() => {
     const target = window as typeof window & {

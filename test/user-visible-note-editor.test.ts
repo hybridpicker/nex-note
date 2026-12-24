@@ -5361,7 +5361,7 @@ test('Delete shortcut removes the selected note and clears the selection anchor'
   hook.unmount();
 });
 
-test('Delete shortcut removes only the selected chord tone', () => {
+test('Delete shortcut removes what is selected: the whole chord, or the one tone clicked again (FB12)', () => {
   const chordToneHook = renderHook(CHORD_DELETE_XML);
   const chordNotes = makeSelectedNotes(chordToneHook.xml)
     .filter((note) => !note.isRest && note.timestampNum === 0);
@@ -5369,10 +5369,22 @@ test('Delete shortcut removes only the selected chord tone', () => {
 
   assert.ok(chordTone);
 
+  const wholeChord = renderHook(CHORD_DELETE_XML);
   act(() => {
-    chordToneHook.current.handleNoteClick(chordTone ?? null, { selectionNotes: chordNotes });
+    wholeChord.current.handleNoteClick(chordTone ?? null, { selectionNotes: chordNotes });
   });
-  assert.equal(chordToneHook.current.selectedNotes.length, 2);
+  assert.equal(wholeChord.current.selectedNotes.length, 2);
+  act(() => {
+    wholeChord.current.handleKeyDown(makeKeyboardEvent('Delete'));
+  });
+  wholeChord.rerender();
+  assert.equal(flattenVoiceEvents(wholeChord.xml).some((event) => event.kind === 'note' && event.timestampNum === 0), false);
+  wholeChord.unmount();
+
+  act(() => {
+    chordToneHook.current.handleNoteClick(chordTone ?? null);
+  });
+  assert.equal(chordToneHook.current.selectedNotes.length, 1);
   act(() => {
     chordToneHook.current.handleKeyDown(makeKeyboardEvent('Delete'));
   });
@@ -7822,4 +7834,47 @@ test('choosing a note value from the toolbar during note input clears the dot', 
   assert.equal(hook.current.selectedDuration, '8');
   assert.equal(hook.current.isDotted, false);
   hook.unmount();
+});
+
+test('FB12: the octave of a chord moves every tone from its own pitch, one tone alone as well', () => {
+  const pitchesAt = (xml: string) => flattenVoiceEvents(xml).flatMap((event) => (event.kind === 'note' && event.timestampNum === 0 ? [`${event.pitch.step}${event.pitch.octave}`] : []));
+  for (const [whole, expected] of [[true, ['C5', 'E5']], [false, ['C4', 'E5']]] as const) {
+    const hook = renderHook(CHORD_DELETE_XML);
+    const tones = makeSelectedNotes(hook.xml).filter((note) => !note.isRest && note.timestampNum === 0);
+    act(() => {
+      hook.current.handleNoteClick(tones.find((note) => note.step === 'E')!, whole ? { selectionNotes: tones } : undefined);
+    });
+    act(() => {
+      hook.current.changeOctave(1);
+    });
+    hook.rerender();
+    assert.deepEqual(pitchesAt(hook.xml).sort(), expected);
+    hook.unmount();
+  }
+});
+
+test('FB12: with a whole chord selected the tools for a note value, a mark or a span act once', () => {
+  const run = (whole: boolean, act_: (editor: ReturnType<typeof renderHook>['current']) => void) => {
+    const hook = renderHook(CHORD_DELETE_XML);
+    const tones = makeSelectedNotes(hook.xml).filter((note) => !note.isRest && note.timestampNum === 0);
+    act(() => { hook.current.handleNoteClick(tones[0]!, whole ? { selectionNotes: tones } : undefined); });
+    act(() => { act_(hook.current); });
+    hook.rerender();
+    const { xml } = hook;
+    hook.unmount();
+    return xml;
+  };
+  const tools: Record<string, (editor: ReturnType<typeof renderHook>['current']) => void> = {
+    articulation: (editor) => editor.toggleArticulation('accent'),
+    dynamic: (editor) => editor.addDynamic('mf'),
+    slur: (editor) => editor.toggleSlur(),
+    hairpin: (editor) => editor.addHairpin('crescendo'),
+    triplet: (editor) => editor.addTupletToSelection(3),
+    duplicate: (editor) => editor.duplicateSelection(),
+  };
+  for (const [name, tool] of Object.entries(tools)) {
+    const once = run(false, tool);
+    assert.notEqual(once, CHORD_DELETE_XML, name);
+    assert.equal(run(true, tool), once, name);
+  }
 });

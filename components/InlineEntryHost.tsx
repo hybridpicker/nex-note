@@ -1,5 +1,6 @@
 'use client';
 
+import { atOneOnset } from '@/src/score-input/selection-onset';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import InlineEntryPopover, { type InlineEntryAdvance } from '@/components/InlineEntryPopover';
@@ -181,7 +182,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
       });
       return;
     }
-    const range = selectedNotes.length > 1 ? [...selectedNotes].sort(byTime) : [];
+    const range = selectedNotes.length > 1 && !atOneOnset(selectedNotes) ? [...selectedNotes].sort(byTime) : [];
     const anchorNote = range[0] ?? selectedNote;
     if (!anchorNote) { onClose(); return; }
     let position = toPosition(anchorNote);

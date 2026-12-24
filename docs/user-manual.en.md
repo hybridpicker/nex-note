@@ -80,7 +80,7 @@ Next to it, the **Keyboard shortcuts** selector helps people who come from anoth
 
 ## Selection and Navigation
 
-Click a note to select it and hear a short preview. Click empty space to clear selection. Use `Shift+Click` for ranges and `Cmd/Ctrl+Click` for additive selection. Arrow keys move between notes, `Shift+Arrow` extends selection, `Cmd/Ctrl+ArrowLeft/Right` jumps by measure, and `Alt/Option+ArrowUp/Down` moves vertically between voices or staves at the same timestamp.
+Click a note to select and hear everything that starts there on the staff, the other voice included; another click on one of these notes selects that one alone. Double-click a chord symbol, the title, the subtitle or the composer to edit it in place. Click empty space to clear selection. `Shift+Click` marks everything from the last note to this one, both included; `Cmd/Ctrl+Click` adds or removes a note. Arrow keys move between notes, `Shift+Arrow` extends selection, `Cmd/Ctrl+ArrowLeft/Right` jumps by measure, and `Alt/Option+ArrowUp/Down` moves vertically between voices or staves at the same timestamp.
 
 Find/Go to opens from the footer or `Cmd/Ctrl+F`. It accepts measure/page-style targets such as measure numbers and `p2`.
 

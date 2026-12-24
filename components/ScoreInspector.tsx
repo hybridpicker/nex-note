@@ -1,5 +1,6 @@
 'use client';
 
+import { atOneOnset } from '@/src/score-input/selection-onset';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanelSection } from '@/components/PanelSection';
 import type { EditorSelection, SelectedNote } from '@/hooks/useNoteEditor';
@@ -309,7 +310,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
   const { t } = useI18n();
   // Properties of the one selected note or rest (O3 in docs/note-entry-mastery-ledger.md).
   const noteProperties = useMemo(() => {
-    if (!coreDocument || !selectedNote || selectedNotes.length > 1) return null;
+    if (!coreDocument || !selectedNote || (selectedNotes.length > 1 && !atOneOnset(selectedNotes))) return null;
     let found: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number]['voices'][number]['events'][number] | null = null;
     for (const part of coreDocument.score.parts) {
       for (const staff of part.staves) {

@@ -90,7 +90,9 @@ Du kannst Noten direkt im Score anklicken. Die aktive Note wird markiert und in 
 | --- | --- |
 | Click auf Note | Note auswaehlen und kurz vorhoeren. |
 | Click auf leere Flaeche | Auswahl loeschen. |
-| Shift+Click | Range-Auswahl erweitern. |
+| Klick auf einen Ton | Waehlt alle Toene, die dort im System beginnen, auch die der anderen Stimme, und spielt sie zusammen. Ein weiterer Klick auf einen Ton waehlt nur diesen. |
+| Doppelklick | Auf ein Akkordsymbol, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. |
+| Shift+Click | Markiert alles vom letzten Ton bis zu diesem, beide eingeschlossen. |
 | Cmd/Ctrl+Click | Additive Auswahl. |
 | Arrow Left/Right | Zur vorherigen oder naechsten Note springen. |
 | Shift+Arrow Left/Right | Auswahl per Tastatur erweitern. |

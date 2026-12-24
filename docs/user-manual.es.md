@@ -58,7 +58,7 @@ En el mismo lugar esta el selector **Atajos de teclado** para quien viene de otr
 
 ## Seleccion y navegacion
 
-Haz clic en una nota para seleccionarla y escuchar una previsualizacion corta. Clic en espacio vacio limpia la seleccion. `Shift+Click` crea rangos y `Cmd/Ctrl+Click` agrega o quita notas. Las flechas izquierda/derecha navegan por notas; `Shift+Flecha` extiende seleccion; `Cmd/Ctrl+Flecha izquierda/derecha` salta por compas; `Alt/Option+Flecha arriba/abajo` navega verticalmente entre voces o pentagramas en el mismo tiempo.
+Un clic en una nota selecciona y toca todo lo que empieza en ese punto del pentagrama, tambien la otra voz; otro clic en una de esas notas selecciona solo esa. Un doble clic en un acorde cifrado, el titulo, el subtitulo o el compositor abre un campo en el mismo lugar. Clic en espacio vacio limpia la seleccion. `Shift+Click` marca todo desde la ultima nota hasta esta y `Cmd/Ctrl+Click` agrega o quita notas. Las flechas izquierda/derecha navegan por notas; `Shift+Flecha` extiende seleccion; `Cmd/Ctrl+Flecha izquierda/derecha` salta por compas; `Alt/Option+Flecha arriba/abajo` navega verticalmente entre voces o pentagramas en el mismo tiempo.
 
 Find/Go to se abre desde abajo o con `Cmd/Ctrl+F` y acepta objetivos como numeros de compas o `p2`.
 

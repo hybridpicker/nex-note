@@ -14259,11 +14259,9 @@ export default function ScoreEditor({
         }
         setVisualSelectionOnly(directVisualOnly);
         dbg.score(`direct note hit → part=${directNote.corePartId ?? 'partless'} entity=${directNote.coreEntityId ?? 'none'} m.${directNote.measureNumber} staff=${directNote.staffIndex} voice=${directNote.voiceId} ts=${directNote.timestampNum}/${directNote.timestampDen} pitch=${debugPitchLabel(directNote)}`);
-        const plainNoteClick = !e.shiftKey && !(e.metaKey || e.ctrlKey);
         onNoteClick(directNote, {
           range: e.shiftKey,
           additive: !e.shiftKey && (e.metaKey || e.ctrlKey),
-          singleSelectionOnly: plainNoteClick || undefined,
           visualOnly: directVisualOnly,
           visualText,
           visualMeasureNumber: directNote.measureNumber,
