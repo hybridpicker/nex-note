@@ -16,7 +16,7 @@ Iteration 37 closed DS2 and translated the inspector. Iteration 38 rebuilt heade
 
 Next, in this order: DS4 (two pages side by side, distance of the systems), WF21 (messages), PG25 (distance of the systems), WF20, SW9, WF7. SP1 needs the drawing of a window of bars (D1) and a day of its own. Jobs J1, J2 and J4 run from the empty app to their end scores (`e2e/job-*.spec.ts`); J3, J5 and J6 do not yet. For the owner: whether `I`, `Cmd+D` and `Shift+Arrow up/down` take MuseScore's meaning (SW1).
 
-Not run in that night: anything on Linux (the machine was not reachable), the app on the iPad itself (synced only), latency at 4,096 notes, printing on paper. Known to fail at times: "dense score stays in sync while the main thread is busy" (WF12) and the drift per minute of the short structure score in `e2e/playback-sync.spec.ts`.
+Not run in that night: anything on Linux (the machine was not reachable), the app on the iPad itself (synced only), latency at 4,096 notes, printing on paper. Known to fail at times: "start from a selected note…" in `e2e/playback-sync.spec.ts` (nine onsets; p95 over 20 ms in 5 of 25 runs of `a08bf2e` and in 8 of 25 of `bb17e50`, measured in turns; nothing on the way of the playback changed between them), "dense score stays in sync while the main thread is busy" (WF12) and the drift per minute of the short structure score in `e2e/playback-sync.spec.ts`.
 
 Iteration 40 closed part A of the feedback of 2026-12-24 (FB1 to FB8). Open from it, for the owner to decide: the size of the staff against the page (FB3), and breaks from MIDI, Guitar Pro and PDF files.
 
@@ -160,6 +160,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF16 | Segno, coda, D.S., D.C. and Fine could only be set by the assistant | J1 | job J1 | fixed: typed in the field of `Alt+Shift+R`; a jump stands at the last note of its bar; `2.-` leaves the bracket of an ending open |
 | WF17 | Playback does not follow D.C., D.S., Fine and coda, neither with MuseScore's rendering nor with our own (j1: 52.7 s in both) | J1 | script. **Fixed:** the playhead, MuseScore's rendering and our own follow D.C., D.S., To Coda and Fine; repeats are not taken again and only the last ending is played after a jump. MuseScore's importer keeps the jumps as text, so the bars are written out in playing order before it gets them (`lib/playback-jumps-xml.ts`), with the tempo, key, metre and dynamics of the place played. j1 lasts 67.3 s instead of 52.7 | fixed |
 | WF18 | The New Score dialog had no focus of its own and knew neither Enter nor Escape, and "Find/Go to" scrolled to a bar without selecting anything there | J1 | job J1 | fixed: the search field has the focus, Enter adds the first instrument found, `Cmd/Ctrl+Enter` creates the score, Escape closes; going to a bar selects its first note or rest, as in MuseScore |
+| WF27 | Edit and save at once: "Saved …" stands for some 36 ms, because the drawing of the edit takes every message away when it is finished. The score itself was saved | `e2e/work-is-safe.spec.ts` "the message after a save stays when the drawing…" (failed before); it showed as a test that failed in two of five runs on Linux | fixed: the end of a drawing clears only the messages of opening a score |
 
 ### SP: speed
 

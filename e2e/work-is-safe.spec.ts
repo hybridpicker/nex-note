@@ -115,6 +115,27 @@ for (const [label, bytes] of [['20 KB', 20 * KB], ['100 KB', 100 * KB], ['2 MB',
   });
 }
 
+test('the message after a save stays when the drawing of the last edit is finished', async ({ page }) => {
+  await openApp(page);
+  await openFile(page, 'drawn.musicxml', pianoScoreOfSize(20 * KB));
+  await page.evaluate(() => {
+    const text = 'Saved drawn.musicxml to the library.';
+    const store = window as typeof window & { __messageMs?: number };
+    let since = 0;
+    new MutationObserver(() => {
+      const shown = document.body.innerText.includes(text);
+      if (shown && !since) {
+        since = performance.now();
+        // Draws the score anew while the message is up.
+        document.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!.click();
+      }
+      if (!shown && since) store.__messageMs ??= performance.now() - since;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { __messageMs?: number }).__messageMs ?? 0), { timeout: 10_000 }).toBeGreaterThan(1_100);
+});
+
 test('the message after a save outlives a page that is busy drawing', async ({ page }) => {
   await openApp(page);
   await openFile(page, 'busy.musicxml', pianoScoreOfSize(20 * KB));

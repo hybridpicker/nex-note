@@ -814,13 +814,17 @@ export default function Home({ searchParams }: HomeProps) {
   const [importError, setImportError] = useState('');
   const [scoreOpenStatus, setOpenStatusText] = useState('');
   const cancelStatusClearRef = useRef<() => void>(() => {});
+  /** The message on screen has a clock of its own, such as "Saved …". */
+  const statusIsBriefRef = useRef(false);
   const setScoreOpenStatus = useCallback((text: string) => {
     // The clock of an earlier message must not end this one.
     cancelStatusClearRef.current();
+    statusIsBriefRef.current = false;
     setOpenStatusText(text);
   }, []);
   const showScoreStatusBriefly = useCallback((text: string) => {
     setScoreOpenStatus(text);
+    statusIsBriefRef.current = true;
     cancelStatusClearRef.current = clearAfterReading(() => setOpenStatusText(''), 1_200);
   }, [setScoreOpenStatus]);
   const [embedStartup, setEmbedStartup] = useState<EmbedStartupState>({ phase: 'idle', message: '' });
@@ -1143,7 +1147,8 @@ export default function Home({ searchParams }: HomeProps) {
   const handleOsmdReady = useCallback((osmd: any) => {
     osmdRef.current = osmd;
     setOsmd(osmd);
-    setScoreOpenStatus('');
+    // The score that was opened is drawn. Every edit ends here too, and must not take "Saved …" away.
+    if (!statusIsBriefRef.current) setScoreOpenStatus('');
     setImportLifecycle((current) => (
       current.xml
         ? { ...current, phase: 'osmdRendered', osmdRenderedAt: performance.now() }
