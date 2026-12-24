@@ -2,6 +2,7 @@
 
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import { useState, useRef, useEffect, useMemo } from 'react';
+import { readConfirmation, readLocalChatAction } from '@/lib/chat-local-action';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
 import { dbg } from '@/lib/debug';
@@ -95,20 +96,6 @@ function keyName(fifths: number, locale: string) {
   if (locale !== 'fr' && locale !== 'es') return name;
   const syllable: Record<string, string> = { C: 'Do', D: locale === 'fr' ? 'Ré' : 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
   return `${syllable[name[0]!]}${name.slice(1)}`;
-}
-
-function getLocalAction(message: string): 'undo' | 'redo' | null {
-  const normalized = message.trim().toLowerCase();
-  if (['undo', 'make that undo', 'undo that', 'revert that', 'go back'].includes(normalized)) return 'undo';
-  if (['redo', 'redo that', 'do that again'].includes(normalized)) return 'redo';
-  return null;
-}
-
-function getConfirmationAction(message: string): 'confirm' | 'cancel' | null {
-  const normalized = message.trim().toLowerCase();
-  if (['apply', 'confirm', 'yes', 'go ahead', 'weiter', 'anwenden', 'bestätigen', 'ja'].includes(normalized)) return 'confirm';
-  if (['cancel', 'stop', 'no', 'nein', 'abbrechen', 'verwerfen'].includes(normalized)) return 'cancel';
-  return null;
 }
 
 function buildPreviewDetail(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t']) {
@@ -339,7 +326,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       return;
     }
 
-    const confirmationAction = getConfirmationAction(msg);
+    const confirmationAction = readConfirmation(msg);
     if (pendingConfirmation && confirmationAction === 'confirm') {
       applyPendingPreview(pendingConfirmation);
       return;
@@ -353,7 +340,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       setMessages((m) => [...m, { role: 'assistant', text: t('chat.discardedNewRequest') }]);
     }
 
-    const localAction = getLocalAction(msg);
+    const localAction = readLocalChatAction(msg);
     if (localAction === 'undo' && onUndo) {
       onUndo();
       setMessages((m) => [...m, { role: 'assistant', text: t('chat.undid') }]);

@@ -15,13 +15,13 @@ type Target = 'harmony' | 'dynamics' | 'wedge' | 'words' | 'lyrics' | Mark;
 const isMark = (target: Target): target is Mark => target === 'staccato' || target === 'accent' || target === 'tenuto' || target === 'fermata';
 
 const VERBS: Record<LatinLanguage, string[]> = {
-  en: ['delete', 'remove', 'erase', 'clear', 'drop', 'strip'],
-  de: ['losche', 'loschen', 'losch', 'loesche', 'loeschen', 'entferne', 'entfernen', 'entfern', 'streiche', 'streichen', 'wegmachen', 'wegnehmen', 'wegtun', 'rausnehmen', 'rausmachen', 'rausloschen', 'ausradieren', 'nimm', 'mach', 'tu'],
+  en: ['ditch', 'lose', 'delete', 'remove', 'erase', 'clear', 'drop', 'strip'],
+  de: ['losche', 'loschen', 'losch', 'loesche', 'loeschen', 'entferne', 'entfernen', 'entfern', 'streiche', 'streichen', 'wegmachen', 'wegnehmen', 'wegtun', 'rausnehmen', 'rausmachen', 'rausloschen', 'ausradieren', 'nimm', 'mach', 'tu', 'konnen', 'kann'],
   fr: ['supprime', 'supprimer', 'supprimez', 'enleve', 'enlever', 'enlevez', 'efface', 'effacer', 'effacez', 'retire', 'retirer', 'retirez'],
   es: ['elimina', 'eliminar', 'borra', 'borrar', 'quita', 'quitar', 'suprime', 'suprimir'],
 };
 /** "Nimm … weg", "mach … raus": the verb means removing only with one of these. */
-const NEEDS_PARTICLE = new Set(['nimm', 'mach', 'tu']);
+const NEEDS_PARTICLE = new Set(['nimm', 'mach', 'tu', 'konnen', 'kann']);
 const PARTICLES = new Set(['weg', 'raus', 'heraus']);
 
 const TARGETS: Record<Target, string[]> = {
@@ -35,15 +35,15 @@ const TARGETS: Record<Target, string[]> = {
   ],
   wedge: ['crescendo', 'crescendi', 'decrescendo', 'diminuendo', 'hairpin', 'hairpins', 'crescendogabel', 'crescendogabeln', 'gabel', 'gabeln', 'soufflet', 'soufflets', 'regulador', 'reguladores'],
   words: ['spielanweisung', 'spielanweisungen', 'ausdrucksangaben', 'ausdruckstext', 'ausdruckstexte'],
-  staccato: ['staccato', 'staccatos', 'staccati', 'staccatopunkt', 'staccatopunkte', 'staccatopunkten', 'staccatozeichen'],
+  staccato: ['staccato', 'dots', 'staccatos', 'staccati', 'staccatopunkt', 'staccatopunkte', 'staccatopunkten', 'staccatozeichen'],
   accent: ['accent', 'accents', 'akzent', 'akzente', 'akzenten', 'akzentzeichen', 'acento', 'acentos'],
   tenuto: ['tenuto', 'tenutos', 'tenutostrich', 'tenutostriche', 'tenutostrichen', 'tenutozeichen'],
   fermata: ['fermata', 'fermatas', 'fermate', 'fermaten', 'calderon', 'calderones'],
-  lyrics: ['lyric', 'lyrics', 'liedtext', 'liedtexte', 'gesangstext', 'songtext', 'paroles', 'letra', 'letras'],
+  lyrics: ['text', 'texte', 'lyric', 'lyrics', 'liedtext', 'liedtexte', 'gesangstext', 'songtext', 'paroles', 'letra', 'letras'],
 };
 const FILLER = new Set((
-  'the a all any every of in out from on with please can could would you me my this that it score piece song sheet music mark marks marking markings symbol symbols sign signs now again just '
-  + 'alle aller alles allen kanst konnten die der das den dem des aus von vom im in bitte kannst konntest du mir mal jetzt wieder ganze ganzen gesamte gesamten partitur stuck stuckes lied noten notenblatt zeichen symbole punkt punkte punkten strich striche tone tonen wieder und sind '
+  'only completely completly the a all any every of in out from on with please can could would you me my this that it score piece song sheet music mark marks marking markings symbol symbols sign signs now again just '
+  + 'nur komplett komplette komplett vollig alle aller alles allen kanst konnten die der das den dem des aus von vom im in bitte kannst konntest du mir mal jetzt wieder ganze ganzen gesamte gesamten partitur stuck stuckes lied noten notenblatt zeichen symbole punkt punkte punkten strich striche tone tonen wieder und sind '
   + 'tous toutes tout toute les le la l du de des d dans partition morceau s il te vous plait '
   + 'todos todas todo toda los las el la lo del de en partitura pieza por favor simbolos simbolo signos'
 ).split(' '));
@@ -73,7 +73,8 @@ function readChinese(message: string): Order | null {
   return { language: 'zh', targets, from, to: range ? Number(range[2] ?? range[1]) : null, corePartId: null };
 }
 
-function readOrder(message: string, document: ScoreDocumentModel): Order | null {
+function readOrder(request: string, document: ScoreDocumentModel): Order | null {
+  const message = request.replace(/\bget rid of\b/i, 'remove');
   if (/[\u4e00-\u9fff]/.test(message)) return readChinese(message);
   const { from, to, text } = readBars(message);
   const words = wordsOf(text);

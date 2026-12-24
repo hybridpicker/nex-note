@@ -1,6 +1,6 @@
 import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
 import type { SupportedAppLocale } from '@/src/nex-note/language/local-response-language';
-import { fold, namedPart } from '@/src/nex-note/intent/request-words';
+import { fold, keyNameIn, languageOf, namedPart } from '@/src/nex-note/intent/request-words';
 import { concertKey } from '@/src/score-core/part-key';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -10,30 +10,29 @@ import type { ScoreCommand } from '@/src/shared/schemas/score-command';
  * order that is understood word for word is answered here; everything else goes to the assistant.
  */
 
-const VERBS = /\b(?:transpose|transposer|transposez|transponiere?|transponieren|transpone|transponer|transpón)(?![\p{L}])/iu;
+const VERBS = /\b(?:tansponiere?|transponire|transpose|transposer|transposez|transponiere?|transponieren|transpone|transponer|transpón)(?![\p{L}])/iu;
 /** "Bring it to F major" and "everything an octave lower" transpose too, when the rest leaves no doubt. */
-const LOOSE_VERBS = /\b(?:bring|bringe|mach|mache|setz|setze|verschieb|verschiebe|move|shift|put|take|mets|pon|sube|baja)(?![\p{L}])/iu;
+const LOOSE_VERBS = /\b(?:bring|bringe|bump|knock|drop|baisse|monte|mach|mache|setz|setze|setzen|verschieb|verschiebe|move|shift|put|take|mets|pon|sube|baja)(?![\p{L}])/iu;
 const WHOLE_FIRST = /^\s*(?:bitte\s+|please\s+)?(?:alles|das ganze|everything|the whole (?:thing|piece|score))(?![\p{L}])/iu;
-const POLITE = /\b(?:please|bitte|can you|could you|kannst du|por favor)(?![\p{L}])|s'il (?:vous|te) pla[iî]t/giu;
-const WHOLE_SCORE = /\b(?:(?:the|this|das|die|den|dieses|diese|le|la|el|toda|todo|tout|toute)\s+)?(?:(?:whole|entire|complete|ganze[ns]?|gesamte[ns]?)\s+)?(?:score|piece|song|music|everything|it|stück|partitur|lied|musik|alles|es(?=\s+(?:um|in|nach|eine[n]?|\d))|morceau|partition|pieza|partitura)(?![\p{L}])/giu;
-const UP = /\b(?:up(?:wards)?|higher|hoch|höher|hinauf|rauf|nach oben|aufwärts)(?![\p{L}])/iu;
-const DOWN = /\b(?:down(?:wards)?|lower|tiefer|hinunter|runter|nach unten|abwärts)(?![\p{L}])/iu;
+const POLITE = /\b(?:please|bitte|can (?:you|u)|could (?:you|u)|kannst du|por favor|stp|svp|pls)(?![\p{L}])|s'il (?:vous|te) pla[iî]t/giu;
+const WHOLE_SCORE = /\b(?:(?:the|this|das|die|den|dieses|diese|le|la|el|toda|todo|tout|toute)\s+)?(?:(?:whole|entire|complete|ganze[ns]?|gesamte[ns]?)\s+)?(?:score|piece|song|music|everything|thing|it|stück|partitur|lied|musik|alles|es(?=\s+(?:um|in|nach|eine[n]?|\d))|morceau|partition|pieza|partitura|tout(?=\s+(?:d|en)))(?![\p{L}])/giu;
+const UP = /\b(?:up(?:wards)?|higher|vers le haut|plus haut|hacia arriba|más arriba|hoch|höher|hinauf|rauf|nach oben|aufwärts)(?![\p{L}])/iu;
+const DOWN = /\b(?:down(?:wards)?|lower|vers le bas|plus bas|hacia abajo|más abajo|tiefer|hinunter|runter|nach unten|abwärts)(?![\p{L}])/iu;
 
 const NATURALS: Record<string, number> = { f: -1, c: 0, g: 1, d: 2, a: 3, e: 4, b: 5 };
 const SOLFEGE: Record<string, string> = { do: 'c', ré: 'd', re: 'd', mi: 'e', fa: 'f', sol: 'g', la: 'a', si: 'b' };
 const NUMBERS: Record<string, number> = {
-  a: 1, an: 1, one: 1, ein: 1, eine: 1, einen: 1, two: 2, zwei: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, six: 6, sechs: 6, seven: 7, sieben: 7,
+  un: 1, une: 1, una: 1, deux: 2, dos: 2, trois: 3, tres: 3, quatre: 4, cuatro: 4, a: 1, an: 1, one: 1, ein: 1, eine: 1, einen: 1, two: 2, zwei: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, six: 6, sechs: 6, seven: 7, sieben: 7,
 };
 const INTERVALS: Array<[RegExp, number]> = [
-  [/^(?:minor second|kleine sekunde)$/, 1], [/^(?:major second|große sekunde)$/, 2],
-  [/^(?:minor third|kleine terz)$/, 3], [/^(?:major third|große terz)$/, 4],
-  [/^(?:perfect )?fourth$|^(?:reine )?quarte$/, 5], [/^(?:perfect )?fifth$|^(?:reine )?quinte$/, 7],
+  [/^(?:minor second|kleine sekunde|seconde mineure|segunda menor)$/, 1], [/^(?:major second|große sekunde|seconde majeure|segunda mayor)$/, 2],
+  [/^(?:minor third|kleine terz|tierce mineure|tercera menor)$/, 3], [/^(?:major third|große terz|tierce majeure|tercera mayor)$/, 4],
+  [/^(?:perfect )?fourth$|^(?:reine )?quarte$|^cuarta$/, 5], [/^(?:perfect )?fifth$|^(?:reine )?quinte$|^quinta$/, 7],
   [/^(?:minor sixth|kleine sexte)$/, 8], [/^(?:major sixth|große sexte)$/, 9],
   [/^(?:minor seventh|kleine septime)$/, 10], [/^(?:major seventh|große septime)$/, 11],
 ];
 
 const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
-const GERMAN_MAJOR_KEYS = ['Ces', 'Ges', 'Des', 'As', 'Es', 'B', 'F', 'C', 'G', 'D', 'A', 'E', 'H', 'Fis', 'Cis'];
 
 const wrapKey = (fifths: number) => {
   let key = fifths;
@@ -57,13 +56,14 @@ export function readKey(text: string, german: boolean): number | null {
 }
 
 function readSemitones(text: string): number | null {
-  const amount = text.replace(/^(?:by|um)\s+/, '').trim();
+  // "Eine grosse Sekund" is how it is said in Austria.
+  const amount = text.replace(/^(?:by|um|d['’]|de |du )\s*/, '').replace(/^(?:eine?|a)\s+(?=(?:klein|gro[sß]|rein|minor|major|perfect))/, '').replace(/gross/g, 'groß').replace(/\b(sekund|quart|quint|sext|septim)$/, '$1e').trim();
   const [, first, rest] = amount.match(/^(\d{1,2}|\p{L}+)\s+(.+)$/u) ?? [];
   const count = first ? (/^\d+$/.test(first) ? Number(first) : NUMBERS[first]) : undefined;
   const unit = count === undefined ? amount : rest!;
   const times = count ?? 1;
-  if (/^(?:semitones?|half[ -]?(?:steps?|tones?)|halbt(?:on|öne|önen))$/.test(unit)) return times;
-  if (/^(?:whole[ -]?(?:steps?|tones?)|steps?|tones?|ganzt(?:on|öne|önen)|t(?:on|öne|önen))$/.test(unit)) return times * 2;
+  if (/^(?:semitones?|half[ -]?(?:steps?|tones?)|halbt(?:on|öne|önen)|demi-tons?|semitonos?)$/.test(unit)) return times;
+  if (/^(?:whole[ -]?(?:steps?|tones?)|tons?|tonos?|steps?|tones?|ganzt(?:on|öne|önen)|t(?:on|öne|önen))$/.test(unit)) return times * 2;
   if (/^(?:octaves?|oktaven?)$/.test(unit)) return times * 12;
   const interval = times === 1 ? INTERVALS.find(([pattern]) => pattern.test(unit)) : undefined;
   return interval ? interval[1] : null;
@@ -87,18 +87,30 @@ export function readLocalTransposeIntent(
   document: ScoreDocumentModel | null,
   appLocale?: SupportedAppLocale,
 ): ParsedIntentJson | null {
+  if (/\p{Script=Han}/u.test(message)) {
+    const [, up, minor, step] = message.match(/^\s*(?:请)?(?:把|将)?(?:整首|全曲|整个乐谱|乐谱)(?:曲子)?(?:移(高|低)|(?:升|降)[高低]?|向[上下]移)[^大小纯度]*(?:一个)?(大|小|纯)?([二三四五八])度\s*[。！]?\s*$/u) ?? [];
+    if (!step) return null;
+    const down = up === '低' || /降|向下/u.test(message);
+    const size = { 二: minor === '小' ? 1 : 2, 三: minor === '小' ? 3 : 4, 四: 5, 五: 7, 八: 12 }[step as '二']!;
+    if ((step === '二' || step === '三') && !minor) return null;
+    const moved = readLocalTransposeIntent(`transpose ${down ? 'down' : 'up'} ${size} semitones`, document);
+    return moved && { ...moved, explanation: `已将整首乐曲${down ? '降低' : '升高'}${minor === '大' ? '大' : minor === '小' ? '小' : '纯'}${step}度。` };
+  }
   const plain = message.match(VERBS)?.[0];
   const verb = plain ?? message.match(LOOSE_VERBS)?.[0] ?? message.match(WHOLE_FIRST)?.[0];
   if (!verb || !document || message.length > 120 || (!plain && /\?/.test(message))) return null;
   const germanOrder = plain ? /^transponier/i.test(plain) : /\b(?:dur|moll|alles|das|tiefer|höher|oktave|bringe?|setze?|mache?)\b/i.test(message);
-  const german = germanOrder || (appLocale === 'de' && !/^transpose/i.test(verb));
+  const german = germanOrder || (appLocale === 'de' && !/^transpose/i.test(verb) && languageOf(message, 'de') === 'de');
+  const guess = languageOf(message);
+  const language = german ? 'de' : guess === 'fr' || guess === 'es' ? guess : 'en';
   let text = message.replace(plain ? VERBS : LOOSE_VERBS, ' ').replace(plain ? /(?!)/ : /\bdas ganze\b/iu, ' ').replace(POLITE, ' ').replace(/[.!?,]/g, ' ');
-  const direction = UP.test(text) ? 1 : DOWN.test(text) ? -1 : 0;
+  const said = fold(verb);
+  const direction = said === 'drop' || said === 'baisse' ? -1 : said === 'monte' ? 1 : UP.test(text) ? 1 : DOWN.test(text) ? -1 : 0;
   text = text.replace(UP, ' ').replace(DOWN, ' ');
   const part = document.score.parts.length > 1
     ? text.split(/\s+/).map((word) => ({ word, part: word.length > 3 ? namedPart([fold(word)], document) : null })).find((entry) => entry.part) : undefined;
   if (part) text = text.replace(part.word, ' ').replace(/\b(?:the|die|das|der|den|la|le|el|part|stimme|voice)(?![\p{L}])/giu, ' ');
-  text = text.replace(WHOLE_SCORE, ' ').replace(/\s+/g, ' ').trim();
+  text = text.replace(WHOLE_SCORE, ' ').replace(/^\s*(?:this|that|das|es|it)\s+(?=\S)/iu, ' ').replace(/\s+/g, ' ').trim();
 
   const keys = keysOf(document);
   const home = keys[0]![1];
@@ -136,12 +148,11 @@ export function readLocalTransposeIntent(
   }
 
   const newHome = targetKey ?? wrapKey(home + semitones * 7);
-  const names = german ? GERMAN_MAJOR_KEYS : MAJOR_KEYS;
-  const keyName = (fifths: number) => `${names[fifths + 7]}${german ? '-Dur' : ' major'}`;
+  const keyName = (fifths: number) => (language === 'en' ? `${MAJOR_KEYS[fifths + 7]} major` : keyNameIn(language, fifths));
   if (semitones === 0) {
     return {
       commands: [],
-      explanation: german ? `Die Partitur steht schon in ${keyName(home)}.` : `The score is in ${keyName(home)} already.`,
+      explanation: { de: `Die Partitur steht schon in ${keyName(home)}.`, en: `The score is in ${keyName(home)} already.`, fr: `La partition est déjà en ${keyName(home)}.`, es: `La partitura ya está en ${keyName(home)}.` }[language],
       confidence: 'high', ambiguities: [], plan: [],
     };
   }
@@ -156,9 +167,12 @@ export function readLocalTransposeIntent(
   const size = Math.abs(semitones);
   return {
     commands,
-    explanation: german
-      ? `Ganze Partitur von ${keyName(home)} nach ${keyName(newHome)} transponiert: ${size} ${size === 1 ? 'Halbton' : 'Halbtöne'} ${semitones > 0 ? 'nach oben' : 'nach unten'}.`
-      : `Transposed the whole score from ${keyName(home)} to ${keyName(newHome)}: ${size} ${size === 1 ? 'semitone' : 'semitones'} ${semitones > 0 ? 'up' : 'down'}.`,
+    explanation: {
+      de: `Ganze Partitur von ${keyName(home)} nach ${keyName(newHome)} transponiert: ${size} ${size === 1 ? 'Halbton' : 'Halbtöne'} ${semitones > 0 ? 'nach oben' : 'nach unten'}.`,
+      en: `Transposed the whole score from ${keyName(home)} to ${keyName(newHome)}: ${size} ${size === 1 ? 'semitone' : 'semitones'} ${semitones > 0 ? 'up' : 'down'}.`,
+      fr: `Partition transposée de ${keyName(home)} en ${keyName(newHome)} : ${size} ${size === 1 ? 'demi-ton' : 'demi-tons'} vers le ${semitones > 0 ? 'haut' : 'bas'}.`,
+      es: `Partitura transportada de ${keyName(home)} a ${keyName(newHome)}: ${size} ${size === 1 ? 'semitono' : 'semitonos'} hacia ${semitones > 0 ? 'arriba' : 'abajo'}.`,
+    }[language],
     confidence: 'high',
     ambiguities: [],
     plan: [],

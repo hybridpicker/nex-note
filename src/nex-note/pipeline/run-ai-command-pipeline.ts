@@ -1,10 +1,13 @@
 import { documentConcertKey } from '@/src/score-core/part-key';
 import { coreDocumentsDifferIgnoringRevision } from '@/src/score-core/document-difference';
+import { readLocalPlainOrders } from '@/src/nex-note/intent/local-plain-orders';
 import { readLocalRemoveIntent } from '@/src/nex-note/intent/local-remove-intent';
 import { readLocalAccompanimentIntent } from '@/src/nex-note/intent/local-accompaniment-intent';
 import { readLocalChordIntent } from '@/src/nex-note/intent/local-chord-intent';
 import { readLocalScoreQuestion } from '@/src/nex-note/intent/local-score-question';
 import { readLocalSecondVoiceIntent } from '@/src/nex-note/intent/local-voice-intent';
+import { readLocalSelectionOrder } from '@/src/nex-note/intent/local-selection-orders';
+import { numberBars } from '@/src/nex-note/intent/request-words';
 import { readLocalTransposeIntent } from '@/src/nex-note/intent/local-transpose-intent';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { askProvider, type AIResponse } from '@/lib/ai-providers';
@@ -628,17 +631,22 @@ async function planAiCommands(params: RunAiCommandPipelineParams): Promise<RunAi
     };
   };
 
+  // "The last two bars" with their numbers, for the readers of plain orders and questions.
+  const asked = documentState.coreDocument ? numberBars(workflow.kind === 'general' ? workflow.cleanedMessage : message, documentState.coreDocument) : message;
   // One selected note is where the caret stands; more of them are a part of the score to work on.
   const transposeIntent = workflow.kind === 'general' && (selection?.selectionCount ?? 0) <= 1
-    ? readLocalTransposeIntent(workflow.cleanedMessage, documentState.coreDocument, sessionContext?.appLocale)
+    ? readLocalTransposeIntent(asked, documentState.coreDocument, sessionContext?.appLocale)
     : null;
   const editIntent = transposeIntent ?? ((selection?.selectionCount ?? 0) <= 1
-    ? readLocalRemoveIntent(message, documentState.coreDocument, sessionContext?.appLocale)
-      ?? readLocalChordIntent(message, documentState.coreDocument)
-      ?? readLocalSecondVoiceIntent(message, documentState.coreDocument)
-      ?? readLocalAccompanimentIntent(message, documentState.coreDocument)
-      ?? readLocalScoreQuestion(message, documentState.coreDocument)
-    : null);
+    ? readLocalRemoveIntent(asked, documentState.coreDocument, sessionContext?.appLocale)
+      ?? readLocalChordIntent(asked, documentState.coreDocument)
+      ?? readLocalSecondVoiceIntent(asked, documentState.coreDocument)
+      ?? readLocalAccompanimentIntent(asked, documentState.coreDocument)
+      ?? readLocalScoreQuestion(asked, documentState.coreDocument)
+    : null)
+    // These name their place themselves, or take the selection for it.
+    ?? readLocalPlainOrders(asked, documentState.coreDocument, sessionContext?.appLocale)
+    ?? readLocalSelectionOrder(asked, documentState.coreDocument, selection?.entityIds ?? [], sessionContext?.appLocale);
   if (editIntent) {
     const execution = applyDocumentCommands(documentState, repairCommandBatch(editIntent.commands ?? []).validCommands);
     const rejected = execution.diagnostics.find((diagnostic) => diagnostic.code === 'transpose_command_rejected');
@@ -758,6 +766,7 @@ async function planAiCommands(params: RunAiCommandPipelineParams): Promise<RunAi
   const localMusicianResponse = buildMusicianChatResponse({
     message: workflow.cleanedMessage,
     workflow: workflow.kind,
+    explicit: workflow.explicit,
     documentState,
     selection,
     sessionContext,

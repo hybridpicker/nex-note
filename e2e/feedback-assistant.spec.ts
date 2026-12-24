@@ -3,7 +3,7 @@ import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score'
 import { TREBLE, scoreXml } from '../test/support/entry-fixtures';
 import { EntrySession } from './support/entry-session';
 
-/* FB16 and FB19 of docs/first-class-editor-ledger.md: the bar while a file opens, and deleting by a sentence. */
+/* FB16, FB19 and FB20 of docs/first-class-editor-ledger.md: the bar while a file opens, and orders by a sentence. */
 
 const chord = (root: string) => `<harmony><root><root-step>${root}</root-step></root><kind>major</kind></harmony>`;
 const half = (step: string) => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>`;
@@ -48,6 +48,35 @@ test('FB19: a suggestion without effect offers nothing to apply and uses no word
   await expect(panel).toContainText('This suggestion would not change the score');
   await expect(panel).not.toContainText(/no-xml-change|addChords|Command batch/);
   await expect(page.getByTestId('chat-preview')).toHaveCount(0);
+});
+
+test('FB20: orders by a sentence change the score without a provider, "mach das rückgängig" takes the last one back', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  let sent = 0;
+  await page.route('**/api/chat', async (route) => { sent += 1; await route.continue(); });
+  const panel = page.locator('[data-chat-panel]');
+  await say(page, 'Titel: Abendwind, Tempo 92 und Fermate auf die letzte Note');
+  await expect(panel).toContainText('Titel „Abendwind“; Tempo 92; Fermate auf dem letzten Ton.');
+  await expect.poll(async () => (await session.core()).metadata.title).toBe('Abendwind');
+  await say(page, 'decresc in den letzten zwei takten');
+  await expect(panel).toContainText('Diminuendo in Takt 7 bis 8.');
+  await expect.poll(() => sent).toBe(2);
+  await say(page, 'lösch den dritten Takt');
+  await expect.poll(async () => (await session.core()).score.parts[0].staves[0].measures.length).toBe(7);
+  await say(page, 'mach das rückgängig');
+  await expect.poll(async () => (await session.core()).score.parts[0].staves[0].measures.length).toBe(8);
+  expect(sent, 'taking back needs no request').toBe(3);
+});
+
+test('FB20: a piano accompaniment with broken chords stands in the score and is drawn', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  await say(page, 'mach eine Klavierbegleitung mit gebrochenen Akkorden dazu');
+  await expect(page.locator('[data-chat-panel]')).toContainText('rechts gebrochene Akkorde in Achteln');
+  await expect.poll(async () => (await session.core()).score.parts.length).toBe(2);
+  const right = (await session.core()).score.parts[1].staves[0].measures[0].voices[0].events;
+  expect(right.filter((event) => event.kind === 'note')).toHaveLength(8);
+  await expect.poll(() => page.locator('[data-testid="score-canvas"] .vf-notehead').count()).toBeGreaterThan(60);
+  if (process.env.NEX_SHOT) await page.screenshot({ path: process.env.NEX_SHOT });
 });
 
 /** Notes every value of the bar and every remaining time that was on the page. */

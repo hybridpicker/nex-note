@@ -814,7 +814,7 @@ test('runAiCommandPipeline prepares a local practice version without calling the
 test('runAiCommandPipeline includes session context in the model prompt', async () => {
   let capturedPrompt = '';
   const result = await runAiCommandPipeline({
-    message: 'Change title to Session Draft',
+    message: 'Find a better title than Session Draft',
     xml: SAMPLE_XML,
     provider: 'ollama',
     sessionContext: {
@@ -866,7 +866,7 @@ test('runAiCommandPipeline prompt tells the model to use inline melody from the 
 test('runAiCommandPipeline includes melodic score previews in the model prompt', async () => {
   let capturedPrompt = '';
   const result = await runAiCommandPipeline({
-    message: 'Setze den Titel auf "Preview Prompt Test"',
+    message: 'Finde einen besseren Titel als "Preview Prompt Test"',
     xml: SAMPLE_XML,
     provider: 'ollama',
     ask: async (prompt): Promise<AIResponse> => {

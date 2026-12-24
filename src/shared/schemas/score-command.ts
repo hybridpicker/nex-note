@@ -169,6 +169,7 @@ export type LegacyScoreOperation =
   | {
       type: 'addWedge';
       kind: 'crescendo' | 'diminuendo';
+      corePartId?: string;
       staffIndex: number;
       startMeasureNumber: number;
       startTimestampNum: number;

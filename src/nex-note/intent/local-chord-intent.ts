@@ -1,5 +1,5 @@
 import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
-import { fold, isOneOf, BAR, readBars, type RequestLanguage } from '@/src/nex-note/intent/request-words';
+import { BAR, barsInWords, fold, isOneOf, readBars, type RequestLanguage } from '@/src/nex-note/intent/request-words';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 
 /*
@@ -14,9 +14,9 @@ const CHORD_WORDS: Record<Exclude<RequestLanguage, 'zh'>, string[]> = {
   fr: ['accord', 'accords'],
   es: ['acorde', 'acordes'],
 };
-const GERMAN = new Set('setz setze schreib schreibe fug fuge gib mach mache nimm ein eine einen den die das bitte hinzu dazu rein und uber noten kannst du mir folgende'.split(' '));
-const ENGLISH = new Set('add put write insert place set make a an the please symbol symbols and over then can you with'.split(' '));
-const OTHER = new Set('mets ajoute ecris un une les le s il te vous plait et pon anade escribe los el la por favor y'.split(' '));
+const GERMAN = new Set('statt anstatt dem akkord gehort hin a auf andern andere ander setz setze schreib schreibe fug fuge gib mach mache nimm ein eine einen den die das bitte hinzu dazu rein und uber noten kannst du mir folgende'.split(' '));
+const ENGLISH = new Set('of instead change to add put write insert place set make a an the please symbol symbols and over then can you with'.split(' '));
+const OTHER = new Set('mets ajoute ecris un une des aux dans les le s il te vous plait et pon anade escribe los el la por favor y'.split(' '));
 
 /** The symbol as the score writes it, or null. In German requests H is B natural, and a bare B says too little. */
 function readSymbol(token: string, german: boolean) {
@@ -33,7 +33,9 @@ function readSymbol(token: string, german: boolean) {
   return `${root}${match[3] ?? ''}${bass ? `/${bass}` : ''}`;
 }
 
-export function readLocalChordIntent(message: string, document: ScoreDocumentModel | null): ParsedIntentJson | null {
+export function readLocalChordIntent(request: string, document: ScoreDocumentModel | null): ParsedIntentJson | null {
+  const chinese = /\p{Script=Han}/u.test(request);
+  const message = chinese ? barsInWords(request).replace(/和弦(?:符号)?/gu, ' chords ').replace(/请|添加|加上|写上|写入|加|写/gu, ' ') : request;
   if (!document || message.length > 240 || /\?/.test(message)) return null;
   const last = document.score.parts[0]?.staves[0]?.measures.at(-1)?.measureNumber ?? 0;
   const german = /\b(?:akkord|takt|setz|schreib|bitte|füge?|ein)/i.test(message);
@@ -93,8 +95,8 @@ export function readLocalChordIntent(message: string, document: ScoreDocumentMod
   const list = entries.map(([bar, symbols]) => `${bar}: ${symbols.join(' ')}`).join(', ');
   const explanation = {
     de: `Akkorde geschrieben – Takt ${list}.`, en: `Wrote the chords – bar ${list}.`,
-    fr: `Accords écrits – mesure ${list}.`, es: `Acordes escritos – compás ${list}.`,
-  }[language];
+    fr: `Accords écrits – mesure ${list}.`, es: `Acordes escritos – compás ${list}.`, zh: `已写入和弦：${entries.map(([bar, symbols]) => `第 ${bar} 小节 ${symbols.join(' ')}`).join('，')}。`,
+  }[chinese ? 'zh' : language];
   return {
     commands: [{ type: 'addChords', chords: entries.flatMap(([bar, symbols]) => symbols.map((symbol) => `${bar}:${symbol}`)).join(',') }],
     explanation, confidence: 'high', ambiguities: [], plan: [],

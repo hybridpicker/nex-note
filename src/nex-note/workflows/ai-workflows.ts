@@ -13,6 +13,8 @@ export type AiWorkflowKind =
 
 export interface ResolvedAiWorkflow {
   kind: AiWorkflowKind;
+  /** Chosen with "/practice" and the like, not guessed from a word in the sentence. */
+  explicit: boolean;
   label: string;
   cleanedMessage: string;
   systemGuidance: string;
@@ -32,7 +34,7 @@ const EXPLICIT_WORKFLOW_PREFIXES: Array<{ prefix: string; kind: AiWorkflowKind }
   { prefix: '/layout', kind: 'layout-assist' },
 ];
 
-const WORKFLOW_CONFIG: Record<AiWorkflowKind, Omit<ResolvedAiWorkflow, 'cleanedMessage'>> = {
+const WORKFLOW_CONFIG: Record<AiWorkflowKind, Omit<ResolvedAiWorkflow, 'cleanedMessage' | 'explicit'>> = {
   general: {
     kind: 'general',
     label: 'General edit',
@@ -182,6 +184,7 @@ export function resolveAiWorkflow(message: string): ResolvedAiWorkflow {
   const config = WORKFLOW_CONFIG[kind];
   return {
     ...config,
+    explicit: Boolean(explicit),
     cleanedMessage: cleanedMessage || trimmed,
   };
 }

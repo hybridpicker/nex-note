@@ -1,4 +1,5 @@
 import { chordsFromSound } from '@/src/nex-note/analysis/chords-from-sound';
+import { readBars } from '@/src/nex-note/intent/request-words';
 import { readKey } from '@/src/nex-note/intent/local-transpose-intent';
 import { asksToRemove } from '@/src/nex-note/intent/local-remove-intent';
 import { notationToTabPitch } from '@/src/score-core/guitar-octave';
@@ -1997,6 +1998,9 @@ function readRequestedMeter(message: string) {
 
 export function buildSimpleMelodyDraftResponse(message: string, documentState: DocumentState, sessionContext?: AiSessionContext): ParsedIntentJson | null {
   if (!shouldCreateSimpleMelody(message) || !documentState.coreDocument) return null;
+  // The draft fills the score from its first bar on. For bars further back it would write over the others.
+  const { from } = readBars(message);
+  if (from !== null && from > 1) return null;
   const german = isLikelyGerman(message, sessionContext?.appLocale);
   const measureCount = requestedMeasureCount(message);
   const staffIndex = detectMelodyTargetStaff(documentState, message);
@@ -2074,12 +2078,14 @@ export function buildSimpleMelodyDraftResponse(message: string, documentState: D
 export function buildMusicianChatResponse(params: {
   message: string;
   workflow: AiWorkflowKind;
+  /** The workflow was asked for by name; a guess from one word of the sentence prepares nothing. */
+  explicit?: boolean;
   documentState: DocumentState;
   selection?: EditorSelection;
   sessionContext?: AiSessionContext;
   arrangementScope?: 'full' | 'materialized-only';
 }) {
-  const { message, workflow, documentState, selection, sessionContext, arrangementScope = 'full' } = params;
+  const { message, workflow, explicit = false, documentState, selection, sessionContext, arrangementScope = 'full' } = params;
   const normalized = message.toLowerCase();
 
   const knownSongSourceRequired = buildKnownSongSourceRequiredResponse(message, sessionContext?.appLocale);
@@ -2093,7 +2099,8 @@ export function buildMusicianChatResponse(params: {
     if (notationCleanup) return notationCleanup;
   }
 
-  if (workflow === 'practice-assist' || /\b(practice version|probeversion|rehearsal version|übefassung|uebefassung|practice pack)\b/i.test(normalized)) {
+  // A word such as "rehearsal" is no order for a practice version.
+  if ((explicit && workflow === 'practice-assist') || /\b(practi[cs]e (?:version|copy|score|part|pack)|rehearsal (?:version|copy|score|pack)|study part|probeversion|probenversion|probenfassung|übungsfassung|uebungsfassung|übefassung|uebefassung|übeversion|uebeversion|übungsversion)\b/i.test(normalized)) {
     return buildPracticeResponse(message, documentState, sessionContext);
   }
 
@@ -2110,10 +2117,10 @@ export function buildMusicianChatResponse(params: {
   const harmonyResponse = buildHarmonyResponse(message, documentState, sessionContext?.appLocale);
   if (harmonyResponse) return harmonyResponse;
 
-  const shouldAnalyze = workflow === 'analysis'
-    || /\b(analy[sz]e|analyse|umfang|range|tessitura|playable|spielbar|singable|singbar|difficulty|schwer|hotspot|breath|atem)\b/i.test(normalized);
+  const shouldAnalyze = (explicit && workflow === 'analysis')
+    || /\b(analy[sz]e|analyse|analysiere?|tessitura|playable|spielbar|singable|singbar|hotspot)\b/i.test(normalized);
 
-  const shouldReadScore = /\b(read|list|show|summari[sz]e|content|contents|lies|liste|zeige|inhalt|wieder)\b/i.test(normalized)
+  const shouldReadScore = /\b(read|list|show|summari[sz]e|content|contents|lies|liste|zeige|inhalt)\b/i.test(normalized)
     && /\b(score|partitur|measure|measures|takt|takte|m\.|t\.)\b/i.test(normalized);
 
   if (shouldReadScore) {

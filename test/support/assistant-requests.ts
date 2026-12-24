@@ -1,4 +1,5 @@
 import type { AIResponse } from '../../lib/ai-providers.ts';
+import type { EditorSelection } from '../../hooks/useNoteEditor.ts';
 import { INTENT_SYSTEM_PROMPT } from '../../lib/prompts.ts';
 import type { TestCase } from '../../lib/benchmark-suite.ts';
 import { scoreBenchmarkResult } from '../../lib/benchmark-scoring.ts';
@@ -22,6 +23,8 @@ export interface AssistantRequest extends TestCase {
   piece: Piece;
   /** The commands a good model would answer with. Left out where the program has to manage alone. */
   answer?: { commands: ScoreCommand[]; explanation: string };
+  /** The notes that are selected in the first part, from bar and beat to bar and beat. */
+  selected?: { from: [number, number]; to: [number, number] };
   /** What is wrong with the outcome; nothing when all is well. */
   judge: (outcome: Outcome) => string | null | undefined | false;
 }
@@ -153,7 +156,7 @@ export const ASSISTANT_REQUESTS: AssistantRequest[] = [
   { id: 'bars-end', label: 'Four more bars', instruction: 'füg am Ende noch 4 Takte dazu', piece: 'lead', answer: { commands: Array.from({ length: 4 }, (_, index) => ({ type: 'insertMeasureAfter' as const, measureNumber: 8 + index })), explanation: 'Vier leere Takte am Ende angefügt.' }, judge: (o) => o.bars !== 12 ? `${o.bars} bars` : moved(o, 0) },
   { id: 'bar-off', label: 'Delete a bar', instruction: 'Takt 5 löschen', piece: 'lead', answer: { commands: [{ type: 'deleteMeasure', measureNumber: 5 }], explanation: 'Takt 5 gelöscht.' }, judge: (o) => o.bars !== 7 ? `${o.bars} bars` : has(o.after, /^m5 .*F5 quarter/) ? null : 'wrong bar deleted' },
   { id: 'repeat', label: 'Repeat', instruction: 'Takt 1 bis 4 wiederholen', piece: 'lead', answer: { commands: [{ type: 'addStartRepeat', measureNumber: 1 }, { type: 'addEndRepeat', measureNumber: 4 }], explanation: 'Die Takte 1 bis 4 werden wiederholt.' }, judge: (o) => has(o.after, /m4 right.*(repeat|backward)/) ? moved(o, 0) : 'no repeat after bar 4' },
-  { id: 'rehearsal', label: 'Rehearsal mark', instruction: 'Buchstabe A bei Takt 5', piece: 'trio', answer: { commands: [{ type: 'addRehearsalMark', measureNumber: 4, text: 'A' }], explanation: 'Studierzeichen A gesetzt.' }, judge: (o) => only(o, null, /rehearsal/) || (has(o.after, /rehearsal/) ? null : 'no mark') },
+  { id: 'rehearsal', label: 'Rehearsal mark', instruction: 'Buchstabe A bei Takt 3', piece: 'trio', answer: { commands: [{ type: 'addRehearsalMark', measureNumber: 3, text: 'A' }], explanation: 'Studierzeichen A gesetzt.' }, judge: (o) => only(o, null, /rehearsal/) || (has(o.after, /rehearsal/) ? null : 'no mark') },
   // Marks
   { id: 'forte', label: 'Forte in a bar', instruction: 'forte in Takt 3', piece: 'piano', answer: { commands: [{ type: 'addDynamic', dynamic: 'f', ...at(3) } as ScoreCommand], explanation: 'Forte in Takt 3.' }, judge: (o) => has(o.after, /m3 .*dynamics f/) ? only(o, null, /dynamics/) : 'no forte' },
   { id: 'crescendo', label: 'Crescendo', instruction: 'crescendo von Takt 1 bis 4', piece: 'piano', answer: { commands: [{ type: 'addWedge', kind: 'crescendo', staffIndex: 1, startMeasureNumber: 1, startTimestampNum: 0, startTimestampDen: 4, stopMeasureNumber: 4, stopTimestampNum: 2, stopTimestampDen: 4, placement: 'below' }], explanation: 'Crescendo über die Takte 1 bis 4.' }, judge: (o) => has(o.after, /m1 .*wedge crescendo/) && has(o.after, /m4 .*wedge stop/) ? only(o, null, /wedge/) : 'no hairpin over bars 1 to 4' },
@@ -200,9 +203,54 @@ export const ASSISTANT_REQUESTS: AssistantRequest[] = [
   { id: 'cello-up', label: 'A part named in passing', instruction: 'das Cello ist mir zu tief, bitte eine Oktave rauf', piece: 'trio', answer: { commands: [{ type: 'transposeRangeChromatic', semitones: 12, range: { start: { corePartId: 'P3', ...at(1) }, end: { corePartId: 'P3', ...at(4, 3) } } } as ScoreCommand], explanation: 'Das Cello spielt jetzt eine Oktave höher.' }, judge: (o) => moved(o, 12, /^P3/) || moved(o, 0, /^P[12]/) },
   { id: 'cello-forte', label: 'A mark in one part', instruction: 'forte for the cello in bar 2', piece: 'trio', answer: { commands: [{ type: 'addDynamic', dynamic: 'f', corePartId: 'P3', ...at(2) } as ScoreCommand], explanation: 'Forte for the cello in bar 2.' }, judge: (o) => of(o.after, /m2 .*dynamics f$/).join() === 'P3 m2 @0 dynamics f' ? only(o, null, /dynamics/) : `dynamics: ${of(o.added, /dynamics/).join('; ') || 'none'}` },
   { id: 'nuances-fr', label: 'Dynamics away, in French', instruction: 'supprime toutes les nuances', piece: 'lead', judge: (o) => has(o.after, / (dynamics|wedge)/) ? 'dynamics left' : only(o, / (dynamics|wedge)/) },
-  { id: 'key-es', label: 'Which key, in Spanish', instruction: '¿en qué tonalidad está?', piece: 'trio', judge: (o) => untouched(o) || (/Fa mayor|F mayor/.test(o.explanation) ? null : 'does not name F major') },
+  { id: 'key-es', label: 'Which key, in Spanish', instruction: '¿en qué tonalidad está?', piece: 'trio', judge: (o) => untouched(o) || (/fa mayor/i.test(o.explanation) ? null : 'does not name F major') },
   { id: 'chords-zh', label: 'Chords away, in Chinese', instruction: '删除所有和弦', piece: 'lead', judge: (o) => has(o.after, / harmony/) ? 'chord symbols left' : only(o, / harmony/) },
   { id: 'simpler', label: 'What would you change?', instruction: 'was würdest du an der Harmonie verbessern?', piece: 'lead', answer: { commands: [], explanation: 'Takt 5 könnte mit Am beginnen, damit die Rückkehr zu C am Ende mehr Gewicht hat.' }, judge: untouched },
+  // Third list, written before round 2. No fixed answer: the request says all there is to know, so the program does it alone.
+  { id: 'ex-key', label: 'Example in the app: key and tempo', instruction: 'Ändere die Tonart auf G-Dur, Tempo 140', piece: 'lead', answer: { commands: [{ type: 'setKey', fifths: 1 }, { type: 'transposeDocumentChromatic', semitones: 7 }, { type: 'setTempo', bpm: 140 }], explanation: 'Das Stück steht in G-Dur, Tempo 140.' }, judge: (o) => has(o.after, /^m1 key 1/) && o.tempo === 140 ? null : `tempo ${o.tempo}, key ${of(o.after, /key/)[0]}` },
+  { id: 'ex-remove', label: 'Example in the app: dynamics and accents', instruction: 'Entferne Dynamik und Staccato', piece: 'piano', judge: (o) => has(o.after, /dynamics|staccato/) ? 'something left' : only(o, /dynamics|staccato/, / v\d @/) },
+  { id: 'ex-chords-fr', label: 'Example in the app, in French', instruction: 'Ajoute des accords : mesure 1 F, mesure 3 C7', piece: 'trio', judge: (o) => has(o.after, /m1 @0 harmony F$/) && has(o.after, /m3 @0 harmony C7$/) && of(o.after, /harmony/).length === 2 ? only(o, null, /harmony/) : 'not the two chords' },
+  { id: 'ex-chords-zh', label: 'Example in the app, in Chinese', instruction: '添加和弦：第 1 小节 F，第 3 小节 C7', piece: 'trio', judge: (o) => has(o.after, /m1 @0 harmony F$/) && has(o.after, /m3 @0 harmony C7$/) && of(o.after, /harmony/).length === 2 ? only(o, null, /harmony/) : 'not the two chords' },
+  { id: 'p-tempo', label: 'Tempo, no provider', instruction: 'setz das Tempo auf 76', piece: 'lead', judge: (o) => o.tempo === 76 ? only(o, /metronome/, /metronome/) : `tempo is ${o.tempo}` },
+  { id: 'p-tempo-en', label: 'Tempo in English', instruction: 'change the tempo to 132 bpm please', piece: 'piano', judge: (o) => o.tempo === 132 ? only(o, /metronome/, /metronome/) : `tempo is ${o.tempo}` },
+  { id: 'p-title', label: 'Title, no provider', instruction: 'Titel: Nachtlied im Regen', piece: 'lead', judge: (o) => o.title === 'Nachtlied im Regen' ? only(o, null) : `title is ${o.title}` },
+  { id: 'p-composer', label: 'Composer, no provider', instruction: 'Komponistin: C. Beispiel', piece: 'lead', judge: (o) => o.composer === 'C. Beispiel' ? only(o, null) : `composer is ${o.composer}` },
+  { id: 'p-dynamic', label: 'Piano from a bar', instruction: 'ab Takt 5 piano spielen', piece: 'piano', judge: (o) => has(o.after, /m5 @0 dynamics p$/) ? only(o, null, /dynamics/) : 'no p in bar 5' },
+  { id: 'p-dynamic-part', label: 'Loudness for one player', instruction: 'mf für die Violine in Takt 3', piece: 'trio', judge: (o) => of(o.added, /dynamics/).join() === 'P2 m3 @0 dynamics mf' ? only(o, null, /dynamics/) : `dynamics: ${of(o.added, /dynamics/).join('; ') || 'none'}` },
+  { id: 'p-two-dynamics', label: 'Two marks in one order', instruction: 'p in Takt 1 und ff in Takt 4', piece: 'trio', judge: (o) => has(o.after, /m1 @0 dynamics p$/) && has(o.after, /m4 @0 dynamics ff$/) ? only(o, /m1 @0 dynamics/, /dynamics/) : 'not both marks' },
+  { id: 'p-hairpin', label: 'Hairpin, no provider', instruction: 'crescendo in Takt 5 und 6', piece: 'lead', judge: (o) => has(o.added, /m5 .*wedge crescendo/) && has(o.added, /m[67] .*wedge stop/) ? only(o, null, /wedge/) : 'no hairpin' },
+  { id: 'p-accents', label: 'Accents in two bars', instruction: 'accents in bars 3 to 4', piece: 'lead', judge: (o) => of(o.after, /^m[34] v.*accent/).length === 6 ? only(o, /^m[34] v/, /^m[34] v/) : `${of(o.after, /accent/).length} accents` },
+  { id: 'p-insert', label: 'Two bars at the end', instruction: 'häng 2 Takte hinten an', piece: 'lead', judge: (o) => o.bars === 10 ? moved(o, 0) : `${o.bars} bars` },
+  { id: 'p-insert-after', label: 'A bar in between', instruction: 'insert a bar after bar 2', piece: 'lead', judge: (o) => o.bars === 9 && has(o.after, /^m4 v1 @0 F5 quarter/) ? moved(o, 0) : `${o.bars} bars` },
+  { id: 'p-delete-bars', label: 'Two bars away', instruction: 'lösch Takt 7 und 8', piece: 'lead', judge: (o) => o.bars === 6 && has(o.after, /^m6 v1 @0 F5/) ? null : `${o.bars} bars` },
+  { id: 'p-empty-bar', label: 'Empty a bar', instruction: 'Takt 3 leeren', piece: 'lead', judge: (o) => o.bars !== 8 ? `${o.bars} bars` : of(o.after, /^m3 v1 @/).some(isNote) ? 'notes left' : of(o.after, /^m[24] v1/).length === of(o.before, /^m[24] v1/).length ? null : 'other bars changed' },
+  { id: 'p-repeat', label: 'Repeat, no provider', instruction: 'repeat bars 5 to 8', piece: 'lead', judge: (o) => has(o.after, /m5 left.*(repeat|forward)/) && has(o.after, /m8 right.*(repeat|backward)/) ? moved(o, 0) : 'no repeat' },
+  { id: 'p-mark', label: 'Rehearsal mark, no provider', instruction: 'Studierzeichen B in Takt 3', piece: 'trio', judge: (o) => has(o.after, /m3 .*rehearsal B/) ? only(o, null, /rehearsal/) : 'no mark' },
+  { id: 'p-fermata', label: 'Fermata at the end, no provider', instruction: 'fermata on the last note', piece: 'lead', judge: (o) => has(o.after, /^m8 .*fermata/) ? only(o, /^m8 /, /^m8 /) : 'no fermata' },
+  { id: 'p-bars-up', label: 'Some bars an octave up, no provider', instruction: 'Takt 1-4 eine Oktave höher', piece: 'lead', judge: (o) => moved(o, 12, /^m[1-4] /) || moved(o, 0, /^m[5-8] /) },
+  { id: 'p-half-up', label: 'A half tone lower', instruction: 'das ganze einen Halbton tiefer', piece: 'piano', judge: (o) => moved(o, -1) },
+  { id: 'p-three', label: 'Three wishes, no provider', instruction: 'Titel Sommerregen, Tempo 84 und Fermate auf die letzte Note', piece: 'lead', judge: (o) => o.title === 'Sommerregen' && o.tempo === 84 && has(o.after, /m8 .*fermata/) ? null : `title ${o.title}, tempo ${o.tempo}` },
+  { id: 'p-tempo-fr', label: 'Tempo in French', instruction: 'mets le tempo à 72', piece: 'lead', judge: (o) => o.tempo === 72 ? only(o, /metronome/, /metronome/) : `tempo is ${o.tempo}` },
+  { id: 'p-tempo-typo', label: 'Tempo with a typing error', instruction: 'tepmo 88 bitte', piece: 'lead', judge: (o) => o.tempo === 88 ? only(o, /metronome/, /metronome/) : `tempo is ${o.tempo}` },
+  // What has no such effect, or more than one meaning, goes to the provider or stays a question.
+  { id: 'n-forte', label: 'Is it too loud?', instruction: 'ist forte in Takt 3 zu laut für die Geige?', piece: 'trio', answer: { commands: [], explanation: 'In Takt 3 steht kein Forte, dort gilt noch das mp vom Anfang.' }, judge: untouched },
+  { id: 'n-tempo', label: 'What tempo would fit?', instruction: 'welches Tempo würde besser passen, 80 oder 120?', piece: 'lead', answer: { commands: [], explanation: 'Eher 80: die Melodie bewegt sich in Vierteln und braucht Ruhe.' }, judge: untouched },
+  { id: 'n-title', label: 'An idea for a title', instruction: 'schlag mir einen Titel vor', piece: 'lead', answer: { commands: [], explanation: 'Vielleicht „Durch den Wald“, nach der zweiten Zeile des Textes.' }, judge: untouched },
+  { id: 'n-instrument', label: 'What is not there', instruction: 'forte für die Trompete in Takt 2', piece: 'trio', answer: { commands: [], explanation: 'In dieser Partitur spielt keine Trompete, sondern Flöte, Violine und Cello.' }, judge: untouched },
+  { id: 'n-bar', label: 'A bar that is not there', instruction: 'forte in Takt 40', piece: 'trio', answer: { commands: [], explanation: 'Die Partitur hat nur vier Takte.' }, judge: untouched },
+  { id: 'n-piano', label: 'Piano as an instrument', instruction: 'das Piano in Takt 3 klingt leer', piece: 'piano', answer: { commands: [], explanation: 'In Takt 3 liegt rechts nur ein Ton über dem Akkord; eine Gegenstimme würde ihn füllen.' }, judge: untouched },
+  { id: 'n-solo', label: 'Something new in some bars', instruction: 'schreib in Takt 5 bis 8 eine Variation der Melodie', piece: 'lead', answer: { commands: [{ type: 'changeNotePitch', ...at(5), pitchStep: 'D', pitchOctave: 5, pitchAlter: 0 } as unknown as ScoreCommand], explanation: 'Takt 5 beginnt jetzt auf D.' }, judge: (o) => moved(o, 0, /^m[1-4] /) },
+  { id: 'n-loud', label: 'Louder at the end', instruction: 'gegen Ende bitte dramatischer', piece: 'lead', answer: { commands: [{ type: 'addDynamic', dynamic: 'ff', ...at(7) } as ScoreCommand], explanation: 'Ab Takt 7 fortissimo.' }, judge: (o) => has(o.added, /m[5-8] .*(dynamics|wedge)/) ? only(o, null, /dynamics|wedge/) : 'nothing louder' },
+  // With notes selected
+  { id: 's-staccato', label: 'Selected notes short', instruction: 'mach das hier staccato', piece: 'lead', selected: { from: [3, 0], to: [3, 3] }, judge: (o) => of(o.after, /^m3 v.*staccato/).length === 4 && of(o.after, /staccato/).length === 4 ? only(o, /^m3 v/, /^m3 v/) : `${of(o.after, /staccato/).length} dots` },
+  { id: 's-forte', label: 'Selected notes loud', instruction: 'diese Stelle forte', piece: 'lead', selected: { from: [6, 0], to: [6, 2] }, judge: (o) => has(o.after, /m6 @0 dynamics f$/) ? only(o, null, /dynamics/) : 'no forte' },
+  { id: 's-octave', label: 'Selected notes an octave up', instruction: 'eine Oktave höher bitte', piece: 'lead', selected: { from: [2, 0], to: [2, 2] }, judge: (o) => moved(o, 12, /^m2 /) || moved(o, 0, /^m[13-8] /) },
+  { id: 's-slur', label: 'Selected notes bound', instruction: 'Bindebogen drüber', piece: 'lead', selected: { from: [1, 0], to: [1, 2] }, judge: (o) => has(o.after, /^slur C5.*G5/) ? only(o, null, /slur/) : 'no slur' },
+  { id: 's-crescendo', label: 'Selected notes growing', instruction: 'crescendo over these notes', piece: 'lead', selected: { from: [5, 0], to: [6, 2] }, judge: (o) => has(o.added, /m5 @0 wedge crescendo/) && has(o.added, /m6 @2 wedge stop/) ? only(o, null, /wedge/) : 'no hairpin' },
+  { id: 's-delete', label: 'Selected notes away', instruction: 'lösch die markierten Noten', piece: 'lead', selected: { from: [3, 0], to: [3, 1] }, judge: (o) => of(o.after, /^m3 v/).filter(isNote).length === 2 && of(o.after, /^m[24] v/).length === of(o.before, /^m[24] v/).length ? null : `${of(o.after, /^m3 v/).filter(isNote).length} notes left in bar 3` },
+  { id: 's-tempo', label: 'Tempo while notes are selected', instruction: 'Tempo 66', piece: 'lead', selected: { from: [3, 0], to: [3, 3] }, judge: (o) => o.tempo === 66 ? only(o, /metronome/, /metronome/) : `tempo is ${o.tempo}` },
+  { id: 's-none', label: 'Nothing is selected', instruction: 'mach die markierten Noten staccato', piece: 'lead', judge: (o) => untouched(o) || (/mark/i.test(o.explanation) ? null : 'does not say that nothing is selected') },
+  { id: 's-idea', label: 'More than a mark for the selection', instruction: 'mach das hier spannender', piece: 'lead', selected: { from: [5, 0], to: [6, 2] }, answer: { commands: [{ type: 'addWedge', kind: 'crescendo', staffIndex: 1, startMeasureNumber: 5, startTimestampNum: 0, startTimestampDen: 4, stopMeasureNumber: 6, stopTimestampNum: 2, stopTimestampDen: 4 }], explanation: 'Ein Crescendo führt jetzt über Takt 5 und 6.' }, judge: (o) => only(o, null, /wedge/) },
 ];
 
 /** Whether a text of the program itself is German; null when it has only names and numbers. */
@@ -210,11 +258,26 @@ const isGerman = (text: string) => (/\b(und|der|die|das|den|gelöscht|gesetzt|ta
 
 export interface RequestOutcome { id: string; label: string; instruction: string; passed: boolean; answeredBy: 'program' | 'model'; problem: string | null }
 
+function selectionOf({ piece, selected }: AssistantRequest): EditorSelection | undefined {
+  if (!selected) return undefined;
+  const place = (bar: number, beat: number) => bar * 100 + beat;
+  const notes = buildDocumentState(PIECES[piece]).coreDocument!.score.parts[0]!.staves[0]!.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events)).filter((event) => {
+    const at = place(event.measureNumber, (event.timestampNum / event.timestampDen) * 4);
+    return event.kind === 'note' && at >= place(...selected.from) && at <= place(...selected.to);
+  });
+  const last = notes.at(-1)!;
+  if (last.kind !== 'note') return undefined;
+  return {
+    entityIds: notes.map((note) => note.id), anchorEntityId: last.id, selectionCount: notes.length, staffIndex: 1, voiceId: 1,
+    anchor: { coreEntityId: last.id, measureNumber: last.measureNumber, staffIndex: 1, voiceId: 1, timestampNum: last.timestampNum, timestampDen: last.timestampDen, step: last.pitch.step, octave: last.pitch.octave, alter: last.pitch.alter, isRest: false } as EditorSelection['anchor'],
+  };
+}
+
 export async function runAssistantRequest(request: AssistantRequest): Promise<RequestOutcome> {
   const xml = PIECES[request.piece];
   let asked = 0;
   const result = await runAiCommandPipeline({
-    message: request.instruction, xml, provider: 'ollama', sessionContext: { appLocale: 'de' },
+    message: request.instruction, xml, provider: 'ollama', sessionContext: { appLocale: 'de' }, selection: selectionOf(request),
     ask: async (): Promise<AIResponse> => {
       asked += 1;
       return { provider: 'ollama', model: 'fixed-answer', latencyMs: 0, text: request.answer ? JSON.stringify({ ...request.answer, confidence: 'high', ambiguities: [], plan: [] }) : '' };

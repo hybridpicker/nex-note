@@ -12,6 +12,8 @@ import type { ScoreCommand } from '@/src/shared/schemas/score-command';
  */
 
 const REQUEST = /\b(?:klavier-?begleitung|begleitung|piano\s+accompaniment|accompaniment|accompagnement|acompañamiento)\b/iu;
+/** "With broken chords": the right hand plays the tones one after the other in eighths. */
+const BROKEN = /(?<![\p{L}])(?:(?:mit|with|en|avec|con)\s+)?(?:gebrochenen?\s+akkorden?|broken\s+chords?|arpeggi(?:en|os?|ated)?|(?:accords\s+)?arp[eé]g[eé]s|arpegios)(?![\p{L}])/iu;
 const PIANO = /(?:klavier|piano)/iu;
 const FILLER = new Set((
   'eine einen ein die der das den dem zur zum zu im in mit und bitte dazu hinzu noch mir uns schreib schreibe fug fuge mach mache setz setze erganze melodie einfache einfach schlichte leichte kannst du fur furs klavier dieses stuck lied '
@@ -55,7 +57,8 @@ function voicing(keys: number[], root: number, before: number[] | null) {
 
 export function readLocalAccompanimentIntent(message: string, document: ScoreDocumentModel | null): ParsedIntentJson | null {
   if (!document || message.length > 120 || /\?/.test(message) || !REQUEST.test(message) || !PIANO.test(message)) return null;
-  if (wordsOf(message.replace(REQUEST, ' ')).some((word) => !FILLER.has(fold(word)))) return null;
+  const broken = BROKEN.test(message);
+  if (wordsOf(message.replace(REQUEST, ' ').replace(BROKEN, ' ')).some((word) => !FILLER.has(fold(word)))) return null;
   const { parts } = document.score;
   const source = parts.find((part) => part.staves.some((staff) => staff.measures.some((measure) => measure.directions.some((entry) => entry.kind === 'harmony'))));
   if (!source || parts.some((part) => part.staves.length > 1) || partTransposition(source).chromatic % 12 !== 0) return null;
@@ -109,6 +112,15 @@ export function readLocalAccompanimentIntent(message: string, document: ScoreDoc
       const chord = right.map((key) => spell(key, root, diminished));
       const bass = spell(keys[0]! + (keys[0]! < 40 ? 12 : 0), root, diminished);
       write(measure.measureNumber, 2, symbol.at, end - symbol.at, [bass]);
+      if (broken && measure !== last && time.beatType <= 8) {
+        // Low, middle, high, middle: the hand keeps its place.
+        const order = [0, 1, 2, 1];
+        for (let step = 0; symbol.at + step / 8 < end - 1e-6; step += 1) {
+          const inGroup = time.beatType === 8 && time.beats % 3 === 0 ? step % 3 : step % 4;
+          write(measure.measureNumber, 1, symbol.at + step / 8, 1 / 8, [chord[Math.min(order[inGroup]!, chord.length - 1)]!]);
+        }
+        return;
+      }
       if (measure === last || end - symbol.at <= beat + 1e-6) return write(measure.measureNumber, 1, symbol.at, end - symbol.at, chord);
       for (let at = symbol.at + beat, step = 1; at < end - 1e-6; at += beat, step += 1) {
         // In 6/8 the bass has the first of every three beats.
@@ -123,10 +135,10 @@ export function readLocalAccompanimentIntent(message: string, document: ScoreDoc
   const spanish = /acompañamiento/i.test(message);
   return {
     commands,
-    explanation: german ? 'Klavierbegleitung aus den Akkordsymbolen geschrieben: links der Bass, rechts die Akkorde nach dem Schlag.'
-      : french ? 'Accompagnement de piano écrit d’après les accords : la basse à gauche, les accords après le temps à droite.'
-        : spanish ? 'Acompañamiento de piano escrito a partir de los acordes: el bajo a la izquierda, los acordes tras el tiempo a la derecha.'
-          : 'Wrote a piano accompaniment from the chord symbols: the bass in the left hand, the chords after the beat in the right.',
+    explanation: german ? `Klavierbegleitung aus den Akkordsymbolen geschrieben: links der Bass, rechts ${broken ? 'gebrochene Akkorde in Achteln' : 'die Akkorde nach dem Schlag'}.`
+      : french ? `Accompagnement de piano écrit d’après les accords : la basse à gauche, ${broken ? 'des accords arpégés en croches' : 'les accords après le temps'} à droite.`
+        : spanish ? `Acompañamiento de piano escrito a partir de los acordes: el bajo a la izquierda, ${broken ? 'acordes arpegiados en corcheas' : 'los acordes tras el tiempo'} a la derecha.`
+          : `Wrote a piano accompaniment from the chord symbols: the bass in the left hand, ${broken ? 'broken chords in eighths' : 'the chords after the beat'} in the right.`,
     confidence: 'high', ambiguities: [], plan: [],
   };
 }
