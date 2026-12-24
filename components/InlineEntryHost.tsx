@@ -103,8 +103,8 @@ function toSelectedNote(position: EntryPosition): SelectedNote {
   };
 }
 
-function harmonyAt(document: ScoreDocumentModel | null, position: EntryPosition) {
-  if (!document) return '';
+function harmonyDirectionAt(document: ScoreDocumentModel | null, position: EntryPosition) {
+  if (!document) return null;
   for (const part of document.score.parts) {
     const wanted = position.corePartId?.replace(/^part:/, '') ?? null;
     if (wanted && part.id.replace(/^part:/, '') !== wanted && part.sourcePartId !== wanted) continue;
@@ -114,10 +114,42 @@ function harmonyAt(document: ScoreDocumentModel | null, position: EntryPosition)
         direction.kind === 'harmony'
         && (direction.timestampNum ?? 0) * position.timestampDen === position.timestampNum * Math.max(direction.timestampDen ?? 1, 1)
       ));
-      if (harmony?.value) return harmony.value;
+      if (harmony?.value) return { harmony, corePartId: part.id };
     }
   }
-  return '';
+  return null;
+}
+
+const harmonyAt = (document: ScoreDocumentModel | null, position: EntryPosition) => harmonyDirectionAt(document, position)?.harmony.value ?? '';
+
+/** What a syllable (or the end of a line) at the place of the entry writes, and the state it leaves behind. */
+function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance | null) {
+  const { position } = entry;
+  const here = toLocator(position);
+  const commands: ScoreCommand[] = [];
+  let melisma = entry.melisma;
+  let lyricContinues = entry.lyricContinues;
+  if (text) {
+    if (melisma) {
+      // A new syllable ends the melisma on the note before it; a line that reached no further
+      // note is taken back.
+      if (melisma.last) commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...toLocator(melisma.last) } as ScoreCommand);
+      else commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: melisma.startText, syllabic: melisma.startSyllabic, ...toLocator(melisma.start) } as ScoreCommand);
+      melisma = null;
+    }
+    const syllabic = lyricSyllabic(lyricContinues, advance === 'hyphen');
+    commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text, syllabic, ...(advance === 'melisma' ? { extend: 'start' } : {}), ...here } as ScoreCommand);
+    lyricContinues = advance === 'hyphen';
+    if (advance === 'melisma') melisma = { start: position, startText: text, startSyllabic: syllabic, last: null };
+  } else if (melisma) {
+    if (advance === 'melisma') melisma = { ...melisma, last: position };
+    else if (advance == null || advance === 'next') {
+      // The line ends on this note.
+      commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...here } as ScoreCommand);
+      melisma = null;
+    }
+  }
+  return { commands, melisma, lyricContinues };
 }
 
 const byTime = (left: SelectedNote, right: SelectedNote) => (
@@ -182,6 +214,25 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
 
   const close = useCallback(() => { setEntry(null); onClose(); }, [onClose]);
 
+  /** Enter hands a chord symbol to the score with its note; an emptied field takes the symbol away. */
+  const writeChord = (at: OpenEntry, value: string) => {
+    if (!value) {
+      const found = at.value.trim() ? harmonyDirectionAt(coreDocument, at.position) : null;
+      if (!found) return;
+      onApplyInlineEntry?.([{
+        type: 'removeDirection', kind: 'harmony', directionId: found.harmony.id, text: found.harmony.value ?? 'harmony',
+        corePartId: found.corePartId, measureNumber: at.position.measureNumber,
+      }]);
+    } else {
+      onSetChordSymbol?.(value, toSelectedNote(at.position));
+    }
+  };
+  const parse = (at: OpenEntry, text: string) => parseInlineEntry(at.kind as InlineEntryKind, text, {
+    anchor: toLocator(at.position),
+    rangeEnd: at.rangeEnd ? toLocator(at.rangeEnd) : null,
+    rangeStop: endOfEvent(coreDocument, at.rangeEnd ?? at.position),
+  });
+
   if (!entry) return null;
   const { kind, position } = entry;
   const flow = kind === 'chord' ? 'chord' : kind === 'lyrics' ? 'lyrics' : 'single';
@@ -191,11 +242,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
   const preview = (text: string) => {
     if (kind === 'chord') return { ok: true, text: t('entry.preview.chord', { value: text.trim() }) };
     if (kind === 'lyrics') return { ok: true, text: t('entry.preview.lyrics', { value: text.trim() }) };
-    const result = parseInlineEntry(kind, text, {
-      anchor: toLocator(position),
-      rangeEnd: entry.rangeEnd ? toLocator(entry.rangeEnd) : null,
-      rangeStop: endOfEvent(coreDocument, entry.rangeEnd ?? position),
-    });
+    const result = parse(entry, text);
     return result.ok ? { ok: true, text: result.summary } : { ok: false, text: result.message };
   };
 
@@ -206,7 +253,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
   const commit = (text: string, advance: InlineEntryAdvance | null): boolean => {
     if (kind === 'chord') {
       const value = text.trim();
-      if (value) onSetChordSymbol?.(value, toSelectedNote(position));
+      if (value || entry.value.trim()) writeChord(entry, value);
       if (advance == null) { close(); return true; }
       if (advance === 'hyphen' || advance === 'melisma' || advance === 'verseDown' || advance === 'verseUp') return true;
       const next = chordNeighbour(coreDocument, position, advance);
@@ -215,31 +262,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     }
 
     if (kind === 'lyrics') {
-      const value = text.trim();
-      const here = toLocator(position);
-      const commands: ScoreCommand[] = [];
-      let melisma = entry.melisma;
-      let continues = entry.lyricContinues;
-      if (value) {
-        if (melisma) {
-          // A new syllable ends the melisma on the note before it; a line that reached no further
-          // note is taken back.
-          if (melisma.last) commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...toLocator(melisma.last) } as ScoreCommand);
-          else commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: melisma.startText, syllabic: melisma.startSyllabic, ...toLocator(melisma.start) } as ScoreCommand);
-          melisma = null;
-        }
-        const syllabic = lyricSyllabic(continues, advance === 'hyphen');
-        commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: value, syllabic, ...(advance === 'melisma' ? { extend: 'start' } : {}), ...here } as ScoreCommand);
-        continues = advance === 'hyphen';
-        if (advance === 'melisma') melisma = { start: position, startText: value, startSyllabic: syllabic, last: null };
-      } else if (melisma) {
-        if (advance === 'melisma') melisma = { ...melisma, last: position };
-        else if (advance == null || advance === 'next') {
-          // The line ends on this note.
-          commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...here } as ScoreCommand);
-          melisma = null;
-        }
-      }
+      const { commands, melisma, lyricContinues } = lyricStep(entry, text.trim(), advance);
       if (commands.length > 0) {
         const applied = onApplyInlineEntry?.(commands) ?? { ok: false };
         if (!applied.ok) return false;
@@ -253,15 +276,11 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
       const direction = advance === 'previous' || advance === 'previousBar' || advance === 'previousBeat' ? -1 : 1;
       const next = lyricNeighbour(coreDocument, position, direction);
       if (!next) { close(); return true; }
-      moveTo(next, { lyricContinues: continues, melisma }, direction < 0 ? lyricAt(coreDocument, next.coreEntityId, entry.verse)?.text ?? '' : '');
+      moveTo(next, { lyricContinues, melisma }, direction < 0 ? lyricAt(coreDocument, next.coreEntityId, entry.verse)?.text ?? '' : '');
       return true;
     }
 
-    const result = parseInlineEntry(kind, text, {
-      anchor: toLocator(position),
-      rangeEnd: entry.rangeEnd ? toLocator(entry.rangeEnd) : null,
-      rangeStop: endOfEvent(coreDocument, entry.rangeEnd ?? position),
-    });
+    const result = parse(entry, text);
     if (!result.ok) return false;
     const applied = onApplyInlineEntry?.(result.commands) ?? { ok: false };
     if (!applied.ok) return false;

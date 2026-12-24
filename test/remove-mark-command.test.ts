@@ -43,3 +43,8 @@ test('FB11: removing a hairpin takes its end along and leaves the next hairpin w
   const second = run((core) => ({ type: 'removeDirection', text: 'diminuendo', measureNumber: 3, directionId: directionOf(core, 3, (_, value) => value === 'diminuendo').id }));
   assert.deepEqual(second.slice(1), [['wedge crescendo 0'], ['wedge stop 0.5']]);
 });
+
+test('FB14: a chord symbol typed at the start of a bar replaces the one that was read there', () => {
+  const bars = run(() => ({ type: 'setHarmonyAt', value: 'F', measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 1 }));
+  assert.deepEqual(bars[0]!.filter((entry) => entry.startsWith('harmony')), ['harmony F 0']);
+});

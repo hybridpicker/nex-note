@@ -193,7 +193,7 @@ test('command search writes chords in imported TAB scores with staff details @sm
   await expect.poll(async () => page.locator('[data-testid="score-canvas"] .vf-tabnote').count()).toBeGreaterThan(0);
 });
 
-test('clicking an existing chord symbol reopens it for editing @smoke', async ({ page }) => {
+test('a double click on an existing chord symbol reopens it for editing @smoke', async ({ page }) => {
   // Written at document start of the one load that reads it (see the test above).
   await page.addInitScript(({ xml }) => {
     localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'click-edit-chord-symbol.musicxml' }));
@@ -211,7 +211,7 @@ test('clicking an existing chord symbol reopens it for editing @smoke', async ({
   await page.keyboard.press('Enter');
   await expect.poll(async () => scoreSvg.evaluate((svg) => svg.textContent ?? '')).toContain('Fm7');
 
-  await page.locator('[data-testid="score-canvas"] svg text').filter({ hasText: 'Fm7' }).first().click({ force: true });
+  await page.locator('[data-testid="score-canvas"] svg text').filter({ hasText: 'Fm7' }).first().dblclick({ force: true });
   await expect(page.getByLabel('Inline chord symbol')).toHaveValue('Fm7');
   await page.getByLabel('Inline chord symbol').fill('C');
   await page.keyboard.press('Enter');

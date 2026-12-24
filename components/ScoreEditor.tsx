@@ -2507,70 +2507,20 @@ function selectedNoteKeyFor(note: SelectedNote | null) {
     : null;
 }
 
-function resolveHarmonyEditTarget(input: {
-  coreDocument: ScoreDocumentModel | null;
-  container: HTMLElement;
-  measureOverlay: RenderedMeasureLayoutOverlay | null;
-  measureOverlays: RenderedMeasureLayoutOverlay[];
-  clickedVisualTargets: SVGElement[];
-  visualText: string | null;
-  domPoint: PointLike;
-}): { note: SelectedNote; value: string; rect: RectLike } | null {
-  const text = input.visualText?.trim();
-  if (!input.coreDocument || !text) return null;
-  const clickedTextElement = input.clickedVisualTargets.find((element) => element instanceof SVGTextElement);
-  if (!clickedTextElement) return null;
-
-  const textRect = clientRectToContainer(input.container, clickedTextElement.getBoundingClientRect());
-  const overlay = input.measureOverlay
-    ?? input.measureOverlays.find((candidate) => (
-      input.domPoint.x >= candidate.domRect.x - 8
-      && input.domPoint.x <= candidate.domRect.x + candidate.domRect.width + 8
-      && input.domPoint.y >= candidate.domRect.y - 96
-      && input.domPoint.y <= candidate.domRect.y + candidate.domRect.height + 32
-    ))
-    ?? null;
-  if (!overlay) return null;
-
-  for (const part of input.coreDocument.score.parts) {
-    for (const staff of part.staves) {
-      const measure = staff.measures.find((entry) => entry.id === overlay.measureId || entry.measureNumber === overlay.measureNumber);
-      if (!measure) continue;
-      const harmony = measure.directions.find((direction) => (
-        direction.kind === 'harmony'
-        && direction.value?.trim() === text
-      ));
-      if (!harmony) continue;
-
-      const targetStaffIndex = harmony.staffIndex ?? staff.staffIndex;
-      const timestampNum = harmony.timestampNum ?? 0;
-      const timestampDen = Math.max(harmony.timestampDen ?? 1, 1);
-      const candidateEvents: Array<{ event: TimedEvent; voiceId: string; score: number }> = [];
-      for (const targetStaff of part.staves) {
-        if (targetStaff.staffIndex !== targetStaffIndex) continue;
-        const targetMeasure = targetStaff.measures.find((entry) => entry.measureNumber === measure.measureNumber);
-        if (!targetMeasure) continue;
-        for (const voice of targetMeasure.voices) {
-          for (const event of voice.events) {
-            if (!timestampsEqual(event.timestampNum, event.timestampDen, timestampNum, timestampDen)) continue;
-            candidateEvents.push({
-              event,
-              voiceId: voice.id,
-              score: (event.kind === 'note' ? 0 : 10) + Math.abs(event.staffIndex - targetStaffIndex),
-            });
-          }
-        }
-      }
-      const candidate = candidateEvents.sort((left, right) => left.score - right.score)[0];
-      if (!candidate) continue;
-      return {
-        note: selectedNoteFromTimedEvent(candidate.event, candidate.voiceId, measure.id, part.id),
-        value: harmony.value?.trim() ?? text,
-        rect: textRect,
-      };
-    }
-  }
-  return null;
+/** The place of a chord symbol in the score, for the field that writes it; no note has to begin there. */
+function harmonyEditPosition(document: ScoreDocumentModel | null, mark: ScoreMark): SelectedNote | null {
+  const staff = document?.score.parts.find((part) => part.id === mark.corePartId)?.staves.find((entry) => (
+    entry.measures.some((measure) => measure.directions.some((direction) => direction.id === mark.directionId))
+  ));
+  const measure = staff?.measures.find((entry) => entry.id === mark.measureId);
+  const harmony = measure?.directions.find((direction) => direction.id === mark.directionId);
+  if (!measure || !harmony) return null;
+  return {
+    coreEntityId: null, coreMeasureId: measure.id, corePartId: mark.corePartId,
+    measureNumber: mark.measureNumber, staffIndex: mark.staffIndex, voiceId: Number(measure.voices[0]?.id) || 1,
+    timestampNum: harmony.timestampNum ?? 0, timestampDen: Math.max(harmony.timestampDen ?? 1, 1),
+    step: 'C', octave: 4, alter: 0, isRest: true, graphicalNote: null,
+  };
 }
 
 export function getVisibleMeasureSelectionIds(
@@ -13244,6 +13194,22 @@ export default function ScoreEditor({
   }, []);
   useEffect(() => () => stopMarqueeRef.current(), []);
 
+  /** Opens the chord field at a chord symbol that is already there. */
+  const openHarmonyEntry = useCallback((mark: ScoreMark, element: SVGElement) => {
+    const container = containerRef.current;
+    const note = harmonyEditPosition(coreDocument, mark);
+    if (!container || !note || !onSetChordSymbol) return;
+    const rect = clientRectToContainer(container, element.getBoundingClientRect());
+    const width = container.getBoundingClientRect().width;
+    const left = width > 0 ? clamp(rect.x - 2, 4, Math.max(4, width - 260)) : Math.max(4, rect.x - 2);
+    inlineEntrySerialRef.current += 1;
+    const serial = inlineEntrySerialRef.current;
+    flushSync(() => setInlineEntryRequest({
+      kind: 'chord', serial,
+      at: { note, left: left + overlayLayerOffset.x, top: Math.max(4, rect.y - 6) + overlayLayerOffset.y, value: mark.text },
+    }));
+  }, [coreDocument, onSetChordSymbol, overlayLayerOffset]);
+
   const handlePointerDown = useCallback((e: PointerEvent) => {
     if (pencilOnlyInput && e.pointerType === 'touch') return;
     if (!noteInputMode) beginMarquee(e);
@@ -13351,49 +13317,22 @@ export default function ScoreEditor({
     const clickedVisualTargets = collectClickedVisualTargets(eventPathNodes);
     const visualText = extractVisualText(clickedVisualTargets);
     const measureOverlayAtPointer = findMeasureOverlayForPoint(measureLayoutOverlaysRef.current, domPoint);
-    const harmonyEditTarget = onSetChordSymbol ? resolveHarmonyEditTarget({
-      coreDocument,
-      container,
-      measureOverlay: measureOverlayAtPointer,
-      measureOverlays: measureLayoutOverlaysRef.current,
-      clickedVisualTargets,
-      visualText,
-      domPoint,
-    }) : null;
-    if (harmonyEditTarget) {
-      e.preventDefault();
-      activeVisualTargetsRef.current.forEach((element) => tintSvgElement(element, null));
-      activeVisualTargetsRef.current = [];
-      setActiveVisualTargets([]);
-      applyMeasureSelection([], null);
-      setVisualSelectionOnly(false);
-      onNoteClick(harmonyEditTarget.note, {
-        visualText,
-        visualMeasureNumber: harmonyEditTarget.note.measureNumber,
-        visualStaffIndex: harmonyEditTarget.note.staffIndex,
-      });
-      const containerWidth = container.getBoundingClientRect().width;
-      const left = containerWidth > 0
-        ? clamp(harmonyEditTarget.rect.x - 2, 4, Math.max(4, containerWidth - 118))
-        : Math.max(4, harmonyEditTarget.rect.x - 2);
-      const top = Math.max(4, harmonyEditTarget.rect.y - 6);
-      inlineEntrySerialRef.current += 1;
-      setInlineEntryRequest({
-        kind: 'chord',
-        serial: inlineEntrySerialRef.current,
-        at: { note: harmonyEditTarget.note, left, top, value: harmonyEditTarget.value },
-      });
-      return;
-    }
-    // A mark: the engraver knows which one was drawn there (FB11). Close to one counts as on it,
-    // unless the pointer is on a note. While notes are entered every place is one for a note.
-    if (!noteInputMode && e.isPrimary !== false && !e.shiftKey && !(e.metaKey || e.ctrlKey)) {
-      const hit = drawnMarkAt(drawnMarks(osmd), eventPathNodes, e, e.pointerType === 'touch' ? 12 : 4);
+    // A mark or a chord symbol: the engraver knows which one was drawn there (FB11, FB14). Close to
+    // one counts as on it, unless the pointer is on a note. While notes are entered only a chord
+    // symbol answers, with its field; everything else there is a place for a note.
+    if (e.isPrimary !== false && !e.shiftKey && !(e.metaKey || e.ctrlKey)) {
+      const hit = drawnMarkAt(drawnMarks(osmd), eventPathNodes, e, noteInputMode ? 0 : e.pointerType === 'touch' ? 12 : 4);
       const onNote = targetElement?.closest('.vf-stavenote, .vf-tabnote') != null;
       const mark = hit && (hit.exact || !onNote) ? scoreMarkOf(coreDocument, hit.mark) : null;
-      if (hit && mark) {
+      if (hit && mark && (!noteInputMode || (mark.kind === 'harmony' && hit.exact))) {
         e.preventDefault();
         activeVisualTargetsRef.current.forEach((element) => tintSvgElement(element, null));
+        if (noteInputMode) {
+          activeVisualTargetsRef.current = [];
+          setActiveVisualTargets([]);
+          openHarmonyEntry(mark, hit.mark.elements[0]!);
+          return;
+        }
         activeVisualTargetsRef.current = hit.mark.elements;
         setActiveVisualTargets(hit.mark.elements);
         applyMeasureSelection([], null);
@@ -14492,12 +14431,20 @@ export default function ScoreEditor({
       applyMeasureSelection([], null);
       onNoteClick(null);
     }
-  }, [pencilOnlyInput, applyMeasureSelection, chordInputMode, coreDocument, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onNoteClick, onPlaceNoteAt, onSetChordSymbol, overlayLayerOffset, scheduleRenderedGeometryRefresh, selectedAccidental, selectedDuration, selectedNote, selectedVoice, visualDebugEnabled, zoomPercent]);
+  }, [pencilOnlyInput, applyMeasureSelection, openHarmonyEntry, chordInputMode, coreDocument, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onNoteClick, onPlaceNoteAt, overlayLayerOffset, scheduleRenderedGeometryRefresh, selectedAccidental, selectedDuration, selectedNote, selectedVoice, visualDebugEnabled, zoomPercent]);
 
   const handleDoubleClick = useCallback((event: MouseEvent) => {
-    if (!onSetGuitarFret) return;
     const container = containerRef.current;
     if (!container || !container.contains(event.target as Node)) return;
+    const nodes = event.composedPath().filter((entry): entry is Node => entry instanceof Node);
+    const markHit = noteInputMode ? null : drawnMarkAt(drawnMarks(osmdRef.current), nodes, event, 4);
+    const mark = markHit?.mark.kind === 'harmony' ? scoreMarkOf(coreDocument, markHit.mark) : null;
+    if (markHit && mark) {
+      event.preventDefault();
+      openHarmonyEntry(mark, markHit.mark.elements[0]!);
+      return;
+    }
+    if (!onSetGuitarFret) return;
     const rect = container.getBoundingClientRect();
     const domPoint = {
       x: event.clientX - rect.left,
@@ -14539,7 +14486,7 @@ export default function ScoreEditor({
       targetKey: selectedNoteKeyFor(guitarFretTextHit) ?? 'guitar-fret',
       targetNote: guitarFretTextHit,
     });
-  }, [applyMeasureSelection, coreDocument, onNoteClick, onSetGuitarFret]);
+  }, [applyMeasureSelection, coreDocument, noteInputMode, onNoteClick, onSetGuitarFret, openHarmonyEntry]);
   handlePointerDownRef.current = handlePointerDown;
   handleDoubleClickRef.current = handleDoubleClick;
 
@@ -15608,10 +15555,20 @@ export default function ScoreEditor({
   // after React commits new score geometry cannot run the previous document's
   // validation closure while passive effects are still being refreshed.
   useEffect(() => {
+    // A finger or a pencil gets no `dblclick` from every engine: two taps at one place are one.
+    let lastTap: { at: number; x: number; y: number } | null = null;
+    let tappedTwiceAt = -Infinity;
     const dispatchPointerDown = (event: PointerEvent) => {
       handlePointerDownRef.current?.(event);
+      if (event.pointerType === 'mouse' || event.pointerType === '') return;
+      const twice = lastTap && event.timeStamp - lastTap.at < 400 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 24;
+      lastTap = twice ? null : { at: event.timeStamp, x: event.clientX, y: event.clientY };
+      if (!twice) return;
+      tappedTwiceAt = event.timeStamp;
+      handleDoubleClickRef.current?.(event);
     };
     const dispatchDoubleClick = (event: MouseEvent) => {
+      if (event.timeStamp - tappedTwiceAt < 700) return;
       handleDoubleClickRef.current?.(event);
     };
     window.addEventListener('pointerdown', dispatchPointerDown, true);

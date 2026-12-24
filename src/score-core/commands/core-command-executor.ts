@@ -5774,9 +5774,9 @@ export function executeCoreCommands(
             const measure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber);
             if (!measure) return;
             measure.directions = measure.directions.filter((direction) => !(
+              // A symbol at the start of a bar is read without an onset.
               direction.kind === 'harmony'
-              && direction.timestampNum === command.timestampNum
-              && direction.timestampDen === command.timestampDen
+              && timestampsEqual(direction.timestampNum ?? 0, direction.timestampDen ?? 1, command.timestampNum, command.timestampDen)
             ));
           });
           hostMeasure.directions.push({

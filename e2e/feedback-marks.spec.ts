@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { EntrySession } from './support/entry-session';
 
-/* FB11 of docs/first-class-editor-ledger.md: marks on the page, by mouse. */
+/* FB11 and FB14 of docs/first-class-editor-ledger.md: marks and texts on the page, by mouse. */
 
 const note = (step: string, octave: number, duration: number, type: string, options: { alter?: number; voice?: number; staff?: number } = {}) => (
   `<note><pitch><step>${step}</step>${options.alter ? `<alter>${options.alter}</alter>` : ''}<octave>${octave}</octave></pitch><duration>${duration}</duration>`
@@ -12,6 +12,9 @@ const direction = (body: string, staff?: number) => (
   `<direction placement="below"><direction-type>${body}</direction-type>${staff ? `<staff>${staff}</staff>` : ''}</direction>`
 );
 const dynamic = (kind: string, staff?: number) => direction(`<dynamics><${kind}/></dynamics>`, staff);
+const harmony = (step: string, kind: string, alter = 0) => (
+  `<harmony><root><root-step>${step}</root-step>${alter ? `<root-alter>${alter}</root-alter>` : ''}</root><kind>${kind}</kind></harmony>`
+);
 const quarters = (steps: string) => [...steps].map((step) => note(step, 4, 2, 'quarter')).join('');
 const ATTRIBUTES = '<divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>';
 const TREBLE = '<clef><sign>G</sign><line>2</line></clef>';
@@ -32,6 +35,13 @@ const PIANO = score([
   [`<attributes>${ATTRIBUTES}<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>`
     + `${dynamic('p', 1)}${note('C', 5, 8, 'whole', { staff: 1 })}<backup><duration>8</duration></backup>${dynamic('p', 2)}${note('C', 3, 8, 'whole', { voice: 5, staff: 2 })}`],
 ]);
+
+const CHORDS = score([[
+  `<attributes>${ATTRIBUTES}${TREBLE}</attributes>${harmony('C', 'major')}${note('C', 5, 4, 'half')}${harmony('C', 'minor-seventh')}${note('E', 5, 4, 'half')}`,
+  `${harmony('B', 'dominant', -1)}${note('D', 5, 4, 'half')}${harmony('F', 'half-diminished', 1)}${note('F', 4, 4, 'half', { alter: 1 })}`,
+  // The second symbol stands on beat 3, where no note begins.
+  `${harmony('G', 'minor-seventh')}<harmony><root><root-step>C</root-step></root><kind>dominant</kind><offset>4</offset></harmony>${note('G', 4, 8, 'whole')}`,
+]]);
 
 /** The marks of one kind in reading order, as `bar: values`. */
 async function marks(session: EntrySession, kind: string, partIndex = 0) {
@@ -123,4 +133,44 @@ test('FB11: a clicked hairpin goes as a whole', async ({ page }, testInfo) => {
   expect(removed).toBe(true);
   expect(await marks(session, 'wedge')).toEqual([]);
   expect(await noteCount(session)).toBe(13);
+});
+
+const chordField = (page: Page) => page.getByLabel('Inline chord symbol');
+
+for (const [index, stored, changed] of [
+  [0, 'C', ['s1 m1 G7', 's1 m1 Cmin7', 's1 m2 Bb7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 C7']],
+  [1, 'Cmin7', ['s1 m1 C', 's1 m1 G7', 's1 m2 Bb7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 C7']],
+  [2, 'Bb7', ['s1 m1 C', 's1 m1 Cmin7', 's1 m2 G7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 C7']],
+  [3, 'F#m7b5', ['s1 m1 C', 's1 m1 Cmin7', 's1 m2 Bb7', 's1 m2 G7', 's1 m3 Gmin7', 's1 m3 C7']],
+  [5, 'C7', ['s1 m1 C', 's1 m1 Cmin7', 's1 m2 Bb7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 G7']],
+] as const) {
+  test(`FB14: a double click opens ${stored} (symbol ${index + 1}) and changes it`, async ({ page }, testInfo) => {
+    const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+    const at = await center(page, '.osmd-chord-symbol', index);
+    await page.mouse.dblclick(at.x, at.y);
+    await expect(chordField(page)).toBeFocused();
+    await expect(chordField(page)).toHaveValue(stored);
+    await page.keyboard.press('Escape');
+    expect(await marks(session, 'harmony')).toHaveLength(6);
+    await page.mouse.dblclick(at.x, at.y);
+    await chordField(page).fill('G7');
+    await page.keyboard.press('Enter');
+    await session.settle();
+    expect(await marks(session, 'harmony')).toEqual(changed);
+  });
+}
+
+test('FB14: a clicked chord symbol is selected and can be deleted, as an emptied field does', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  let at = await center(page, '.osmd-chord-symbol', 2);
+  await session.click(at.x, at.y);
+  await expect(chordField(page)).toHaveCount(0);
+  await session.keys('Delete');
+  expect(await marks(session, 'harmony')).toEqual(['s1 m1 C', 's1 m1 Cmin7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 C7']);
+  at = await center(page, '.osmd-chord-symbol', 0);
+  await page.mouse.dblclick(at.x, at.y);
+  await chordField(page).fill('');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await marks(session, 'harmony')).toEqual(['s1 m1 Cmin7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 C7']);
 });
