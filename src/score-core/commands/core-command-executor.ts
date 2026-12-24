@@ -3244,14 +3244,27 @@ function normalizeVoiceTimelineAcrossMeasures(
   return { changed: true, fragmentIdMap };
 }
 
+/**
+ * Whether the marks of a staff follow when this voice moves from an offset on. They belong to the first
+ * voice that has notes there: writing a second voice moves nothing, and so no mark either.
+ */
+function marksFollowVoice(staff: ScoreDocumentModel['score']['parts'][number]['staves'][number], voiceId: number, from: number) {
+  const moving = buildStaffTimeline(staff).flatMap((entry) => entry.measure.voices
+    .filter((voice) => voice.events.some((event) => event.kind === 'note' && entry.startOffset + event.timestampNum + event.durationDivisions > from))
+    .map((voice) => voice.voiceId));
+  return moving.length > 0 && Math.min(...moving) === voiceId;
+}
+
 function rewriteTimedDirectionsAfterAbsoluteInsert(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
+  /** null: the whole staff moves. */
+  voiceId: number | null,
   insertionAbsoluteOffset: number,
   insertedDurationDivisions: number,
   absorbedRestDivisions: number,
 ) {
   const shiftByDivisions = Math.max(insertedDurationDivisions - absorbedRestDivisions, 0);
-  if (shiftByDivisions <= 0) return;
+  if (shiftByDivisions <= 0 || (voiceId !== null && !marksFollowVoice(staff, voiceId, insertionAbsoluteOffset))) return;
 
   const absorbEnd = insertionAbsoluteOffset + absorbedRestDivisions;
   const timeline = buildStaffTimeline(staff);
@@ -3306,9 +3319,10 @@ function rewriteTimedDirectionsAfterAbsoluteInsert(
 
 function rewriteTimedDirectionsAfterAbsoluteDelete(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
+  voiceId: number,
   removedIntervals: Array<{ start: number; end: number }>,
 ) {
-  if (removedIntervals.length === 0) return;
+  if (removedIntervals.length === 0 || !marksFollowVoice(staff, voiceId, removedIntervals[0]!.start)) return;
 
   const timeline = buildStaffTimeline(staff);
   const timedDirectionKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dynamics']);
@@ -3769,7 +3783,7 @@ function removeAndPullVoiceTimeline(
       divisions: entry.divisions,
     }));
 
-  rewriteTimedDirectionsAfterAbsoluteDelete(staff, removedIntervals);
+  rewriteTimedDirectionsAfterAbsoluteDelete(staff, voiceId, removedIntervals);
   rewriteVoiceFromAbsoluteTimeline(staff, voiceId, nextEvents);
   removeDeletedEventReferences(document, removedEventIds);
 
@@ -5918,7 +5932,7 @@ export function executeCoreCommands(
             found.staff.staffIndex,
             requiredTimelineEnd,
           );
-          rewriteTimedDirectionsAfterAbsoluteInsert(found.staff, insertionAbsoluteOffset, event.durationDivisions, 0);
+          rewriteTimedDirectionsAfterAbsoluteInsert(found.staff, found.voice.voiceId, insertionAbsoluteOffset, event.durationDivisions, 0);
           const transformedVoiceEvents = transformAbsoluteInsertTimelineEvents(
             flattenedVoiceEvents,
             insertionAbsoluteOffset,
@@ -6501,6 +6515,7 @@ export function executeCoreCommands(
           targetStaves.forEach((targetStaff) => {
             rewriteTimedDirectionsAfterAbsoluteInsert(
               targetStaff,
+              null,
               targetAbsoluteOffsets.get(targetStaff)!,
               clipboardData.durationDivisions,
               0,
@@ -6761,6 +6776,7 @@ export function executeCoreCommands(
           );
           rewriteTimedDirectionsAfterAbsoluteInsert(
             found.staff,
+            found.voice.voiceId,
             insertionAbsoluteOffset,
             requestedDuration,
             absorbedRestDivisions,
@@ -7105,6 +7121,7 @@ export function executeCoreCommands(
             id: `tempo:${command.measureNumber}${at.timestampNum ? `:${at.timestampNum}/${at.timestampDen}` : ''}`,
             kind: 'metronome',
             value: String(command.bpm ?? 120),
+            placement: 'above',
             measureNumber: command.measureNumber,
             staffIndex: command.staffIndex,
             ...(at.timestampNum ? at : {}),

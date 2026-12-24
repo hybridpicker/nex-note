@@ -44,6 +44,13 @@ function dropWhatCannotBeDrawn(doc: Document) {
  */
 const TEMPO_CHANGE = /^(rit|ritard|ritardando|riten|ritenuto|rall|rallentando|accel|accelerando|string|stringendo|allarg|allargando|stretto|calando|a tempo|tempo i|tempo primo)\b/i;
 
+/** The engraver knows some tempo words and puts others, such as "Più mosso", below unless it is told. */
+function putTempoMarksAbove(measure: Element) {
+  for (const direction of Array.from(measure.getElementsByTagName('direction'))) {
+    if (!direction.getAttribute('placement') && direction.getElementsByTagName('metronome').length > 0) direction.setAttribute('placement', 'above');
+  }
+}
+
 /**
  * The engraver sets a word like "rit." above the staff in bold, wherever the file puts it. Below the
  * staff an invisible character keeps it a text with its own place and style.
@@ -207,6 +214,7 @@ export function engravedXml(xml: string) {
         putLineEndsBehindTheirNotes(read, before);
         putDynamicsBeforeWords(measure);
         leaveTempoWordsBelow(measure);
+        putTempoMarksAbove(measure);
         pointStemsApart(measure, read.events);
         before = read;
       }

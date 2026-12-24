@@ -98,3 +98,9 @@ test('a tempo change below the staff keeps its place and style, one above stays 
   assert.equal(engraved(at('above', 'rit.')), at('above', 'rit.'));
   assert.equal(engraved(at('below', 'dolce')), at('below', 'dolce'));
 });
+
+test('a tempo mark without a placement stands above, whatever its word', () => {
+  const mark = (placement: string) => `<score-partwise><part-list/><part id="P1"><measure number="1"><direction${placement}><direction-type><words>Più mosso</words></direction-type><direction-type><metronome><beat-unit>eighth</beat-unit><per-minute>184</per-minute></metronome></direction-type></direction></measure></part></score-partwise>`;
+  assert.match(engravedXml(mark('')), /<direction placement="above">/);
+  assert.match(engravedXml(mark(' placement="below"')), /<direction placement="below">/);
+});

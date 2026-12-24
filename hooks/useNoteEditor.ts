@@ -3560,12 +3560,13 @@ export function useNoteEditor(
       partId: targetNote.corePartId,
     });
     const pitch = resolveDiatonicIntervalAbove(targetNote, interval, keyFifths, below);
-    insertNote(pitch.step, pitch.octave, {
-      alter: pitch.alter,
-      asChord: true,
-      insertAtCursor: true,
-    });
-  }, [coreDocument, insertNote, selectedNote]);
+    const cursor = selectedNoteRef.current ?? selectedNote;
+    insertNote(pitch.step, pitch.octave, { alter: pitch.alter, asChord: true, target: targetNote });
+    // As with Shift and a letter: the tone joins the note just entered, and the input goes on where it was.
+    if (noteInputModeRef.current && cursor && !selectedNotesPositionallyEqual(cursor, targetNote)) {
+      selectSingleNote(cursor, { visualOnly: false, text: null, measureNumber: cursor.measureNumber, staffIndex: cursor.staffIndex });
+    }
+  }, [coreDocument, insertNote, selectSingleNote, selectedNote]);
 
   const insertMidiChord = useCallback((inputPitches: MidiPitch[], inputOptions?: {
     duration?: NoteDuration;

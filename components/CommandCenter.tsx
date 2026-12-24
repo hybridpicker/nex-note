@@ -154,17 +154,18 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
     const visible = actions.filter((action) => (
       (!shortcutsOnly || action.shortcut) && matchesQuery(action, query)
     ));
-    // A command that begins with what was typed comes first, then one that contains it, and its group with it:
+    // The command of exactly that name comes first, then one that begins with it, then one that contains it, and its group with it:
     // Enter runs the first one.
     const wanted = normalize(query);
     const named = (action: CommandCenterAction) => Boolean(wanted) && normalize(action.title).startsWith(wanted) && !action.disabled;
     // What is found only under the name of another program comes last.
     const rank = (action: CommandCenterAction) => {
-      if (named(action)) return 0;
-      if (wanted && normalize(action.title).includes(wanted) && !action.disabled) return 1;
-      return matchesQuery(action, query, false) ? 2 : 3;
+      if (wanted && normalize(action.title) === wanted && !action.disabled) return 0;
+      if (named(action)) return 1;
+      if (wanted && normalize(action.title).includes(wanted) && !action.disabled) return 2;
+      return matchesQuery(action, query, false) ? 3 : 4;
     };
-    return keepGroupsContiguous([0, 1, 2, 3].flatMap((place) => visible.filter((action) => rank(action) === place)));
+    return keepGroupsContiguous([0, 1, 2, 3, 4].flatMap((place) => visible.filter((action) => rank(action) === place)));
   }, [actions, query, shortcutsOnly]);
 
   useLayoutEffect(() => {

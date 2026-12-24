@@ -6,6 +6,7 @@ import { act } from 'react-test-renderer';
 import { commandSynonyms, plainLetters, SYNONYM_IDS } from '../lib/command-synonyms.ts';
 import { INLINE_ENTRY_SHORTCUT_LABELS } from '../src/score-input/inline-entry.ts';
 import { scoreXml, TREBLE } from './support/entry-fixtures.ts';
+import { summarizeScore } from './support/score-summary.ts';
 import { keyEvent, mountEditor } from './support/entry-harness.ts';
 import {
   KEYBOARD_PRESETS,
@@ -237,4 +238,11 @@ test('the words of other programs belong to actions the Command Center has', () 
   assert.match(commandSynonyms('hairpin-crescendo'), /smart shape/);
   assert.equal(commandSynonyms('unknown'), '');
   assert.equal(plainLetters(' Clé Schlüssel '), 'cle schlussel');
+});
+
+test('WF24: after an interval the next letter goes on, as after Shift and a letter', () => {
+  const onsets = (script: string) => summarizeScore(typeNexNote(script)).flatMap((line) => / v1 @([\d.]+ \+?[A-G]\d)/.exec(line)?.[1] ?? []);
+  assert.deepEqual(onsets('N 6 g Alt+3 Alt+3 d Alt+5 e'), ['0 G4', '0 +B4', '0 +D5', '2 D4', '2 +A4', '0 E4']);
+  assert.deepEqual(onsets('N 5 g Alt+Shift+3 a'), ['0 G4', '0 +E4', '1 A4']);
+  assert.equal(typeNexNote('N 5 g Alt+3 Alt+3 c'), typeNexNote('N 5 g Shift+B Shift+D c'));
 });
