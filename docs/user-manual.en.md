@@ -70,7 +70,7 @@ The selected instrument order becomes the staff order in the score.
 | Note input toolbar | Durations, accidentals, articulations, voices, insert/overwrite, chord symbols, rests, copy/paste/delete. |
 | Edit palette | Selection, transposition, articulations, dynamics, ties/slurs, and barlines. |
 | Workspace panel | AI, Library, and Inspector tabs; can be collapsed. |
-| Footer controls | Navigator, Find/Go to, zoom, and score view mode. Two fingers on the touchpad, or `Cmd/Ctrl` and the wheel, zoom at the pointer. |
+| Footer controls | Navigator, Find/Go to, zoom, and score view mode. Two fingers on the touchpad, or `Cmd/Ctrl` and the wheel, zoom at the pointer. At 100 % the score has the size of the print, as in MuseScore. |
 
 ## Language and Help
 
@@ -290,7 +290,7 @@ MXL is the main round-trip format for MuseScore, Finale, Dorico, and Sibelius. D
 
 ## Layout and View
 
-The mode **Layout** shows the pages at a size that fits. On the left the **Navigator** shows a picture of every page; a click goes there. The toolbar shows or hides the margins and the breaks written in the score. On the right are paper, orientation, margins (the chain changes all four together), staff size, the distance between the staves in the whole score, and title, subtitle, composer and arranger.
+The mode **Layout** shows the pages at a size that fits. On the left the **Navigator** shows a picture of every page; a click goes there. The toolbar shows or hides the margins and the breaks written in the score. `Remove all breaks` (also in the Command Center) takes every line and page break out of the score, so that the bars fill the lines again; one undo brings them back. On the right are paper, orientation, margins (the chain changes all four together), staff size, the distance between the staves in the whole score, and title, subtitle, composer and arranger.
 
 Use zoom controls, view mode, Navigator, Find/Go to, AI layout cleanup, system/page breaks, staff spacing, and part layout presets (`Compact`, `Balanced`, `Roomy`, `Choir`) to prepare readable pages. Automatic horizontal layout reserves additional minimum width for long lyric syllables, chord symbols, and expression text, and reflows systems when those measures no longer fit safely. Vertical lyric spacing follows the number of stacked verses rather than the number of syllables, so long vocal passages stay compact while multi-verse text remains separated. A staff-spacing value applies from its measure onward until a later applicable value replaces it; a staff/part-specific value takes precedence over a global value at the same measure. The Measure Inspector also provides `Balanced`, `Relaxed`, and `Open` collision spacing. This policy applies from the selected measure onward on that staff; a later policy replaces it, and the roomier modes enforce additional vertical clearance.
 

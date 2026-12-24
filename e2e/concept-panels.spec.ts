@@ -42,6 +42,20 @@ test('a written break is marked only when breaks are shown', async ({ page }, te
   await expect(page.locator('[data-testid="written-break"][data-break="system"]')).toHaveCount(1);
 });
 
+test('"Remove all breaks" lets the bars fill the lines, and one undo brings the breaks back', async ({ page }, testInfo) => {
+  // As a score looks that an earlier version imported with a break for every line of the converter.
+  const session = await EntrySession.boot(page, testInfo, { xml: TWO_PAGES.replace(/(<measure number="(?!1")[^>]*>)/g, '$1<print new-system="yes"/>') });
+  const written = async () => ((await session.xml()).match(/new-system="yes"/g) ?? []).length;
+  const before = await written();
+  expect(before).toBeGreaterThan(4);
+  await mode(page, 'Layout');
+  await page.getByRole('button', { name: 'Remove all breaks' }).click();
+  await expect.poll(written).toBe(0);
+  await expect(page.getByRole('button', { name: 'Remove all breaks' })).toBeDisabled();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(written).toBe(before);
+});
+
 test('spacing and header of the layout panel change the page', async ({ page }, testInfo) => {
   const session = await EntrySession.boot(page, testInfo, { xml: DUO });
   await mode(page, 'Layout');

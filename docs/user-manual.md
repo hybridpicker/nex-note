@@ -64,7 +64,7 @@ Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
 | Edit Palette | Linke Werkzeugpalette fuer Auswahl, Transposition, Artikulationen, Dynamics, Ties/Slurs und Barlines. |
 | Workspace Panel | Rechter Bereich mit AI, Library und Inspector; kann eingeklappt werden. |
 | Modi | **Schreiben** zeigt die Paletten, **Layout** die Seiten mit Navigator und Seiteneinrichtung, **Wiedergabe** den Mixer. |
-| Footer Controls | Navigator, Find/Go to, Zoom und View Mode. Zwei Finger auf dem Touchpad oder `Cmd/Ctrl` und das Mausrad zoomen am Mauszeiger. |
+| Footer Controls | Navigator, Find/Go to, Zoom und View Mode. Zwei Finger auf dem Touchpad oder `Cmd/Ctrl` und das Mausrad zoomen am Mauszeiger. Bei 100 % hat die Partitur die Groesse des Drucks, wie in MuseScore. |
 
 ## Sprache und Hilfe
 
@@ -370,7 +370,7 @@ MXL ist der wichtigste Rueckweg nach MuseScore, Finale, Dorico oder Sibelius. Fu
 
 ## Layout und Ansicht
 
-Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur.
+Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. `Alle Umbrüche entfernen` (auch im Command Center) nimmt alle Zeilen- und Seitenumbrueche aus der Partitur, sodass die Takte die Zeilen wieder fuellen; ein Undo holt sie zurueck. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur.
 
 | Funktion | Beschreibung |
 | --- | --- |

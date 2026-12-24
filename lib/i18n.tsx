@@ -43,6 +43,9 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'layout.removeBreaks': 'Remove all breaks',
+  'layout.removeBreaks.description': 'Takes every line and page break out of the score, so that the bars fill the lines. One undo brings them back.',
+  'layout.removeBreaks.none': 'The score has no breaks of its own',
   'chat.errorOllamaKey': 'ollama.com rejects the stored key. Enter a valid key under Settings › AI assistant, or remove it: Nex Note then uses Ollama on this computer. Transposing the whole score works without AI.',
   'chat.errorOllamaEnvKey': 'ollama.com rejects the key in the environment variable OLLAMA_API_KEY. Enter a valid key under Settings › AI assistant, or start Nex Note without the variable: it then uses Ollama on this computer. Transposing the whole score works without AI.',
   'start.keyRejected': 'Key rejected',
@@ -1209,6 +1212,9 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'layout.removeBreaks': 'Alle Umbrüche entfernen',
+  'layout.removeBreaks.description': 'Nimmt alle Zeilen- und Seitenumbrüche aus der Partitur, sodass die Takte die Zeilen füllen. Ein Undo holt sie zurück.',
+  'layout.removeBreaks.none': 'Die Partitur hat keine eigenen Umbrüche',
   'chat.errorOllamaKey': 'ollama.com lehnt den hinterlegten Schlüssel ab. Trage unter Einstellungen › KI-Assistent einen gültigen ein oder entferne ihn: Dann nutzt Nex Note das Ollama auf diesem Computer. Die ganze Partitur transponieren geht auch ohne KI.',
   'chat.errorOllamaEnvKey': 'ollama.com lehnt den Schlüssel aus der Umgebungsvariable OLLAMA_API_KEY ab. Trage unter Einstellungen › KI-Assistent einen gültigen ein oder starte Nex Note ohne die Variable: Dann nutzt es das Ollama auf diesem Computer. Die ganze Partitur transponieren geht auch ohne KI.',
   'start.keyRejected': 'Schlüssel abgelehnt',
@@ -2359,6 +2365,9 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'layout.removeBreaks': 'Supprimer tous les sauts',
+  'layout.removeBreaks.description': 'Retire tous les sauts de ligne et de page de la partition : les mesures remplissent les lignes. Une annulation les rétablit.',
+  'layout.removeBreaks.none': 'La partition ne contient aucun saut',
   'chat.errorOllamaKey': 'ollama.com refuse la clé enregistrée. Saisissez une clé valide dans Réglages › Assistant IA ou supprimez-la : Nex Note utilise alors Ollama sur cet ordinateur. Transposer toute la partition fonctionne sans IA.',
   'chat.errorOllamaEnvKey': 'ollama.com refuse la clé de la variable d\'environnement OLLAMA_API_KEY. Saisissez une clé valide dans Réglages › Assistant IA ou lancez Nex Note sans la variable : il utilise alors Ollama sur cet ordinateur. Transposer toute la partition fonctionne sans IA.',
   'start.keyRejected': 'Clé refusée',
@@ -3509,6 +3518,9 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'layout.removeBreaks': 'Quitar todos los saltos',
+  'layout.removeBreaks.description': 'Quita todos los saltos de línea y de página de la partitura: los compases llenan las líneas. Un solo deshacer los recupera.',
+  'layout.removeBreaks.none': 'La partitura no tiene saltos propios',
   'chat.errorOllamaKey': 'ollama.com rechaza la clave guardada. Introduce una válida en Ajustes › Asistente de IA o quítala: Nex Note usará entonces Ollama en este ordenador. Transponer toda la partitura funciona sin IA.',
   'chat.errorOllamaEnvKey': 'ollama.com rechaza la clave de la variable de entorno OLLAMA_API_KEY. Introduce una válida en Ajustes › Asistente de IA o inicia Nex Note sin la variable: usará entonces Ollama en este ordenador. Transponer toda la partitura funciona sin IA.',
   'start.keyRejected': 'Clave rechazada',
@@ -4659,6 +4671,9 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'layout.removeBreaks': '移除所有换行和换页',
+  'layout.removeBreaks.description': '移除乐谱中的所有换行和换页，让小节填满每一行。撤销一次即可恢复。',
+  'layout.removeBreaks.none': '乐谱中没有自设的换行或换页',
   'chat.errorOllamaKey': 'ollama.com 拒绝了已保存的密钥。请在“设置 › AI 助手”中输入有效密钥，或将其删除：Nex Note 随后会使用本机的 Ollama。移调整份乐谱无需 AI。',
   'chat.errorOllamaEnvKey': 'ollama.com 拒绝了环境变量 OLLAMA_API_KEY 中的密钥。请在“设置 › AI 助手”中输入有效密钥，或在不设置该变量的情况下启动 Nex Note：随后会使用本机的 Ollama。移调整份乐谱无需 AI。',
   'start.keyRejected': '密钥被拒绝',

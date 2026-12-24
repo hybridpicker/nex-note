@@ -75,6 +75,7 @@ import type { PlaybackSampleBank } from '@/lib/playback-sample-bank';
 import { AdvancedNoteInput } from '@/components/AdvancedNoteInput';
 import WorkspaceModeSwitch, { type WorkspaceMode } from '@/components/WorkspaceModeSwitch';
 import type { PageSetup } from '@/src/layout/page-setup';
+import { removeBreaks, writtenBreaksOf } from '@/src/layout/written-breaks';
 import SparkleIcon from '@/components/SparkleIcon';
 import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
 import type { MixerState } from '@/lib/playback-mixer';
@@ -4092,6 +4093,11 @@ export default function Home({ searchParams }: HomeProps) {
     return true;
   }, [selectedNote, setHarmonyAtSelection]);
 
+  const writtenBreaks = useMemo(() => writtenBreaksOf(coreDocument), [coreDocument]);
+  const handleRemoveBreaks = useCallback(() => {
+    handleApplyCommands(removeBreaks(writtenBreaks), t('layout.removeBreaks'));
+  }, [handleApplyCommands, t, writtenBreaks]);
+
   const commandCenterActions = useMemo<CommandCenterAction[]>(() => {
     const hasScore = Boolean(xml);
     const activeViewMode = session.viewMode ?? 'continuous-vertical';
@@ -4277,6 +4283,16 @@ export default function Home({ searchParams }: HomeProps) {
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
         onRun: () => dispatchScoreViewCommand('focus-find'),
+      },
+      {
+        id: 'remove-breaks',
+        title: t('layout.removeBreaks'),
+        description: t('layout.removeBreaks.description'),
+        group: viewGroup,
+        keywords: ['line breaks', 'system breaks', 'page breaks', 'layout', 'reflow', 'one bar per line'],
+        disabled: !hasScore || writtenBreaks.length === 0,
+        disabledReason: !hasScore ? scoreRequired : t('layout.removeBreaks.none'),
+        onRun: handleRemoveBreaks,
       },
       {
         id: 'zoom-in',
@@ -4992,6 +5008,8 @@ export default function Home({ searchParams }: HomeProps) {
   }, [
     printView,
     toggleInspectorPanel,
+    handleRemoveBreaks,
+    writtenBreaks,
     canRedo,
     canUndo,
     activePlaybackNote,
@@ -5592,6 +5610,9 @@ export default function Home({ searchParams }: HomeProps) {
       <label className="ml-3 flex shrink-0 cursor-pointer items-center gap-2.5 px-2 text-sm text-nex-ink">
         <input type="checkbox" className="nex-checkbox" checked={showBreaks} onChange={(event) => setShowBreaks(event.target.checked)} />{t('layout.showBreaks')}
       </label>
+      <button type="button" className="nex-toolbar-field ml-3" title={t('layout.removeBreaks.description')} disabled={writtenBreaks.length === 0} onClick={handleRemoveBreaks}>
+        {t('layout.removeBreaks')}
+      </button>
     </>
   );
   const printButton = (

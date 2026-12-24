@@ -47,7 +47,7 @@ L'ordre des instruments devient l'ordre des portees.
 ## Modes, panneaux et reglages
 
 - **Ecran d'accueil**: nouvelle partition, ouverture de fichiers (aussi par glisser-deposer), et la bibliotheque avec les partitions recentes, toutes les partitions, les favoris (etoile), les modeles et la corbeille.
-- **Ecrire** montre les palettes. **Mise en page** montre les pages, a gauche le navigateur avec une image de chaque page, a droite papier, orientation, marges, taille des portees, espacement des portees et en-tete. La barre d'outils affiche ou masque les marges et les sauts.
+- **Ecrire** montre les palettes. **Mise en page** montre les pages, a gauche le navigateur avec une image de chaque page, a droite papier, orientation, marges, taille des portees, espacement des portees et en-tete. La barre d'outils affiche ou masque les marges et les sauts. `Supprimer tous les sauts` retire tous les sauts de ligne et de page ; une annulation les retablit. A 100 %, la partition a la taille de l'impression, comme dans MuseScore.
 - **Lecture** montre la table de mixage: muet, solo et volume en dB par partie, un indicateur de niveau et le volume general. Le bouton de boucle repete les mesures selectionnees, ou toute la partition.
 - **Exporter** reunit impression et PDF, MusicXML, ABC, pack de travail et sauvegarde. L'application de bureau ecrit le PDF elle-meme; dans le navigateur et sur l'iPad, la boite d'impression l'enregistre.
 - La **roue dentee** ouvre les reglages: general (langue, clavier), saisie des notes, lecture, raccourcis et assistant IA (connexion, fournisseur, cles, modeles). Une modification s'applique aussitot.

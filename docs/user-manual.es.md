@@ -45,7 +45,7 @@ El orden de instrumentos seleccionado define el orden de pentagramas.
 ## Modos, paneles y ajustes
 
 - **Pantalla de inicio**: partitura nueva, abrir archivos (tambien arrastrandolos) y la biblioteca con las partituras recientes, todas las partituras, los favoritos (estrella), las plantillas y la papelera.
-- **Escribir** muestra las paletas. **Diseno** muestra las paginas, a la izquierda el navegador con una imagen de cada pagina y a la derecha papel, orientacion, margenes, tamano de los pentagramas, distancia entre ellos y encabezado. La barra muestra u oculta los margenes y los saltos.
+- **Escribir** muestra las paletas. **Diseno** muestra las paginas, a la izquierda el navegador con una imagen de cada pagina y a la derecha papel, orientacion, margenes, tamano de los pentagramas, distancia entre ellos y encabezado. La barra muestra u oculta los margenes y los saltos. `Quitar todos los saltos` quita todos los saltos de linea y de pagina; un solo deshacer los recupera. Al 100 % la partitura tiene el tamano de la impresion, como en MuseScore.
 - **Reproduccion** muestra el mezclador: silencio, solo y volumen en dB por parte, un medidor de nivel y el volumen general. El boton de bucle repite los compases seleccionados, o toda la partitura.
 - **Exportar** reune impresion y PDF, MusicXML, ABC, paquete de practica y guardado. La app de escritorio escribe el PDF ella misma; en el navegador y en el iPad lo guarda el dialogo de impresion.
 - La **rueda dentada** abre los ajustes: general (idioma, teclado), entrada de notas, reproduccion, atajos y asistente de IA (conexion, proveedor, claves, modelos). Un cambio se aplica al momento.
