@@ -247,8 +247,9 @@ export function lyricSyllabic(previousContinues: boolean, continues: boolean): '
 /**
  * The key that opens the popover. MuseScore's own keys where it has them (`shortcuts.xml`: lyrics
  * Ctrl+L, chord symbol Ctrl+K, staff text Ctrl+T, system text Ctrl+Shift+T, expression Ctrl+E,
- * rehearsal mark Ctrl+M, tempo Alt+Shift+T). MuseScore reaches key, time signature, clef, repeats and
- * lines through the palette search; here they follow the tempo key: Alt+Shift+letter. Dynamics also:
+ * rehearsal mark Ctrl+M, tempo Alt+Shift+T). MuseScore has Shift+K and Shift+T for key and
+ * time signature, and reaches clef, repeats and lines through the palette search; here all of them also
+ * follow the tempo key: Alt+Shift+letter. Dynamics also:
  * MuseScore's Ctrl+D stays Duplicate in Nex Note (docs/keyboard-shortcuts.md, "Dynamics from the
  * keyboard"). Staff and system text have a second key there, because Chrome on Linux keeps Ctrl+T for a
  * new tab and the page never sees it.
@@ -263,6 +264,8 @@ export function resolveInlineEntryShortcut(
     return ({ L: 'lyrics', K: 'chord', T: 'staffText', E: 'expression', M: 'rehearsal' } as const)[letter as 'L'] ?? null;
   }
   if (meta && !event.altKey && event.shiftKey) return letter === 'T' ? 'systemText' : null;
+  // MuseScore 4 opens its palettes of keys and time signatures with these.
+  if (!meta && !event.altKey && event.shiftKey) return ({ K: 'key', T: 'time' } as const)[letter as 'K'] ?? null;
   if (!meta && event.altKey && event.shiftKey) {
     return ({ T: 'tempo', D: 'dynamic', K: 'key', M: 'time', C: 'clef', R: 'repeat', O: 'line', X: 'staffText', S: 'systemText' } as const)[letter as 'T'] ?? null;
   }

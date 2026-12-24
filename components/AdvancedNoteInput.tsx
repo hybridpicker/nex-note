@@ -1,4 +1,5 @@
 'use client';
+import { useI18n } from '@/lib/i18n';
 import { useState } from 'react';
 import type { useMidiRecording } from '@/hooks/useMidiRecording';
 import type { SelectedNote } from '@/hooks/useNoteEditor';
@@ -16,6 +17,7 @@ interface Props {
   midi: { enabled: boolean; status: string; toggle: () => void; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
 }
 export function AdvancedNoteInput({ xml, document, selected, selection, apply, midi, recording }: Props) {
+  const { t: text } = useI18n();
   const [actual, setActual] = useState(3);
   const [normal, setNormal] = useState(2);
   const [unitPitch, setUnitPitch] = useState('C');
@@ -56,7 +58,7 @@ export function AdvancedNoteInput({ xml, document, selected, selection, apply, m
   };
   const control = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800';
   return <details className="nex-advanced-input border-b border-nex-border bg-white px-3 py-1.5 text-xs" data-testid="advanced-note-input">
-    <summary className="nex-advanced-input-summary"><svg className="nex-advanced-input-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden><path d="M4 2.5 7.5 6 4 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>Rhythm, tuplets and MIDI</summary>
+    <summary className="nex-advanced-input-summary"><svg className="nex-advanced-input-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden><path d="M4 2.5 7.5 6 4 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>{text('noteInput.advanced')}</summary>
     <div className="flex flex-wrap items-start gap-5 py-3">
       <fieldset disabled={!selected} className="space-y-2 disabled:opacity-50">
         <legend className="font-semibold">Bounded rhythm edit</legend>

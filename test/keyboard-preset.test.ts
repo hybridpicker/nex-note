@@ -246,3 +246,8 @@ test('WF24: after an interval the next letter goes on, as after Shift and a lett
   assert.deepEqual(onsets('N 5 g Alt+Shift+3 a'), ['0 G4', '0 +E4', '1 A4']);
   assert.equal(typeNexNote('N 5 g Alt+3 Alt+3 c'), typeNexNote('N 5 g Shift+B Shift+D c'));
 });
+
+test('SW1: H is the German name of B', () => {
+  assert.equal(typeNexNote('N 5 a h Shift+D 4 h'), typeNexNote('N 5 a b Shift+D 4 b'));
+  assert.notEqual(typeNexNote('N 5 a h'), typeNexNote('N 5 a'));
+});

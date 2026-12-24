@@ -116,9 +116,9 @@ function FermataIcon() {
 }
 
 const ARTICULATIONS_QUICK: { kind: ArticulationKind; icon: React.ReactNode; title: string }[] = [
-  { kind: 'strong-accent', icon: <MarcatoIcon />,  title: 'Marcato (Shift+6)' },
-  { kind: 'accent',        icon: <AccentIcon />,   title: 'Accent (Shift+.)' },
-  { kind: 'tenuto',        icon: <TenutoIcon />,   title: 'Tenuto (Shift+-)' },
+  { kind: 'strong-accent', icon: <MarcatoIcon />,  title: 'Marcato (Shift+O)' },
+  { kind: 'accent',        icon: <AccentIcon />,   title: 'Accent (Shift+V)' },
+  { kind: 'tenuto',        icon: <TenutoIcon />,   title: 'Tenuto (Shift+N)' },
   { kind: 'staccato',      icon: <StaccatoIcon />, title: 'Staccato (Shift+S)' },
   { kind: 'staccatissimo', icon: <StaccatissimoIcon />, title: 'Staccatissimo' },
   { kind: 'fermata',       icon: <FermataIcon />, title: 'Fermata' },

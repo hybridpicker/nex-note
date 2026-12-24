@@ -737,6 +737,9 @@ summary:focus-visible,
   transform: scale(0.97);
 }
 
+/* A pressed button of the status bar: the bar's own background would cover the brand colour. */
+.nex-bar-button.nex-brand-active { background: linear-gradient(135deg, #4f46ff 0%, #7c3aed 100%); color: #ffffff; }
+
 .nex-brand-active:active {
   transform: scale(0.97);
   filter: brightness(0.94);

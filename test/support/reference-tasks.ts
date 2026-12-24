@@ -354,7 +354,7 @@ const R4: ReferenceTask = {
     // The phrase, once, in the flute.
     ...keys('n 5 c d e f 6 g e 5 a g f e 7 d n'),
     // Select its four bars and copy.
-    'Cmd+Home', ...times(3, 'Cmd+Shift+ArrowRight'), 'Cmd+C',
+    'Cmd+Home', ...times(4, 'Cmd+Shift+ArrowRight'), 'Cmd+C',
     // Clarinet: same bars, an octave lower.
     'Cmd+Home', 'Alt+ArrowDown', 'Cmd+V', 'Cmd+ArrowDown',
     // Horn: enters at bar 5, an octave lower.
@@ -364,7 +364,7 @@ const R4: ReferenceTask = {
   ],
   musescore: [
     ...keys('N 5 C D E F 6 G E 5 A G F E 7 D Escape'),
-    'Cmd+Home', ...times(3, 'Cmd+Shift+ArrowRight'), 'Cmd+C',
+    'Cmd+Home', ...times(4, 'Cmd+Shift+ArrowRight'), 'Cmd+C',
     'Cmd+Home', 'Alt+ArrowDown', 'Cmd+V', 'Cmd+ArrowDown',
     'Alt+ArrowDown', 'Cmd+ArrowRight', 'Cmd+V', 'Cmd+ArrowDown',
     'Cmd+Home', ...times(3, 'Alt+ArrowDown'), 'Cmd+V', 'Cmd+ArrowDown', 'Cmd+ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowDown',

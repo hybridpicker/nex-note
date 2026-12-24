@@ -7,6 +7,7 @@ import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
 import { applyEngravingRules, applyPageSetup, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
 import { DEFAULT_PAGE_SETUP, pageWidthInUnits } from '@/src/layout/page-setup';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
@@ -1583,10 +1584,10 @@ function getPitchedStaffEntriesAcrossScore(
     ));
 }
 
-const VIEW_LABELS: Record<ScoreViewMode, string> = {
-  page: 'Page view',
-  'continuous-vertical': 'Continuous view (vertical)',
-  'continuous-horizontal': 'Continuous view (horizontal)',
+const VIEW_LABELS: Record<ScoreViewMode, TranslationKey> = {
+  page: 'statusBar.page',
+  'continuous-vertical': 'statusBar.vertical',
+  'continuous-horizontal': 'statusBar.horizontal',
 };
 
 type ScoreViewCommandAction =
@@ -11925,6 +11926,7 @@ export default function ScoreEditor({
   semanticGridReady = true,
   onOsmdReady,
 }: Props) {
+  const { t: text } = useI18n();
   const viewportRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17180,7 +17182,7 @@ export default function ScoreEditor({
                   setFindStatus(null);
                 }
               }}
-              placeholder="Measure, p2, r1, A"
+              placeholder={text('statusBar.findHint')}
               className="w-52 rounded-md border border-nex-border px-2 py-1 text-sm text-slate-700 outline-none focus:border-nex-accent"
             />
             <button
@@ -17806,24 +17808,24 @@ export default function ScoreEditor({
               className={`nex-bar-button ${navigatorVisible ? 'nex-brand-active' : ''}`}
               onClick={() => setNavigatorVisible((current) => !current)}
               aria-pressed={navigatorVisible}
-              title="Navigator"
+              title={text('statusBar.navigator')}
             >
-              Navigator
+              {text('statusBar.navigator')}
             </button>
             <button
               type="button"
               className={`nex-bar-button ${findVisible ? 'nex-brand-active' : ''}`}
               onClick={() => setFindVisible((current) => !current)}
               aria-pressed={findVisible}
-              title={`Find/Go to (${formatShortcutHint('Cmd/Ctrl+F')})`}
+              title={`${text('statusBar.find')} (${formatShortcutHint('Cmd/Ctrl+F')})`}
             >
-              Find/Go to
+              {text('statusBar.find')}
             </button>
           </div>
 
           <div className="nex-zoom-group shrink-0" role="group" aria-label="Zoom">
-            <button type="button" className="nex-zoom-segment" aria-label="Zoom out" title="Zoom out" onClick={() => adjustZoom(-ZOOM_STEP)}>{'\u2212'}</button>
-            <button type="button" className="nex-zoom-segment nex-zoom-reset" aria-label="Reset zoom to 100%" title="Reset zoom to 100%" onClick={() => setZoom(100)}>{'\u21BA'}</button>
+            <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomOut')} title={text('statusBar.zoomOut')} onClick={() => adjustZoom(-ZOOM_STEP)}>{'\u2212'}</button>
+            <button type="button" className="nex-zoom-segment nex-zoom-reset" aria-label={text('statusBar.zoomReset')} title={text('statusBar.zoomReset')} onClick={() => setZoom(100)}>{'\u21BA'}</button>
             <span className="nex-zoom-value">
               <input
                 type="number"
@@ -17836,7 +17838,7 @@ export default function ScoreEditor({
               />
               <span aria-hidden className="nex-zoom-unit">%</span>
             </span>
-            <button type="button" className="nex-zoom-segment" aria-label="Zoom in" title="Zoom in" onClick={() => adjustZoom(ZOOM_STEP)}>+</button>
+            <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomIn')} title={text('statusBar.zoomIn')} onClick={() => adjustZoom(ZOOM_STEP)}>+</button>
             <select
               aria-label="Zoom preset"
               title="Zoom preset"
@@ -17869,20 +17871,20 @@ export default function ScoreEditor({
                 title={concertPitch.title}
                 onClick={concertPitch.onToggle}
                 data-testid="concert-pitch-toggle"
-                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? '!bg-nex-accent/10 !text-nex-accent ring-1 ring-inset ring-nex-accent' : ''}`}
+                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? 'nex-brand-active' : ''}`}
               >
                 {concertPitch.label}
               </button>
             )}
-            <span className="nex-view-label font-medium text-slate-600">View</span>
+            <span className="nex-view-label font-medium text-slate-600">{text('statusBar.view')}</span>
             <select
-              aria-label="Score view mode"
+              aria-label={text('statusBar.viewMode')}
               className="nex-select nex-view-select min-w-0"
               value={viewMode}
               onChange={(event) => setViewMode(event.target.value as ScoreViewMode)}
             >
               {Object.entries(VIEW_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
+                <option key={value} value={value}>{text(label)}</option>
               ))}
             </select>
           </div>

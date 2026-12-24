@@ -120,4 +120,7 @@ test('K4 to K6: the keys that open the popover', () => {
   assert.equal(key('', 'L'), null);
   assert.equal(key('Cmd+Shift', 'K'), null);
   assert.equal(key('Alt', 'K'), null);
+  assert.equal(key('Shift', 'K'), 'key', 'MuseScore 4: Shift+K');
+  assert.equal(key('Shift', 'T'), 'time', 'MuseScore 4: Shift+T');
+  assert.equal(key('Shift', 'A'), null, 'Shift and a pitch letter add a chord tone');
 });

@@ -742,6 +742,31 @@ function findMeasureBoundary(document: ScoreDocumentModel | null | undefined, cu
   return firstInCurrent >= 0 ? ordered[firstInCurrent] : null;
 }
 
+/**
+ * Where a range goes by bars, as in MuseScore (`Score::nextMeasure` with selectBehavior, `Score::prevMeasure`):
+ * first to the last event of this bar, then to the last one of the next; back to the last event of the bar
+ * before while the range shrinks, else to the first of this bar and of the bars before.
+ */
+function findBarExtension(document: ScoreDocumentModel | null | undefined, anchor: SelectedNote, focus: SelectedNote, direction: 'prev' | 'next'): SelectedNote | null {
+  const lane = getSelectionLaneOrder(document, focus);
+  const at = findSelectionIndex(lane, focus);
+  const from = findSelectionIndex(lane, anchor);
+  if (at < 0 || from < 0) return findMeasureBoundary(document, focus, direction);
+  const firstOf = (bar: number) => lane.find((entry) => entry.measureNumber === bar);
+  const lastOf = (bar: number) => lane.filter((entry) => entry.measureNumber === bar).at(-1);
+  const bar = focus.measureNumber;
+  const first = lane.findIndex((entry) => entry.measureNumber === bar);
+  const isLast = lane[at + 1]?.measureNumber !== bar;
+  if (direction === 'next') {
+    if (at < from) return firstOf(bar + 1) ?? null;
+    if (!isLast) return lastOf(bar)!;
+    return (at === from ? firstOf(bar + 1) : lastOf(bar + 1)) ?? findStaffFallback(document, focus, 'next', true);
+  }
+  if (at > from && from <= first) return lastOf(bar - 1) ?? firstOf(bar)!;
+  if (at !== first) return lane[first]!;
+  return firstOf(bar - 1) ?? findStaffFallback(document, focus, 'prev', true);
+}
+
 function findVerticalSelection(document: ScoreDocumentModel | null | undefined, current: SelectedNote, direction: 'up' | 'down'): SelectedNote | null {
   // MuseScore `up-chord` / `down-chord`: the note above or below in a chord, then the next voice, the
   // next staff and the next part (K16: the keys stopped at the border of a part). A staff that has
@@ -5039,7 +5064,7 @@ export function useNoteEditor(
 
   // Extend or shrink the selection by one note in the given direction.
   // The anchor (lastSelectedRef) stays fixed; selectedNote acts as the moving focus.
-  const extendSelection = useCallback((direction: 'prev' | 'next', unit: 'note' | 'bar' = 'note') => {
+  const extendSelection = useCallback((direction: 'prev' | 'next', unit: 'note' | 'bar' | 'score' = 'note') => {
     // MuseScore: during note input the note just entered is the selection, so a range grows
     // from it (after "c d e", two Shift+Left select C to E), not from the cursor slot.
     const entered = resolveEditTargets().note;
@@ -5053,9 +5078,8 @@ export function useNoteEditor(
       return;
     }
     const focus = startsFromEntered && entered ? entered : (selectedNote ?? anchor);
-    // By bar (K15, MuseScore `select-next-measure`): to the first event of the next bar, or back to
-    // the first event of this bar and then of the bar before.
-    const adjacent = unit === 'bar' ? findMeasureBoundary(coreDocument, focus, direction) : findAdjacentSelection(coreDocument, focus, direction);
+    const adjacent = unit === 'score' ? (getSelectionLaneOrder(coreDocument, focus).at(direction === 'next' ? -1 : 0) ?? null)
+      : unit === 'bar' ? findBarExtension(coreDocument, anchor, focus, direction) : findAdjacentSelection(coreDocument, focus, direction);
     if (!adjacent) return;
     dbg.editor(`extendSelection ${direction} anchor=m.${anchor.measureNumber}/ts=${anchor.timestampNum} focus=m.${focus.measureNumber}/ts=${focus.timestampNum} → m.${adjacent.measureNumber}/ts=${adjacent.timestampNum}`);
     const rangeNotes = resolveRangeSelection(coreDocument, anchor, adjacent);
@@ -5526,8 +5550,10 @@ export function useNoteEditor(
       return;
     }
 
-    const key = e.key.toUpperCase();
     const metaKey = e.metaKey || e.ctrlKey;
+    // H is the German name of B (MuseScore `note-b`: B, H); the keyboard piano reads the key itself.
+    const typedKey = e.key.toUpperCase();
+    const key = typedKey === 'H' && !metaKey && !e.altKey ? 'B' : typedKey;
     const keyboardLayout = getActiveKeyboardLayoutContext();
     // Selection commands in note input act on the note just entered; the cursor stays put.
     const keepingInputCursor = (action: () => void) => {
@@ -6028,6 +6054,7 @@ export function useNoteEditor(
     if (e.key === 'ArrowUp' && e.altKey) { e.preventDefault(); navigateVertical('up'); return; }
     if (e.key === 'ArrowDown' && e.altKey) { e.preventDefault(); navigateVertical('down'); return; }
 
+    if (metaKey && e.shiftKey && (e.key === 'Home' || e.key === 'End')) { e.preventDefault(); extendSelection(e.key === 'End' ? 'next' : 'prev', 'score'); return; }
     if (metaKey && e.key === 'Home') { e.preventDefault(); navigateToScoreBoundary('start'); return; }
     if (metaKey && e.key === 'End') { e.preventDefault(); navigateToScoreBoundary('end'); return; }
 

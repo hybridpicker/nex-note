@@ -323,17 +323,32 @@ test('F53: a phrase copied to a transposing part keeps its sounding pitch', () =
   app.unmount();
 });
 
-test('K15: Cmd+Shift+Right extends the selection to the first note of the next bar, Cmd+Shift+Left takes it back', () => {
-  // MuseScore `select-next-measure` / `select-prev-measure` (Ctrl+Shift+Right / Left).
-  const app = mountApp(scoreXml({ beats: 4, beatType: 4, measures: 3, parts: [{ ...TREBLE, content: { '1:1': quarters('CDEF'), '2:1': quarters('GABC'), '3:1': quarters('DEFG') } }] }));
+test('K15: Cmd+Shift+Right extends the selection to the end of the bar and then bar by bar, Cmd+Shift+Left takes it back', () => {
+  // MuseScore `select-next-measure` / `select-prev-measure` (Ctrl+Shift+Right / Left), `Score::nextMeasure` in 4.6.0.
+  const mount = () => mountApp(scoreXml({ beats: 4, beatType: 4, measures: 3, parts: [{ ...TREBLE, content: { '1:1': quarters('CDEF'), '2:1': quarters('GABC'), '3:1': quarters('DEFG') } }] }));
+  let app = mount();
+  const chosen = () => [app.editor.selectedNotes.length, app.editor.selectedNote?.measureNumber];
   select(app, 0);
   app.press('Cmd+Shift+ArrowRight');
-  assert.equal(app.editor.selectedNotes.length, 5, 'bar 1 and the first note of bar 2');
-  assert.equal(app.editor.selectedNote?.measureNumber, 2);
+  assert.deepEqual(chosen(), [4, 1], 'bar 1');
   app.press('Cmd+Shift+ArrowRight');
-  assert.equal(app.editor.selectedNotes.length, 9);
+  assert.deepEqual(chosen(), [8, 2]);
+  app.press('Cmd+Shift+ArrowRight');
+  assert.deepEqual(chosen(), [12, 3]);
   app.press('Cmd+Shift+ArrowLeft');
-  assert.equal(app.editor.selectedNotes.length, 5);
+  assert.deepEqual(chosen(), [8, 2]);
+  app.unmount();
+  app = mount();
+  app.click(selectableNotes(app.xml).filter((note) => !note.isRest)[6]!);
+  app.press('Cmd+Shift+ArrowLeft');
+  assert.deepEqual(chosen(), [3, 2], 'back to the beginning of the bar');
+  app.press('Cmd+Shift+ArrowLeft');
+  assert.deepEqual(chosen(), [7, 1]);
+  app.unmount();
+  app = mount();
+  select(app, 3);
+  app.press('Cmd+Shift+ArrowRight');
+  assert.deepEqual(chosen(), [2, 2], 'from the last note of a bar on into the next');
   app.unmount();
 });
 

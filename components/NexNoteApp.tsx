@@ -3608,6 +3608,29 @@ export default function Home({ searchParams }: HomeProps) {
     });
     return result;
   }, [applyCommands, coreDocument, currentSelectionAnchor, viewedPartId]);
+  // MuseScore's keys: Enter begins a new system after the selected bar, Cmd/Ctrl+Enter a new page, and again
+  // the same key takes the break away.
+  useEffect(() => {
+    const onEnter = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.repeat || event.altKey || event.shiftKey || event.defaultPrevented) return;
+      if (!coreDocument || !selectedNote || noteInputMode || printView) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.('a, button, input, select, textarea, summary, [contenteditable="true"], [role="dialog"], [role="menu"], [role="option"], [data-testid="inline-entry-popover"]')) return;
+      const page = event.metaKey || event.ctrlKey;
+      const after = Math.max(selectedNote.measureNumber, ...selectedNotes.map((note) => note.measureNumber)) + 1;
+      const bar = coreDocument.score.parts[0]?.staves[0]?.measures.find((measure) => measure.measureNumber === after);
+      if (!bar) return;
+      event.preventDefault();
+      const layout = viewedPartId ? coreDocument.partLayouts?.[viewedPartId] : undefined;
+      const there = viewedPartId
+        ? Boolean((page ? layout?.pageBreaks : layout?.systemBreaks)?.includes(after))
+        : Boolean(page ? bar.print?.newPage : bar.print?.newSystem);
+      handleApplyCommands([{ type: page ? 'setPageBreak' : 'setSystemBreak', measureNumber: after, value: !there }], t(page ? 'command.structure.pageBreak.title' : 'command.structure.systemBreak.title'));
+    };
+    window.addEventListener('keydown', onEnter);
+    return () => window.removeEventListener('keydown', onEnter);
+  }, [coreDocument, handleApplyCommands, noteInputMode, printView, selectedNote, selectedNotes, t, viewedPartId]);
+
   const transposes = Boolean(coreDocument?.score.parts.some((part) => part.chromaticTranspose || part.playerPart));
   const toggleConcertPitch = useCallback(() => {
     const enabled = !coreDocument?.concertPitch;

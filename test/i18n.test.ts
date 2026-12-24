@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -313,4 +314,12 @@ test('ghost note screen-reader detail is translated in every locale and names pi
     assert.doesNotMatch(value, /missing/);
     for (const part of ['C♯4', '61', '2', '1', '7']) assert.ok(value.includes(part), `${locale}: ${part}`);
   }
+});
+
+test('every language has every text of the table', () => {
+  const source = readFileSync(new URL('../lib/i18n.tsx', import.meta.url), 'utf8');
+  const starts = ['en', 'de', 'fr', 'es', 'zh'].map((locale) => ({ locale, at: source.search(new RegExp(`const ${locale}\\b`)) })).sort((a, b) => a.at - b.at);
+  const keys = new Map(starts.map(({ locale, at }, index) => [locale, new Set([...source.slice(at, starts[index + 1]?.at).matchAll(/^ {2}'([\w.-]+)':/gm)].map((match) => match[1]!))]));
+  assert.ok(keys.get('en')!.size > 700);
+  for (const [locale, own] of keys) assert.deepEqual([...keys.get('en')!].filter((key) => !own.has(key)), [], locale);
 });

@@ -3563,6 +3563,28 @@ function rewriteTimedDirectionsFromAbsoluteTimeline(
   });
 }
 
+/**
+ * Longer bars need fewer of them for the same music. What is left over at the end, empty in every staff, goes;
+ * the barline of the last bar stays the last one.
+ */
+function dropBarsPastTheOldEnd(document: ScoreDocumentModel, snapshots: TimeSignatureRebarSnapshot[]) {
+  const staves = document.score.parts.flatMap((part) => part.staves);
+  const keep = Math.max(...snapshots.map((snapshot) => {
+    const staff = findPartStaff(document, snapshot.partId, snapshot.staffIndex)?.staff;
+    return staff ? buildStaffTimeline(staff).filter((entry) => entry.startOffset < snapshot.minimumDurationDivisions).length : 0;
+  }));
+  const isEmpty = (measure: MeasureNode | undefined) => Boolean(measure)
+    && measure!.directions.length === 0 && measure!.attributes.every((attribute) => !attribute.time && attribute.keyFifths == null && attribute.clefs.length === 0)
+    && !measure!.leftBarline && !measure!.leftEnding && !measure!.rightEnding
+    && measure!.voices.every((voice) => voice.events.every((event) => event.kind === 'rest' && !event.unpitched));
+  while (keep > 0 && staves[0]!.measures.length > keep && staves.every((staff) => isEmpty(staff.measures.at(-1)))) {
+    for (const staff of staves) {
+      const [last] = staff.measures.splice(-1);
+      if (last?.rightBarline) staff.measures.at(-1)!.rightBarline = last.rightBarline;
+    }
+  }
+}
+
 function rebarTimeSignatureSnapshots(
   document: ScoreDocumentModel,
   snapshots: TimeSignatureRebarSnapshot[],
@@ -4390,6 +4412,7 @@ export function executeCoreCommands(
         });
         if (snapshots.length > 0) {
           rebarTimeSignatureSnapshots(nextDocument, snapshots);
+          dropBarsPastTheOldEnd(nextDocument, snapshots);
           // Re-barred notes keep their old beat grouping; spell them for the new meter
           // (a half note on beat 2 of 6/8 crosses the dotted-quarter beat).
           snapshots.forEach((snapshot) => {
