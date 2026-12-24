@@ -23,6 +23,10 @@ import type { EditPaletteSectionId } from '@/components/EditPalette';
 import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import LeftNotationSidebar from '@/components/LeftNotationSidebar';
 import IpadSelectionActions from '@/components/IpadSelectionActions';
+import TouchKeyboard from '@/components/TouchKeyboard';
+import TouchModeBar from '@/components/TouchModeBar';
+import { usePencilInUse } from '@/hooks/usePencilInUse';
+import { homeOctave, type KeyboardPitch } from '@/src/score-input/touch-keyboard';
 import NoteInputToolbar from '@/components/NoteInputToolbar';
 import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
 import ScoreInspector from '@/components/ScoreInspector';
@@ -762,16 +766,14 @@ export default function Home({ searchParams }: HomeProps) {
       : true
   );
   const [pencilFocus, setPencilFocus] = useState(false);
-  const [pencilInputDevice, setPencilInputDevice] = useState(false);
+  const [touchDevice, setTouchDevice] = useState(false);
+  const { pencilInUse, writeWithFingers } = usePencilInUse(touchDevice, () => setPencilFocus(true));
   useEffect(() => {
     // Playback sync measurement (docs/playback-sync.md); dormant unless requested.
     if (syncProbeRequested()) installPlaybackSyncProbe();
   }, []);
   useEffect(() => {
-    if (window.matchMedia('(pointer: coarse)').matches) {
-      setPencilFocus(true);
-      setPencilInputDevice(true);
-    }
+    if (window.matchMedia('(pointer: coarse)').matches) setTouchDevice(true);
   }, []);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('write');
   const [mixerState, setMixerState] = useState<MixerState>({});
@@ -1216,10 +1218,10 @@ export default function Home({ searchParams }: HomeProps) {
     selection, noteInputAnchor, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
     isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError,
-    toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental,
+    toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
     changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
-    transposeSemitones, commitDraggedPitch, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, placeNoteAt,
+    transposeSemitones, commitDraggedPitch, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
   } = useNoteEditor(
     xml,
     coreDocument,
@@ -1253,9 +1255,10 @@ export default function Home({ searchParams }: HomeProps) {
   activePlaybackNoteRef.current = activePlaybackNote;
   const playbackStartNoteKeyRef = useRef<string | null>(null);
 
-  const microphoneOctaveClef = Boolean(activePlaybackNote) && resolveClefAtMeasure(
-    coreDocument, activePlaybackNote!.measureNumber, activePlaybackNote!.staffIndex, { corePartId: activePlaybackNote!.corePartId },
-  ).octaveChange === -1;
+  const clefAtInput = activePlaybackNote ? resolveClefAtMeasure(
+    coreDocument, activePlaybackNote.measureNumber, activePlaybackNote.staffIndex, { corePartId: activePlaybackNote.corePartId },
+  ) : null;
+  const microphoneOctaveClef = clefAtInput?.octaveChange === -1;
   const preferFlatsForMidiInput = useMemo(() => {
     if (!coreDocument || !activePlaybackNote) return false;
     const part = coreDocument.score.parts.find((entry) => entry.id === activePlaybackNote.corePartId)
@@ -1275,6 +1278,16 @@ export default function Home({ searchParams }: HomeProps) {
   }, [activePlaybackNote, coreDocument]);
 
   const midiRecording = useMidiRecording(noteInputMode, selectedNote, coreDocument);
+  /** Notes are entered on a touch screen without a pencil: by the fingers on the score and the keys below it. */
+  const fingerEntry = touchDevice && !pencilInUse && noteInputMode && !printView;
+  const handleTouchKey = useCallback((pitch: KeyboardPitch, joinsLast: boolean) => {
+    // Published at once, as for MIDI: the next finger finds the cursor where this one left it.
+    flushSync(() => {
+      if (!joinsLast || !addToneToLastEntry(pitch)) insertMidiChord([pitch], inputByDurationMode ? undefined : { anchorOnEntered: true });
+      if (selectedAccidental) setAccidental(null);
+    });
+  }, [addToneToLastEntry, inputByDurationMode, insertMidiChord, selectedAccidental, setAccidental]);
+
   const handleMidiChord = useCallback((pitches: Parameters<typeof insertMidiChord>[0]) => {
     // CoreMIDI may deliver several attacks in one JavaScript task. Publish each
     // transaction and its cursor before interpreting the next physical onset.
@@ -5525,7 +5538,8 @@ export default function Home({ searchParams }: HomeProps) {
       showMargins={showMargins}
       showBreaks={showBreaks}
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
-      pencilOnlyInput={(pencilInputDevice || pencilFocus) && noteInputMode && !printView}
+      pencilOnlyInput={pencilInUse && noteInputMode && !printView}
+      fingerEntry={!viewOnly && fingerEntry}
       onPlaceNoteAt={viewOnly ? () => undefined : placeNoteAt}
       latestDocumentRevision={scoreRevision}
       onSetChordSymbol={viewOnly ? undefined : setHarmonyAtSelection}
@@ -5924,23 +5938,25 @@ export default function Home({ searchParams }: HomeProps) {
               />
             ) : (
               <div className="nex-score-column flex-1 bg-nex-score-bg border-r border-nex-border flex flex-col overflow-hidden">
-                {!printView && pencilInputDevice && (
-                  <div className="nex-pencil-focus-bar flex items-center gap-3 border-b border-nex-border bg-white px-3 py-1">
-                    <button type="button" data-testid="pencil-focus-toggle" aria-pressed={pencilFocusActive}
-                      className={`min-h-12 rounded-lg px-4 text-sm font-semibold ${pencilFocusActive ? 'nex-brand-active' : 'nex-brand-button'}`}
-                      onClick={() => {
-                        setPencilFocus(true);
-                        if (!noteInputMode) toggleNoteInput();
-                      }}>Pencil · Notes</button>
-                    <button type="button" data-testid="finger-mode-toggle" aria-pressed={!noteInputMode}
-                      className={`min-h-12 rounded-lg px-4 text-sm font-semibold ${!noteInputMode ? 'nex-brand-active' : 'nex-brand-button'}`}
-                      onClick={() => {
-                        setPencilFocus(false);
-                        if (noteInputMode) toggleNoteInput();
-                        setLeftNotationSidebarCollapsed(false);
-                      }}>Finger · Markings</button>
-                    {pencilFocusActive && <span className="text-xs text-slate-500">Pencil writes · fingers navigate</span>}
-                  </div>
+                {!printView && touchDevice && (
+                  <TouchModeBar
+                    writing={noteInputMode}
+                    pencilInUse={pencilInUse}
+                    onWrite={() => {
+                      setPencilFocus(pencilInUse);
+                      if (!noteInputMode) toggleNoteInput();
+                    }}
+                    onMark={() => {
+                      setPencilFocus(false);
+                      if (noteInputMode) toggleNoteInput();
+                      setLeftNotationSidebarCollapsed(false);
+                    }}
+                    onWriteWithFingers={() => {
+                      setPencilFocus(false);
+                      setLeftNotationSidebarCollapsed(true);
+                      writeWithFingers();
+                    }}
+                  />
                 )}
                 {!printView && (
                   <NotationToolbar
@@ -6224,11 +6240,11 @@ export default function Home({ searchParams }: HomeProps) {
                         {renderScoreEditor()}
                       </div>
                     </div>
-                    <IpadSelectionActions
+                    {!fingerEntry && <IpadSelectionActions
                       selectedNote={selectedNote}
                       selectedMark={selectedMarkText}
                       onDeleteNote={handleDeleteSelection}
-                    />
+                    />}
                   </div>
                 )}
               </div>
@@ -6375,6 +6391,15 @@ export default function Home({ searchParams }: HomeProps) {
         )}
       </div>
       <div ref={setBottomBarSlot} className="shrink-0" />
+      {fingerEntry && workspaceMode === 'write' && (
+        <TouchKeyboard
+          duration={selectedDuration} dotted={isDotted} accidental={selectedAccidental} chord={chordInputMode}
+          preferFlats={preferFlatsForMidiInput} homeOctave={homeOctave(clefAtInput ?? { sign: 'G', line: 2 })}
+          onKey={handleTouchKey} onDuration={setDuration} onDotted={toggleDotted} onAccidental={setAccidental} onChord={toggleChordInputMode}
+          onRest={() => { if (inputByDurationMode) prepareInputByDurationRest(); else insertRest(); }}
+          onStep={navigateNote} onTakeBack={() => { if (!takeBackLastEntry()) handleDeleteSelection(); }}
+        />
+      )}
     </div>
   );
 }

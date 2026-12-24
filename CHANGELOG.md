@@ -2,7 +2,11 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased - 2026-12-23
+## Unreleased - 2026-12-24
+
+### Added
+
+- Notes on the iPad and other touch screens without a pencil: a piano under the score writes at the cursor, and a finger held on a staff places a note under a loupe. Tap moves the cursor, swipe scrolls, two fingers zoom. As soon as a pencil is used, only the pencil writes, as before.
 
 ### Fixed
 

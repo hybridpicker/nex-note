@@ -101,6 +101,17 @@ Find/Go to kann per Button oder `Cmd/Ctrl+F` geoeffnet werden. Typische Eingaben
 
 ## Note Input
 
+### Touchscreen und iPad
+
+Ohne Stift fuehren zwei Wege zur Note; beide verwenden den Notenwert, der ueber den Tasten gewaehlt ist:
+
+- **Tasten**: Die Klaviatur unter der Partitur schreibt an der Einfuegemarke und klingt sofort. Finger, die zusammen aufsetzen, spielen einen Akkord; **Akkord** haengt jede weitere Taste an die letzte Note. `♭`, `♮` und `♯` gelten fuer die naechste Taste: Sie benennen eine schwarze Taste und veraendern eine weisse. Die Pfeile neben den Tasten wechseln die Oktave, die darueber bewegen die Marke, und **Letzte Note** nimmt die letzte Eingabe zurueck.
+- **Finger im System**: Kurz halten, dann zeigt eine Lupe ueber dem Finger die Note. Auf Tonhoehe und Schlag schieben und loslassen: Erst dann wird geschrieben. Ein zweiter Finger laesst die Note fallen.
+
+Tippen setzt die Marke auf die naechste Note oder Pause, Wischen blaettert, zwei Finger zoomen oder verschieben die Seite; nichts davon schreibt. Sobald ein Stift benutzt wird, schreibt nur noch der Stift und die Finger blaettern, damit eine aufliegende Hand nichts eingibt; **Mit Fingern schreiben** schaltet zurueck. **Zeichen** beendet die Noteneingabe und oeffnet die Paletten.
+
+### Tastatur und Maus
+
 Note Input wird mit dem Button `Note Input` oder `N` aktiviert. Die Eingabe ist an MuseScore angelehnt:
 
 | Funktion | Beschreibung |

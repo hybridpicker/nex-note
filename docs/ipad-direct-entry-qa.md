@@ -12,6 +12,24 @@ Record the iPad model, iPadOS version, Pencil model, Nex Note build, orientation
 view mode, and zoom for every run. Attach a short screen recording for failures
 and include the overlay's `data-ghost-snap-trace` value when possible.
 
+## Fingers without a pencil (IP2)
+
+Run these with a new score and before a pencil has touched the screen since the
+app was started; browser tests cover the logic, only a hand can judge the feel.
+
+1. Choose **Notes**. Play a melody and three-note chords on the piano with
+   changing values. Every key sounds at once, chords stay together, a legato
+   melody never becomes a chord, **Last note** takes back one entry.
+2. Hold a finger on an empty bar. The loupe appears after about 0.2 s and is not
+   under the finger. Slide to a pitch and beat, lift: the written note equals the
+   loupe.
+3. Scroll fast and slowly over the staves with one finger, zoom and move the page
+   with two. No note, no loupe.
+4. Tap a rest and a note. The cursor goes there and the next key writes there.
+5. Rest the hand on the screen and write with the pencil. Only the pencil writes,
+   from its very first stroke, and the keyboard disappears. **Write with
+   fingers** brings it back.
+
 ## Required device matrix
 
 | Device/runtime | Status | Notes |

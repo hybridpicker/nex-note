@@ -68,6 +68,17 @@ Find/Go to s'ouvre depuis le pied de page ou `Cmd/Ctrl+F` et accepte des cibles 
 
 Activez la saisie avec `N` ou le bouton Note Input.
 
+### Ecran tactile et iPad
+
+Sans crayon, deux chemins menent a la note, avec la duree choisie au-dessus des touches:
+
+- **Touches**: le piano sous la partition ecrit au curseur et sonne aussitot. Des doigts poses ensemble jouent un accord; **Accord** ajoute chaque touche suivante a la derniere note. `♭`, `♮` et `♯` valent pour la touche suivante: ils nomment une touche noire et alterent une touche blanche. Les fleches a cote des touches changent d'octave, celles du dessus deplacent le curseur et **Dernière note** retire la derniere saisie.
+- **Doigt sur la portee**: maintenez-le un instant, une loupe au-dessus du doigt montre la note. Glissez jusqu'a la hauteur et au temps voulus et levez le doigt: la note n'est ecrite qu'a ce moment. Un second doigt la relache.
+
+Un toucher place le curseur sur la note ou le silence le plus proche, un balayage fait defiler, deux doigts zooment ou deplacent la page; rien de cela n'ecrit. Des qu'un crayon est utilise, lui seul ecrit et les doigts font defiler; **Écrire avec les doigts** revient en arriere. **Signes** quitte la saisie et ouvre les palettes.
+
+### Clavier et souris
+
 | Fonction | Description |
 | --- | --- |
 | Durees | `1` a `9` choisissent 64e a longa; `8` est breve/double ronde et `9` est longa. |

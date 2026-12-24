@@ -475,6 +475,10 @@ test.describe('Pencil focus layout', () => {
     await expect(page.getByTestId('workspace-panel')).toHaveCount(0);
     await expect(page.getByTestId('left-notation-sidebar-collapsed-rail')).toBeVisible();
     await page.getByTestId('pencil-focus-toggle').click();
+    // Nothing says that there is a pencil until it is used: its first stroke brings its layout.
+    await expect(page.getByTestId('pencil-tools')).toHaveCount(0);
+    await dispatchPointer(page, 'pointermove', { pointerId: 90, pointerType: 'pen', x: 700, y: 900, buttons: 0 });
+    await dispatchPointer(page, 'pointerup', { pointerId: 90, pointerType: 'pen', x: 700, y: 900 });
     await expect(page.getByTestId('pencil-tools')).toBeVisible();
     await expect(page.getByTestId('app-header')).toBeHidden();
     const quarter = page.getByTestId('pencil-tools').getByRole('button', { name: /^Quarter note/ });

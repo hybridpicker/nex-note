@@ -82,6 +82,8 @@ export interface ScoreInputOverlayProps {
   leadingGuardRightX?: number | null;
   tabletEntryPhase?: TabletEntryPhase;
   previewPointerType?: string | null;
+  /** False when another loupe shows the note of this contact (`PitchLoupe`). */
+  ownLoupe?: boolean;
   contactPoint?: TabletEntryPoint | null;
   viewportBounds?: {
     left: number;
@@ -197,6 +199,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
     leadingGuardRightX = null,
     tabletEntryPhase = 'idle',
     previewPointerType = null,
+    ownLoupe = true,
     contactPoint = null,
     viewportBounds = null,
   } = props;
@@ -225,7 +228,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
   const showPianoRoll = Boolean(target.transposeMode) && !isTabPreview;
   const showPlacementBadge = !target.cursorOnly;
   const contactPreviewActive = tabletEntryPhase === 'contact-preview' || tabletEntryPhase === 'refining';
-  const showLoupe = contactPreviewActive && (previewPointerType === 'touch' || previewPointerType === 'pen');
+  const showLoupe = ownLoupe && contactPreviewActive && (previewPointerType === 'touch' || previewPointerType === 'pen');
   const noteheadCanvasX = target.previewLeft + target.noteheadCenterX;
   const chipOnLeft = viewportBounds
     ? noteheadCanvasX > viewportBounds.left + viewportBounds.width - 104

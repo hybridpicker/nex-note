@@ -3607,12 +3607,29 @@ export function useNoteEditor(
     }
   }, [coreDocument, insertNote, selectSingleNote, selectedNote]);
 
+  /**
+   * One more tone for the note or chord entered last, as Shift and a letter add it: the input goes on
+   * where it was. False when there is nothing to add it to.
+   */
+  const addToneToLastEntry = useCallback((pitch: Pick<PreparedDurationPitch, 'step' | 'octave' | 'alter' | 'writtenAccidental'>) => {
+    const entered = lastNoteInputRef.current;
+    if (!noteInputModeRef.current || !entered || entered.isRest) return false;
+    const cursor = selectedNoteRef.current;
+    insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental: pitch.writtenAccidental, asChord: true, target: entered });
+    if (cursor && !selectedNotesPositionallyEqual(cursor, entered)) {
+      selectSingleNote(cursor, { visualOnly: false, text: null, measureNumber: cursor.measureNumber, staffIndex: cursor.staffIndex });
+    }
+    return true;
+  }, [insertNote, selectSingleNote]);
+
   const insertMidiChord = useCallback((inputPitches: MidiPitch[], inputOptions?: {
     duration?: NoteDuration;
     dotted?: boolean;
     addToMatchingChord?: boolean;
     insertAtCursor?: boolean;
     advanceCursor?: boolean;
+    /** The entered note, not the place after it, is the last entry: for a tone that joins it and for taking it back. */
+    anchorOnEntered?: boolean;
   }) => {
     if (!noteInputModeRef.current) return false;
     let pitches = [...new Map(inputPitches.map((pitch) => [pitch.midi, pitch])).values()]
@@ -3783,7 +3800,7 @@ export function useNoteEditor(
       },
       {
         advanceCursor: inputOptions?.advanceCursor !== false,
-        useAdvancedSelectionAsInputAnchor: inputOptions?.advanceCursor !== false,
+        useAdvancedSelectionAsInputAnchor: inputOptions?.advanceCursor !== false && !inputOptions?.anchorOnEntered,
         enteredValue: { duration, dotted },
         // Confirming the pitch already at this onset is still a performed MIDI
         // input. Advance/audition it without inventing an Undo transaction.
@@ -6334,6 +6351,8 @@ export function useNoteEditor(
     addGraceNoteAtSelection,
     addTupletToSelection,
     addIntervalAbove,
+    addToneToLastEntry,
+    takeBackLastEntry,
     setOsmd,
     DURATION_TYPE_MAP,
   };

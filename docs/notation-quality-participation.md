@@ -40,7 +40,7 @@ note entry and fingers for markings/text/barlines and navigation. Test both
 modes in portrait/page, landscape/page, portrait/continuous and landscape/continuous.
 At 75%, 100% and 150% zoom:
 
-1. Choose **Pencil · Notes**, contact upper-staff C4 with Pencil, refine to E4
+1. Choose **Notes**, contact upper-staff C4 with Pencil, refine to E4
    and release. Verify one E4 is committed; Undo removes exactly one entry and
    Redo restores it. A stationary contact/release should sound once, not twice.
    Touch the same blank area with a finger: no note should be entered.
@@ -54,7 +54,7 @@ At 75%, 100% and 150% zoom:
    accidental entry, loss of score, duplicate commit or stuck preview.
 6. Rotate during contact, release, then make a fresh entry. Record whether the
    interrupted gesture cancels cleanly and the fresh preview matches its pitch.
-7. Choose **Finger · Markings**. Select an existing note with a finger; add a
+7. Choose **Markings**. Select an existing note with a finger; add a
    dynamic, text and a double barline using their tools. Undo/Redo each change.
    Verify no extra notes, and switch back to Pencil entry successfully. AI
    starts closed; explicitly open and close it without losing the score.
