@@ -33,6 +33,7 @@ import {
   readMuseScoreCliVersion,
   resolveMuseScoreCli,
 } from '@/lib/musescore-cli';
+import { keepOnlyMuseScoreBreaks, readMuseScoreFileBreaks, type MuseScoreBreaks } from '@/lib/musescore-breaks';
 import {
   formatMsczVersionMismatchError,
   inspectMsczArchive,
@@ -122,13 +123,15 @@ export async function POST(req: NextRequest) {
       // MuseScore file — convert to MXL via MuseScore CLI
       const archive = await inspectMsczArchive(buffer).catch(() => undefined);
       await assertMsczSupportedByServerMuseScore(archive);
-      const xml = await runMscoreToMxl(inputPath, outputMxl, { archive });
+      const breaks = await readMuseScoreFileBreaks(buffer, true).catch(() => null);
+      const xml = await runMscoreToMxl(inputPath, outputMxl, { archive, breaks });
       return NextResponse.json({ xml, filename: singleFile.name.replace(/\.mscz$/i, '.mxl') });
     }
 
     if (fmt === 'musescore-cli') {
       // Formats MuseScore reads itself: uncompressed MuseScore, Capella, Power Tab, MEI, Overture …
-      const xml = await runMscoreToMxl(inputPath, outputMxl);
+      const breaks = origExt === 'mscx' ? await readMuseScoreFileBreaks(buffer, false) : null;
+      const xml = await runMscoreToMxl(inputPath, outputMxl, { breaks });
       return NextResponse.json({ xml, filename: singleFile.name.replace(/\.[^.]+$/, '.mxl') });
     }
 
@@ -311,9 +314,10 @@ async function assertMsczSupportedByServerMuseScore(archive: MsczArchiveInfo | u
   }
 }
 
-function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserveTabs?: boolean; archive?: MsczArchiveInfo } = {}): Promise<string> {
+function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserveTabs?: boolean; archive?: MsczArchiveInfo; breaks?: MuseScoreBreaks | null } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     const timeoutMs = 60000;
+    const finish = (xml: string) => normalizeConvertedMusicXml(keepOnlyMuseScoreBreaks(xml, options.breaks ?? null), options);
     const proc = spawn(resolveMuseScoreCli(), [inputPath, '-o', outputMxl], {
       env: museScoreSpawnEnv(),
       cwd: dirname(outputMxl),
@@ -339,7 +343,7 @@ function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserv
         const written = await readFile(outputMxl).then(extractXmlFromMxl).catch(() => null);
         if (written && isCompleteMusicXml(written.xml)) {
           console.warn('MuseScore ended abnormally after writing a complete score; using it', { code, signal, timedOut });
-          resolve(normalizeConvertedMusicXml(written.xml, options));
+          resolve(finish(written.xml));
           return;
         }
         const cliVersion = await getServerMuseScoreVersion().catch(() => undefined);
@@ -360,7 +364,7 @@ function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserv
       try {
         const mxlBuffer = await readFile(outputMxl);
         const { xml } = await extractXmlFromMxl(mxlBuffer);
-        resolve(normalizeConvertedMusicXml(xml, options));
+        resolve(finish(xml));
       } catch (err) {
         reject(new Error(`Could not read MuseScore output: ${err}`));
       }

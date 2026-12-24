@@ -14,7 +14,7 @@ import { POST } from '../app/api/convert-pdf/route';
  */
 const MUSIC = '<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Invented</part-name></score-part></part-list><part id="P1"><measure number="1"><note><rest/><duration>4</duration></note></measure></part></score-partwise>';
 
-async function openWith(ending: string, music: string | null) {
+async function openWith(ending: string, music: string | null, source = '<museScore/>') {
   const dir = mkdtempSync(join(tmpdir(), 'nex-note-fake-mscore-'));
   const before = process.env.MUSESCORE_CLI;
   try {
@@ -34,7 +34,7 @@ ${ending}
     chmodSync(cli, 0o755);
     process.env.MUSESCORE_CLI = cli;
     const form = new FormData();
-    form.append('file', new File(['<museScore/>'], 'invented.mscx'));
+    form.append('file', new File([source], 'invented.mscx'));
     const response = await POST(new NextRequest('http://localhost/api/convert-pdf', { method: 'POST', body: form }));
     return { status: response.status, body: await response.json() as { xml?: string; error?: string; reason?: string } };
   } finally {
@@ -58,4 +58,15 @@ test('FB2: a crash without a complete file is told as a crash, not as a timeout,
     assert.equal(body.reason, 'musescore-stopped');
     assert.doesNotMatch(body.error ?? '', /timed out|mutex|libc/);
   }
+});
+
+test('FB3: an automatic break of the MuseScore layout is not opened as a break of the user', async () => {
+  const bar = (number: number, print: string) => `<measure number="${number}">${print}<note><rest/><duration>4</duration></note></measure>`;
+  const music = MUSIC.replace(/<measure[\s\S]*<\/measure>/, [
+    bar(1, ''), bar(2, '<print new-system="yes"/>'), bar(3, '<print new-page="yes" page-number="2"/>'),
+  ].join(''));
+  const own = '<LayoutBreak><subtype>line</subtype></LayoutBreak>';
+  const source = `<museScore><Score><Staff id="1"><Measure><voice/></Measure><Measure>${own}<voice/></Measure><Measure><voice/></Measure></Staff></Score></museScore>`;
+  const { body } = await openWith('exit 0', music, source);
+  assert.deepEqual([...(body.xml ?? '').matchAll(/<measure number="(\d)">\s*<print new-(\w+)="yes"/g)].map((match) => `${match[1]} ${match[2]}`), ['3 system']);
 });

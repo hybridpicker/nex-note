@@ -110,14 +110,7 @@ import { NOTE_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
-import {
-  buildImportPolishMessage,
-  getImportPolishSourceFormat,
-  shouldAcceptPolishedImportXml,
-  shouldAutoApplyImportPolishCommands,
-  shouldPolishImportedScore,
-  type ImportPolishSourceFormat,
-} from '@/lib/import-ai-polish';
+import { getImportSourceFormat, type ImportSourceFormat } from '@/lib/import-source-format';
 import { buildChatScoreKey } from '@/lib/chat-task-state';
 import type { ScoreCommand } from '@/lib/score-commands';
 import { buildNewScoreFilename, createDefaultNewScoreDraft, createNewScoreXml, type NewScoreDraft } from '@/lib/new-score';
@@ -2139,104 +2132,6 @@ export default function Home({ searchParams }: HomeProps) {
     return saved;
   }, [loadFromNxn, scoreAutosave, stop, t]);
 
-  const polishImportedScore = useCallback(async (input: {
-    xml: string;
-    originalFilename: string;
-    importedFilename: string;
-    format: ImportPolishSourceFormat;
-  }) => {
-    if (!shouldPolishImportedScore(input.format)) return input.xml;
-
-    setImportStatus(input.format === 'gp'
-      ? t('start.polishTab')
-      : t('start.polish'));
-    recordBugReportEvent('workspace', 'import-ai-polish:start', {
-      originalFilename: input.originalFilename,
-      importedFilename: input.importedFilename,
-      format: input.format,
-    });
-
-    const aiRes = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: buildImportPolishMessage(input.format, input.originalFilename),
-        xml: input.xml,
-        provider: provider === 'benchmark' ? 'ollama' : provider,
-        ollamaModel,
-        aiSettings: aiProviderRequestSettings,
-        sessionContext: {
-          appLocale: locale,
-          taskState: {
-            scoreKey: input.importedFilename,
-          },
-        },
-        appLocale: locale,
-      }),
-    });
-    const aiData = await aiRes.json().catch(() => ({}));
-    let polishedXml = '';
-    let commandCount = 0;
-    let appliedPreviewCommands = false;
-
-    if (aiRes.ok && typeof aiData.xml === 'string' && aiData.xml.trim() && !aiData.requiresConfirmation) {
-      polishedXml = aiData.xml;
-      commandCount = Array.isArray(aiData.commands) ? aiData.commands.length : 0;
-    } else if (
-      aiRes.ok
-      && aiData.workflow === 'layout-cleanup'
-      && Array.isArray(aiData.commands)
-      && aiData.commands.length > 0
-    ) {
-      commandCount = aiData.commands.length;
-      if (shouldAutoApplyImportPolishCommands(commandCount)) {
-        const applyRes = await fetch('/api/apply-operations', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            xml: input.xml,
-            commands: aiData.commands,
-          }),
-        });
-        const applied = await applyRes.json().catch(() => ({}));
-        if (applyRes.ok && typeof applied.xml === 'string' && applied.xml.trim()) {
-          polishedXml = applied.xml;
-          commandCount = applied.commands?.length ?? aiData.commands.length;
-          appliedPreviewCommands = true;
-        }
-      }
-    }
-
-    if (polishedXml && shouldAcceptPolishedImportXml({
-      originalXml: input.xml,
-      polishedXml,
-      format: input.format,
-    })) {
-      recordBugReportEvent('workspace', 'import-ai-polish:success', {
-        originalFilename: input.originalFilename,
-        importedFilename: input.importedFilename,
-        format: input.format,
-        workflow: aiData.workflow ?? null,
-        commandCount,
-        appliedPreviewCommands,
-      });
-      return polishedXml;
-    }
-
-    recordBugReportEvent('workspace', 'import-ai-polish:skipped', {
-      originalFilename: input.originalFilename,
-      importedFilename: input.importedFilename,
-      format: input.format,
-      commandCount,
-      reason: polishedXml
-        ? 'polish-lost-import-fidelity'
-        : commandCount > 0 && !shouldAutoApplyImportPolishCommands(commandCount)
-          ? 'too-many-layout-cleanup-commands'
-          : (aiData.error ?? 'no-polish-result'),
-    });
-    return input.xml;
-  }, [aiProviderRequestSettings, locale, ollamaModel, provider, t]);
-
   // A list used with the mouse gives the keys back to the score after a choice; with Tab it keeps them.
   // (`:focus-visible` cannot tell: the browser sets it with the first key pressed in the list.)
   useEffect(() => {
@@ -2391,13 +2286,7 @@ export default function Home({ searchParams }: HomeProps) {
       }
 
       if (!isMultiImageImport && isLegacyXmlFilename(file.name)) {
-        let xmlText = await file.text();
-        xmlText = await polishImportedScore({
-          xml: xmlText,
-          originalFilename: file.name,
-          importedFilename: file.name,
-          format: 'xml',
-        });
+        const xmlText = await file.text();
         const saved = handleXmlFileLoaded(xmlText, file.name, { cacheNativeProject: Boolean(projectDirectory) });
         if (projectDirectory) {
           setScoreOpenStatus(`Saving ${buildNxnFilename(file.name)} in ${projectDirectoryLabel}…`);
@@ -2448,9 +2337,9 @@ export default function Home({ searchParams }: HomeProps) {
       let importedXml = data.xml as string;
       const importedFilename = data.filename as string;
       const midiAnalysis = data.midiAnalysis;
-      const importFormat: ImportPolishSourceFormat = isMultiImageImport
+      const importFormat: ImportSourceFormat = isMultiImageImport
         ? 'image'
-        : getImportPolishSourceFormat(file.name);
+        : getImportSourceFormat(file.name);
 
       if (isMidiImport && importedXml) {
         const analysisSummary = typeof midiAnalysis?.summary === 'string' ? midiAnalysis.summary : 'MIDI analysis complete.';
@@ -2528,14 +2417,6 @@ export default function Home({ searchParams }: HomeProps) {
           });
         }
       }
-      if (!isMidiImport && importedXml) {
-        importedXml = await polishImportedScore({
-          xml: importedXml,
-          originalFilename,
-          importedFilename,
-          format: importFormat,
-        });
-      }
 
       const saved = handleXmlFileLoaded(importedXml, importedFilename, { cacheNativeProject: Boolean(projectDirectory) });
       if (projectDirectory) {
@@ -2569,7 +2450,7 @@ export default function Home({ searchParams }: HomeProps) {
     } finally {
       setImportStatus('');
     }
-  }, [aiProviderRequestSettings, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, mayLeaveScore, ollamaModel, polishImportedScore, provider, t]);
+  }, [aiProviderRequestSettings, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, mayLeaveScore, ollamaModel, provider, t]);
 
   const handleSelectedFile = useCallback(async (file: File) => {
     await handleSelectedFiles([file]);

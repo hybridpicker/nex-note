@@ -97,3 +97,22 @@ test('FB2: a file dropped on an open score opens', async ({ page }) => {
     (window as unknown as { __NEX_NOTE_E2E_STATE__?: { filename: string } }).__NEX_NOTE_E2E_STATE__?.filename
   ))).toMatch(/^second\./);
 });
+
+test('FB3: opening a score leaves its line breaks alone and fills the lines', async ({ page }) => {
+  // Three instruments with five staves, one break of the user before bar 9.
+  const parts = [{ ...TREBLE, name: 'Guitar' }, { ...TREBLE, id: 'P2', name: 'Piano' }, { ...TREBLE, id: 'P3', name: 'Bass' }];
+  const music = scoreXml({ beats: 4, beatType: 4, measures: 13, parts }).replace(/(<measure number="9"[^>]*>)/, '$1<print new-system="yes"/>');
+  await page.route('**/api/convert-pdf', (route) => route.fulfill({ json: { xml: music, filename: 'invented.mxl' } }));
+  await page.goto('/nex-note-app?locale=en');
+  await page.locator('input[type="file"]').first().setInputFiles({ name: 'invented.mscz', mimeType: 'application/zip', buffer: Buffer.from('PK') });
+  await expect(page.locator('[data-testid="score-canvas"] .vf-stave').first()).toBeVisible();
+  const breaks = await page.evaluate(() => {
+    const xml = (window as unknown as { __NEX_NOTE_E2E_STATE__: { xml: string } }).__NEX_NOTE_E2E_STATE__.xml;
+    const part = new DOMParser().parseFromString(xml, 'application/xml').querySelector('part')!;
+    return [...part.querySelectorAll('print[new-system="yes"], print[new-page="yes"]')].map((print) => print.parentElement!.getAttribute('number'));
+  });
+  expect(breaks).toEqual(['9']);
+  const systems = await page.evaluate(() => new Set([...document.querySelectorAll('[data-testid="score-canvas"] .vf-stave')]
+    .map((stave) => Math.round(stave.getBoundingClientRect().top))).size / 3);
+  expect(systems, 'lines for 13 empty bars').toBeLessThanOrEqual(5);
+});
