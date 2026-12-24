@@ -217,6 +217,13 @@ again and press Run once in Xcode. This does not affect a standalone build.
   load over the internet; if they are unavailable, Nex Note falls back to its
   built-in oscillator player.
 
+### "Playback failed: Failed to load MIDI."
+
+Builds before 2026-12-24 showed this offline. The app has no server, and Capacitor answers
+`/api/midi`, like every path without a file extension, with the bundled `index.html` and status
+200. Code that calls a route from the standalone app must check what it got, not only
+`response.ok`. Install a newer build.
+
 ### Xcode reports a signing error
 
 - Confirm the Apple Account is present in Xcode settings.

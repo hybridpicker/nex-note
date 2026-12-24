@@ -7,6 +7,7 @@ All notable changes to nex-note are documented here.
 ### Fixed
 
 - Scores are stored completely and without a limit. Before, the music of a score of 96 KB or more was not kept in the library, a full browser storage emptied every stored score, and the 31st score removed the oldest one. The music now lives in IndexedDB, existing entries move there on the first start, and "Saved" appears only after the write has finished. Opening a file no longer replaces an edited score of the same name.
+- Playback works on the iPad without a server. It failed with "Failed to load MIDI.", also during note entry, and a score without notes could not be played at all.
 - Save As works in the desktop app: it asks for a place and a format (`.musicxml`, `.mxl`, `.nxn`), and Save writes the same file again. In the browser and on the iPad it asks for the name in the app.
 - Closing a score, opening another one and quitting ask first when the last changes could not be stored.
 - `File > Project folder…` chooses the folder for additional `.nxn` copies again.

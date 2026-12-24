@@ -121,3 +121,40 @@ test('native iPad exposes a contextual touch action for deleting the selected no
     }).__NEX_NOTE_E2E_STATE__?.xml.includes('<pitch><step>C</step><octave>4</octave></pitch>') ?? true
   ))).toBe(false);
 });
+
+test('native iPad plays and enters without a server that renders MIDI @smoke', async ({ page }) => {
+  // What the bundled app gets from its scheme handler for a path without a file extension.
+  let answered = 0;
+  await page.route('**/api/midi', async (route) => {
+    answered += 1;
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Nex Note</body></html>' });
+  });
+  await page.addInitScript(({ xml }) => {
+    localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'ipad-offline-playback.musicxml' }));
+    const probe = { starts: 0 };
+    Object.assign(window, {
+      __offlineAudioProbe: probe,
+      __NEX_NOTE_E2E_INSTRUMENT_LOADER__: async () => ({ start() { probe.starts += 1; }, stop() {} }),
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.classList.add('nex-note-native', 'nex-note-ios');
+    });
+  }, { xml: fixtureXml });
+  await page.goto('/nex-note-app/');
+  await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 20_000 });
+  const state = () => page.evaluate(() => {
+    const e2e = (window as typeof window & { __NEX_NOTE_E2E_STATE__?: { playbackState?: string; playbackError?: string | null } }).__NEX_NOTE_E2E_STATE__;
+    return { playback: e2e?.playbackState, error: e2e?.playbackError ?? null };
+  });
+
+  // A tap on a note loads the MIDI for the position to play from.
+  await page.locator('[data-testid="score-canvas"] .vf-notehead').first().tap();
+  await expect.poll(() => answered).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __offlineAudioProbe: { starts: number } }).__offlineAudioProbe.starts)).toBeGreaterThan(0);
+  const heardOnTap = await page.evaluate(() => (window as unknown as { __offlineAudioProbe: { starts: number } }).__offlineAudioProbe.starts);
+
+  await page.locator('button[title^="Play ("]:visible').first().tap();
+  await expect.poll(async () => (await state()).playback).toBe('playing');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __offlineAudioProbe: { starts: number } }).__offlineAudioProbe.starts)).toBeGreaterThan(heardOnTap);
+  expect((await state()).error).toBeNull();
+});
