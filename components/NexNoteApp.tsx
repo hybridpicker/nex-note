@@ -1221,7 +1221,7 @@ export default function Home({ searchParams }: HomeProps) {
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
     changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
-    transposeSemitones, commitDraggedPitch, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, placeNoteAt,
+    transposeSemitones, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, placeNoteAt,
   } = useNoteEditor(
     xml,
     coreDocument,
@@ -5557,6 +5557,7 @@ export default function Home({ searchParams }: HomeProps) {
       onSetGuitarFret={viewOnly ? undefined : setGuitarFretAtNote}
       onPlaybackSeekRequest={viewOnly ? undefined : (target) => { void seekToCursorTarget(target); }}
       dragTransposeMode={transposeMode}
+      onInputValueClick={viewOnly ? undefined : setNoteToInputValue}
       onDragTransposeCommit={viewOnly ? undefined : ({ note, step, alter, octave }) => commitDraggedPitch({ note, step, alter, octave })}
       onDragPitchPreview={viewOnly ? undefined : previewNote}
       onDirectEntryPitchPreview={viewOnly || !inputAuditionEnabled ? undefined : previewNote}

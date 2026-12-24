@@ -176,3 +176,40 @@ async function firstBar(session: EntrySession) {
   }
   return lines;
 }
+
+test('FB18: in note input a click gives the note the armed value and leaves what follows', async ({ page }, testInfo) => {
+  const session = await boot(page, testInfo);
+  await session.keys('N 4');
+  const at = await head(page, 'A4');
+  await session.move(at.x, at.y);
+  await expect(page.getByTestId('ghost-note-preview')).toContainText('Change value');
+  await session.click(at.x, at.y);
+  expect(await firstBar(session)).toEqual(['half C4+E4+G4', 'eighth A4', 'eighth rest', 'quarter B4']);
+  expect((await session.state()).noteInputMode).toBe(true);
+  // The same value again only selects.
+  const depth = (await session.state()).historyDepth;
+  await click(session, page, 'A4');
+  expect((await session.state()).historyDepth).toBe(depth);
+  await session.keys('Cmd+z');
+  expect(await firstBar(session)).toEqual(['half C4+E4+G4', 'quarter A4', 'quarter B4']);
+});
+
+test('FB18: a chord changes as a whole, a dragged note keeps its value', async ({ page }, testInfo) => {
+  const session = await boot(page, testInfo);
+  await session.keys('N 4');
+  await click(session, page, 'E4');
+  const bar = await firstBar(session);
+  expect(bar[0]).toBe('eighth C4+E4+G4');
+  expect(bar.slice(-2)).toEqual(['quarter A4', 'quarter B4']);
+  await session.keys('Cmd+z');
+  const from = await head(page, 'B4');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y - 8, { steps: 3 });
+  await page.mouse.move(from.x, from.y - 16, { steps: 3 });
+  await page.mouse.up();
+  await session.settle();
+  const dragged = await firstBar(session);
+  expect(dragged.slice(0, 2)).toEqual(['half C4+E4+G4', 'quarter A4']);
+  expect(dragged[2]).toMatch(/^quarter (?!B4)/);
+});

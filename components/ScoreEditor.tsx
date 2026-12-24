@@ -234,6 +234,8 @@ interface Props {
   onSetGuitarFret?: (targetNote: SelectedNote, fret: number) => void;
   onPlaybackSeekRequest?: (target: PlaybackCursorTarget) => void;
   dragTransposeMode?: DragTransposeMode;
+  /** A note was clicked, not dragged, while notes are entered: it takes the armed value. */
+  onInputValueClick?: (note: SelectedNote) => void;
   onDragTransposeCommit?: (target: {
     note: SelectedNote;
     step: string;
@@ -1235,6 +1237,8 @@ interface DragTransposeSession {
   tabDrag: boolean;
   lastResolvedGuitar: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number } | null;
   dragStarted: boolean;
+  /** Without a movement the press gives the note the armed value (note input). */
+  valueClick: boolean;
   pulseToken: number;
 }
 
@@ -2506,6 +2510,17 @@ function selectedNoteKeyFor(note: SelectedNote | null) {
         note.timestampDen,
       ].join(':')
     : null;
+}
+
+/** The note of the input voice that stands exactly where the preview is drawn. */
+function noteAtPreview(document: ScoreDocumentModel | null, target: GhostNoteTarget, graceEventIds: Set<string>) {
+  const staff = document?.score.parts.find((part) => part.id === target.corePartId)?.staves.find((entry) => entry.staffIndex === target.staffIndex);
+  const events = staff?.measures.find((measure) => measure.measureNumber === target.measureNumber)?.voices.find((voice) => voice.voiceId === target.voiceId)?.events ?? [];
+  return events.find((event) => (
+    event.kind === 'note' && !graceEventIds.has(event.id)
+    && event.pitch.step === target.step && event.pitch.octave === target.octave
+    && timestampsEqual(event.timestampNum, event.timestampDen, target.timestampNum, target.timestampDen)
+  )) ?? null;
 }
 
 /** The place of a chord symbol in the score, for the field that writes it; no note has to begin there. */
@@ -11883,6 +11898,7 @@ export default function ScoreEditor({
   onSetGuitarFret,
   onPlaybackSeekRequest,
   dragTransposeMode = 'chromatic',
+  onInputValueClick,
   onDragTransposeCommit,
   onDragPitchPreview,
   onDirectEntryPitchPreview,
@@ -13305,6 +13321,8 @@ export default function ScoreEditor({
         tabDrag,
         lastResolvedGuitar: null,
         dragStarted: false,
+        // A grace note has no value of its own in the bar.
+        valueClick: noteInputMode && !graceEventIds.has(directNote.coreEntityId ?? ''),
         pulseToken: 0,
       } : null;
       if (dragSessionRef.current) {
@@ -15674,6 +15692,7 @@ export default function ScoreEditor({
         }
         return;
       }
+      if (!dragSession.dragStarted && dragSession.valueClick) onInputValueClick?.(dragSession.note);
       if (dragSession.dragStarted && resolvedPitch) {
         onDragTransposeCommit?.({
           note: dragSession.note,
@@ -15773,7 +15792,7 @@ export default function ScoreEditor({
       window.removeEventListener('pointercancel', handlePointerCancel, true);
       viewport?.removeEventListener('lostpointercapture', handleLostPointerCapture);
     };
-  }, [discardPendingTabletPointerMove, dragTransposeMode, flushPendingTabletPointerMove, onDragTransposeCommit, onDragStringCommit, scheduleRenderedGeometryRefresh, viewportShown]);
+  }, [discardPendingTabletPointerMove, dragTransposeMode, flushPendingTabletPointerMove, onDragTransposeCommit, onDragStringCommit, onInputValueClick, scheduleRenderedGeometryRefresh, viewportShown]);
 
   useEffect(() => {
     if (noteInputMode) return;
@@ -17281,6 +17300,13 @@ export default function ScoreEditor({
     ? anchorChordAt(visibleScoreInputTarget, visibleScoreInputTarget.voiceId, coreDocument, selectedDuration, isDotted)
     : null;
 
+  const armedType = ({ '1': 'whole', '2': 'half', '4': 'quarter', '8': 'eighth' } as Record<string, string>)[selectedDuration] ?? (selectedDuration === '32' ? '32nd' : `${selectedDuration}th`);
+  // On a note that is already there the click is about that note (FB18): it takes the armed value.
+  const noteUnderPreview = visibleScoreInputTarget && noteInputMode && !inputByDurationMode && !chordInputMode
+    && !visibleScoreInputTarget.isGraceTarget && !visibleScoreInputTarget.placementLockedByModifier && visibleScoreInputTarget.tabFret == null
+    ? noteAtPreview(coreDocument, visibleScoreInputTarget, graceEventIds)
+    : null;
+
   if (!xml) {
     return (
       <div className="flex items-center justify-center h-full text-slate-400 text-sm">
@@ -18033,8 +18059,11 @@ export default function ScoreEditor({
                 <ScoreInputOverlay
                   target={visibleScoreInputTarget}
                   enabled={noteInputMode || Boolean(dragPreviewTarget)}
-                  duration={joinedChord?.duration ?? selectedDuration}
-                  isDotted={joinedChord ? joinedChord.isDotted : isDotted}
+                  duration={noteUnderPreview ? selectedDuration : joinedChord?.duration ?? selectedDuration}
+                  isDotted={joinedChord && !noteUnderPreview ? joinedChord.isDotted : isDotted}
+                  action={!noteUnderPreview ? undefined
+                    : noteUnderPreview.durationType === armedType && Boolean(noteUnderPreview.isDotted) === isDotted
+                      ? text('note.placementSelect') : text('note.placementValue')}
                   showNaturalAccidental={selectedAccidental === 'natural'}
                   leadingGuardRightX={visibleScoreInputTarget?.cursorOnly ? null : scoreInputLeadingGuardRightX}
                   tabletEntryPhase={tabletEntryVisual.phase}

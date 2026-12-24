@@ -78,6 +78,8 @@ export interface ScoreInputOverlayProps {
   enabled: boolean;
   duration: string | number;
   isDotted: boolean;
+  /** What the click does, in words, when it does not enter a note. */
+  action?: string;
   showNaturalAccidental?: boolean;
   leadingGuardRightX?: number | null;
   tabletEntryPhase?: TabletEntryPhase;
@@ -193,6 +195,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
     enabled,
     duration,
     isDotted,
+    action,
     showNaturalAccidental = false,
     leadingGuardRightX = null,
     tabletEntryPhase = 'idle',
@@ -244,7 +247,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
     : false;
   const loupeLeft = loupePoint.x - target.previewLeft + (loupeOnLeft ? -loupeWidth - 36 : 36);
   const loupeTop = loupePoint.y - target.previewTop + (loupeBelow ? 44 : -loupeHeight - 44);
-  const placementLabels = {
+  const placementLabels = action ? { replace: action, insert: action, chord: action } : {
     replace: t('note.placementReplace'),
     insert: t('note.placementInsert'),
     chord: t('note.placementChord'),

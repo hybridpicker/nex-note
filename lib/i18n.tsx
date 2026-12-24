@@ -43,6 +43,8 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'note.placementValue': 'Change value',
+  'note.placementSelect': 'Select',
   'command.delete.mark': 'Delete selected mark',
   'ipad.selectedMark': 'Selected: {name}',
   'layout.removeBreaks': 'Remove all breaks',
@@ -1214,6 +1216,8 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'note.placementValue': 'Wert ändern',
+  'note.placementSelect': 'Auswählen',
   'command.delete.mark': 'Gewähltes Zeichen löschen',
   'ipad.selectedMark': 'Ausgewählt: {name}',
   'layout.removeBreaks': 'Alle Umbrüche entfernen',
@@ -2369,6 +2373,8 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'note.placementValue': 'Changer la valeur',
+  'note.placementSelect': 'Sélectionner',
   'command.delete.mark': 'Supprimer le signe choisi',
   'ipad.selectedMark': 'Sélection : {name}',
   'layout.removeBreaks': 'Supprimer tous les sauts',
@@ -3524,6 +3530,8 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'note.placementValue': 'Cambiar valor',
+  'note.placementSelect': 'Seleccionar',
   'command.delete.mark': 'Eliminar el signo elegido',
   'ipad.selectedMark': 'Selección: {name}',
   'layout.removeBreaks': 'Quitar todos los saltos',
@@ -4679,6 +4687,8 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'note.placementValue': '更改时值',
+  'note.placementSelect': '选择',
   'command.delete.mark': '删除所选记号',
   'ipad.selectedMark': '已选择：{name}',
   'layout.removeBreaks': '移除所有换行和换页',

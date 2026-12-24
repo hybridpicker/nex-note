@@ -2991,6 +2991,15 @@ export function useNoteEditor(
     }
   }, [applyEditorCommands, onApplyCommands, resolveActiveDurationTarget, resolveSelectionFromDocument, selectSingleNote, selectedNote, selectedNotes, setIsDottedLive, setSelectedDurationLive, setSelectedNoteLive, warnNoOpEdit, xml]);
 
+  /** A click on a note while notes are entered gives it, and its chord, the armed value (FB18). */
+  const setNoteToInputValue = useCallback((note: SelectedNote) => {
+    if (!noteInputModeRef.current || note.isRest) return;
+    const current = resolveDurationState(note, selectedDurationRef.current, isDottedRef.current);
+    if (current.duration === selectedDurationRef.current && current.dotted === isDottedRef.current) return;
+    lastNoteInputRef.current = note;
+    changeNoteDuration(selectedDurationRef.current, isDottedRef.current);
+  }, [changeNoteDuration]);
+
   const setDurationSelection = useCallback((duration: NoteDuration) => {
     // With an active note, duration buttons edit that note even while note
     // input is enabled. Without a selection they set the next entry duration.
@@ -6360,6 +6369,7 @@ export function useNoteEditor(
     transposeSemitones,
     respellEnharmonically,
     commitDraggedPitch,
+    setNoteToInputValue,
     commitDraggedGuitarString,
     setBarline,
     addGraceNoteAtSelection,
