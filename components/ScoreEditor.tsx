@@ -2824,6 +2824,8 @@ function anchorChordAt(
         valueMatchesArmed: main.durationType === armedType && Boolean(main.isDotted) === Boolean(isDotted),
         hasPitch: notes.some((event) => event.kind === 'note' && event.pitch.step === target.step && event.pitch.octave === target.octave && event.pitch.alter === target.alter),
         noteCount: notes.length,
+        duration: DURATION_TYPE_TO_INPUT[main.durationType ?? ''],
+        isDotted: Boolean(main.isDotted),
       };
     }
   }
@@ -17222,6 +17224,11 @@ export default function ScoreEditor({
     }));
   }, [activeSemanticAnchorTarget, diagnostics, editorError, semanticAnchorDebugBoxes, semanticGridDebugEnabled, semanticGridReady, semanticPitchDebugBands, semanticSnapDebugPoints]);
 
+  // A tone that joins a chord takes the value of the chord, whatever is armed: the preview says so (FB1).
+  const joinedChord = visibleScoreInputTarget?.placementMode === 'chord'
+    ? anchorChordAt(visibleScoreInputTarget, visibleScoreInputTarget.voiceId, coreDocument, selectedDuration, isDotted)
+    : null;
+
   if (!xml) {
     return (
       <div className="flex items-center justify-center h-full text-slate-400 text-sm">
@@ -17961,8 +17968,8 @@ export default function ScoreEditor({
                 <ScoreInputOverlay
                   target={visibleScoreInputTarget}
                   enabled={noteInputMode || Boolean(dragPreviewTarget)}
-                  duration={selectedDuration}
-                  isDotted={isDotted}
+                  duration={joinedChord?.duration ?? selectedDuration}
+                  isDotted={joinedChord ? joinedChord.isDotted : isDotted}
                   showNaturalAccidental={selectedAccidental === 'natural'}
                   leadingGuardRightX={visibleScoreInputTarget?.cursorOnly ? null : scoreInputLeadingGuardRightX}
                   tabletEntryPhase={tabletEntryVisual.phase}

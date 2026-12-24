@@ -75,6 +75,15 @@ test('M4: a click on a note of another value than the armed one replaces it; the
   assert.equal(resolveMuseScorePointerEntryMode(at('replace', false), { ...standard, chordInputMode: true, anchorChord: other })?.placementMode, 'chord');
 });
 
+test('FB1: another value armed since the click before replaces its note; the same value still builds a chord', () => {
+  const target = at('replace', true);
+  const again = { ...standard, recentCommitTarget: target };
+  const chord = (valueMatchesArmed: boolean) => ({ valueMatchesArmed, hasPitch: false, noteCount: 1 });
+  assert.equal(resolveMuseScorePointerEntryMode(target, { ...again, anchorChord: chord(false) })?.placementMode, 'replace');
+  assert.equal(resolveMuseScorePointerEntryMode(target, { ...again, anchorChord: chord(true) })?.placementMode, 'chord');
+  assert.equal(resolveMuseScorePointerEntryMode(target, { ...again, anchorChord: null })?.placementMode, 'chord');
+});
+
 // ---------------------------------------------------------------------------------------------
 // M4a: a click on a pitch the chord already has (`NoteInput::putNote`: "if a note with the same pitch
 // already exists in the chord, remove it", and nothing happens when it is the chord's only note).

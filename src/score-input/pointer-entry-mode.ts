@@ -203,7 +203,9 @@ export function resolveMuseScorePointerEntryMode<T extends PointerEntryModeTarge
     : (target.placementAnchorIsRest === false
       || (target.placementAnchorIsRest == null && target.placementMode !== 'insert'));
 
-  if (pointerEntryLocatorsShareOnset(target, input.recentCommitTarget)) {
+  // The value armed since then may be another one: the note of the click before is then replaced (FB1).
+  const holdsAnotherValue = Boolean(input.anchorChord && !input.anchorChord.valueMatchesArmed);
+  if (!holdsAnotherValue && pointerEntryLocatorsShareOnset(target, input.recentCommitTarget)) {
     // The note of the click before is not in the rendered score yet: its place still reads as a rest.
     return {
       ...target,
@@ -218,7 +220,7 @@ export function resolveMuseScorePointerEntryMode<T extends PointerEntryModeTarge
   if (hasNoteAnchor) {
     // `NoteInput::putNote`: the note joins the chord only when "chord duration == input duration";
     // otherwise the armed value is written over what stands there.
-    if (input.anchorChord && !input.anchorChord.valueMatchesArmed) {
+    if (holdsAnotherValue) {
       return target.placementMode === 'replace' ? target : { ...target, placementMode: 'replace' };
     }
     return target.placementMode === 'chord' ? target : { ...target, placementMode: 'chord' };
