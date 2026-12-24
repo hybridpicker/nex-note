@@ -73,3 +73,35 @@ const openMscz = async (page: Page, answerAfter: number, answer: object, status 
   await page.locator('input[type="file"]').first().setInputFiles({ name: 'invented.mscz', mimeType: 'application/zip', buffer: Buffer.from('PK') });
 };
 const MUSIC = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['piano'], title: 'Invented' });
+
+test('FB16: opening a MuseScore file shows a bar with the time left, full only when the score stands', async ({ page }) => {
+  await openMscz(page, 4500, { xml: MUSIC, filename: 'invented.mxl' });
+  await expect(page.getByRole('progressbar', { name: 'Opening the file' })).toBeVisible();
+  await expect(page.locator('[data-testid="score-canvas"] .vf-stave').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  const seen = await barSeen(page);
+  const values = seen.map((entry) => entry.value);
+  expect(values).toEqual([...values].sort((left, right) => left - right));
+  expect(new Set(values).size).toBeGreaterThan(5);
+  expect(seen.filter((entry) => entry.value === 100).length).toBeGreaterThan(0);
+  expect(seen.filter((entry) => entry.value === 100 && !entry.drawn)).toEqual([]);
+  const texts = new Set(seen.map((entry) => entry.text));
+  expect([...texts].some((text) => /About \d seconds left/.test(text)), [...texts].join('|')).toBe(true);
+  expect(texts).toContain('Taking longer than expected…');
+  const stored = await page.evaluate(() => localStorage.getItem('nex-note:opening-times'));
+  expect(JSON.parse(stored!)).toHaveLength(1);
+  expect(stored).not.toContain('invented');
+});
+
+test('FB16: the bar goes when opening fails, and short work shows none', async ({ page }) => {
+  await openMscz(page, 1200, { error: 'stopped', reason: 'musescore-stopped' }, 500);
+  await expect(page.getByRole('progressbar')).toBeVisible();
+  await expect(page.getByTestId('embed-error')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('nex-note:opening-times'))).toBeNull();
+  await page.evaluate(() => { (window as unknown as { __bar: unknown[] }).__bar.length = 0; });
+  await page.locator('input[type="file"]').first().setInputFiles({ name: 'short.musicxml', mimeType: 'application/xml', buffer: Buffer.from(MUSIC) });
+  await expect(page.locator('[data-testid="score-canvas"] .vf-stave').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('embed-status')).toHaveCount(0);
+  expect((await barSeen(page)).filter((entry) => entry.value < 100)).toEqual([]);
+});

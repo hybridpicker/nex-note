@@ -43,6 +43,12 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'opening.progress': 'Opening the file',
+  'opening.drawing': 'Drawing the score…',
+  'opening.seconds': 'About {count} seconds left',
+  'opening.oneSecond': 'About one second left',
+  'opening.longer': 'Taking longer than expected…',
+  'opening.almost': 'Almost done…',
   'chat.noEffect': 'This suggestion would not change the score, so there is nothing to apply. Try saying it differently.',
   'chat.wouldDamage': 'This suggestion would have damaged the score, so it was not applied. The score is unchanged.',
   'chat.replacesChord': 'Replaces 1 chord symbol that is already there.',
@@ -1220,6 +1226,12 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'opening.progress': 'Datei wird geöffnet',
+  'opening.drawing': 'Partitur wird gezeichnet …',
+  'opening.seconds': 'Noch etwa {count} Sekunden',
+  'opening.oneSecond': 'Noch etwa eine Sekunde',
+  'opening.longer': 'Dauert länger als erwartet …',
+  'opening.almost': 'Gleich fertig …',
   'chat.noEffect': 'Dieser Vorschlag würde an der Partitur nichts ändern, deshalb gibt es nichts zu übernehmen. Versuch es mit anderen Worten.',
   'chat.wouldDamage': 'Dieser Vorschlag hätte die Partitur beschädigt und wurde nicht übernommen. Die Partitur ist unverändert.',
   'chat.replacesChord': 'Ersetzt 1 vorhandenes Akkordsymbol.',
@@ -2381,6 +2393,12 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'opening.progress': 'Ouverture du fichier',
+  'opening.drawing': 'Dessin de la partition…',
+  'opening.seconds': 'Encore {count} secondes environ',
+  'opening.oneSecond': 'Encore une seconde environ',
+  'opening.longer': 'C’est plus long que prévu…',
+  'opening.almost': 'Presque terminé…',
   'chat.noEffect': 'Cette proposition ne changerait rien à la partition : il n’y a rien à appliquer. Essayez une autre formulation.',
   'chat.wouldDamage': 'Cette proposition aurait endommagé la partition et n’a pas été appliquée. La partition est inchangée.',
   'chat.replacesChord': 'Remplace 1 symbole d’accord existant.',
@@ -3542,6 +3560,12 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'opening.progress': 'Abriendo el archivo',
+  'opening.drawing': 'Dibujando la partitura…',
+  'opening.seconds': 'Quedan unos {count} segundos',
+  'opening.oneSecond': 'Queda un segundo aproximadamente',
+  'opening.longer': 'Tarda más de lo previsto…',
+  'opening.almost': 'Casi listo…',
   'chat.noEffect': 'Esta propuesta no cambiaría nada en la partitura, así que no hay nada que aplicar. Prueba a decirlo de otro modo.',
   'chat.wouldDamage': 'Esta propuesta habría dañado la partitura y no se ha aplicado. La partitura no ha cambiado.',
   'chat.replacesChord': 'Sustituye 1 acorde cifrado existente.',
@@ -4703,6 +4727,12 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'opening.progress': '正在打开文件',
+  'opening.drawing': '正在绘制乐谱…',
+  'opening.seconds': '大约还需 {count} 秒',
+  'opening.oneSecond': '大约还需 1 秒',
+  'opening.longer': '用时比预计更长…',
+  'opening.almost': '即将完成…',
   'chat.noEffect': '此建议不会改变乐谱，因此没有可应用的内容。请换一种说法。',
   'chat.wouldDamage': '此建议会损坏乐谱，因此未应用。乐谱保持不变。',
   'chat.replacesChord': '将替换 1 个已有的和弦符号。',

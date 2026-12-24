@@ -1,5 +1,8 @@
 'use client';
 
+import OpeningProgress from '@/components/OpeningProgress';
+import { useOpeningProgress } from '@/hooks/useOpeningProgress';
+import { openingKind } from '@/lib/opening-estimate';
 import { breaksForPart } from '@/src/layout/part-layout';
 import { partViewOf } from '@/src/score-core/part-view';
 import { prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
@@ -1148,8 +1151,13 @@ export default function Home({ searchParams }: HomeProps) {
     setNativeProjectCacheEnabled(true);
     return handle;
   }, []);
+  const openingProgress = useOpeningProgress(useCallback(() => setImportStatus(''), []));
+  const openingRef = useRef(openingProgress);
+  openingRef.current = openingProgress;
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleOsmdReady = useCallback((osmd: any) => {
+    openingRef.current.drawn();
     osmdRef.current = osmd;
     setOsmd(osmd);
     // The score that was opened is drawn. Every edit ends here too, and must not take "Saved …" away.
@@ -2256,6 +2264,9 @@ export default function Home({ searchParams }: HomeProps) {
     }
 
     const originalSize = totalFileSize(files);
+    // A question about the open score is over by now: from here on the time counts.
+    openingRef.current.start(openingKind(file.name, isMultiImageImport || isImageFilename(file.name)), originalSize);
+    let failed = false;
     const originalType = isMultiImageImport ? 'image/page-set' : file.type;
 
     recordBugReportEvent('workspace', 'import-file:start', {
@@ -2461,6 +2472,7 @@ export default function Home({ searchParams }: HomeProps) {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      failed = true;
       setImportError(message.replace(/^Error:\s*/, ''));
       recordBugReportEvent('workspace', 'import-file:failed', {
         filename: originalFilename,
@@ -2470,7 +2482,12 @@ export default function Home({ searchParams }: HomeProps) {
         message,
       });
     } finally {
-      setImportStatus('');
+      if (failed) {
+        openingRef.current.fail();
+      } else {
+        setImportStatus(t('opening.drawing'));
+        openingRef.current.draw();
+      }
     }
   }, [aiProviderRequestSettings, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, mayLeaveScore, ollamaModel, provider, t]);
 
@@ -2979,6 +2996,7 @@ export default function Home({ searchParams }: HomeProps) {
   const doctorAutoReportSignatureRef = useRef('');
 
   const handleScoreRenderStart = useCallback(() => {
+    openingRef.current.drawingStarted();
     // Drawing blocks the page; hand over what is not written yet first.
     void scoreAutosave.flush();
     if (!embedConfig.enabled) return;
@@ -2990,6 +3008,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [scoreAutosave, embedConfig.enabled]);
 
   const handleScoreRenderError = useCallback((message: string) => {
+    openingRef.current.fail();
     setScoreOpenStatus('');
     if (embedConfig.enabled) {
       setEmbedStartup({ phase: 'error', message });
@@ -5755,6 +5774,7 @@ export default function Home({ searchParams }: HomeProps) {
               {importStatus.startsWith(t('start.reconstruct')) && (
                 <p className="mt-0.5 text-xs text-slate-500">{t('start.midiSlow')}</p>
               )}
+              {importStatus && !activeStatusIsError && openingProgress.state && <OpeningProgress key={openingProgress.state.startedAt} progress={openingProgress.state} />}
             </div>
           </div>
         </div>
