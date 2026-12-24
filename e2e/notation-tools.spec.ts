@@ -2113,7 +2113,7 @@ test('eight-bar keyboard replacement preserves correction and MusicXML reopen', 
   expect(expectedMidi.at(-1)).toBe(87);
   const downloadPromise = page.waitForEvent('download');
   await page.getByTestId('export-menu').click();
-  await page.getByRole('menuitem', { name: 'Download .mxl' }).focus();
+  await page.getByRole('menuitem', { name: 'MusicXML' }).focus();
   await page.keyboard.press('Enter');
   const download = await downloadPromise;
   const exported = testInfo.outputPath('eight-bars.mxl');

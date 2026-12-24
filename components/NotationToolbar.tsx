@@ -45,6 +45,9 @@ interface Props {
   tupletLabel?: string | null;
   /** The tools of the pages, shown in the layout mode. */
   layoutTools?: ReactNode;
+  printButton?: ReactNode;
+  loopEnabled?: boolean;
+  onToggleLoop?: () => void;
   followPlayback?: boolean;
   onToggleFollowPlayback?: () => void;
   // Playback
@@ -232,7 +235,7 @@ function Divider() {
 }
 
 function ToolBtn({
-  onClick, disabled, title, active, children, disabledReason, ariaLabel,
+  onClick, disabled, title, active, children, disabledReason, ariaLabel, pressed,
 }: {
   onClick?: () => void;
   disabled?: boolean;
@@ -241,6 +244,7 @@ function ToolBtn({
   children: React.ReactNode;
   disabledReason?: string;
   ariaLabel?: string;
+  pressed?: boolean;
 }) {
   const resolvedTitle = disabled && disabledReason ? `${title} - ${disabledReason}` : title;
   return (
@@ -249,6 +253,7 @@ function ToolBtn({
       disabled={disabled}
       title={resolvedTitle}
       aria-label={ariaLabel ?? resolvedTitle}
+      aria-pressed={pressed}
       className={`h-8 w-8 flex items-center justify-center rounded-md transition-colors shrink-0 ${
         disabled
           ? 'cursor-not-allowed text-slate-300'
@@ -375,7 +380,7 @@ function PlaybackPosition({ transport, beat, totalBeats, tempo, playing, onSeek 
 }
 
 export default function NotationToolbar({
-  statusSlot = null, mode, panel = null, onTogglePanel, recordSlot = null, tupletLabel = null, layoutTools = null, followPlayback = true, onToggleFollowPlayback,
+  statusSlot = null, mode, panel = null, onTogglePanel, recordSlot = null, tupletLabel = null, layoutTools = null, printButton = null, loopEnabled = false, onToggleLoop, followPlayback = true, onToggleFollowPlayback,
   playbackState, currentMeasure, totalBeats, currentBeat, playbackTransport = null, midiLoading,
   playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, mixerState, onMixerChange,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, microphoneInputEnabled, microphoneInputStatus, microphoneDetectedPitchLabel, microphoneDetectedSoundingPitchLabel, microphoneSignalLevelDb, microphoneSignalQuality, microphoneInputDevices, microphoneSelectedDeviceId, microphoneDetectionMode, microphoneInstrumentMode, microphoneInputProfile = 'microphone', microphoneAmpInputChoice = null, leadsheetMode, selectedDuration, selectedAccidental, isDotted, selectedVoice,
@@ -505,7 +510,7 @@ export default function NotationToolbar({
             onClick={playRestartsSelection || !isPlaying ? onPlay : onPause}
             disabled={midiLoading}
             title={playButtonTitle}
-            active={isPlaying && !playRestartsSelection}
+            active={(isPlaying && !playRestartsSelection) || mode === 'playback'}
             disabledReason={playDisabledReason}
           >
             {midiLoading ? <IconSpinner /> : isPlaying && !playRestartsSelection ? <IconPause /> : <IconPlay />}
@@ -519,6 +524,11 @@ export default function NotationToolbar({
           >
             <IconStop />
           </ToolBtn>
+          {mode === 'playback' && onToggleLoop && (
+            <ToolBtn onClick={onToggleLoop} title={t(loopEnabled ? 'toolbar.loopOn' : 'toolbar.loopOff')} active={loopEnabled} pressed={loopEnabled}>
+              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19m0 0-3-3m3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5m0 0 3 3m-3-3 3-3" /></svg>
+            </ToolBtn>
+          )}
           <ToolBtn onClick={onToggleMetronome} title={metronomeEnabled ? t('toolbar.metronomeOn') : t('toolbar.metronomeOff')} active={metronomeEnabled}>
             <IconMetronome />
           </ToolBtn>
@@ -538,7 +548,7 @@ export default function NotationToolbar({
               value={displayTempo}
               onChange={e => onTempoChange(Number(e.target.value))}
               className="h-1 w-44 cursor-pointer accent-nex-accent"
-              title={`Tempo: ${displayTempo} BPM`}
+              title={t('toolbar.tempoTitle', { bpm: displayTempo })}
               aria-label="Tempo"
             />
           </div>
@@ -714,7 +724,7 @@ export default function NotationToolbar({
           {t('toolbar.layout')}
         </button>
   );
-  const panelButton = (id: ToolbarPanel, label: string, arrow: boolean) => (
+  const panelButton = (id: ToolbarPanel, label: ReactNode, arrow: boolean) => (
     <button
       type="button"
       data-panel-button={id}
@@ -774,6 +784,7 @@ export default function NotationToolbar({
             {layoutTools}
             <div className="min-w-0 flex-1" />
             {cleanupButton}
+            {printButton}
           </>
         ) : mode === 'playback' ? (
           <>
@@ -792,7 +803,7 @@ export default function NotationToolbar({
                 <input type="checkbox" role="switch" className="nex-switch" checked={followPlayback} onChange={onToggleFollowPlayback} />
               </label>
             )}
-            {panelButton('mixer', t('mixer.title'), false)}
+            {panelButton('mixer', <><svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" aria-hidden><path d="M3 7h3m4 0h11M3 12h11m4 0h3M3 17h5m4 0h9M8 5v4M16 10v4M10 15v4" /></svg>{t('mixer.title')}</>, false)}
           </>
         ) : (
           <>

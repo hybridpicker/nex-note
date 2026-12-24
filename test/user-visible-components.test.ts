@@ -21,12 +21,12 @@ import ScoreLibrary, {
 import RecentFiles from '../components/RecentFiles.tsx';
 import UploadZone from '../components/UploadZone.tsx';
 import AiModelSettingsPanel from '../components/AiModelSettings.tsx';
-import WelcomeScreen from '../components/WelcomeScreen.tsx';
+import AiStatus from '../components/AiStatus.tsx';
 import EditPalette from '../components/EditPalette.tsx';
 import { saveLibraryScore } from '../lib/score-library.ts';
 import { addRecentFile } from '../lib/recent-files.ts';
 import { DEFAULT_AI_MODEL_SETTINGS } from '../lib/ai-model-settings.ts';
-import { formatShortcutHint } from '../lib/shortcut-hints.ts';
+import { formatShortcutHint, shortcutLabel } from '../lib/shortcut-hints.ts';
 import { LEFT_NOTATION_SIDEBAR_STORAGE_KEY, parseLeftNotationSidebarCollapsed, readLeftNotationSidebarCollapsed, writeLeftNotationSidebarCollapsed } from '../lib/left-notation-sidebar.ts';
 import { useScoreDocument } from '../hooks/useScoreDocument.ts';
 import { nextMicrophoneDetectionMode } from '../hooks/useMicrophonePitchInput.ts';
@@ -78,6 +78,13 @@ function buttonWithText(root: ReturnType<typeof create>['root'], text: string) {
     && Array.isArray(node.children)
     && node.children.join('').includes(text)
   ))[0];
+}
+
+/** Opens a group of the inspector, or a section inside "Score", unless it is open already. */
+async function openInspectorGroup(root: ReturnType<typeof create>['root'], id: string) {
+  const toggle = root.findAll((node) => node.type === 'button' && node.props['aria-controls'] === `score-inspector-section-${id}`)[0];
+  assert.ok(toggle, `inspector group ${id}`);
+  if (!toggle.props['aria-expanded']) await act(async () => { toggle.props.onClick(); });
 }
 
 function nodeText(node: ReactTestInstance): string {
@@ -249,6 +256,13 @@ test.beforeEach(() => {
     },
     localStorage: storage,
   });
+});
+
+test('menus write a chord with the signs of the platform', () => {
+  assert.equal(shortcutLabel('Shift Cmd S', 'MacIntel'), '⇧⌘S');
+  assert.equal(shortcutLabel('Cmd+K', 'iPad'), '⌘K');
+  assert.equal(shortcutLabel('Delete', 'MacIntel'), 'Delete');
+  assert.equal(shortcutLabel('Shift Cmd S', 'Win32'), 'Shift Ctrl S');
 });
 
 test('formatShortcutHint adapts command modifiers to the active platform', () => {
@@ -506,35 +520,26 @@ test('UploadZone advertises MIDI import support', () => {
   assert.ok(root.findAll((node) => node.children?.includes?.('NXN · PDF · image · MXL · XML · MSCZ · MIDI · GP · click to select')).length > 0);
 });
 
-test('WelcomeScreen surfaces AI readiness and opens setup', () => {
-  const previousDocument = globalThis.document;
-  Object.assign(globalThis, { document: { addEventListener() {}, removeEventListener() {} } });
+test('the assistant settings say what is ready and list the models', () => {
   let renderer: ReturnType<typeof create> | null = null;
 
   act(() => {
-    renderer = create(React.createElement(WelcomeScreen, {
-      onCreateBlankScore() {},
-      onChooseTemplate() {},
-      onOpenFile() {},
-      onFileSelected() {},
-      onOpenLibraryScore() {},
-      aiModelSettings: DEFAULT_AI_MODEL_SETTINGS,
-      aiSettingsHydrated: true,
-      aiProvider: 'ollama',
-      ollamaModel: 'gemma4:31b',
-      ollamaConnectionState: 'offline',
-      onCreateScore() {},
-      fileMenuItems: [],
-      onCommands() {},
-      settingsControls: React.createElement(AiModelSettingsPanel, {
-        triggerLabel: 'AI settings',
+    renderer = create(React.createElement(React.Fragment, null,
+      React.createElement(AiStatus, {
+        aiModelSettings: DEFAULT_AI_MODEL_SETTINGS,
+        aiSettingsHydrated: true,
+        aiProvider: 'ollama',
+        ollamaModel: 'gemma4:31b',
+        ollamaConnectionState: 'offline',
+      }),
+      React.createElement(AiModelSettingsPanel, {
         settings: DEFAULT_AI_MODEL_SETTINGS,
         liveOllamaModels: [],
         onSettingsChange() {},
         onProviderChange() {},
         onOllamaModelChange() {},
       }),
-    }));
+    ));
   });
 
   const root = renderer!.root;
@@ -542,18 +547,12 @@ test('WelcomeScreen surfaces AI readiness and opens setup', () => {
   assert.match(nodeText(root), /Setup needed/);
   assert.match(nodeText(root), /Local helpers/);
   assert.match(nodeText(root), /Always on/);
-
-  const settingsButton = buttonWithText(root, 'AI settings');
-  act(() => {
-    settingsButton.props.onClick({ currentTarget: { getBoundingClientRect: () => ({ left: 30, right: 74, bottom: 60 }) } });
-  });
   assert.equal(root.findAllByProps({ 'data-testid': 'ai-model-settings-panel' }).length, 1);
   assert.match(nodeText(root), /AI models/);
 
   act(() => {
     renderer?.unmount();
   });
-  Object.assign(globalThis, { document: previousDocument });
 });
 
 test('CommandCenter keeps mixed enabled and disabled commands under one group heading', () => {
@@ -1947,16 +1946,14 @@ test('ScoreInspector dispatches visible selection and measure commands', async (
 
   const root = renderer!.root;
 
-  await act(async () => {
-    buttonWithText(root, 'Measure').props.onClick();
-  });
+  for (const id of ['appearance', 'score', 'measure']) await openInspectorGroup(root, id);
 
   await act(async () => {
     buttonWithText(root, 'Transpose +2').props.onClick();
     buttonWithText(root, 'Toggle staccato').props.onClick();
     buttonWithText(root, 'Insert after m.2').props.onClick();
     buttonWithText(root, 'Delete m.2').props.onClick();
-    buttonWithText(root, 'open').props.onClick();
+    buttonWithText(root, 'Open').props.onClick();
   });
 
   assert.equal(calls.length, 5);
@@ -2017,6 +2014,7 @@ test('ScoreInspector batches courtesy accidental controls across the semantic se
     }));
   });
 
+  await openInspectorGroup(renderer!.root, 'accidentals');
   const checkbox = renderer!.root.findByProps({ 'aria-label': 'Mark selected accidentals as cautionary' });
   const enclosure = renderer!.root.findByProps({ 'aria-label': 'Accidental enclosure' });
   await act(async () => checkbox.props.onChange({ target: { checked: true } }));
@@ -2068,9 +2066,7 @@ test('ScoreInspector measure buttons can mutate the live document through the ap
 
   assert.equal(ref.current?.measureCount(), 2);
 
-  await act(async () => {
-    buttonWithText(renderer!.root, 'Measure').props.onClick();
-  });
+  for (const id of ['score', 'measure']) await openInspectorGroup(renderer!.root, id);
 
   await act(async () => {
     buttonWithText(renderer!.root, 'Insert after m.2').props.onClick();
@@ -2111,6 +2107,7 @@ test('ScoreInspector prefills lyric and dynamic fields from the selected note an
   });
 
   const root = renderer!.root;
+  for (const id of ['score', 'text-rehearsal', 'lyrics']) await openInspectorGroup(root, id);
   const lyricInput = root.findAllByProps({ placeholder: 'Lyric for selected note' })[0];
   const verseInput = root.findAllByProps({ placeholder: 'Verse' })[0];
   const dynamicSelect = root.findAllByProps({ id: 'inspector-dynamic-marking' })[0];
@@ -2199,6 +2196,7 @@ test('ScoreInspector exposes safe placement controls for expression text and dyn
   });
 
   const root = renderer!.root;
+  for (const id of ['score', 'text-rehearsal']) await openInspectorGroup(root, id);
   const staffTextInput = root.findAllByProps({ placeholder: 'Staff text / expression' })[0];
   const textKindSelect = root.findAllByProps({ id: 'inspector-text-kind' })[0];
   const textPlacementSelect = root.findAllByProps({ id: 'inspector-text-placement' })[0];
@@ -2305,6 +2303,7 @@ test('ScoreInspector exposes slur placement only for an existing selected slur s
   });
 
   const root = renderer!.root;
+  await openInspectorGroup(root, 'appearance');
   const slurPlacementSelect = root.findAllByProps({ id: 'inspector-slur-placement' })[0];
   assert.equal(slurPlacementSelect.props.value, 'above');
 
@@ -2391,6 +2390,7 @@ test('ScoreInspector exposes tie placement for an existing selected tie start', 
   });
 
   const root = renderer!.root;
+  await openInspectorGroup(root, 'appearance');
   const tiePlacementSelect = root.findAllByProps({ id: 'inspector-tie-placement' })[0];
   assert.equal(tiePlacementSelect.props.value, 'above');
 
@@ -2459,6 +2459,7 @@ test('ScoreInspector exposes articulation placement for an existing selected art
   });
 
   const root = renderer!.root;
+  await openInspectorGroup(root, 'appearance');
   const kindSelect = root.findAllByProps({ id: 'inspector-articulation-kind' })[0];
   const placementSelect = root.findAllByProps({ id: 'inspector-articulation-placement' })[0];
   assert.equal(kindSelect.props.value, 'accent');

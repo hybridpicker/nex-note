@@ -6,7 +6,7 @@ import { prepareDocumentCommands } from '@/src/score-core/commands/apply-documen
 import { refreshActiveKeyboardLayout, shortcutLetter } from '@/src/score-input/keyboard-layout';
 import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/score-input/inline-entry';
 import { resolveKeyboardHistoryShortcut } from '@/src/score-input/keyboard-resolver';
-import { formatShortcutHint } from '@/lib/shortcut-hints';
+import { formatShortcutHint, shortcutLabel } from '@/lib/shortcut-hints';
 import { resolveWorkspaceShortcut } from '@/lib/workspace-shortcuts';
 import { use, useState, useCallback, useEffect, useLayoutEffect, useRef, startTransition, useMemo, useDeferredValue, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import dynamic from 'next/dynamic';
@@ -26,12 +26,12 @@ import NoteInputToolbar from '@/components/NoteInputToolbar';
 import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
 import ScoreInspector from '@/components/ScoreInspector';
 import type { CommandCenterAction } from '@/components/CommandCenter';
-import FileMenu, { HeaderOverflowMenu, type FileMenuItem } from '@/components/FileMenu';
+import SettingsDialog from '@/components/SettingsDialog';
+import MenuIcon from '@/components/MenuIcon';
+import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
-import type { AiConnectionState } from '@/components/WelcomeScreen';
-import LanguageSettings from '@/components/LanguageSettings';
+import type { AiConnectionState } from '@/components/AiStatus';
 import { IMPORT_FILE_ACCEPT } from '@/lib/score-import-formats';
-import KeyboardPresetSettings from '@/components/KeyboardPresetSettings';
 import { applyKeyboardPreset, KEYBOARD_PRESET_EVENT } from '@/src/score-input/keyboard-preset';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { BENCHMARK_SUITE, OLLAMA_MODEL_SUITE } from '@/lib/benchmark-suite';
@@ -75,6 +75,7 @@ import type { PlaybackSampleBank } from '@/lib/playback-sample-bank';
 import { AdvancedNoteInput } from '@/components/AdvancedNoteInput';
 import WorkspaceModeSwitch, { type WorkspaceMode } from '@/components/WorkspaceModeSwitch';
 import type { PageSetup } from '@/src/layout/page-setup';
+import SparkleIcon from '@/components/SparkleIcon';
 import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
 import type { MixerState } from '@/lib/playback-mixer';
 import { useMidiRecording } from '@/hooks/useMidiRecording';
@@ -783,9 +784,13 @@ export default function Home({ searchParams }: HomeProps) {
   /** The panel of the toolbar beside the score, in the place of the inspector. */
   const [notePanel, setNotePanel] = useState<'rhythm' | 'record' | null>(null);
   const [mixerOpen, setMixerOpen] = useState(true);
+  const [masterVolume, setMasterVolumeState] = useState(1);
   const [followPlayback, setFollowPlayback] = useState(true);
   const [recordSlot, setRecordSlot] = useState<HTMLElement | null>(null);
   const [bottomBarSlot, setBottomBarSlot] = useState<HTMLElement | null>(null);
+  const [navigatorSlot, setNavigatorSlot] = useState<HTMLElement | null>(null);
+  const [showMargins, setShowMargins] = useState(true);
+  const [showBreaks, setShowBreaks] = useState(false);
   // Whoever opens a panel of the writing mode wants to see it.
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
     if (!collapsed) { setWorkspaceMode('write'); setNotePanel(null); }
@@ -806,6 +811,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [leftNotationSidebarHydrated, setLeftNotationSidebarHydrated] = useState(false);
   const skipNextLeftNotationSidebarPersistRef = useRef(false);
   const [commandCenterOpen, setCommandCenterOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   /** Where the status bar shows bar, beat and voice; the notation toolbar fills it. */
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [shortcutsOnlyMode, setShortcutsOnlyMode] = useState(false);
@@ -1194,7 +1200,7 @@ export default function Home({ searchParams }: HomeProps) {
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
-    metronomeEnabled, setMetronomeEnabled, setMixer, transport: playbackTransport,
+    metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers, sampleBank: playbackSampleBank });
 
   const markMidiReady = useCallback((loadedXml: string) => {
@@ -1458,7 +1464,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [selectedBarlineMeasureNumber, setBarline]);
 
   useEffect(() => {
-    if (commandCenterOpen || newScoreDialogOpen || bugReportDialogOpen) return;
+    if (commandCenterOpen || settingsOpen || newScoreDialogOpen || bugReportDialogOpen) return;
     if (typeof document === 'undefined') return;
     const shell = document.querySelector('.nex-app-shell');
     if (!shell) return;
@@ -1470,7 +1476,7 @@ export default function Home({ searchParams }: HomeProps) {
       child.inert = false;
       child.removeAttribute('aria-hidden');
     });
-  }, [bugReportDialogOpen, commandCenterOpen, newScoreDialogOpen]);
+  }, [bugReportDialogOpen, commandCenterOpen, newScoreDialogOpen, settingsOpen]);
 
   useEffect(() => {
     if (embedConfig.enabled || !xml || playbackState !== 'stopped' || noteInputMode) return;
@@ -2679,6 +2685,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, []);
 
   useEffect(() => { setMixer(mixerState); }, [mixerState, setMixer]);
+  useEffect(() => { setMasterVolume(masterVolume); }, [masterVolume, setMasterVolume]);
 
   /** The view the score had before the layout mode showed its pages. */
   const viewBeforeLayoutRef = useRef<ScoreViewModeCommand | null>(null);
@@ -4209,7 +4216,7 @@ export default function Home({ searchParams }: HomeProps) {
       },
       {
         id: 'save',
-        title: 'Save',
+        title: t('menu.save'),
         description: 'Save the current score to the local library',
         group: t('command.group.file'),
         shortcut: 'Cmd S',
@@ -4245,7 +4252,7 @@ export default function Home({ searchParams }: HomeProps) {
       },
       {
         id: 'close-score',
-        title: 'Close score',
+        title: t('menu.closeScore'),
         description: 'Close the current score and return to the welcome screen',
         group: t('command.group.file'),
         shortcut: 'Cmd W',
@@ -5150,7 +5157,7 @@ export default function Home({ searchParams }: HomeProps) {
       },
       {
         id: 'save',
-        label: 'Save',
+        label: t('menu.save'),
         shortcut: 'Cmd S',
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
@@ -5223,7 +5230,7 @@ export default function Home({ searchParams }: HomeProps) {
       },
       {
         id: 'close',
-        label: 'Close score',
+        label: t('menu.closeScore'),
         shortcut: 'Cmd W',
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
@@ -5250,13 +5257,21 @@ export default function Home({ searchParams }: HomeProps) {
   ]);
 
   /** The Export button of the header: every way out of the app, also for the shells without a menu bar. */
-  const exportMenuItems = useMemo<FileMenuItem[]>(
-    () => ['print', 'export-mxl', 'export-abc', 'export-practice', 'save-as', 'save-project'].flatMap((id) => {
-      const item = fileMenuItems.find((entry) => entry.id === id);
-      return item ? [{ ...item, separatorBefore: id === 'export-mxl' || id === 'save-as' }] : [];
-    }),
-    [fileMenuItems],
-  );
+  const exportMenuItems = useMemo<FileMenuItem[]>(() => {
+    const entry = (id: string, change: Partial<FileMenuItem>): FileMenuItem[] => fileMenuItems.filter((item) => item.id === id).map((item) => ({ ...item, separatorBefore: Boolean(change.heading), ...change }));
+    // A browser and the iPad write a PDF from their print dialog; the desktop app writes the file itself.
+    const writesPdf = Boolean(getNexNoteElectronApi()?.exportPdf);
+    const print = entry('print', { icon: 'print', label: t(writesPdf ? 'export.print' : 'export.printOrPdf'), shortcut: 'Cmd P', heading: t('export.paper'), separatorBefore: false });
+    return [
+      ...(writesPdf ? print.map((item): FileMenuItem => ({ ...item, id: 'export-pdf', icon: 'file', label: t('export.pdf'), shortcut: 'Shift Cmd E', onRun: handleExportPdf })) : []),
+      ...print.map((item) => ({ ...item, heading: writesPdf ? undefined : item.heading })),
+      ...entry('export-mxl', { icon: 'code', label: 'MusicXML', hint: '.mxl', heading: t('export.exchange') }),
+      ...entry('export-abc', { icon: 'abc', label: t('export.abc'), hint: '.abc' }),
+      ...entry('export-practice', { icon: 'box', label: t('export.practicePack'), heading: t('export.practice') }),
+      ...entry('save-as', { icon: 'save', heading: t('export.save') }),
+      ...entry('save-project', { icon: 'folder', label: t('export.project'), hint: '.nxn' }),
+    ];
+  }, [fileMenuItems, handleExportPdf, t]);
 
   /** Behind the name of the score: what is done with the file as a whole. The Mac app has no other menu in the window. */
   const scoreMenuItems = useMemo<FileMenuItem[]>(
@@ -5541,6 +5556,10 @@ export default function Home({ searchParams }: HomeProps) {
       playbackTransport={viewOnly ? null : playbackTransport}
       followPlayback={!viewOnly && followPlayback}
       bottomBarSlot={viewOnly ? undefined : bottomBarSlot}
+      navigatorSlot={viewOnly ? undefined : navigatorSlot}
+      layoutMode={!viewOnly && workspaceMode === 'layout'}
+      showMargins={showMargins}
+      showBreaks={showBreaks}
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
       pencilOnlyInput={(pencilInputDevice || pencilFocus) && noteInputMode && !printView}
       onPlaceNoteAt={viewOnly ? () => undefined : placeNoteAt}
@@ -5593,11 +5612,12 @@ export default function Home({ searchParams }: HomeProps) {
     );
   }
 
-  const settingsControls = (
+  const assistantSettings = (
     <>
       {/* Provider selector */}
       {providerOptions.length > 0 && (
-        <div data-testid="provider-selector">
+        <div data-testid="provider-selector" className="mb-7 flex items-center justify-between gap-6 text-sm text-nex-ink">
+          <span>{t('settings.provider')}</span>
           <ProviderSelector
             provider={provider}
             ollamaModel={ollamaModel}
@@ -5616,19 +5636,26 @@ export default function Home({ searchParams }: HomeProps) {
         onProviderChange={setProvider}
         onOllamaModelChange={handleOllamaModelChange}
         liveOllamaModels={ollamaModels}
-        triggerLabel={xml ? undefined : t('welcome.aiSettings')}
         browserPreview={aiKeys.browserPreview}
         secureKeysAvailable={aiKeys.secureKeysAvailable}
         savedKeyProviders={aiKeys.savedKeyProviders}
         onSaveKey={aiKeys.saveKey}
         onDeleteSavedKey={aiKeys.deleteSavedKey}
       />
-      <KeyboardPresetSettings />
-      <LanguageSettings />
     </>
   );
 
   const layoutTools = (
+    <>
+      <label className="flex shrink-0 cursor-pointer items-center gap-2.5 px-2 text-sm text-nex-ink">
+        <input type="checkbox" className="nex-checkbox" checked={showMargins} onChange={(event) => setShowMargins(event.target.checked)} />{t('layout.showMargins')}
+      </label>
+      <label className="ml-3 flex shrink-0 cursor-pointer items-center gap-2.5 px-2 text-sm text-nex-ink">
+        <input type="checkbox" className="nex-checkbox" checked={showBreaks} onChange={(event) => setShowBreaks(event.target.checked)} />{t('layout.showBreaks')}
+      </label>
+    </>
+  );
+  const printButton = (
     <button type="button" className="nex-toolbar-field" title={formatShortcutHint(`${t('app.printScore')} (Cmd/Ctrl+P)`)} onClick={handlePrintScore}>
       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 8V4h10v4M7 17H4V9h16v8h-3M7 14h10v6H7z" /></svg>
       {t('pageSetup.print')}
@@ -5643,6 +5670,26 @@ export default function Home({ searchParams }: HomeProps) {
 
   return (
     <div data-pencil-focus={pencilFocusActive ? "true" : "false"} className={`nex-app-shell h-screen bg-nex-surface flex flex-col overflow-hidden ${printView ? 'nex-print-view' : ''}`}>
+      {settingsOpen && (
+        <SettingsDialog
+          onClose={() => setSettingsOpen(false)}
+          input={[
+            { label: 'settings.audition', on: inputAuditionEnabled, toggle: () => setInputAuditionEnabled((on) => !on) },
+            { label: 'settings.midi', on: midiInputEnabled, toggle: handleToggleMidiInput },
+            { label: 'settings.microphone', on: microphoneInputEnabled, toggle: handleToggleMicrophoneInput },
+          ]}
+          playback={[
+            { label: 'toolbar.follow', on: followPlayback, toggle: () => setFollowPlayback((on) => !on) },
+            { label: 'settings.metronome', on: metronomeEnabled, toggle: () => setMetronomeEnabled((on) => !on) },
+            { label: 'settings.loop', on: loopEnabled, toggle: () => setLoop(!loopEnabled) },
+          ]}
+          masterVolume={masterVolume}
+          onMasterVolumeChange={setMasterVolumeState}
+          onShowShortcuts={() => { setSettingsOpen(false); setShortcutsOnlyMode(true); setCommandCenterOpen(true); }}
+          aiStatus={{ aiModelSettings, aiSettingsHydrated: aiModelSettingsHydrated, aiProvider: provider, ollamaModel, ollamaConnectionState, browserPreview: aiKeys.browserPreview }}
+          assistant={assistantSettings}
+        />
+      )}
       <CommandCenter
         open={commandCenterOpen}
         actions={commandCenterActions}
@@ -5760,7 +5807,7 @@ export default function Home({ searchParams }: HomeProps) {
           </>
         )}
 
-        <div role="menubar" aria-label="Score menus" className="nex-electron-hidden flex shrink-0 items-center gap-1.5">
+        <div role="menubar" aria-label={t('menu.score')} className="nex-electron-hidden flex shrink-0 items-center gap-1.5">
           <FileMenu menuId="file" label={t('command.group.file')} items={fileMenuItems} />
           <FileMenu menuId="edit" label={t('app.editMenu')} items={editMenuItems} />
           <FileMenu menuId="view" label={t('app.viewMenu')} items={viewMenuItems} />
@@ -5804,7 +5851,7 @@ export default function Home({ searchParams }: HomeProps) {
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14z" />
           </svg>
-          <kbd className="rounded border border-nex-border bg-white px-1 py-0.5 text-[11px] leading-none text-slate-500">{formatShortcutHint('Cmd+K')}</kbd>
+          <kbd className="rounded border border-nex-border bg-white px-1 py-0.5 text-[11px] leading-none text-slate-500">{shortcutLabel('Cmd+K')}</kbd>
         </button>
         <button
           onClick={handleOpenFilePicker}
@@ -5855,9 +5902,10 @@ export default function Home({ searchParams }: HomeProps) {
 
         <FileMenu menuId="export" standalone label={t('app.export')} items={exportMenuItems} />
 
-        <HeaderOverflowMenu label={t('app.settings')}>
-          {settingsControls}
-        </HeaderOverflowMenu>
+        <button type="button" data-testid="header-overflow-trigger" aria-haspopup="dialog" aria-label={t('app.settings')} title={t('app.settings')} onClick={() => setSettingsOpen(true)}
+          className="nex-brand-button flex h-9 w-9 shrink-0 items-center justify-center rounded-md">
+          <MenuIcon name="gear" />
+        </button>
         </div>
       </header>
       )}
@@ -5872,17 +5920,11 @@ export default function Home({ searchParams }: HomeProps) {
             onFilesSelected={handleSelectedFiles}
             onOpenLibraryScore={handleLibraryOpen}
             importStatus={importStatus}
-            aiModelSettings={aiModelSettings}
-            aiSettingsHydrated={aiModelSettingsHydrated}
-            aiProvider={provider}
-            ollamaModel={ollamaModel}
-            ollamaConnectionState={ollamaConnectionState}
-            settingsControls={settingsControls}
+            onSettings={() => setSettingsOpen(true)}
             onCreateScore={handleCreateNewScore}
             fileMenuItems={fileMenuItems.filter((item) => !item.disabled)}
             onCommands={(shortcuts) => { setShortcutsOnlyMode(shortcuts); setCommandCenterOpen(true); }}
             onReportBug={debugMode ? () => setBugReportDialogOpen(true) : undefined}
-            browserPreview={aiKeys.browserPreview}
           />
         ) : (
           <div className="nex-editor-workspace flex-1 flex overflow-hidden">
@@ -5945,6 +5987,9 @@ export default function Home({ searchParams }: HomeProps) {
                       return tuplet ? `${tuplet.actualNotes ?? 3}:${tuplet.normalNotes ?? 2}` : null;
                     })()}
                     layoutTools={layoutTools}
+                    printButton={printButton}
+                    loopEnabled={loopEnabled}
+                    onToggleLoop={() => setLoop(!loopEnabled)}
                     followPlayback={followPlayback}
                     onToggleFollowPlayback={() => setFollowPlayback((on) => !on)}
                     playbackState={playbackState}
@@ -6201,7 +6246,8 @@ export default function Home({ searchParams }: HomeProps) {
                       />
                     </LeftNotationSidebar>
                     </div>
-                    <div className="flex-1 overflow-auto p-6 bg-nex-score-bg">
+                    <div ref={setNavigatorSlot} className="contents" />
+                    <div className={`min-w-0 flex-1 overflow-auto bg-nex-score-bg ${workspaceMode === 'layout' ? '' : 'p-6'}`}>
                       {/* `contents`: the wrapper only listens and takes no part in the layout. */}
                       <div className="contents" onContextMenu={handleScoreContextMenu}>
                         {renderScoreEditor()}
@@ -6221,10 +6267,11 @@ export default function Home({ searchParams }: HomeProps) {
               <PageLayoutPanel
                 setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
                 onApply={handlePageSetup}
-                onPrint={handlePrintScore}
+                document={coreDocument}
+                onApplyCommands={handleApplyCommands}
               />
             ) : workspaceMode === 'playback' && coreDocument ? (
-              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} onClose={() => setMixerOpen(false)} />
+              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} readLevels={readLevels} onClose={() => setMixerOpen(false)} />
             ) : notePanel && coreDocument && !printView ? (
               <AdvancedNoteInput
                 view={notePanel}
@@ -6260,12 +6307,13 @@ export default function Home({ searchParams }: HomeProps) {
                     <button
                       key={tabId}
                       onClick={() => setWorkspaceTab(tabId)}
-                      className={`h-12 px-4 text-sm font-medium transition-colors border-b-2 -mb-px ${
+                      className={`flex h-12 items-center gap-2 px-4 text-sm font-medium transition-colors border-b-2 -mb-px ${
                         workspaceTab === tabId
                           ? 'border-nex-accent text-nex-accent'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
+                      {tabId === 'assistant' && <SparkleIcon />}
                       {label}
                     </button>
                   ))}
@@ -6284,7 +6332,7 @@ export default function Home({ searchParams }: HomeProps) {
 
               <div className="flex-1 p-3 overflow-hidden">
                 {workspaceTab === 'assistant' && (
-                  <div className="flex h-full flex-col overflow-hidden min-h-0">
+                  <div className="flex h-full min-h-0 flex-col overflow-y-auto [&>*]:shrink-0">
                   {aiModelSettingsHydrated && !aiUsable && (aiKeys.browserPreview || !connectAiDismissed) && (
                     <ConnectAiPanel
                       browserPreview={aiKeys.browserPreview}

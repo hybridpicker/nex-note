@@ -27,8 +27,6 @@ export default function KeyboardPresetSettings() {
   }, []);
 
   return (
-    <div className="hidden items-center md:flex">
-      <label className="sr-only" htmlFor="nex-note-keyboard-preset">{t('app.keyboardPreset')}</label>
       <select
         id="nex-note-keyboard-preset"
         aria-label={t('app.keyboardPreset')}
@@ -37,16 +35,13 @@ export default function KeyboardPresetSettings() {
           if (!isKeyboardPreset(event.target.value)) return;
           setActiveKeyboardPreset(event.target.value);
           setPreset(event.target.value);
-          // Hand the focus back so the next key goes to the score, not to this menu.
-          event.target.blur();
         }}
-        className="h-8 max-w-[11rem] rounded-md border border-nex-border bg-white px-2 text-xs font-medium text-slate-600 outline-none transition-colors hover:border-slate-300 focus:border-nex-accent"
+        className="nex-panel-field w-full"
         title={`${t('app.keyboardPreset')}\n${describeKeyboardPreset(preset)}`}
       >
         {KEYBOARD_PRESETS.map((id) => (
-          <option key={id} value={id}>{`⌨ ${KEYBOARD_PRESET_LABELS[id]}`}</option>
+          <option key={id} value={id}>{KEYBOARD_PRESET_LABELS[id]}</option>
         ))}
       </select>
-    </div>
   );
 }

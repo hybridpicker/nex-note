@@ -194,7 +194,7 @@ test('O3: the inspector shows the properties of the selected note', async ({ pag
   await expect(properties.locator('[data-property="pitch"]')).toHaveText('C5');
   await expect(properties.locator('[data-property="value"]')).toContainText('Quarter note');
   await expect(properties.locator('[data-property="value"]')).toContainText('dotted');
-  await expect(properties.locator('[data-property="position"]')).toHaveText('Bar 1, beat 1');
+  await expect(properties.locator('[data-property="position"]')).toHaveText('Bar 1 · beat 1');
   await expect(properties.locator('[data-property="voice"]')).toHaveText('1');
 
   // Stem and visibility are controls of the selected note.

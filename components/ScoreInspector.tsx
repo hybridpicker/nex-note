@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanelSection } from '@/components/PanelSection';
 import type { EditorSelection, SelectedNote } from '@/hooks/useNoteEditor';
 import type { ArticulationKind, DynamicKind } from '@/lib/note-editor';
 import { summarizeScoreDocument, type ScoreCommand } from '@/lib/score-commands';
@@ -39,17 +40,23 @@ const TIME_PRESETS = [
 ];
 
 const CLEF_PRESETS = [
-  { label: 'Treble', sign: 'G' as const, line: 2 as const },
-  { label: 'Bass', sign: 'F' as const, line: 4 as const },
-  { label: 'Alto', sign: 'C' as const, line: 3 as const },
-];
+  { label: 'Treble', title: 'palette.clefTreble', sign: 'G' as const, line: 2 as const },
+  { label: 'Bass', title: 'palette.clefBass', sign: 'F' as const, line: 4 as const },
+  { label: 'Alto', title: 'palette.clefAlto', sign: 'C' as const, line: 3 as const },
+] as const;
 
 const PRINT_LAYOUT_PRESETS = [
-  { label: 'Compact', spacing: 84, description: 'Dense lead sheets and sketch prints.' },
-  { label: 'Balanced', spacing: 96, description: 'Default part layout with moderate air.' },
-  { label: 'Roomy', spacing: 112, description: 'More space for dynamics and phrase marks.' },
-  { label: 'Choir', spacing: 124, description: 'Extra clearance for lyric-heavy pages.' },
-];
+  { label: 'Compact', title: 'insp.presetCompact', hint: 'insp.presetCompactHint', spacing: 84 },
+  { label: 'Balanced', title: 'insp.presetBalanced', hint: 'insp.presetBalancedHint', spacing: 96 },
+  { label: 'Roomy', title: 'insp.presetRoomy', hint: 'insp.presetRoomyHint', spacing: 112 },
+  { label: 'Choir', title: 'insp.presetChoir', hint: 'insp.presetChoirHint', spacing: 124 },
+] as const;
+
+const COLLISION_POLICIES = [
+  ['balanced', 'insp.collisionBalanced'],
+  ['relaxed', 'insp.collisionRelaxed'],
+  ['open', 'insp.collisionOpen'],
+] as const;
 
 const DYNAMIC_CHOICES: DynamicKind[] = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'sfz'];
 const ARTICULATION_LABELS: Record<string, string> = {
@@ -61,8 +68,7 @@ const ARTICULATION_LABELS: Record<string, string> = {
   fermata: 'Fermata',
 };
 
-type InspectorSectionId =
-  | 'selection'
+type ScoreSectionId =
   | 'score-setup'
   | 'key'
   | 'repeats-endings'
@@ -71,30 +77,21 @@ type InspectorSectionId =
   | 'text-rehearsal'
   | 'lyrics'
   | 'parts';
+/** The three groups below the note; the sections of the score sit inside the last one. */
+type InspectorGroupId = 'accidentals' | 'appearance' | 'score';
+type InspectorSectionId = InspectorGroupId | ScoreSectionId;
 
-const DEFAULT_OPEN_SECTIONS: Record<InspectorSectionId, boolean> = {
-  selection: true,
-  'score-setup': true,
-  key: false,
-  'repeats-endings': false,
-  'time-clef': false,
-  measure: false,
-  'text-rehearsal': true,
-  lyrics: true,
-  parts: false,
+const SCORE_SECTION_LABELS: Record<ScoreSectionId, TranslationKey> = {
+  'score-setup': 'insp.scoreSetup',
+  key: 'insp.key',
+  'repeats-endings': 'insp.repeats',
+  'time-clef': 'insp.timeClef',
+  measure: 'insp.measure',
+  'text-rehearsal': 'insp.textRehearsal',
+  lyrics: 'insp.lyrics',
+  parts: 'insp.parts',
 };
-
-const INSPECTOR_SECTION_LABELS: Array<{ id: InspectorSectionId; label: TranslationKey }> = [
-  { id: 'selection', label: 'insp.selection' },
-  { id: 'score-setup', label: 'insp.scoreSetup' },
-  { id: 'key', label: 'insp.key' },
-  { id: 'repeats-endings', label: 'insp.repeats' },
-  { id: 'time-clef', label: 'insp.timeClef' },
-  { id: 'measure', label: 'insp.measure' },
-  { id: 'text-rehearsal', label: 'insp.textRehearsal' },
-  { id: 'lyrics', label: 'insp.lyrics' },
-  { id: 'parts', label: 'insp.parts' },
-];
+const isScoreSection = (target: unknown): target is ScoreSectionId => typeof target === 'string' && target in SCORE_SECTION_LABELS;
 
 function buildSelectionRange(selectedNotes: SelectedNote[]) {
   if (selectedNotes.length < 2) return null;
@@ -279,53 +276,34 @@ function uniquePartMeasureNumbers(part: ScoreDocumentModel['score']['parts'][num
     .sort((a, b) => a - b);
 }
 
-function InspectorSection({
-  id,
-  title,
-  open,
-  onToggle,
-  children,
-}: {
-  id: InspectorSectionId;
-  title: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
+/** One group of score commands inside "Score": the same line and chevron as its parent, one step smaller. */
+function SubSection({ id, title, open, onToggle, children }: {
+  id: ScoreSectionId; title: string; open: boolean; onToggle: () => void; children: ReactNode;
 }) {
   return (
-    <section className="mt-3 rounded-2xl border border-gray-200 bg-white">
+    <section className="border-t border-nex-border first:border-t-0">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={`score-inspector-section-${id}`}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50"
+        className="flex min-h-10 w-full items-center justify-between gap-3 text-left text-sm font-medium text-nex-ink hover:text-nex-accent"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</span>
-        <svg
-          className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={2}
-          aria-hidden
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6" />
+        {title}
+        <svg className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+          <path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" />
         </svg>
       </button>
-      {open && (
-        <div id={`score-inspector-section-${id}`} className="border-t border-gray-100 px-4 pb-4 pt-3">
-          {children}
-        </div>
-      )}
+      {open && <div id={`score-inspector-section-${id}`} className="pb-4 pt-1">{children}</div>}
     </section>
   );
 }
 
-
 function partScope(note: { corePartId?: string | null }) {
   return note.corePartId ? { corePartId: note.corePartId } : {};
 }
+
+const propertyName = 'flex min-h-9 items-center text-slate-600';
 
 export default function ScoreInspector({ xml, coreDocument, selection, selectedNote, selectedNotes, currentMeasure, onApplyCommands, onOpenExtractedPart }: Props) {
   const { t } = useI18n();
@@ -354,7 +332,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
       isRest: event.kind === 'rest',
       pitch: event.kind === 'note' ? `${event.pitch.step}${accidental}${event.pitch.octave}` : t('status.rest'),
       value: event.isDotted ? `${valueName}, ${t('status.dotted')}` : valueName,
-      position: t('status.position', position),
+      position: t('inspector.where', position),
       voice: String(inputVoiceOf(event.voiceId)),
       stem: event.stem === 'up' || event.stem === 'down' ? event.stem : 'auto',
       hidden: Boolean(event.hidden),
@@ -392,7 +370,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
   const [subtitle, setSubtitle] = useState('');
   const [composer, setComposer] = useState('');
   const [arranger, setArranger] = useState('');
-  const [openSections, setOpenSections] = useState<Record<InspectorSectionId, boolean>>(DEFAULT_OPEN_SECTIONS);
+  const [openSections, setOpenSections] = useState<Partial<Record<InspectorSectionId, boolean>>>({});
   const [partDrafts, setPartDrafts] = useState<Record<string, { name: string; abbreviation: string; instrumentName: string; chromatic: string; diatonic: string }>>({});
   const staffTextRef = useRef<HTMLInputElement>(null);
   const rehearsalTextRef = useRef<HTMLInputElement>(null);
@@ -405,6 +383,10 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
   const timePresetRef = useRef<HTMLButtonElement>(null);
   const measureActionRef = useRef<HTMLButtonElement>(null);
   const partNameRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Without a note there is only the score to work on: its group is open then until it is closed.
+  const isOpen = (id: InspectorSectionId) => openSections[id] ?? (id === 'score' ? !selectedNote : id === 'score-setup');
+  const toggleSection = (id: InspectorSectionId) => setOpenSections((state) => ({ ...state, [id]: !isOpen(id) }));
 
   const targetMeasure = selectedNote?.measureNumber ?? Math.max(currentMeasure, 1);
   const noteRequiredReason = t('command.disabled.noteRequired');
@@ -546,33 +528,21 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     }], 'Add lyric');
   };
 
-  const staffTextActionLabel = textKind === 'expression'
-    ? `Add expression ${textPlacement === 'below' ? 'below' : 'above'} staff`
-    : `Add text ${textPlacement === 'below' ? 'below' : 'above'} staff`;
+  const staffTextActionLabel = t(textKind === 'expression'
+    ? (textPlacement === 'below' ? 'insp.addExpressionBelow' : 'insp.addExpressionAbove')
+    : (textPlacement === 'below' ? 'insp.addTextBelow' : 'insp.addTextAbove'));
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
 
     const focusTarget = (event: Event) => {
       const target = event instanceof CustomEvent ? event.detail?.target : null;
-      const sectionId: InspectorSectionId | null =
+      const sectionId: ScoreSectionId | null =
         target === 'staff-text' || target === 'rehearsal-mark' || target === 'dynamic'
           ? 'text-rehearsal'
-          : target === 'lyric'
-            ? 'lyrics'
-            : target === 'selection'
-              || target === 'score-setup'
-              || target === 'key'
-              || target === 'repeats-endings'
-              || target === 'time-clef'
-              || target === 'measure'
-              || target === 'text-rehearsal'
-              || target === 'lyrics'
-              || target === 'parts'
-                ? target
-                : null;
+          : target === 'lyric' ? 'lyrics' : isScoreSection(target) ? target : null;
       if (sectionId) {
-        setOpenSections((state) => ({ ...state, [sectionId]: true }));
+        setOpenSections((state) => ({ ...state, score: true, [sectionId]: true }));
       }
       const applyFocus = () => {
         const input =
@@ -630,54 +600,33 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     return () => window.removeEventListener('nex-note:focus-inspector-field', focusTarget);
   }, [summary.parts]);
 
-  return (
-    <div className="h-full overflow-auto rounded-[2rem] border border-gray-200 bg-white p-5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-gray-400">{t('insp.name')}</p>
-      <h3 className="mt-2 text-xl font-semibold text-gray-900">{t('insp.heading')}</h3>
-      <p className="mt-2 text-sm leading-6 text-gray-600">{t('inspector.intro')}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {INSPECTOR_SECTION_LABELS.map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            onClick={() => setOpenSections((state) => ({ ...state, [section.id]: !state[section.id] }))}
-            aria-pressed={openSections[section.id]}
-            className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-              openSections[section.id]
-                ? 'border-sky-200 bg-sky-50 text-sky-800'
-                : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700'
-            }`}
-          >
-            {t(section.label)}
-          </button>
-        ))}
-      </div>
+  const selectionCount = selection?.selectionCount ?? selectedNotes.length;
+  const heading = range
+    ? t('insp.items', { count: selectionCount })
+    : noteProperties ? t(noteProperties.isRest ? 'status.rest' : 'insp.note') : t('insp.groupScore');
+  const context = range
+    ? t(range.start.measureNumber === range.end.measureNumber ? 'insp.inBar' : 'insp.inBars', { from: range.start.measureNumber, to: range.end.measureNumber })
+    : noteProperties?.position ?? (selectionCount ? t('insp.items', { count: selectionCount }) : t('insp.nothing'));
+  const hasPlacement = Boolean(selectedSlur || selectedTie || (selectedNote && selectedArticulations.length));
 
-      <InspectorSection
-        id="selection"
-        title={t('insp.selection')}
-        open={openSections.selection}
-        onToggle={() => setOpenSections((state) => ({ ...state, selection: !state.selection }))}
-      >
+  return (
+    <div className="h-full overflow-auto px-2 pb-6" data-testid="score-inspector">
+      <div ref={selectionSummaryRef} tabIndex={-1} data-testid="inspector-note-properties" role="group" aria-label={t('inspector.noteProperties')} className="pb-4 pt-3 outline-none">
+        <h2 className="text-lg font-semibold text-nex-ink">{heading}</h2>
+        <p data-property="position" className="mt-0.5 text-sm text-slate-600">{context}</p>
         {noteProperties && (
-          <dl
-            data-testid="inspector-note-properties"
-            aria-label={t('inspector.noteProperties')}
-            className="mb-3 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-2xl border border-gray-200 bg-white p-3 text-sm"
-          >
-            <dt className="text-xs font-semibold text-gray-500">{t('inspector.pitch')}</dt>
-            <dd data-property="pitch" className="font-semibold text-gray-900">{noteProperties.pitch}</dd>
-            <dt className="text-xs font-semibold text-gray-500">{t('inspector.value')}</dt>
-            <dd data-property="value" className="text-gray-900">{noteProperties.value}</dd>
-            <dt className="text-xs font-semibold text-gray-500">{t('inspector.position')}</dt>
-            <dd data-property="position" className="text-gray-900">{noteProperties.position}</dd>
-            <dt className="text-xs font-semibold text-gray-500">{t('note.voice')}</dt>
-            <dd data-property="voice" className="text-gray-900">{noteProperties.voice}</dd>
+          <dl className="mt-4 grid grid-cols-[minmax(110px,auto)_1fr] items-center gap-x-4 gap-y-1 text-sm">
+            <dt className={propertyName}>{t('inspector.pitch')}</dt>
+            <dd data-property="pitch" className="font-semibold text-nex-ink">{noteProperties.pitch}</dd>
+            <dt className={propertyName}>{t('inspector.value')}</dt>
+            <dd data-property="value" className="font-medium text-nex-ink">{noteProperties.value}</dd>
+            <dt className={propertyName}>{t('note.voice')}</dt>
+            <dd data-property="voice" className="font-medium text-nex-ink">{noteProperties.voice}</dd>
             {!noteProperties.isRest && (
               <>
-                <dt className="text-xs font-semibold text-gray-500">{t('inspector.stem')}</dt>
-                <dd data-property="stem" className="flex gap-1">
-                  {([['auto', 'inspector.stemAuto', 'Auto'], ['up', 'inspector.stemUp', '↑'], ['down', 'inspector.stemDown', '↓']] as const).map(([stem, key, glyph]) => (
+                <dt className={propertyName}>{t('inspector.stem')}</dt>
+                <dd data-property="stem" className="flex gap-1.5">
+                  {([['auto', 'inspector.stemAuto', t('inspector.auto')], ['up', 'inspector.stemUp', '↑'], ['down', 'inspector.stemDown', '↓']] as const).map(([stem, key, glyph]) => (
                     <button
                       key={stem}
                       type="button"
@@ -687,7 +636,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                       // Keep the keyboard focus on the score: the next key is Undo or a note.
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => onApplyCommands([noteProperties.styleCommand({ stem: stem === 'auto' ? undefined : stem })], t(key))}
-                      className={`rounded-lg px-2 py-1 text-xs font-semibold ${noteProperties.stem === stem ? 'bg-sky-100 text-sky-900' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}
+                      className={`h-8 min-w-9 rounded-md border px-2.5 text-sm font-medium ${noteProperties.stem === stem ? 'border-transparent bg-nex-accent-muted text-nex-accent' : 'border-nex-border text-nex-ink hover:bg-nex-surface'}`}
                     >
                       {glyph}
                     </button>
@@ -695,10 +644,11 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 </dd>
               </>
             )}
-            <dt className="text-xs font-semibold text-gray-500">{t('inspector.visible')}</dt>
-            <dd data-property="visible">
+            <dt className={propertyName}>{t('inspector.visible')}</dt>
+            <dd data-property="visible" className="flex">
               <input
                 type="checkbox"
+                className="nex-switch"
                 aria-label={t('inspector.visible')}
                 checked={!noteProperties.hidden}
                 onMouseDown={(event) => event.preventDefault()}
@@ -707,161 +657,122 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             </dd>
           </dl>
         )}
-        <div ref={selectionSummaryRef} tabIndex={-1} className="rounded-2xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-600 outline-none">
-          {selection?.selectionCount
-            ? `Selected ${selection.selectionCount} item(s)${range ? ` across m.${range.start.measureNumber}-${range.end.measureNumber}` : selectedNote ? ` at m.${selectedNote.measureNumber}` : ''}.`
-            : t('insp.nothing')}
-          {range && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: -2, range }], 'Transpose selected range -2')}
-                className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
-              >
-                Transpose -2
-              </button>
-              <button
-                onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: 2, range }], 'Transpose selected range +2')}
-                className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
-              >
-                Transpose +2
-              </button>
-              <button
-                onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: 12, range }], 'Transpose selected range +12')}
-                className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
-              >
-                +8va
-              </button>
-              <button
-                onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: -12, range }], 'Transpose selected range -12')}
-                className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
-              >
-                -8va
-              </button>
-              <button
-                onClick={() => onApplyCommands([{ type: 'clearRangeArticulations', range }], 'Clear selected articulations')}
-                className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
-              >
-                {t('insp.clearArticulations')}
-              </button>
-              <button
-                onClick={() => onApplyCommands(buildPerNoteCommands(selectedNotes, (note) => ({
-                  type: 'toggleArticulation',
-                  ...partScope(note),
-                  articulation: 'staccato',
-                  measureNumber: note.measureNumber,
-                  staffIndex: note.staffIndex,
-                  voiceId: note.voiceId,
-                  timestampNum: note.timestampNum,
-                  timestampDen: note.timestampDen,
-                })), 'Toggle staccato on selection')}
-                className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
-              >
-                {t('insp.toggleStaccato')}
-              </button>
-              <button
-                onClick={() => onApplyCommands(buildPerNoteCommands(selectedNotes, (note) => ({
-                  type: 'toggleArticulation',
-                  ...partScope(note),
-                  articulation: 'accent',
-                  measureNumber: note.measureNumber,
-                  staffIndex: note.staffIndex,
-                  voiceId: note.voiceId,
-                  timestampNum: note.timestampNum,
-                  timestampDen: note.timestampDen,
-                })), 'Toggle accents on selection')}
-                className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
-              >
-                {t('insp.toggleAccent')}
-              </button>
-              <button
-                onClick={() => onApplyCommands(buildPerNoteCommands(pitchedSelection, (note) => ({
-                  type: 'addDynamic',
-                  dynamic: 'mf',
-                  corePartId: note.corePartId ?? null,
-                  measureNumber: note.measureNumber,
-                  staffIndex: note.staffIndex,
-                  voiceId: note.voiceId,
-                  timestampNum: note.timestampNum,
-                  timestampDen: note.timestampDen,
-                })), 'Add mf to selection')}
-                disabled={pitchedSelection.length === 0}
-                className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-40"
-              >
-                {t('insp.addMf')}
-              </button>
-              <button
-                onClick={() => {
-                  if (pitchedSelection.length < 2) return;
-                  const first = pitchedSelection[0];
-                  const last = pitchedSelection[pitchedSelection.length - 1];
-                  onApplyCommands([{
-                    type: 'toggleSlur',
-                    ...partScope(first),
-                    measureNumber: first.measureNumber,
-                    staffIndex: first.staffIndex,
-                    voiceId: first.voiceId,
-                    timestampNum: first.timestampNum,
-                    timestampDen: first.timestampDen,
-                    stopLocator: {
-                      ...partScope(last),
-                      measureNumber: last.measureNumber,
-                      staffIndex: last.staffIndex,
-                      voiceId: last.voiceId,
-                      timestampNum: last.timestampNum,
-                      timestampDen: last.timestampDen,
-                    },
-                  }], 'Toggle slur across selection');
-                }}
-                disabled={pitchedSelection.length < 2}
-                className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100 disabled:opacity-40"
-              >
-                {t('insp.toggleSlur')}
-              </button>
-              {selectedSlur ? (
-                <>
-                  <label className="sr-only" htmlFor="inspector-slur-placement">{t('insp.slurPlacement')}</label>
-                  <select
-                    id="inspector-slur-placement"
-                    value={slurPlacement}
-                    onChange={(event) => setSlurPlacement(event.target.value === 'below' ? 'below' : 'above')}
-                    className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs text-violet-900"
-                  >
-                    <option value="above">{t('insp.slurAbove')}</option>
-                    <option value="below">{t('insp.slurBelow')}</option>
-                  </select>
-                  <button
-                    onClick={() => onApplyCommands([{
-                      type: 'setSlurPlacement',
-                      ...partScope(selectedSlur.start),
-                      placement: slurPlacement,
-                      measureNumber: selectedSlur.start.measureNumber,
-                      staffIndex: selectedSlur.start.staffIndex,
-                      voiceId: selectedSlur.start.voiceId,
-                      timestampNum: selectedSlur.start.timestampNum,
-                      timestampDen: selectedSlur.start.timestampDen,
-                      stopLocator: {
-                        measureNumber: selectedSlur.stop.measureNumber,
-                        staffIndex: selectedSlur.stop.staffIndex,
-                        voiceId: selectedSlur.stop.voiceId,
-                        timestampNum: selectedSlur.stop.timestampNum,
-                        timestampDen: selectedSlur.stop.timestampDen,
-                      },
-                    }], `Set slur ${slurPlacement}`)}
-                    className="rounded-xl bg-violet-100 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-200"
-                  >
-                    {t('insp.applySlur')}
-                  </button>
-                </>
-              ) : null}
-            </div>
-          )}
-          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3" data-testid="inspector-accidental-display">
-            <p className="text-xs font-semibold text-amber-950">{t('insp.courtesy')}</p>
-            <p className="mt-1 text-[11px] leading-5 text-amber-800">
-              {t('insp.courtesyHint')}
-            </p>
+        {range && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: -2, range }], 'Transpose selected range -2')}
+              className="nex-panel-button"
+            >
+              {t('insp.transpose', { steps: '−2' })}
+            </button>
+            <button
+              onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: 2, range }], 'Transpose selected range +2')}
+              className="nex-panel-button"
+            >
+              {t('insp.transpose', { steps: '+2' })}
+            </button>
+            <button
+              onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: 12, range }], 'Transpose selected range +12')}
+              className="nex-panel-button"
+            >
+              {t('insp.octaveUp')}
+            </button>
+            <button
+              onClick={() => onApplyCommands([{ type: 'transposeRangeChromatic', semitones: -12, range }], 'Transpose selected range -12')}
+              className="nex-panel-button"
+            >
+              {t('insp.octaveDown')}
+            </button>
+            <button
+              onClick={() => onApplyCommands([{ type: 'clearRangeArticulations', range }], 'Clear selected articulations')}
+              className="nex-panel-button"
+            >
+              {t('insp.clearArticulations')}
+            </button>
+            <button
+              onClick={() => onApplyCommands(buildPerNoteCommands(selectedNotes, (note) => ({
+                type: 'toggleArticulation',
+                ...partScope(note),
+                articulation: 'staccato',
+                measureNumber: note.measureNumber,
+                staffIndex: note.staffIndex,
+                voiceId: note.voiceId,
+                timestampNum: note.timestampNum,
+                timestampDen: note.timestampDen,
+              })), 'Toggle staccato on selection')}
+              className="nex-panel-button"
+            >
+              {t('insp.toggleStaccato')}
+            </button>
+            <button
+              onClick={() => onApplyCommands(buildPerNoteCommands(selectedNotes, (note) => ({
+                type: 'toggleArticulation',
+                ...partScope(note),
+                articulation: 'accent',
+                measureNumber: note.measureNumber,
+                staffIndex: note.staffIndex,
+                voiceId: note.voiceId,
+                timestampNum: note.timestampNum,
+                timestampDen: note.timestampDen,
+              })), 'Toggle accents on selection')}
+              className="nex-panel-button"
+            >
+              {t('insp.toggleAccent')}
+            </button>
+            <button
+              onClick={() => onApplyCommands(buildPerNoteCommands(pitchedSelection, (note) => ({
+                type: 'addDynamic',
+                dynamic: 'mf',
+                corePartId: note.corePartId ?? null,
+                measureNumber: note.measureNumber,
+                staffIndex: note.staffIndex,
+                voiceId: note.voiceId,
+                timestampNum: note.timestampNum,
+                timestampDen: note.timestampDen,
+              })), 'Add mf to selection')}
+              disabled={pitchedSelection.length === 0}
+              className="nex-panel-button"
+            >
+              {t('insp.addMf')}
+            </button>
+            <button
+              onClick={() => {
+                if (pitchedSelection.length < 2) return;
+                const first = pitchedSelection[0];
+                const last = pitchedSelection[pitchedSelection.length - 1];
+                onApplyCommands([{
+                  type: 'toggleSlur',
+                  ...partScope(first),
+                  measureNumber: first.measureNumber,
+                  staffIndex: first.staffIndex,
+                  voiceId: first.voiceId,
+                  timestampNum: first.timestampNum,
+                  timestampDen: first.timestampDen,
+                  stopLocator: {
+                    ...partScope(last),
+                    measureNumber: last.measureNumber,
+                    staffIndex: last.staffIndex,
+                    voiceId: last.voiceId,
+                    timestampNum: last.timestampNum,
+                    timestampDen: last.timestampDen,
+                  },
+                }], 'Toggle slur across selection');
+              }}
+              disabled={pitchedSelection.length < 2}
+              className="nex-panel-button"
+            >
+              {t('insp.toggleSlur')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-nex-border">
+        <PanelSection id="score-inspector-section-accidentals" title={t('insp.groupAccidentals')} open={isOpen('accidentals')} onToggle={() => toggleSection('accidentals')}>
+          <div data-testid="inspector-accidental-display">
+            <p className="text-xs leading-5 text-slate-600">{t('insp.courtesyHint')}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-2 text-xs text-amber-950">
+              <label className="flex items-center gap-2 text-xs text-nex-ink">
                 <input
                   type="checkbox"
                   aria-label={t('insp.markCautionary')}
@@ -895,19 +806,59 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     `Set accidental enclosure ${enclosure}`,
                   );
                 }}
-                className="rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-xs text-amber-950 disabled:opacity-50"
+                className="nex-panel-field min-w-0"
               >
                 <option value="none">{t('insp.enclosureNone')}</option>
                 <option value="round">{t('insp.enclosureRound')}</option>
                 <option value="square">{t('insp.enclosureSquare')}</option>
               </select>
               {accidentalDisplayTargets.length === 0 ? (
-                <span className="text-[11px] text-amber-700">{t('insp.selectAccidental')}</span>
+                <span className="text-xs text-slate-600">{t('insp.selectAccidental')}</span>
               ) : (
-                <span className="text-[11px] text-amber-700">Applies atomically to {accidentalDisplayTargets.length} selected note(s).</span>
+                <span className="text-xs text-slate-600">{t('insp.accidentalCount', { count: accidentalDisplayTargets.length })}</span>
               )}
             </div>
           </div>
+        </PanelSection>
+
+        <PanelSection id="score-inspector-section-appearance" title={t('insp.groupAppearance')} open={isOpen('appearance')} onToggle={() => toggleSection('appearance')}>
+          {!hasPlacement && <p className="text-xs leading-5 text-slate-600">{t('insp.placementHint')}</p>}
+          {selectedSlur ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+                  <label className="sr-only" htmlFor="inspector-slur-placement">{t('insp.slurPlacement')}</label>
+                  <select
+                    id="inspector-slur-placement"
+                    value={slurPlacement}
+                    onChange={(event) => setSlurPlacement(event.target.value === 'below' ? 'below' : 'above')}
+                    className="nex-panel-field min-w-0"
+                  >
+                    <option value="above">{t('insp.slurAbove')}</option>
+                    <option value="below">{t('insp.slurBelow')}</option>
+                  </select>
+                  <button
+                    onClick={() => onApplyCommands([{
+                      type: 'setSlurPlacement',
+                      ...partScope(selectedSlur.start),
+                      placement: slurPlacement,
+                      measureNumber: selectedSlur.start.measureNumber,
+                      staffIndex: selectedSlur.start.staffIndex,
+                      voiceId: selectedSlur.start.voiceId,
+                      timestampNum: selectedSlur.start.timestampNum,
+                      timestampDen: selectedSlur.start.timestampDen,
+                      stopLocator: {
+                        measureNumber: selectedSlur.stop.measureNumber,
+                        staffIndex: selectedSlur.stop.staffIndex,
+                        voiceId: selectedSlur.stop.voiceId,
+                        timestampNum: selectedSlur.stop.timestampNum,
+                        timestampDen: selectedSlur.stop.timestampDen,
+                      },
+                    }], `Set slur ${slurPlacement}`)}
+                    className="nex-panel-button"
+                  >
+                    {t('insp.applySlur')}
+                  </button>
+            </div>
+          ) : null}
           {selectedNote && selectedArticulations.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-2">
               <label className="sr-only" htmlFor="inspector-articulation-kind">{t('insp.articulation')}</label>
@@ -920,10 +871,10 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                   setArticulationPlacementKind(nextKind);
                   setArticulationPlacement(nextArticulation?.placement ?? 'above');
                 }}
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900"
+                className="nex-panel-field min-w-0"
               >
                 {selectedArticulations.map((entry) => (
-                  <option key={entry.kind} value={entry.kind}>{entry.label}</option>
+                  <option key={entry.kind} value={entry.kind}>{t(`insp.artic.${entry.kind}` as TranslationKey)}</option>
                 ))}
               </select>
               <label className="sr-only" htmlFor="inspector-articulation-placement">{t('insp.articulationPlacement')}</label>
@@ -931,7 +882,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 id="inspector-articulation-placement"
                 value={articulationPlacement}
                 onChange={(event) => setArticulationPlacement(event.target.value === 'below' ? 'below' : 'above')}
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900"
+                className="nex-panel-field min-w-0"
               >
                 <option value="above">{t('insp.articulationAbove')}</option>
                 <option value="below">{t('insp.articulationBelow')}</option>
@@ -951,7 +902,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     timestampDen: selectedNote.timestampDen,
                   }], `Set ${ARTICULATION_LABELS[articulationPlacementKind] ?? articulationPlacementKind} ${articulationPlacement}`);
                 }}
-                className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-200"
+                className="nex-panel-button"
               >
                 {t('insp.applyArticulation')}
               </button>
@@ -964,7 +915,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 id="inspector-tie-placement"
                 value={tiePlacement}
                 onChange={(event) => setTiePlacement(event.target.value === 'below' ? 'below' : 'above')}
-                className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs text-violet-900"
+                className="nex-panel-field min-w-0"
               >
                 <option value="above">{t('insp.tieAbove')}</option>
                 <option value="below">{t('insp.tieBelow')}</option>
@@ -980,27 +931,78 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                   timestampNum: selectedTie.note.timestampNum,
                   timestampDen: selectedTie.note.timestampDen,
                 }], `Set tie ${tiePlacement}`)}
-                className="rounded-xl bg-violet-100 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-200"
+                className="nex-panel-button"
               >
                 {t('insp.applyTie')}
               </button>
             </div>
           ) : null}
-        </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="score-setup"
-        title={t('insp.scoreSetup')}
-        open={openSections['score-setup']}
-        onToggle={() => setOpenSections((state) => ({ ...state, 'score-setup': !state['score-setup'] }))}
-      >
-        <div className="space-y-2">
-          <input ref={scoreSetupTitleRef} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('insp.title')} aria-label={t('insp.title')} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
-          <input value={subtitle} onChange={(event) => setSubtitle(event.target.value)} placeholder={t('insp.subtitle')} aria-label={t('insp.subtitle')} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
+          <p className="mb-2 mt-4 text-sm font-medium text-nex-ink">{t('insp.fromBar', { bar: targetMeasure })}</p>
           <div className="grid grid-cols-2 gap-2">
-            <input value={composer} onChange={(event) => setComposer(event.target.value)} placeholder={t('insp.composer')} aria-label={t('insp.composer')} className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
-            <input value={arranger} onChange={(event) => setArranger(event.target.value)} placeholder={t('insp.arranger')} aria-label={t('insp.arranger')} className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
+          <button
+            onClick={() => onApplyCommands([{ type: 'setSystemBreak', measureNumber: targetMeasure }], 'System break')}
+            className="nex-panel-button"
+          >
+            {t('insp.systemBreak')}
+          </button>
+          <button
+            onClick={() => onApplyCommands([{ type: 'setPageBreak', measureNumber: targetMeasure }], 'Page break')}
+            className="nex-panel-button"
+          >
+            {t('insp.pageBreak')}
+          </button>
+          </div>
+        <div className="mt-3 flex gap-2">
+          <input
+            value={staffSpacing}
+            onChange={(event) => setStaffSpacing(event.target.value)}
+            placeholder={t('insp.staffSpacing')}
+            className="nex-panel-field min-w-0 flex-1"
+          />
+          <button
+            onClick={() => {
+              const spacing = Number(staffSpacing);
+              if (!Number.isFinite(spacing) || spacing <= 0) return;
+              onApplyCommands([{ type: 'setMeasureLayoutHint', measureNumber: targetMeasure, hint: 'staffSpacing', value: spacing, staffIndex: selectedNote?.staffIndex ?? 1 }], 'Staff spacing');
+              setStaffSpacing('');
+            }}
+            className="nex-panel-button"
+          >
+            {t('insp.applySpacing')}
+          </button>
+        </div>
+        <div className="mt-3">
+          <div className="mb-2 text-xs font-medium text-nex-ink">{t('insp.collision')}</div>
+          <div className="grid grid-cols-3 gap-2">
+            {COLLISION_POLICIES.map(([policy, label]) => (
+              <button
+                key={policy}
+                type="button"
+                title={`${t('insp.collision')}: ${t(label)}`}
+                onClick={() => onApplyCommands([{
+                  type: 'setMeasureLayoutHint',
+                  measureNumber: targetMeasure,
+                  hint: 'collisionPolicy',
+                  value: policy,
+                  staffIndex: selectedNote?.staffIndex ?? 1,
+                }], `${policy[0]!.toUpperCase()}${policy.slice(1)} collision spacing`)}
+                className="nex-panel-button !px-1"
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        </PanelSection>
+
+        <PanelSection id="score-inspector-section-score" title={t('insp.groupScore')} open={isOpen('score')} onToggle={() => toggleSection('score')}>
+          <SubSection id="score-setup" title={t(SCORE_SECTION_LABELS['score-setup'])} open={isOpen('score-setup')} onToggle={() => toggleSection('score-setup')}>
+        <div className="space-y-2">
+          <input ref={scoreSetupTitleRef} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('insp.title')} aria-label={t('insp.title')} className="nex-panel-field w-full" />
+          <input value={subtitle} onChange={(event) => setSubtitle(event.target.value)} placeholder={t('insp.subtitle')} aria-label={t('insp.subtitle')} className="nex-panel-field w-full" />
+          <div className="grid grid-cols-2 gap-2">
+            <input value={composer} onChange={(event) => setComposer(event.target.value)} placeholder={t('insp.composer')} aria-label={t('insp.composer')} className="nex-panel-field min-w-0" />
+            <input value={arranger} onChange={(event) => setArranger(event.target.value)} placeholder={t('insp.arranger')} aria-label={t('insp.arranger')} className="nex-panel-field min-w-0" />
           </div>
           <button
             onClick={() => {
@@ -1015,81 +1017,63 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               if ((summary.arranger ?? '') !== nextArranger) commands.push({ type: 'setArranger', arranger: nextArranger });
               if (commands.length) onApplyCommands(commands, 'Score setup');
             }}
-            className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
+            className="nex-panel-button"
           >
             {t('insp.applyMetadata')}
           </button>
         </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="key"
-        title={t('insp.key')}
-        open={openSections.key}
-        onToggle={() => setOpenSections((state) => ({ ...state, key: !state.key }))}
-      >
+          </SubSection>
+          <SubSection id="key" title={t(SCORE_SECTION_LABELS['key'])} open={isOpen('key')} onToggle={() => toggleSection('key')}>
         <div className="flex flex-wrap gap-2">
           {KEY_PRESETS.map((preset) => (
             <button
               key={preset.label}
               ref={preset.label === KEY_PRESETS[0]?.label ? keyPresetRef : undefined}
               onClick={() => onApplyCommands([{ type: 'setKey', fifths: preset.fifths }], `Key ${preset.label}`)}
-              className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
+              className="nex-panel-button"
             >
-              {preset.label} major
+              {t('insp.majorKey', { key: t(`insp.keyName.${preset.label}` as TranslationKey) })}
             </button>
           ))}
         </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="repeats-endings"
-        title={t('insp.repeats')}
-        open={openSections['repeats-endings']}
-        onToggle={() => setOpenSections((state) => ({ ...state, 'repeats-endings': !state['repeats-endings'] }))}
-      >
+          </SubSection>
+          <SubSection id="repeats-endings" title={t(SCORE_SECTION_LABELS['repeats-endings'])} open={isOpen('repeats-endings')} onToggle={() => toggleSection('repeats-endings')}>
         <div className="grid grid-cols-2 gap-2">
           <button
             ref={repeatActionRef}
             onClick={() => onApplyCommands([{ type: 'addStartRepeat' }], 'Start repeat')}
-            className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
+            className="nex-panel-button"
           >
             {t('insp.startRepeat')}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'addEndRepeat', measureNumber: targetMeasure }], 'End repeat')}
-            className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
+            className="nex-panel-button"
           >
             {t('insp.endRepeatOn')}{targetMeasure}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '1', endingType: 'start' }], 'Ending 1')}
-            className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
+            className="nex-panel-button"
           >
             {t('insp.ending1')}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '2', endingType: 'start' }], 'Ending 2')}
-            className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
+            className="nex-panel-button"
           >
             {t('insp.ending2')}
           </button>
         </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="time-clef"
-        title={t('insp.timeClef')}
-        open={openSections['time-clef']}
-        onToggle={() => setOpenSections((state) => ({ ...state, 'time-clef': !state['time-clef'] }))}
-      >
+          </SubSection>
+          <SubSection id="time-clef" title={t(SCORE_SECTION_LABELS['time-clef'])} open={isOpen('time-clef')} onToggle={() => toggleSection('time-clef')}>
         <div className="flex flex-wrap gap-2">
           {TIME_PRESETS.map((preset) => (
             <button
               key={preset.label}
               ref={preset.label === TIME_PRESETS[0]?.label ? timePresetRef : undefined}
               onClick={() => onApplyCommands([{ type: 'setTimeSignature', ...preset, measureNumber: targetMeasure }], `Time ${preset.label}`)}
-              className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
+              className="nex-panel-button"
             >
               {preset.label}
             </button>
@@ -1097,97 +1081,32 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
           {CLEF_PRESETS.map((preset) => (
             <button
               key={preset.label}
-              onClick={() => onApplyCommands([{ type: 'setClef', ...preset, measureNumber: targetMeasure, staffIndex: 1 }], `Clef ${preset.label}`)}
-              className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
+              onClick={() => onApplyCommands([{ type: 'setClef', sign: preset.sign, line: preset.line, measureNumber: targetMeasure, staffIndex: 1 }], `Clef ${preset.label}`)}
+              className="nex-panel-button"
             >
-              {preset.label}
+              {t(preset.title)}
             </button>
           ))}
         </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="measure"
-        title={t('insp.measure')}
-        open={openSections.measure}
-        onToggle={() => setOpenSections((state) => ({ ...state, measure: !state.measure }))}
-      >
+          </SubSection>
+          <SubSection id="measure" title={t(SCORE_SECTION_LABELS['measure'])} open={isOpen('measure')} onToggle={() => toggleSection('measure')}>
         <div className="grid grid-cols-2 gap-2">
           <button
             ref={measureActionRef}
             onClick={() => onApplyCommands([{ type: 'insertMeasureAfter', measureNumber: targetMeasure }], 'Insert measure')}
-            className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 hover:bg-amber-100"
+            className="nex-panel-button"
           >
             {t('insp.insertAfter')}{targetMeasure}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'deleteMeasure', measureNumber: targetMeasure }], 'Delete measure')}
-            className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
+            className="nex-panel-button"
           >
             {t('insp.deleteBar')}{targetMeasure}
           </button>
-          <button
-            onClick={() => onApplyCommands([{ type: 'setSystemBreak', measureNumber: targetMeasure }], 'System break')}
-            className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-200"
-          >
-            {t('insp.systemBreak')}
-          </button>
-          <button
-            onClick={() => onApplyCommands([{ type: 'setPageBreak', measureNumber: targetMeasure }], 'Page break')}
-            className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-200"
-          >
-            {t('insp.pageBreak')}
-          </button>
         </div>
-        <div className="mt-3 flex gap-2">
-          <input
-            value={staffSpacing}
-            onChange={(event) => setStaffSpacing(event.target.value)}
-            placeholder={t('insp.staffSpacing')}
-            className="flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
-          />
-          <button
-            onClick={() => {
-              const spacing = Number(staffSpacing);
-              if (!Number.isFinite(spacing) || spacing <= 0) return;
-              onApplyCommands([{ type: 'setMeasureLayoutHint', measureNumber: targetMeasure, hint: 'staffSpacing', value: spacing, staffIndex: selectedNote?.staffIndex ?? 1 }], 'Staff spacing');
-              setStaffSpacing('');
-            }}
-            className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
-          >
-            {t('insp.applySpacing')}
-          </button>
-        </div>
-        <div className="mt-3">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{t('insp.collision')}</div>
-          <div className="grid grid-cols-3 gap-2">
-            {(['balanced', 'relaxed', 'open'] as const).map((policy) => (
-              <button
-                key={policy}
-                type="button"
-                title={`${policy[0]!.toUpperCase()}${policy.slice(1)} collision spacing from measure ${targetMeasure}`}
-                onClick={() => onApplyCommands([{
-                  type: 'setMeasureLayoutHint',
-                  measureNumber: targetMeasure,
-                  hint: 'collisionPolicy',
-                  value: policy,
-                  staffIndex: selectedNote?.staffIndex ?? 1,
-                }], `${policy[0]!.toUpperCase()}${policy.slice(1)} collision spacing`)}
-                className="rounded-xl bg-sky-50 px-2 py-2 text-xs font-medium capitalize text-sky-900 hover:bg-sky-100"
-              >
-                {policy}
-              </button>
-            ))}
-          </div>
-        </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="text-rehearsal"
-        title={t('insp.textRehearsal')}
-        open={openSections['text-rehearsal']}
-        onToggle={() => setOpenSections((state) => ({ ...state, 'text-rehearsal': !state['text-rehearsal'] }))}
-      >
+          </SubSection>
+          <SubSection id="text-rehearsal" title={t(SCORE_SECTION_LABELS['text-rehearsal'])} open={isOpen('text-rehearsal')} onToggle={() => toggleSection('text-rehearsal')}>
         <div className="space-y-2">
           <input
             ref={rehearsalTextRef}
@@ -1199,11 +1118,11 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               submitRehearsalMark();
             }}
             placeholder={t('insp.rehearsalMark')}
-            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+            className="nex-panel-field w-full"
           />
           <button
             onClick={submitRehearsalMark}
-            className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
+            className="nex-panel-button"
           >
             {t('insp.addRehearsal')}
           </button>
@@ -1217,7 +1136,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               submitStaffText();
             }}
             placeholder={t('insp.staffText')}
-            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+            className="nex-panel-field w-full"
           />
           <div className="grid grid-cols-2 gap-2">
             <label className="sr-only" htmlFor="inspector-text-kind">{t('insp.textKind')}</label>
@@ -1225,7 +1144,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               id="inspector-text-kind"
               value={textKind}
               onChange={(event) => setTextKind(event.target.value === 'expression' ? 'expression' : 'words')}
-              className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+              className="nex-panel-field min-w-0"
             >
               <option value="words">{t('insp.textStaff')}</option>
               <option value="expression">{t('insp.textExpression')}</option>
@@ -1235,7 +1154,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               id="inspector-text-placement"
               value={textPlacement}
               onChange={(event) => setTextPlacement(event.target.value === 'below' ? 'below' : 'above')}
-              className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+              className="nex-panel-field min-w-0"
             >
               <option value="above">{t('insp.aboveStaff')}</option>
               <option value="below">{t('insp.belowStaff')}</option>
@@ -1243,7 +1162,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
           </div>
           <button
             onClick={submitStaffText}
-            className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
+            className="nex-panel-button"
           >
             {staffTextActionLabel}
           </button>
@@ -1262,7 +1181,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               disabled={!selectedNote}
               aria-label={dynamicMarkingLabel}
               title={dynamicMarkingLabel}
-              className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400 disabled:bg-gray-50 disabled:text-gray-400"
+              className="nex-panel-field min-w-0"
             >
               {DYNAMIC_CHOICES.map((choice) => (
                 <option key={choice} value={choice}>{choice}</option>
@@ -1281,7 +1200,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               disabled={!selectedNote}
               aria-label={selectedNote ? t('insp.dynamicPlacement') : `${t('insp.dynamicPlacement')} - ${noteRequiredReason}`}
               title={selectedNote ? t('insp.dynamicPlacement') : `${t('insp.dynamicPlacement')} - ${noteRequiredReason}`}
-              className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400 disabled:bg-gray-50 disabled:text-gray-400"
+              className="nex-panel-field min-w-0"
             >
               <option value="below">{t('insp.belowStaff')}</option>
               <option value="above">{t('insp.aboveStaff')}</option>
@@ -1291,20 +1210,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               disabled={!selectedNote}
               aria-label={addDynamicLabel}
               title={addDynamicLabel}
-              className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
+              className="nex-panel-button"
             >
               {t('insp.addDynamic')}
             </button>
           </div>
         </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="lyrics"
-        title={t('insp.lyrics')}
-        open={openSections.lyrics}
-        onToggle={() => setOpenSections((state) => ({ ...state, lyrics: !state.lyrics }))}
-      >
+          </SubSection>
+          <SubSection id="lyrics" title={t(SCORE_SECTION_LABELS['lyrics'])} open={isOpen('lyrics')} onToggle={() => toggleSection('lyrics')}>
         <div className="space-y-2">
           <div className="grid grid-cols-[1fr_88px] gap-2">
             <input
@@ -1320,7 +1233,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               disabled={!selectedNote}
               aria-label={lyricTextLabel}
               title={lyricTextLabel}
-              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400 disabled:bg-gray-50 disabled:text-gray-400"
+              className="nex-panel-field w-full"
             />
             <input
               value={lyricVerse}
@@ -1334,7 +1247,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               disabled={!selectedNote}
               aria-label={lyricVerseLabel}
               title={lyricVerseLabel}
-              className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400 disabled:bg-gray-50 disabled:text-gray-400"
+              className="nex-panel-field min-w-0"
             />
           </div>
           <button
@@ -1342,19 +1255,13 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             disabled={!selectedNote}
             aria-label={attachLyricLabel}
             title={attachLyricLabel}
-            className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-blue-200"
+            className="nex-panel-button"
           >
             {t('insp.attachLyric')}
           </button>
         </div>
-      </InspectorSection>
-
-      <InspectorSection
-        id="parts"
-        title={t('insp.parts')}
-        open={openSections.parts}
-        onToggle={() => setOpenSections((state) => ({ ...state, parts: !state.parts }))}
-      >
+          </SubSection>
+          <SubSection id="parts" title={t(SCORE_SECTION_LABELS['parts'])} open={isOpen('parts')} onToggle={() => toggleSection('parts')}>
         <div className="space-y-3">
           {summary.parts.map((part) => {
             const draft = partDrafts[part.id] ?? {
@@ -1368,10 +1275,10 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             const sourcePart = coreDocument?.score.parts.find((entry) => entry.sourcePartId === part.id);
             const partMeasureNumbers = sourcePart ? uniquePartMeasureNumbers(sourcePart) : [targetMeasure];
             return (
-              <div key={part.id} className="rounded-2xl border border-gray-200 p-3">
+              <div key={part.id} className="border-b border-nex-border pb-4 last:border-b-0">
                 <div className="mb-2 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-900">{part.id}</p>
-                  <span className="text-[11px] text-gray-400">{part.name}</span>
+                  <p className="text-xs font-semibold text-nex-ink">{part.id}</p>
+                  <span className="text-xs text-slate-600">{part.name}</span>
                 </div>
                 <div className="space-y-2">
                   <input
@@ -1379,20 +1286,20 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     value={draft.name}
                     onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, name: event.target.value } }))}
                     placeholder={t('insp.partName')}
-                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+                    className="nex-panel-field w-full"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       value={draft.abbreviation}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, abbreviation: event.target.value } }))}
                       placeholder={t('insp.abbrev')}
-                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+                      className="nex-panel-field min-w-0"
                     />
                     <input
                       value={draft.instrumentName}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, instrumentName: event.target.value } }))}
                       placeholder={t('insp.instrument')}
-                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+                      className="nex-panel-field min-w-0"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1400,13 +1307,13 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                       value={draft.chromatic}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, chromatic: event.target.value } }))}
                       placeholder={t('insp.chromatic')}
-                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+                      className="nex-panel-field min-w-0"
                     />
                     <input
                       value={draft.diatonic}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, diatonic: event.target.value } }))}
                       placeholder={t('insp.diatonic')}
-                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+                      className="nex-panel-field min-w-0"
                     />
                   </div>
                   <button
@@ -1424,22 +1331,22 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                       ];
                       onApplyCommands(commands, `Update ${part.id}`);
                     }}
-                    className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
+                    className="nex-panel-button"
                   >
                     {t('insp.applyPart')}
                   </button>
                   <button
                     onClick={() => onOpenExtractedPart(part.id, draft.name.trim() || part.name)}
-                    className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                    className="nex-panel-button"
                   >
                     {t('insp.openPart')}
                   </button>
-                  <div className="rounded-xl bg-stone-50 p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                  <div className="pt-2">
+                    <p className="text-xs font-medium text-nex-ink">
                       {t('insp.printAt')}{targetMeasure}
                     </p>
                     <div className="mt-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t('insp.presetPage')}</p>
+                      <p className="text-xs text-slate-600">{t('insp.presetPage')}</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {PRINT_LAYOUT_PRESETS.map((preset) => (
                           <button
@@ -1454,14 +1361,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                               })),
                               `${preset.label} print ${part.id}`,
                             )}
-                            className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-100"
-                            title={preset.description}
+                            className="nex-panel-button"
+                            title={t(preset.hint)}
                           >
-                            {preset.label}
+                            {t(preset.title)}
                           </button>
                         ))}
                       </div>
-                      <p className="mt-2 text-xs leading-5 text-stone-500">
+                      <p className="mt-2 text-xs leading-5 text-slate-600">
                         {t('insp.presetHint')}
                       </p>
                     </div>
@@ -1474,7 +1381,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                           hint: 'newSystem',
                           value: true,
                         }], `System break ${part.id}`)}
-                        className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
+                        className="nex-panel-button"
                       >
                         {t('insp.systemBreakHere')}
                       </button>
@@ -1486,7 +1393,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                           hint: 'newPage',
                           value: true,
                         }], `Page break ${part.id}`)}
-                        className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
+                        className="nex-panel-button"
                       >
                         {t('insp.pageBreakHere')}
                       </button>
@@ -1507,7 +1414,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                             value: false,
                           },
                         ], `Clear breaks ${part.id}`)}
-                        className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                        className="nex-panel-button"
                       >
                         {t('insp.clearBreaks')}
                       </button>
@@ -1517,7 +1424,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                         value={layoutDraft.staffSpacing}
                         onChange={(event) => setPartLayoutDrafts((state) => ({ ...state, [part.id]: { staffSpacing: event.target.value } }))}
                         placeholder={t('insp.staffSpacing')}
-                        className="flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+                        className="nex-panel-field min-w-0 flex-1"
                       />
                       <button
                         onClick={() => {
@@ -1533,7 +1440,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                           }], `Staff spacing ${part.id}`);
                           setPartLayoutDrafts((state) => ({ ...state, [part.id]: { staffSpacing: '' } }));
                         }}
-                        className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
+                        className="nex-panel-button"
                       >
                         {t('insp.applySpacing')}
                       </button>
@@ -1544,7 +1451,9 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             );
           })}
         </div>
-      </InspectorSection>
+          </SubSection>
+        </PanelSection>
+      </div>
     </div>
   );
 }

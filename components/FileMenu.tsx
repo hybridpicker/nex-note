@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { formatShortcutHint } from '@/lib/shortcut-hints';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import MenuIcon, { type MenuIconName } from '@/components/MenuIcon';
+import { shortcutLabel } from '@/lib/shortcut-hints';
 
 export interface FileMenuItem {
   id: string;
@@ -11,6 +12,11 @@ export interface FileMenuItem {
   disabledReason?: string;
   danger?: boolean;
   separatorBefore?: boolean;
+  /** The name of the group that begins with this entry. */
+  heading?: string;
+  icon?: MenuIconName;
+  /** Said on the right, such as the ending of the file. */
+  hint?: string;
   onRun: () => void | Promise<void>;
 }
 
@@ -215,7 +221,7 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
         }}
         className={isName ? `nex-score-name flex h-9 max-w-[260px] items-center gap-2 rounded-md px-2 text-[15px] font-semibold text-nex-ink hover:bg-nex-surface ${open ? 'bg-nex-surface' : ''}` : `h-9 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm font-medium transition-colors ${
           open
-            ? 'border-nex-accent bg-nex-accent text-white'
+            ? 'border-transparent bg-nex-accent-muted text-nex-accent'
             : standalone
               ? 'border-nex-border bg-white text-nex-ink hover:border-slate-300 hover:bg-nex-surface'
               : 'border-transparent bg-transparent text-slate-600 hover:bg-nex-surface hover:text-nex-ink'
@@ -273,7 +279,7 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
               setOpen(false);
             }
           }}
-          className={`absolute ${standalone && !isName ? 'right-0' : 'left-0'} top-10 z-40 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_18px_60px_-24px_rgba(15,23,42,0.65)]`}
+          className={`absolute ${standalone && !isName ? 'right-0' : 'left-0'} top-10 z-40 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_18px_60px_-24px_rgba(15,23,42,0.65)]`}
         >
           {items.map((item, index) => {
             const title = item.disabled && item.disabledReason
@@ -282,7 +288,8 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
 
             return (
               <div key={item.id}>
-                {item.separatorBefore && <div className="my-1 border-t border-slate-100" />}
+                {item.separatorBefore && <div className="mx-3 my-1.5 border-t border-nex-border" />}
+                {item.heading && <p className="px-4 pb-1.5 pt-2 text-[13px] font-semibold text-slate-700" role="presentation">{item.heading}</p>}
                 <button
                   ref={(element) => {
                     itemRefs.current[index] = element;
@@ -297,19 +304,20 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
                     setActiveIndex(index);
                   }}
                   tabIndex={index === activeIndex ? 0 : -1}
-                  className={`flex min-h-9 w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm transition-colors ${
+                  className={`flex min-h-10 w-[calc(100%-12px)] mx-1.5 rounded-lg items-center gap-3 px-3 py-1.5 text-left text-sm transition-colors ${
                     item.disabled
                       ? 'cursor-not-allowed text-slate-300'
                       : index === activeIndex
                         ? item.danger
                           ? 'bg-rose-50 text-rose-800'
-                          : 'bg-slate-100 text-slate-950'
+                          : 'bg-nex-accent-muted text-nex-ink'
                       : item.danger
                         ? 'text-rose-700 hover:bg-rose-50'
                         : 'text-slate-700 hover:bg-slate-50 hover:text-slate-950'
                   }`}
                 >
-                  <span className="min-w-0">
+                  {item.icon && <MenuIcon name={item.icon} />}
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate">{item.label}</span>
                     {item.disabled && item.disabledReason && (
                       <span className="block truncate text-[11px] font-medium text-slate-500">
@@ -317,9 +325,10 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
                       </span>
                     )}
                   </span>
+                  {item.hint && <span className="shrink-0 text-sm text-slate-600">{item.hint}</span>}
                   {item.shortcut && (
-                    <kbd className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">
-                      {formatShortcutHint(item.shortcut)}
+                    <kbd className="shrink-0 font-sans text-[13px] text-slate-600">
+                      {shortcutLabel(item.shortcut)}
                     </kbd>
                   )}
                 </button>
@@ -328,61 +337,6 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-/**
- * Overflow popover for the lower-priority header controls (provider, AI settings, keyboard preset,
- * language, Manual). The children stay mounted in the same place at every width: above the
- * breakpoint the wrapper uses `display: contents` and the trigger is hidden; below it (see the
- * `ui-chrome` block in globals.css) the wrapper becomes a popover that this trigger toggles.
- */
-export function HeaderOverflowMenu({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={rootRef} className="nex-header-overflow" data-open={open ? 'true' : 'false'}>
-      <button
-        ref={triggerRef}
-        type="button"
-        data-testid="header-overflow-trigger"
-        className="nex-header-overflow-trigger nex-brand-button h-8 w-8 items-center justify-center rounded-md"
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
-          <circle cx="12" cy="12" r="3" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.07l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>
-      <div className="nex-header-overflow-panel" data-testid="header-overflow-panel">
-        {children}
-      </div>
     </div>
   );
 }

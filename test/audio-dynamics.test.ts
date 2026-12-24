@@ -154,11 +154,12 @@ test('bus topology: every part runs through its gain and panner into master, lev
   assert.equal(bus.input.gain.value, MASTER_GAIN);
   const part = getPartBus(bus, 'P1', -0.35, 1);
   const paths = pathsToDestination(part.input as unknown as FakeNode).map(kinds);
-  assert.ok(paths.includes('gain > panner > gain > gain > gain > shaper > destination'), paths.join('\n'));
-  assert.ok(paths.includes('gain > gain > convolver > gain > gain > gain > gain > shaper > destination'), 'reverb send returns into the master input');
+  assert.ok(paths.includes('gain > panner > gain > gain > gain > shaper > gain > destination'), paths.join('\n'));
+  assert.ok(paths.includes('gain > gain > convolver > gain > gain > gain > gain > shaper > gain > destination'), 'reverb send returns into the master input');
   const dry = pathsToDestination(bus.dryInput as unknown as FakeNode).map(kinds);
-  assert.deepEqual(dry, ['gain > gain > shaper > destination'], 'metronome and audition: dry, centred, after the level');
+  assert.deepEqual(dry, ['gain > gain > shaper > gain > destination'], 'metronome and audition: dry, centred, after the level');
   assert.equal(part.pan, -0.35);
+  assert.equal(bus.output.gain.value, 1, 'the master volume comes last and starts at unity');
   assert.equal((part.panner as unknown as FakeNode).pan.value, -0.35);
   const convolver = ac.nodes.find((node) => node.kind === 'convolver')!;
   assert.equal(convolver.normalize, false);
@@ -176,7 +177,7 @@ test('without StereoPanner or Convolver the parts stay dry and centred', () => {
   const part = getPartBus(bus, 'P1', 0.4, 1);
   assert.equal(part.panner, null);
   assert.equal(part.pan, 0);
-  assert.deepEqual(pathsToDestination(part.input as unknown as FakeNode).map(kinds), ['gain > gain > gain > gain > shaper > destination']);
+  assert.deepEqual(pathsToDestination(part.input as unknown as FakeNode).map(kinds), ['gain > gain > gain > gain > shaper > gain > destination']);
 });
 
 test('a context that cannot build the bus falls back to the destination', () => {

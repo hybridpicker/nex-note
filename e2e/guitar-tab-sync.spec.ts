@@ -327,6 +327,8 @@ test('the fret tools count by the strings of the score, and a guitar tuning is w
     if (await showTools.isVisible()) await showTools.click();
     await page.evaluate(() => (window as typeof window & { __NEX_NOTE_E2E_SELECT_NOTE__?: (locator: object) => boolean })
       .__NEX_NOTE_E2E_SELECT_NOTE__?.({ measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 4 }));
+    const modes = page.locator('.nex-note-sidebar-section-toggle').filter({ has: page.getByText('Entry modes', { exact: true }) });
+    if (await modes.getAttribute('aria-expanded') !== 'true') await modes.click();
     await page.getByTitle('Guitar tab input (TAB button)').first().click({ timeout: 8_000 });
   };
   const xml = () => page.evaluate(() => (window as typeof window & { __NEX_NOTE_E2E_STATE__?: { xml?: string } }).__NEX_NOTE_E2E_STATE__?.xml ?? '');

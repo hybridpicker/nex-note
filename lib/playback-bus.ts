@@ -1,6 +1,6 @@
 // The playback signal chain, created once per AudioContext. See docs/playback-sync.md, "Sound".
 //
-//   part input (mixer volume/mute) ─► StereoPanner ─► master input (×5) ─► level ─► clip in (¼) ─► soft clipper ─► destination
+//   part input (mixer volume/mute) ─► StereoPanner ─► master input (×5) ─► level ─► clip in (¼) ─► soft clipper ─► output (master volume) ─► destination
 //              └─► reverb send (0.18, shared) ─► Convolver ─► reverb return ─► master input
 //   metronome, audition ─► dry input (×5) ─► clip in
 //
@@ -23,6 +23,8 @@ export interface PartBus {
   input: GainNode;
   panner: StereoPannerNode | null;
   pan: number;
+  /** Left and right, tapped after volume and pan; there once a level was asked for. */
+  meters?: [AnalyserNode, AnalyserNode] | null;
 }
 
 export interface PlaybackBus {
@@ -32,6 +34,8 @@ export interface PlaybackBus {
   /** Metronome and audition: after the level control, so loud passages do not duck them. */
   dryInput: GainNode;
   level: GainNode;
+  /** The master volume, last in the chain, so it also turns the metronome and auditions down. */
+  output: GainNode;
   planner: LevelPlanner;
   reverbSend: GainNode | null;
   parts: Map<string, PartBus>;
@@ -94,7 +98,10 @@ export function getPlaybackBus(ac: BusAudioContext): PlaybackBus | null {
       safeConnect(level, clipIn);
       safeConnect(dryInput, clipIn);
       safeConnect(clipIn, clipper);
-      safeConnect(clipper, ac.destination);
+      const output = ac.createGain();
+      output.gain.value = 1;
+      safeConnect(clipper, output);
+      safeConnect(output, ac.destination);
       const planner = new LevelPlanner();
       planner.reset(ac.currentTime, 1);
       bus = {
@@ -102,6 +109,7 @@ export function getPlaybackBus(ac: BusAudioContext): PlaybackBus | null {
         input,
         dryInput,
         level,
+        output,
         planner,
         reverbSend: createReverb(ac, input),
         parts: new Map(),
@@ -167,6 +175,33 @@ export function applyMixerToPartBuses(bus: PlaybackBus, gainForPart: (partId: st
     if (Math.abs(part.input.gain.value - target) < 1e-6) return;
     rampGain(part.input.gain, target, now);
   });
+}
+
+/** Peak of the last moments, left and right (1 = full scale), or null where nothing can be measured. */
+export function readPartLevels(bus: PlaybackBus, partId: string): [number, number] | null {
+  const part = bus.parts.get(partId);
+  const ac = bus.context;
+  if (!part) return null;
+  if (part.meters === undefined) {
+    part.meters = null;
+    if (typeof ac.createAnalyser === 'function' && typeof ac.createChannelSplitter === 'function') {
+      // A tap beside the signal path: nothing that is heard passes through it.
+      const splitter = ac.createChannelSplitter(2);
+      const meters: [AnalyserNode, AnalyserNode] = [ac.createAnalyser(), ac.createAnalyser()];
+      meters.forEach((meter, channel) => {
+        meter.fftSize = 2048;
+        splitter.connect(meter, part.panner ? channel : 0);
+      });
+      safeConnect(part.panner ?? part.input, splitter);
+      part.meters = meters;
+    }
+  }
+  if (!part.meters) return null;
+  return part.meters.map((meter) => {
+    const samples = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(samples);
+    return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0) * MASTER_GAIN;
+  }) as [number, number];
 }
 
 // ── Seating ─────────────────────────────────────────────────────────────────

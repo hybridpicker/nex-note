@@ -165,10 +165,12 @@ async function findMeasureOneBassE2BeatOne(page: Page) {
 }
 
 async function findMeasureOneTreblePitchBeatOne(page: Page, pitch: string, near?: { x: number; y: number }) {
+  let otherPitch = false;
   const readCandidate = async (x: number, y: number) => {
     await page.mouse.move(x, y);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const ghost = await readGhost(page);
+    otherPitch = Boolean(ghost && ghost.staff === '1' && ghost.pitch !== pitch);
     if (
       ghost?.measure === '1'
       && (ghost.timestamp ?? '').startsWith('0/')
@@ -215,6 +217,8 @@ async function findMeasureOneTreblePitchBeatOne(page: Page, pitch: string, near?
       const y = trebleBox.y + (trebleBox.height * yRatio);
       const candidate = await readCandidate(x, y);
       if (candidate) return candidate;
+      // The pitch depends on the height alone: the rest of this row says the same.
+      if (otherPitch) break;
     }
   }
 

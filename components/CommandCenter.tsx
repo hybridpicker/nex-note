@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import MenuIcon, { commandIcon } from '@/components/MenuIcon';
 import { useI18n } from '@/lib/i18n';
 import { commandSynonyms, plainLetters } from '@/lib/command-synonyms';
-import { formatShortcutHint } from '@/lib/shortcut-hints';
+import { formatShortcutHint, shortcutLabel } from '@/lib/shortcut-hints';
 
 export interface CommandCenterAction {
   id: string;
@@ -50,6 +51,7 @@ function restoreCommandCenterInertedElements(root?: ParentNode) {
   });
 }
 
+const KEYCAP = 'inline-flex items-center justify-center rounded-md border border-nex-border bg-white font-sans text-xs font-medium text-slate-600';
 const normalize = plainLetters;
 
 function matchesQuery(action: CommandCenterAction, query: string, otherNames = true) {
@@ -270,9 +272,9 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
   return (
     <div ref={dialogRef} className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/25 px-4 pt-[10vh]" role="dialog" aria-modal="true">
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_90px_-24px_rgba(15,23,42,0.45)]">
-        <div className="border-b border-slate-200 p-3">
-          <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3">
-            <svg className="h-4 w-4 shrink-0 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+        <div className="flex items-center gap-3 border-b border-nex-border p-4">
+          <div className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-nex-accent bg-white px-3 ring-1 ring-nex-accent">
+            <svg className="h-4 w-4 shrink-0 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14z" />
             </svg>
             <input
@@ -316,21 +318,21 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
               }}
               placeholder={shortcutsOnly ? t('command.shortcuts.placeholder') : t('command.placeholder')}
               aria-label={shortcutsOnly ? t('command.shortcuts.title') : undefined}
-              className="h-12 min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500"
+              className="h-11 min-w-0 flex-1 bg-transparent text-[15px] text-slate-900 !outline-none placeholder:text-slate-600"
             />
-            <kbd className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Esc</kbd>
           </div>
+          <button type="button" tabIndex={-1} aria-label={t('panel.close')} onClick={closeAndRestoreFocus} className={`${KEYCAP} h-11 px-3`}>esc</button>
         </div>
 
         <div className="max-h-[58vh] overflow-auto p-2">
           {filteredActions.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-slate-500">{t('command.noMatches')}</div>
+            <div className="px-4 py-10 text-center text-sm text-slate-600">{t('command.noMatches')}</div>
           ) : groupedActions.map((group) => {
             const start = actionOffset;
             actionOffset += group.actions.length;
             return (
               <section key={group.group} className="py-1">
-                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{group.group}</p>
+                <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">{group.group}</p>
                 <div className="space-y-1">
                   {group.actions.map((action, index) => {
                     const absoluteIndex = start + index;
@@ -356,35 +358,30 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
                           action.disabled
                             ? 'cursor-not-allowed opacity-40'
                             : active
-                              ? 'bg-nex-accent text-white'
+                              ? 'bg-nex-accent-muted text-nex-ink'
                               : 'text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
-                          active && !action.disabled ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                        }`}>
-                          {action.title.slice(0, 1)}
-                        </span>
+                        <MenuIcon name={commandIcon(action.id)} className={`h-5 w-5 ${active && !action.disabled ? 'text-nex-accent' : ''}`} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">{action.title}</span>
                           {detail && (
-                            <span className={`block truncate text-xs ${active && !action.disabled ? 'text-white/75' : 'text-slate-500'}`}>
+                            <span className={`block truncate text-xs text-slate-600`}>
                               {detail}
                             </span>
                           )}
                         </span>
                         {action.disabled && action.disabledReason && (
-                          <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                          <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                             {t('command.disabledPill')}
                           </span>
                         )}
                         {action.shortcut && (
-                          <kbd className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
-                            active && !action.disabled ? 'bg-white/20 text-white' : 'border border-slate-200 bg-white text-slate-500'
-                          }`}>
-                            {formatShortcutHint(action.shortcut)}
+                          <kbd className={`shrink-0 rounded-md border border-nex-border bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600`}>
+                            {shortcutLabel(action.shortcut)}
                           </kbd>
                         )}
+                        {active && !action.disabled && <kbd aria-hidden className={`${KEYCAP} h-7 w-8`}>↵</kbd>}
                       </button>
                     );
                   })}
@@ -392,6 +389,11 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
               </section>
             );
           })}
+        </div>
+        <div className="flex items-center justify-between gap-4 border-t border-nex-border px-5 py-3 text-sm text-slate-600 max-sm:hidden" aria-hidden>
+          <span className="flex items-center gap-1.5"><kbd className={`${KEYCAP} h-7 w-7`}>↑</kbd><kbd className={`${KEYCAP} mr-1.5 h-7 w-7`}>↓</kbd>{t('command.hint.select')}</span>
+          <span className="flex items-center gap-3"><kbd className={`${KEYCAP} h-7 w-8`}>↵</kbd>{t('command.hint.run')}</span>
+          <span className="flex items-center gap-3"><kbd className={`${KEYCAP} h-7 px-2`}>esc</kbd>{t('panel.close')}</span>
         </div>
       </div>
     </div>

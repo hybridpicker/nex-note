@@ -1,24 +1,20 @@
 'use client';
 
 import StartKeysQuestion from '@/components/StartKeysQuestion';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAppDialog } from '@/components/AppDialog';
-import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
+import type { FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
 import StartIcon from '@/components/StartIcon';
 import StartScorePreview from '@/components/StartScorePreview';
-import { useI18n, type Locale, type TranslationKey } from '@/lib/i18n';
-import { formatShortcutHint } from '@/lib/shortcut-hints';
+import { useI18n, type Locale } from '@/lib/i18n';
+import { formatShortcutHint, shortcutLabel } from '@/lib/shortcut-hints';
 import { createDefaultNewScoreDraft, NEW_SCORE_TEMPLATES, type NewScoreDraft } from '@/lib/new-score';
 import { clearRecentFiles, getRecentFiles } from '@/lib/recent-files';
 import {
   deleteLibraryScores, getLibraryScores, getTrashedScores, hydrateLibrary, setLibraryScoresTrashed,
   subscribeToLibrary, toggleLibraryFavorite, type LibraryScore,
 } from '@/lib/score-library';
-import { AI_PROVIDER_ORDER, normalizeAiModelSettings, type AiModelSettings } from '@/lib/ai-model-settings';
-import type { ProviderName } from '@/lib/ai-provider-config';
-
-export type AiConnectionState = 'checking' | 'connected' | 'offline';
 
 type WelcomeScreenProps = {
   onCreateBlankScore: () => void;
@@ -28,40 +24,14 @@ type WelcomeScreenProps = {
   onFilesSelected?: (files: File[]) => Promise<void> | void;
   onOpenLibraryScore: (score: LibraryScore) => Promise<void> | void;
   importStatus?: string;
-  aiModelSettings: AiModelSettings;
-  aiSettingsHydrated: boolean;
-  aiProvider: ProviderName | 'benchmark';
-  ollamaModel: string;
-  ollamaConnectionState: AiConnectionState;
-  settingsControls: ReactNode;
+  onSettings: () => void;
   onCreateScore: (draft: NewScoreDraft) => void;
   fileMenuItems: FileMenuItem[];
   onCommands: (shortcutsOnly: boolean) => void;
   onReportBug?: () => void;
-  /** Browser Preview: cloud providers with a Session Key only; Ollama is not offered. */
-  browserPreview?: boolean;
 };
 
-const PROVIDER_LABELS: Record<ProviderName, string> = {
-  ollama: 'Ollama',
-  openai: 'OpenAI',
-  claude: 'Claude',
-  gemini: 'Gemini',
-};
-
-function providerReadyLabel(provider: ProviderName, settings: AiModelSettings, ollamaConnectionState: AiConnectionState): TranslationKey {
-  const config = settings.providers[provider];
-  if (!config.enabled) return 'start.off';
-  if (provider === 'ollama') {
-    if (config.apiKey.trim()) return 'start.cloud';
-    if (ollamaConnectionState === 'connected') return 'start.local';
-    if (ollamaConnectionState === 'checking') return 'start.checking';
-    return 'start.setup';
-  }
-  return config.apiKey.trim() ? 'start.key' : 'start.missing';
-}
-
-const sections = ['recent', 'library', 'templates', 'trash'] as const;
+const sections = ['recent', 'library', 'favorites', 'templates', 'trash'] as const;
 type Section = typeof sections[number];
 
 const featured = [
@@ -94,6 +64,7 @@ function ScoreCard({ score, grid, open, remove }: {
   const menu = useId();
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const [parts, setParts] = useState('');
   const title = score.name.replace(/\.(nxn|mxl|musicxml|xml|mscz|mscx|mid|midi|gp[345x]?|pdf)$/i, '') || score.name;
   const time = score.trashedAt ?? score.lastOpenedAt ?? score.updatedAt ?? score.createdAt;
   const restore = () => setLibraryScoresTrashed([score.id], false);
@@ -106,12 +77,17 @@ function ScoreCard({ score, grid, open, remove }: {
     <article className="start-card">
       <button className="start-open" title={score.name} onClick={score.trashedAt ? restore : open}
         aria-label={`${score.trashedAt ? t('trash.restore') : t('library.open')} · ${score.name}`}>
-        {grid && <StartScorePreview title={title} score={score} />}
+        {grid && <StartScorePreview title={title} score={score} onParts={setParts} />}
         <span className="start-caption">
-          <strong>{score.favorite && <span className="start-star">★ </span>}{title}</strong>
-          {Number.isFinite(time) && <time dateTime={new Date(time).toISOString()}>{formatOpened(time, locale)}</time>}
+          <strong>{title}</strong>
+          <small>{parts}{parts && ' · '}{Number.isFinite(time) && <time dateTime={new Date(time).toISOString()}>{formatOpened(time, locale)}</time>}</small>
         </span>
       </button>
+      {!score.trashedAt && (
+        <button className="start-favorite" aria-pressed={score.favorite} aria-label={t('start.favorite', { name: title })} title={t('library.toggleFavorite')} onClick={() => toggleLibraryFavorite(score.id)}>
+          <StartIcon name="favorites" />
+        </button>
+      )}
       <button ref={trigger} className="start-more" aria-label={t('start.actions', { name: title })} popoverTarget={menu}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -145,55 +121,19 @@ export default function WelcomeScreen({
   onFilesSelected,
   onOpenLibraryScore,
   importStatus,
-  aiModelSettings,
-  aiSettingsHydrated,
-  aiProvider,
-  ollamaModel,
-  ollamaConnectionState,
-  settingsControls, onCreateScore, fileMenuItems, onCommands, onReportBug,
-  browserPreview = false,
+  onSettings, onCreateScore, fileMenuItems, onCommands, onReportBug,
 }: WelcomeScreenProps) {
   const { t, locale } = useI18n();
-  const settings = normalizeAiModelSettings(aiModelSettings);
-  const requestedProvider = aiProvider === 'benchmark' ? 'ollama' : aiProvider;
-  const activeProvider: ProviderName = browserPreview && requestedProvider === 'ollama' ? 'claude' : requestedProvider;
-  const listedProviders = browserPreview ? AI_PROVIDER_ORDER.filter((name) => name !== 'ollama') : AI_PROVIDER_ORDER;
-  const providerConfig = settings.providers[activeProvider];
-
-  let aiStatusTitle = t('welcome.aiCheckingTitle');
-  let aiStatusDescription = browserPreview ? t('aiKeys.browserPreviewSessionOnly') : t('welcome.aiCheckingDescription');
-  let aiReady = false;
-
-  if (aiSettingsHydrated) {
-    if (activeProvider === 'ollama') {
-      aiReady = Boolean(providerConfig.apiKey.trim()) || ollamaConnectionState === 'connected';
-      aiStatusTitle = aiReady ? t('welcome.aiReadyTitle') : t('welcome.aiSetupTitle');
-      aiStatusDescription = providerConfig.apiKey.trim()
-        ? t('welcome.aiOllamaCloudDescription', { model: providerConfig.selectedModel || ollamaModel })
-        : aiReady
-          ? t('welcome.aiOllamaLocalDescription', { model: providerConfig.selectedModel || ollamaModel })
-          : t('welcome.aiOllamaSetupDescription');
-    } else {
-      aiReady = Boolean(providerConfig.apiKey.trim());
-      aiStatusTitle = aiReady ? t('welcome.aiReadyTitle') : t('welcome.aiSetupTitle');
-      aiStatusDescription = aiReady
-        ? t('welcome.aiCloudReadyDescription', { provider: PROVIDER_LABELS[activeProvider], model: providerConfig.selectedModel })
-        : t('welcome.aiCloudSetupDescription', { provider: PROVIDER_LABELS[activeProvider] });
-    }
-  }
-
   const { ask, dialog } = useAppDialog();
   const [scores, setScores] = useState<LibraryScore[]>([]);
   const [trash, setTrash] = useState<LibraryScore[]>([]);
   const [history, setHistory] = useState(getRecentFiles);
   const [section, setSection] = useState<Section>('recent');
   const [query, setQuery] = useState('');
-  const [favorites, setFavorites] = useState(false);
   const [grid, setGrid] = useState(true);
   const [limit, setLimit] = useState(24);
   const [dragging, setDragging] = useState(false);
   const main = useRef<HTMLElement>(null);
-  const settingsId = useId();
 
   useEffect(() => {
     const refresh = () => {
@@ -207,16 +147,17 @@ export default function WelcomeScreen({
   }, []);
 
   const labels = {
-    recent: t('start.recent'), library: t('app.library'), templates: t('start.templates'), trash: t('trash.title'),
+    recent: t('start.opened'), library: t('start.all'), favorites: t('library.favorites'), templates: t('start.templates'), trash: t('trash.title'),
   };
   const filter = query.trim().toLocaleLowerCase(locale);
   const matches = (value: string) => value.toLocaleLowerCase(locale).includes(filter);
   const templates = featured.filter(([, label]) => matches(t(label)));
+  const favorites = section === 'favorites';
   const items = section === 'trash' ? trash : scores;
   const filtered = !filter && !favorites ? items : items.filter((score) =>
     (!favorites || score.favorite) && (matches(score.name) || matches(score.format)));
   const overview = section === 'recent' && !filter;
-  const visible = filtered.slice(0, overview ? 3 : limit);
+  const visible = filtered.slice(0, overview ? 2 : limit);
   const search = section === 'templates' ? t('start.searchTemplates') : t('start.search');
   const missingFiles = history.filter((file) => !file.libraryScoreId &&
     !items.some((item) => item.name === file.importedName || item.name === file.name) &&
@@ -225,7 +166,6 @@ export default function WelcomeScreen({
   function navigate(next: Section) {
     setSection(next);
     setQuery('');
-    setFavorites(false);
     setLimit(24);
     main.current?.scrollTo(0, 0);
   }
@@ -281,22 +221,17 @@ export default function WelcomeScreen({
       {dragging && <div className="start-drop" role="status">{t('start.drop')}</div>}
       <header className="start-header" data-testid="app-header">
         <div className="start-brand"><NexNoteBrand compact /><NexNoteBrand /></div>
-        <div className="start-file">
-          <StartIcon name="score" />
-          <FileMenu menuId="file" label={t('start.file')} items={fileMenuItems} />
-        </div>
-        <button onClick={() => onCommands(false)} title={formatShortcutHint(`${t('app.searchCommands')} (Cmd/Ctrl+K)`)}
+        <button className="start-command" onClick={() => onCommands(false)} title={formatShortcutHint(`${t('app.searchCommands')} (Cmd/Ctrl+K)`)}
           aria-label={t('app.searchCommands')}>
-          <StartIcon name="commands" /><span>{t('app.searchCommands')}</span>
+          <StartIcon name="search" /><span>{t('app.searchCommands')}</span><kbd>{shortcutLabel('Cmd+K')}</kbd>
         </button>
         {onReportBug && <button title={t('app.reportBug')} onClick={onReportBug}>{t('app.reportBug')}</button>}
-        <button popoverTarget={settingsId} title={aiStatusTitle} aria-label={`${t('welcome.aiTools')} · ${aiStatusTitle}`}>
-          <StartIcon name="ai" /><span>{t('welcome.aiTools')}</span>
-          <i className={aiReady ? 'start-ready' : ''} />
-        </button>
         <button className="start-help" onClick={() => onCommands(true)}
           aria-label={t('command.shortcuts.title')} title={t('command.shortcuts.title')}>
           <StartIcon name="help" />
+        </button>
+        <button onClick={onSettings} aria-label={t('app.settings')} title={t('app.settings')} data-testid="header-overflow-trigger">
+          <StartIcon name="settings" />
         </button>
       </header>
 
@@ -304,36 +239,26 @@ export default function WelcomeScreen({
         <button className="start-new" onClick={onCreateBlankScore} aria-label={t('welcome.newScore')}>
           <StartIcon name="new" /><span>{t('welcome.newScore')}</span>
         </button>
-        <button onClick={onOpenFile} aria-label={t('welcome.openFile')}>
+        <button className="start-open-file" onClick={onOpenFile} aria-label={t('welcome.openFile')}>
           <StartIcon name="file" /><span>{t('welcome.openFile')}…</span>
         </button>
+        {/* New and Open are above; what else belongs to files without an open score. */}
+        {fileMenuItems.filter((item) => item.id !== 'new' && item.id !== 'open').map((item) => (
+          <button key={item.id} onClick={() => { void item.onRun(); }} aria-label={item.label}><StartIcon name="score" /><span>{item.label}</span></button>
+        ))}
         <hr />
+        <h2>{t('app.library')}</h2>
         {sections.map((key) => (
           <button key={key} aria-current={section === key ? 'page' : undefined} aria-label={labels[key]}
             title={labels[key]} onClick={() => navigate(key)}>
             <StartIcon name={key} /><span>{labels[key]}</span>
           </button>
         ))}
-        <hr />
-        <button popoverTarget={settingsId} aria-label={t('app.settings')} data-testid="header-overflow-trigger">
-          <StartIcon name="settings" /><span>{t('app.settings')}</span>
-        </button>
       </nav>
-
-      <div id={settingsId} popover="auto" className="start-settings" role="region" aria-label={t('app.settings')}>
-        <h2>{t('app.settings')}</h2>
-        <div className="start-controls">{settingsControls}</div>
-        <h3>{aiStatusTitle}</h3>
-        <p>{aiStatusDescription}</p>
-        {listedProviders.map((name) => (
-          <p key={name}><b>{PROVIDER_LABELS[name]}</b>{t(providerReadyLabel(name, settings, ollamaConnectionState))}</p>
-        ))}
-        <p><b>{t('welcome.aiLocalFallbacks')}</b>{t('welcome.aiAlwaysOn')}</p>
-      </div>
 
       <main className="start-main" ref={main} aria-busy={Boolean(importStatus)}>
         <div className="start-heading">
-          <h1 aria-live="polite">{section === 'recent' ? t('start.opened') : labels[section]}</h1>
+          <h1 aria-live="polite">{labels[section]}</h1>
           <label><StartIcon name="search" />
             <input type="search" aria-label={search} placeholder={search} value={query}
               onChange={(event) => { setQuery(event.target.value); setLimit(24); }} />
@@ -350,9 +275,8 @@ export default function WelcomeScreen({
         {section === 'recent' && !scores.length && <StartKeysQuestion />}
         {section === 'library' && scores.length > 0 && (
           <div className="start-filters">
-            <button aria-pressed={favorites} onClick={() => setFavorites(!favorites)}>★ {t('library.favorites')}</button>
             <span>{t('library.scores')} · {filtered.length}</span>
-            {!favorites && !filter && scores.length > 1 && <button onClick={() => remove(scores)}>{t('library.clearAll')}</button>}
+            {!filter && scores.length > 1 && <button onClick={() => remove(scores)}>{t('library.clearAll')}</button>}
           </div>
         )}
         {section === 'trash' && !filter && trash.length > 1 && (
@@ -363,12 +287,12 @@ export default function WelcomeScreen({
         {(section === 'templates' ? !templates.length : !visible.length) && (
           <div className="start-empty" role="status">
             <StartIcon name={section} />
-            {filter || favorites ? (
+            {filter ? (
               <>
                 <strong>{t('start.noMatches')}</strong>
                 <button onClick={() => navigate(section)}>{t('start.reset')}</button>
               </>
-            ) : section === 'trash' ? t('trash.empty') : (
+            ) : section === 'trash' ? t('trash.empty') : favorites ? t('start.noFavorites') : (
               <>
                 <strong>{t(section === 'recent' ? 'welcome.noFiles' : 'library.emptyTitle')}</strong>
                 <span>{t(section === 'recent' ? 'welcome.noFilesHelp' : 'library.emptyDescription')}</span>
@@ -379,7 +303,7 @@ export default function WelcomeScreen({
         )}
         {(overview || section === 'templates') && templates.length > 0 && (
           <section className={overview ? 'start-featured' : ''}>
-            {overview && <h2>{labels.templates}</h2>}
+            {overview && <div className="start-row"><h2>{labels.templates}</h2><button className="start-link" onClick={() => navigate('templates')}>{t('start.showAll')}</button></div>}
             <div className="start-templates">
               {templates.map(([id, label]) => (
                 <button key={id} onClick={() => {
@@ -393,7 +317,10 @@ export default function WelcomeScreen({
             </div>
           </section>
         )}
-        {overview && filtered.length > 3 && <div className="start-older">{cards(filtered.slice(3, limit))}</div>}
+        {overview && scores.length > 0 && (
+          <button className="start-dropzone" onClick={onOpenFile}><StartIcon name="upload" /><span>{t('start.dropHere')}</span></button>
+        )}
+        {overview && filtered.length > 2 && <div className="start-older">{cards(filtered.slice(2, limit))}</div>}
         {section !== 'templates' && filtered.length > limit && (
           <button className="start-link" onClick={() => setLimit(limit + 24)}>{t('start.more')}</button>
         )}

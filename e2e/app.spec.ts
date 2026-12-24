@@ -1,3 +1,4 @@
+import { shortcutLabel } from '../lib/shortcut-hints';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -20,16 +21,7 @@ const littleWalkGuitarTabFixtureXml = fs.readFileSync(
 const MOD = 'Control';
 
 async function expectedShortcutHint(page: Page, shortcut: string) {
-  const isMac = await page.evaluate(() => /\b(Mac|iPhone|iPad|iPod)/i.test(navigator.platform));
-  const commandLabel = isMac ? 'Cmd' : 'Ctrl';
-  const optionLabel = isMac ? 'Option' : 'Alt';
-  return shortcut
-    .replace(/\bCmd\/Ctrl\b/g, commandLabel)
-    .replace(/\bCtrl\/Cmd\b/g, commandLabel)
-    .replace(/\bCmd\b/g, commandLabel)
-    .replace(/\bOption\/Alt\b/g, optionLabel)
-    .replace(/\bAlt\/Option\b/g, optionLabel)
-    .replace(/\bOption\b/g, optionLabel);
+  return shortcutLabel(shortcut, await page.evaluate(() => navigator.platform));
 }
 
 function buildPolyphonicFixtureXml() {
@@ -493,7 +485,13 @@ async function openNotationSection(page: Page, name: RegExp | string) {
   }
 }
 
+async function openInspectorGroup(page: Page, id: 'accidentals' | 'appearance' | 'score') {
+  const group = page.locator(`button[aria-controls="score-inspector-section-${id}"]`);
+  if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
+}
+
 async function openInspectorSection(page: Page, name: RegExp | string) {
+  await openInspectorGroup(page, 'score');
   const section = page.locator('button[aria-controls^="score-inspector-section-"]').filter({ hasText: name }).first();
   if ((await section.getAttribute('aria-expanded')) !== 'true') {
     await section.click();
@@ -677,6 +675,7 @@ test('new score dialog creates a configured score in the browser @smoke', async 
   await ensureRightPanelOpen(page);
 
   await page.getByRole('button', { name: 'Inspector' }).click();
+  await openInspectorGroup(page, 'score');
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Spring Sketch');
   await expect(page.getByRole('textbox', { name: 'Composer', exact: true })).toHaveValue('Lukas');
 
@@ -830,7 +829,6 @@ test('command center and shortcuts focus inspector text workflows @smoke', async
   await ensureRightPanelOpen(page);
 
   await page.getByRole('button', { name: 'Inspector' }).click();
-  await page.getByRole('button', { name: 'Text & Rehearsal' }).first().click();
   await expect(page.getByPlaceholder('Staff text / expression')).toBeHidden();
 
   await commandCenterButton(page).click();
@@ -867,8 +865,9 @@ test('command center and shortcuts focus inspector text workflows @smoke', async
   await expect(page.getByRole('button', { name: /Enter chord symbol/ })).toBeVisible();
   await page.keyboard.press('Escape');
 
+  // The lyrics are a closed group until the command opens it.
   await clickRenderedNotehead(page, 0);
-  await expect(page.getByPlaceholder('Lyric for selected note')).toBeVisible();
+  await expect(page.locator('.nex-bottom-bar').getByTestId('selection-status')).toHaveAttribute('data-status-pitch', /\S/);
 
   await commandCenterButton(page).click();
   await commandSearch.fill('lyric line');
@@ -1009,36 +1008,30 @@ test('command center exposes score view controls for navigator, find, zoom, and 
   await page.keyboard.press('Escape');
 });
 
-test('start file menu supports keyboard navigation and omits unavailable commands @smoke', async ({ page }) => {
+test('the start screen offers the file actions that need no score, by keyboard too @smoke', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByRole('button', { name: 'File', exact: true }).click();
-  const newFile = page.getByRole('menuitem', { name: 'New file' });
-  const openFile = page.getByRole('menuitem', { name: 'Open file' });
-  await expect(page.getByRole('menuitem')).toHaveCount(3);
-  await expect(page.getByRole('menuitem', { name: /Save|Download/ })).toHaveCount(0);
-  await expect(newFile).toBeFocused();
-  await expect(newFile).toContainText(await expectedShortcutHint(page, 'Cmd N'));
-  await expect(openFile).toContainText(await expectedShortcutHint(page, 'Cmd O'));
-  const projectFolder = page.getByRole('menuitem', { name: 'Project folder…' });
-  await page.keyboard.press('ArrowDown');
+  const files = page.getByTestId('welcome-screen').getByRole('navigation');
+  const newFile = files.getByRole('button', { name: 'New score', exact: true });
+  const openFile = files.getByRole('button', { name: 'Open file', exact: true });
+  const projectFolder = files.getByRole('button', { name: 'Project folder…' });
+  await expect(projectFolder).toBeVisible();
+  // Save, Save As and Save project need a score and are left out.
+  await expect(files.getByRole('button', { name: /Save|Download/ })).toHaveCount(0);
+  await newFile.focus();
+  await page.keyboard.press('Tab');
   await expect(openFile).toBeFocused();
-
-  // Save, Save As and Save project need a score and are skipped.
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
   await expect(projectFolder).toBeFocused();
 
-  await page.keyboard.press('ArrowDown');
-  await expect(newFile).toBeFocused();
-
-  await page.keyboard.press('End');
-  await expect(projectFolder).toBeFocused();
-
-  await page.keyboard.press('Home');
-  await expect(newFile).toBeFocused();
-
-  await page.keyboard.press('Enter');
+  // Instruments and score information are chosen before the score begins.
+  await files.getByRole('button', { name: 'Templates', exact: true }).press('Enter');
+  await page.getByRole('button', { name: /^Choose template/ }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Set up your score' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await newFile.press('Enter');
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
 });
 
 test('edit and view menus expose common score workflows without using command search @smoke', async ({ page }) => {
@@ -1223,6 +1216,8 @@ test('inspector disabled note-scoped text workflows explain selection requiremen
   await ensureRightPanelOpen(page);
 
   await page.getByRole('button', { name: 'Inspector' }).click();
+  await openInspectorSection(page, 'Text & Rehearsal');
+  await openInspectorSection(page, 'Lyrics');
 
   await expect(page.getByRole('combobox', { name: 'Dynamic marking - Select a note first' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add dynamic - Select a note first' })).toBeDisabled();
@@ -1231,6 +1226,7 @@ test('inspector disabled note-scoped text workflows explain selection requiremen
   await expect(page.getByRole('button', { name: 'Attach lyric line - Select a note first' })).toBeDisabled();
 
   await clickRenderedNotehead(page, 0);
+  await openInspectorGroup(page, 'score');
 
   await expect(page.getByRole('combobox', { name: 'Dynamic marking', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Add dynamic', exact: true })).toBeEnabled();
@@ -1251,7 +1247,7 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   await bootWithScore(page);
 
   await page.getByTestId('export-menu').click();
-  await page.getByRole('menuitem', { name: 'Save as' }).click();
+  await page.getByRole('menuitem', { name: 'Save as', exact: true }).click();
   const saveAs = page.getByRole('dialog', { name: 'Save as' });
   await saveAs.getByLabel('Name').fill('renamed-score');
   await saveAs.getByRole('button', { name: 'Save', exact: true }).click();
@@ -1297,10 +1293,10 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
     throw new Error(`"${title}" produced no download`);
   };
 
-  expect((await downloadFrom('Export ABC')).suggestedFilename()).toBe('renamed-score.abc');
+  expect((await downloadFrom('ABC notation')).suggestedFilename()).toBe('renamed-score.abc');
   await ensureRenamedScoreLoaded();
 
-  expect((await downloadFrom('Download .mxl')).suggestedFilename()).toBe('renamed-score.mxl');
+  expect((await downloadFrom('MusicXML')).suggestedFilename()).toBe('renamed-score.mxl');
   await ensureRenamedScoreLoaded();
 
   await appHeader.getByRole('button', { name: 'File', exact: true }).click();
@@ -1449,19 +1445,20 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await bootWithScore(page);
 
   await page.getByTestId('header-overflow-trigger').click();
-  await page.getByRole('button', { name: /Ollama/ }).click();
-  await page.getByRole('button', { name: 'Claude' }).click();
-  await expect(page.getByRole('button', { name: /Claude/ })).toBeVisible();
+  await page.getByTestId('settings-dialog').getByRole('button', { name: 'AI assistant' }).click();
+  await page.getByTestId('provider-selector').getByRole('button', { name: /Ollama/ }).click();
+  await page.getByTestId('provider-selector').getByRole('button', { name: 'Claude' }).click();
+  await expect(page.getByTestId('provider-selector').getByRole('button', { name: /Claude/ })).toBeVisible();
 
-  await page.getByRole('button', { name: /Claude/ }).click();
-  await page.getByRole('button', { name: 'Ollama' }).click();
-  await expect(page.getByRole('button', { name: /Ollama/ })).toBeVisible();
+  await page.getByTestId('provider-selector').getByRole('button', { name: /Claude/ }).click();
+  await page.getByTestId('provider-selector').getByRole('button', { name: 'Ollama' }).click();
+  await expect(page.getByTestId('provider-selector').getByRole('button', { name: /Ollama/ })).toBeVisible();
 
-  await page.getByRole('button', { name: /Ollama/ }).click();
+  await page.getByTestId('provider-selector').getByRole('button', { name: /Ollama/ }).click();
   await page.getByTitle('Add custom model').click();
   await page.getByPlaceholder('model:tag').fill('llama3:8b');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByTitle('llama3:8b')).toBeVisible();
+  await page.getByTestId('provider-selector').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByTestId('provider-selector').getByTitle('llama3:8b')).toBeVisible();
   await page.keyboard.press('Escape');
 
   await ensureRightPanelOpen(page);
@@ -1484,6 +1481,7 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await ensureRightPanelOpen(page);
 
   await page.getByRole('button', { name: 'Inspector' }).click();
+  await openInspectorGroup(page, 'score');
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('AI Applied Title');
 
   await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
@@ -1502,6 +1500,7 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
   await ensureRightPanelOpen(page);
   await page.getByRole('button', { name: 'Inspector' }).click();
+  await openInspectorGroup(page, 'score');
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('AI Applied Title');
 });
 

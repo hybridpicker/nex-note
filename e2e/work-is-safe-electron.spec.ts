@@ -59,7 +59,7 @@ async function raiseFirstNote(page: Page) {
 }
 
 async function openFromLibrary(page: Page, name: string) {
-  await page.getByTitle('Library', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'All scores', exact: true }).click();
   await page.getByRole('searchbox').fill(name);
   await page.getByRole('button', { name: `Open · ${name}`, exact: true }).click({ timeout: 15_000 });
   await expect.poll(async () => (await published(page))?.filename, { timeout: 30_000 }).toBe(name);
@@ -153,6 +153,8 @@ test('Save As writes a file, Save writes it again, and quitting asks about what 
 test('scores that older versions left at another address come back once', async () => {
   await withProfile(async (userData) => {
     const old = await launch(userData, portFor(2));
+    // Written before the library is read, the list would be taken over by this very start.
+    await expect.poll(() => fs.existsSync(path.join(userData, 'library-rescue.json'))).toBe(true);
     await old.page.evaluate((xml) => {
       localStorage.setItem('nex-note:score-library', JSON.stringify([{
         id: 'former-1', name: 'former.musicxml', xml, format: 'musicxml', sizeBytes: xml.length, measures: 1, parts: 1,

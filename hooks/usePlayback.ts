@@ -37,6 +37,8 @@ import {
   applyMixerToPartBuses,
   getPartBus,
   getPlaybackBus,
+  rampGain,
+  readPartLevels,
   resolveAutoPanTable,
   type PlaybackBus,
 } from '@/lib/playback-bus';
@@ -168,6 +170,8 @@ const MIN_SCHEDULE_LEAD_S = 0.008;
 // Playback starts this long after Play: enough for the first notes to be handed to the audio
 // thread before they are due.
 const START_LEAD_S = 0.015;
+/** A shorter stretch is not repeated: it would have to start again before it was scheduled. */
+const MIN_LOOP_S = 0.25;
 // The master level is committed this far behind the look-ahead edge, so a note entering the
 // window can still lower the level a few milliseconds before it starts.
 const LEVEL_COMMIT_MARGIN_S = 0.02;
@@ -1247,6 +1251,22 @@ export function usePlayback(options?: {
     const bus = ac && ac.state !== 'closed' ? getPlaybackBus(ac) : null;
     if (bus) applyMixerToPartBuses(bus, (partId) => channelGainFactor(state, partId));
   }, []);
+  const masterVolumeRef = useRef(1);
+  /** The volume of everything that sounds, 0 to 1. */
+  const setMasterVolume = useCallback((volume: number) => {
+    masterVolumeRef.current = Math.min(1, Math.max(0, volume));
+    const ac = audioCtxRef.current;
+    const bus = ac && ac.state !== 'closed' ? getPlaybackBus(ac) : null;
+    if (bus) rampGain(bus.output.gain, masterVolumeRef.current, bus.context.currentTime);
+  }, []);
+  /** What a part sounds like right now, left and right (1 = full scale); null while nothing plays. */
+  const readLevels = useCallback((partId: string) => {
+    const ac = audioCtxRef.current;
+    const bus = ac && ac.state !== 'closed' && isPlayingRef.current ? getPlaybackBus(ac) : null;
+    return bus ? readPartLevels(bus, partId) : null;
+  }, []);
+  const [loopEnabled, setLoopEnabled] = useState(false);
+  const loopEnabledRef = useRef(false);
   const [totalBeats, setTotalBeats]           = useState(0);
   const [playbackPosition, setPlaybackPosition] = useState<{
     currentMeasure: number;
@@ -1303,6 +1323,12 @@ export function usePlayback(options?: {
   const nextClickIdxRef     = useRef<number>(0);   // index into the timeline's metronome clicks
   // Score seconds where the current run starts; the playhead waits there until it is heard.
   const runStartScoreRef    = useRef<number>(0);
+  // The stretch being repeated, in score seconds. Its next pass is scheduled before the current one
+  // has been heard, so the origin of each pass stays until the listener is past its end.
+  const loopRef = useRef<{ start: number; end: number } | null>(null);
+  const loopPassesRef = useRef<Array<{ endAc: number; originAc: number }>>([]);
+  const loopMeasuresRef = useRef<number[]>([]);
+  loopMeasuresRef.current = options?.selectedMeasureNumbers ?? [];
   const tickerRef           = useRef<PlaybackTicker | null>(null);
   const audibleClockRef     = useRef<{ ac: AudioContext; clock: AudibleClock } | null>(null);
   const scheduledHandleEndsRef = useRef<Map<PlaybackNoteHandle, number>>(new Map());
@@ -1424,6 +1450,8 @@ export function usePlayback(options?: {
     if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
       const ac = new AudioContext();
       audioCtxRef.current = ac;
+      const bus = getPlaybackBus(ac);
+      if (bus) bus.output.gain.value = masterVolumeRef.current;
       probeRegisterAudioContext(ac);
       // iOS interrupts the context (call, Siri, another app); resume it when playback is active.
       if (typeof ac.addEventListener === 'function') {
@@ -1758,9 +1786,33 @@ export function usePlayback(options?: {
     const parsed = parsedMidiRef.current;
     if (!ac || !parsed || !isPlayingRef.current) return null;
     const scale = resolvePlaybackTempoScale(parsed, tempoOverrideRef.current);
-    const heard = (getAudibleClock(ac).audibleTime(atMs) - originAcTimeRef.current) * scale;
+    const audible = getAudibleClock(ac).audibleTime(atMs);
+    const pass = loopPassesRef.current.find((entry) => entry.endAc > audible);
+    const heard = (audible - (pass?.originAc ?? originAcTimeRef.current)) * scale;
     // Before the first note is heard the playhead waits at the start of the run.
     return Math.max(runStartScoreRef.current, Math.min(heard, parsed.durationSeconds));
+  }
+
+  /** The selected bars, or without a selection the whole score. */
+  function loopBounds(parsed: ParsedMidi) {
+    if (!loopEnabledRef.current) return null;
+    const bars = new Set(loopMeasuresRef.current);
+    const ranges = getPlaybackMeasureBeatRanges(parsed);
+    const first = ranges.findIndex((range) => bars.has(range.measureNumber));
+    let last = first;
+    while (last >= 0 && last + 1 < ranges.length && bars.has(ranges[last + 1]!.measureNumber)) last += 1;
+    const bounds = first < 0
+      // To the last barline: what is rendered may ring on after it.
+      ? { start: 0, end: ranges.length ? clampScoreSeconds(beatsToSeconds(ranges[ranges.length - 1]!.endBeat, parsed), parsed) : parsed.durationSeconds }
+      : { start: clampScoreSeconds(beatsToSeconds(ranges[first]!.startBeat, parsed), parsed), end: clampScoreSeconds(beatsToSeconds(ranges[last]!.endBeat, parsed), parsed) };
+    return bounds.end - bounds.start >= MIN_LOOP_S * resolvePlaybackTempoScale(parsed, tempoOverrideRef.current) ? bounds : null;
+  }
+
+  /** Forgets passes that were scheduled ahead but have not begun, so the origin is the one being rendered. */
+  function dropPassesAhead(nowAc: number) {
+    const current = loopPassesRef.current.find((entry) => entry.endAc > nowAc);
+    if (current) originAcTimeRef.current = current.originAc;
+    loopPassesRef.current = [];
   }
 
   const transportListenersRef = useRef<Set<() => void>>(new Set());
@@ -1926,26 +1978,39 @@ export function usePlayback(options?: {
       dbg.warn('playback', `scheduler was ${(shift * 1000).toFixed(0)} ms late; transport moved later to keep sound and playhead together`);
     }
 
-    let i = nextNoteIdxRef.current;
-    while (i < parsed.notes.length) {
-      const note = parsed.notes[i]!;
-      const noteAcTime = originAcTimeRef.current + note.time / scale;
-      if (noteAcTime > scheduleUntilAc) break;
-      startNoteAt(note, noteAcTime, scale, ac);
-      i++;
-    }
-    nextNoteIdxRef.current = i;
+    for (;;) {
+      const loop = loopRef.current;
+      let i = nextNoteIdxRef.current;
+      while (i < parsed.notes.length) {
+        const note = parsed.notes[i]!;
+        const noteAcTime = originAcTimeRef.current + note.time / scale;
+        if (noteAcTime > scheduleUntilAc || (loop && note.time >= loop.end - 0.01)) break;
+        startNoteAt(loop ? { ...note, duration: Math.min(note.duration, loop.end - note.time) } : note, noteAcTime, scale, ac);
+        i++;
+      }
+      nextNoteIdxRef.current = i;
 
-    let c = nextClickIdxRef.current;
-    while (c < clicks.length) {
-      const click = clicks[c]!;
-      const clickAcTime = originAcTimeRef.current + click.seconds / scale;
-      if (clickAcTime > scheduleUntilAc) break;
-      // Keep advancing while the metronome is off so switching it on clicks from here.
-      if (metronomeOn && clickAcTime >= earliestAc) scheduleClick(ac, clickAcTime, click.downbeat);
-      c++;
+      let c = nextClickIdxRef.current;
+      while (c < clicks.length) {
+        const click = clicks[c]!;
+        const clickAcTime = originAcTimeRef.current + click.seconds / scale;
+        if (clickAcTime > scheduleUntilAc || (loop && click.seconds >= loop.end - 1e-4)) break;
+        // Keep advancing while the metronome is off so switching it on clicks from here.
+        if (metronomeOn && clickAcTime >= earliestAc) scheduleClick(ac, clickAcTime, click.downbeat);
+        c++;
+      }
+      nextClickIdxRef.current = c;
+
+      // The next pass follows on the beat: it is scheduled like any other music that comes next.
+      const endAc = loop ? originAcTimeRef.current + loop.end / scale : Number.POSITIVE_INFINITY;
+      if (!loop || endAc > scheduleUntilAc) break;
+      const heardUntil = getAudibleClock(ac).audibleTime();
+      loopPassesRef.current = [...loopPassesRef.current.filter((entry) => entry.endAc > heardUntil), { endAc, originAc: originAcTimeRef.current }];
+      originAcTimeRef.current += (loop.end - loop.start) / scale;
+      runStartScoreRef.current = Math.min(runStartScoreRef.current, loop.start);
+      nextNoteIdxRef.current = firstNoteIndexAtOrAfter(parsed, loop.start);
+      nextClickIdxRef.current = firstClickIndexAtOrAfter(parsed, loop.start);
     }
-    nextClickIdxRef.current = c;
     commitMasterLevel(ac, nowAc, scheduleUntilAc);
     pruneFinishedHandles(nowAc);
   }
@@ -2054,7 +2119,7 @@ export function usePlayback(options?: {
     runSchedulerTick();
     const heard = audibleScoreSeconds();
     if (heard == null) return;
-    if (heard >= parsed.durationSeconds - 1e-3) {
+    if (heard >= parsed.durationSeconds - 1e-3 && !loopRef.current) {
       finishPlayback(parsed);
       return;
     }
@@ -2302,7 +2367,8 @@ export function usePlayback(options?: {
       probeMark('play-players');
       if (playRequestId !== playRequestIdRef.current) return false;
 
-      const fromScore = Number.isFinite(startScoreSeconds)
+      const loop = loopBounds(parsed);
+      const requested = Number.isFinite(startScoreSeconds)
         ? clampScoreSeconds(startScoreSeconds ?? 0, parsed)
         : playbackState === 'paused'
         ? resumeScoreTimeRef.current
@@ -2314,6 +2380,10 @@ export function usePlayback(options?: {
           coreDocument: options?.coreDocument ?? null,
           justOpened: justOpenedRef.current,
         });
+      // A start outside the repeated bars begins with them.
+      const fromScore = loop && (requested < loop.start || requested >= loop.end - 0.01) ? loop.start : requested;
+      loopRef.current = loop;
+      loopPassesRef.current = [];
       resumeScoreTimeRef.current = fromScore;
       if (playbackState !== 'paused' || Number.isFinite(startScoreSeconds)) {
         playbackStartScoreTimeRef.current = fromScore;
@@ -2446,6 +2516,7 @@ export function usePlayback(options?: {
     const parsed = parsedMidiRef.current;
     const ac = audioCtxRef.current;
     if (parsed && ac && isPlayingRef.current) {
+      dropPassesAhead(ac.currentTime);
       // Re-anchor at the render clock: notes already handed to the output keep their time, the
       // rest is rescheduled at the new tempo from the same score position.
       const tempoChange = resolvePlaybackTempoChangeOrigin({
@@ -2470,6 +2541,24 @@ export function usePlayback(options?: {
     tempoOverrideRef.current = bpm;
     setTempoOverride(bpm);
   }, [syncPlaybackPositionState]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Repeats the selected bars, or the whole score; switched while playing it takes effect at once. */
+  const setLoop = useCallback((on: boolean) => {
+    loopEnabledRef.current = on;
+    setLoopEnabled(on);
+    const parsed = parsedMidiRef.current;
+    const ac = audioCtxRef.current;
+    if (!parsed || !ac || !isPlayingRef.current) return;
+    const heard = audibleScoreSeconds() ?? 0;
+    const bounds = loopBounds(parsed);
+    if (bounds && heard >= bounds.start && heard < bounds.end) {
+      loopRef.current = bounds;
+    } else if (bounds) {
+      void play(bounds.start);
+    } else {
+      loopRef.current = null;
+    }
+  }, [play]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Back to the tempo of the score: a tempo set for one score is not meant for the next. */
   const resetTempo = useCallback(() => {
@@ -2634,7 +2723,7 @@ export function usePlayback(options?: {
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
     loadMidi, ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
-    setTempo, resetTempo, setMixer,
+    setTempo, resetTempo, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop,
     transport: transportRef.current,
   };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { formatShortcutHint } from '@/lib/shortcut-hints';
+import { shortcutLabel } from '@/lib/shortcut-hints';
 
 export interface ContextMenuItem { id: string; label: string; shortcut?: string; disabled?: boolean; onRun: () => void }
 
@@ -89,7 +89,7 @@ export default function ContextMenu({ groups, x, y, label, onClose }: Props) {
               className="flex h-8 w-full items-center justify-between gap-6 px-3 text-left outline-none focus:bg-indigo-50 disabled:text-slate-400"
             >
               <span>{item.label}</span>
-              {item.shortcut && <span className="text-xs text-slate-500">{formatShortcutHint(item.shortcut)}</span>}
+              {item.shortcut && <span className="text-xs text-slate-500">{shortcutLabel(item.shortcut)}</span>}
             </button>
           ))}
         </div>

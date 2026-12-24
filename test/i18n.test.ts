@@ -5,7 +5,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 
 import LanguageSettings from '../components/LanguageSettings.tsx';
-import { I18nProvider, SUPPORTED_LOCALES, TRANSLATION_KEYS, detectLocale, getManualHref, LOCALE_STORAGE_KEY, translate } from '../lib/i18n.tsx';
+import { I18nProvider, SUPPORTED_LOCALES, TRANSLATION_KEYS, detectLocale, getManualHref, LOCALE_STORAGE_KEY, translate, useI18n } from '../lib/i18n.tsx';
 import WelcomeScreen from '../components/WelcomeScreen.tsx';
 import NewScoreDialog from '../components/NewScoreDialog.tsx';
 import { DEFAULT_AI_MODEL_SETTINGS } from '../lib/ai-model-settings.ts';
@@ -52,12 +52,7 @@ function welcomeScreenProps(
     onOpenFile() {},
     onFileSelected() {},
     onOpenLibraryScore() {},
-    aiModelSettings: DEFAULT_AI_MODEL_SETTINGS,
-    aiSettingsHydrated: true,
-    aiProvider: 'ollama',
-    ollamaModel: 'gemma4:31b',
-    ollamaConnectionState: 'connected',
-    settingsControls: null,
+    onSettings() {},
     fileMenuItems: [],
     onCreateScore() {},
     onCommands() {},
@@ -105,6 +100,11 @@ test('all supported locales resolve every translation key without missing marker
   }
 });
 
+/** The settings dialog links the manual like this; it needs a window of its own to open. */
+function ManualLink() {
+  return React.createElement('a', { href: useI18n().manualHref });
+}
+
 test('language setting persists, updates html lang, and changes visible labels', async () => {
   storage.setItem(LOCALE_STORAGE_KEY, 'de');
   let renderer: ReturnType<typeof create> | null = null;
@@ -114,6 +114,7 @@ test('language setting persists, updates html lang, and changes visible labels',
       React.createElement(I18nProvider, null,
         React.createElement(React.Fragment, null,
           React.createElement(LanguageSettings),
+          React.createElement(ManualLink),
           React.createElement(WelcomeScreen, welcomeScreenProps()),
         ),
       ),

@@ -141,3 +141,39 @@ test('the scheduler ticker falls back to a main-thread interval without workers'
   assert.ok(afterStop >= 3, `ticked ${afterStop} times`);
   assert.equal(ticks, afterStop);
 });
+
+test('the loop repeats the selected bars on the beat, and the heard position goes back with it', async () => {
+  const fakes = installFakes();
+  let api!: ReturnType<typeof usePlayback>;
+  const selectedMeasureNumbers = [2];
+  function Harness() { api = usePlayback({ selectedMeasureNumbers }); return null; }
+  let root!: ReturnType<typeof create>;
+  try {
+    act(() => { root = create(React.createElement(Harness)); });
+    await act(async () => { await api.loadMidi(SCORE_XML); });
+    act(() => api.setLoop(true));
+    await act(async () => { await api.play(); });
+    const context = fakes.context();
+    const origin = fakes.starts[0]!.when;
+    // Two passes of bar 2 (2 s each) in steps shorter than the look-ahead.
+    for (let time = 100.2; time < 103.4; time += 0.2) {
+      context.currentTime = time;
+      await act(async () => { await wait(30); });
+    }
+    assert.deepEqual(fakes.starts.map((start) => start.note), [72, 74, 76, 77, 72, 74, 76]);
+    fakes.starts.forEach((start, index) => assert.ok(Math.abs(start.when - origin - index * 0.5) < 1e-6, `note ${index} at ${start.when}`));
+    const heard = api.transport.read()!.scoreSeconds;
+    assert.ok(heard >= 2 && heard < 4, `heard ${heard}`);
+    // Switched off, the pass runs on into the end of the score.
+    act(() => api.setLoop(false));
+    for (let time = 103.4; time < 107; time += 0.2) {
+      context.currentTime = time;
+      await act(async () => { await wait(30); });
+    }
+    assert.equal(api.playbackState, 'stopped');
+    assert.equal(fakes.starts.length, 8);
+  } finally {
+    if (root) act(() => root.unmount());
+    fakes.restore();
+  }
+});

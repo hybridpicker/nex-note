@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
 import { dbg } from '@/lib/debug';
@@ -12,12 +12,17 @@ import {
   writeChatTaskState,
   type PersistedChatTaskState,
 } from '@/lib/chat-task-state';
-import { useI18n } from '@/lib/i18n';
+import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { describeCommandChanges, type CommandChange } from '@/lib/command-preview';
+import SparkleIcon from '@/components/SparkleIcon';
+import { explainChatError } from '@/lib/chat-error';
 import { ARRANGER_PRESETS, arrangerPresetText } from '@/lib/arranger-presets';
 
 interface Message {
   role: 'user' | 'assistant';
   text: string;
+  /** Command names, reasons and findings: folded in the panel, in full in the copied transcript. */
+  detail?: string;
   provider?: string;
   model?: string;
   latencyMs?: number;
@@ -78,6 +83,15 @@ interface Props {
   onTranscriptChange?: (messages: Message[]) => void;
 }
 
+const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
+function keyName(fifths: number, locale: string) {
+  const name = MAJOR_KEYS[fifths + 7] ?? String(fifths);
+  if (locale === 'de') return name === 'B' ? 'H' : name === 'B♭' ? 'B' : name;
+  if (locale !== 'fr' && locale !== 'es') return name;
+  const syllable: Record<string, string> = { C: 'Do', D: locale === 'fr' ? 'Ré' : 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+  return `${syllable[name[0]!]}${name.slice(1)}`;
+}
+
 function getLocalAction(message: string): 'undo' | 'redo' | null {
   const normalized = message.trim().toLowerCase();
   if (['undo', 'make that undo', 'undo that', 'revert that', 'go back'].includes(normalized)) return 'undo';
@@ -92,31 +106,18 @@ function getConfirmationAction(message: string): 'confirm' | 'cancel' | null {
   return null;
 }
 
-function buildPreviewText(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t']) {
+function buildPreviewDetail(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t']) {
   const commandSummary = summarizeCommandTypes(preview.commands);
-  const lines = [
-    preview.workflowLabel ? `${preview.workflowLabel}.` : '',
-    `${preview.explanation || t('chat.previewWaiting')}`,
-    `Prepared ${preview.commands.length} score operation${preview.commands.length === 1 ? '' : 's'}${commandSummary ? `: ${commandSummary}` : ''}.`,
-    'No score changes have been applied yet.',
+  return [
+    `${t(preview.commands.length === 1 ? 'chat.preparedOne' : 'chat.preparedMany', { count: preview.commands.length })}${commandSummary ? `: ${commandSummary}` : ''}.`,
+    t('chat.nothingAppliedYet'),
     t('chat.previewOnly'),
-  ].filter(Boolean);
-  if (preview.affectedMeasures.length) {
-    lines.push(`${t('chat.affectedMeasures')}: ${preview.affectedMeasures.join(', ')}`);
-  }
-  if (preview.riskReasons.length) {
-    lines.push(`${t('chat.confirmationReason')}: ${preview.riskReasons.join('; ')}`);
-  }
-  if (preview.plan.length) {
-    lines.push(`${t('chat.plan')}: ${preview.plan.join(' -> ')}`);
-  }
-  if (preview.ambiguities.length) {
-    lines.push(`${t('chat.openQuestions')}: ${preview.ambiguities.join('; ')}`);
-  }
-  if (preview.validatorFindings.length) {
-    lines.push(`${t('chat.validatorFindings')}: ${preview.validatorFindings.join('; ')}`);
-  }
-  return lines.join('\n');
+    preview.affectedMeasures.length ? `${t('chat.affectedMeasures')}: ${preview.affectedMeasures.join(', ')}` : '',
+    preview.riskReasons.length ? `${t('chat.confirmationReason')}: ${preview.riskReasons.join('; ')}` : '',
+    preview.plan.length ? `${t('chat.plan')}: ${preview.plan.join(' -> ')}` : '',
+    preview.ambiguities.length ? `${t('chat.openQuestions')}: ${preview.ambiguities.join('; ')}` : '',
+    preview.validatorFindings.length ? `${t('chat.validatorFindings')}: ${preview.validatorFindings.join('; ')}` : '',
+  ].filter(Boolean).join('\n');
 }
 
 function summarizeCommandTypes(commands: ScoreCommand[] | undefined) {
@@ -178,7 +179,7 @@ function formatPendingPreviewTranscript(preview: PendingConfirmation | null) {
 function formatChatTranscript(messages: Message[], pendingPreview: PendingConfirmation | null = null) {
   const transcript = messages.map((message) => {
     const meta = message.model ? ` (${message.model}${typeof message.latencyMs === 'number' ? ` · ${message.latencyMs}ms` : ''})` : '';
-    return `[${message.role}${meta}]\n${message.text}`;
+    return `[${message.role}${meta}]\n${message.text}${message.detail ? `\n${message.detail}` : ''}`;
   }).join('\n\n');
   const pending = formatPendingPreviewTranscript(pendingPreview);
   return [transcript, pending].filter(Boolean).join('\n\n');
@@ -260,6 +261,13 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
     recentUserRequests: [],
     taskState: {},
   });
+  // A request goes to the selection while there is one; the whole score can be asked for instead.
+  const [wholeScore, setWholeScore] = useState(false);
+  const scope: 'score' | 'selection' = selection?.selectionCount && !wholeScore ? 'selection' : 'score';
+  const pendingPreview = useMemo(
+    () => (pendingConfirmation ? describeCommandChanges(xml, pendingConfirmation.commands) : null),
+    [pendingConfirmation, xml],
+  );
   const bottomRef = useRef<HTMLDivElement>(null);
 
   function applyPendingPreview(preview: PendingConfirmation) {
@@ -288,7 +296,8 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
     }
     setMessages((m) => [...m, {
       role: 'assistant',
-      text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewApplied')}${preview.affectedMeasures.length ? ` (m.${preview.affectedMeasures.join(', m.')})` : ''}${commandSummary ? `\nApplied operations: ${commandSummary}.` : ''}`,
+      text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewApplied')}${preview.affectedMeasures.length ? ` (m.${preview.affectedMeasures.join(', m.')})` : ''}`,
+      detail: commandSummary ? `${t('chat.appliedOperations')}: ${commandSummary}.` : undefined,
       provider: preview.provider,
       model: preview.model,
       latencyMs: preview.latencyMs,
@@ -304,7 +313,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, pendingConfirmation]);
 
   useEffect(() => {
     onTranscriptChange?.(buildTranscriptMessages(messages, pendingConfirmation));
@@ -371,10 +380,11 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
 
     setLoading(true);
     try {
-      const serializedSelection = serializeEditorSelection(selection);
+      const scopedSelection = scope === 'selection' ? selection : undefined;
+      const serializedSelection = serializeEditorSelection(scopedSelection);
       const nextSessionContext = {
         mode: sessionState.mode,
-        pinnedScope: selection?.anchor ? `m.${selection.anchor.measureNumber} staff ${selection.anchor.staffIndex} voice ${selection.anchor.voiceId}` : sessionState.pinnedScope,
+        pinnedScope: scopedSelection?.anchor ? `m.${scopedSelection.anchor.measureNumber} staff ${scopedSelection.anchor.staffIndex} voice ${scopedSelection.anchor.voiceId}` : scope === 'score' ? null : sessionState.pinnedScope,
         recentUserRequests: [...sessionState.recentUserRequests.slice(-2), msg],
         taskState: {
           ...sessionState.taskState,
@@ -424,7 +434,8 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       });
       writeChatTaskState(scoreKey ?? nextTaskState.scoreKey, nextTaskState);
       if (!res.ok) {
-        setMessages((m) => [...m, { role: 'assistant', text: t('chat.error', { error: data.error }) }]);
+        const problem = explainChatError(data.error);
+        setMessages((m) => [...m, { role: 'assistant', text: t(problem.key, { error: problem.detail }), detail: problem.key === 'chat.error' ? undefined : problem.detail }]);
         dbg.warn('chat', 'assistant error', data.error);
         return;
       }
@@ -459,7 +470,8 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         if (onOperationsApplied) onOperationsApplied(appliedCommands);
         setMessages((m) => [...m, {
           role: 'assistant',
-          text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.join(', m.')})` : ''}${summarizeCommandTypes(appliedCommands) ? `\nApplied operations: ${summarizeCommandTypes(appliedCommands)}.` : ''}`,
+          text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.join(', m.')})` : ''}`,
+          detail: `${t('chat.appliedOperations')}: ${summarizeCommandTypes(appliedCommands)}.`,
           provider: data.provider,
           model: data.model,
           latencyMs: data.latencyMs,
@@ -491,7 +503,8 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         setPendingConfirmation(preview);
         setMessages((m) => [...m, {
           role: 'assistant',
-          text: buildPreviewText(preview, t),
+          text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewWaiting')}`,
+          detail: buildPreviewDetail(preview, t),
           provider: data.provider,
           model: data.model,
           latencyMs: data.latencyMs,
@@ -530,7 +543,8 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         validatorFindings: data.validatorFindings,
       });
     } catch (err) {
-      setMessages((m) => [...m, { role: 'assistant', text: t('chat.networkError', { error: String(err) }) }]);
+      const problem = explainChatError(err);
+      setMessages((m) => [...m, { role: 'assistant', text: t(problem.key === 'chat.error' ? 'chat.networkError' : problem.key, { error: problem.detail }), detail: problem.key === 'chat.error' ? undefined : problem.detail }]);
       dbg.error('chat', 'network error', err);
     } finally {
       setLoading(false);
@@ -549,72 +563,103 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
     }
   }
 
+  const changeValue = (change: CommandChange, value: string) => {
+    if (!value) return t('chat.none');
+    if (change.kind === 'tempo') return `♩ = ${value}`;
+    if (change.kind === 'key') return t('insp.majorKey', { key: keyName(Number(value), locale) });
+    if (change.kind === 'transpose') return t('chat.semitones', { count: value });
+    return value;
+  };
+
   return (
-    <div className="flex flex-col h-full" data-chat-panel="true">
-      {messages.length > 0 && (
-        <div className="flex items-center justify-between gap-2 pb-2">
-          <p className="text-[11px] text-slate-500">
-            {t('chat.messages', { count: messages.length, plural: messages.length === 1 ? '' : 's' })}
-          </p>
+    <div className="flex min-h-72 !shrink flex-1 flex-col px-2" data-chat-panel="true">
+      <div className="flex items-center gap-3 border-b border-nex-border pb-3 pt-1">
+        <label htmlFor="nex-note-ai-scope" className="text-sm font-medium text-nex-ink">{t('chat.scope')}</label>
+        <select
+          id="nex-note-ai-scope"
+          className="nex-panel-field min-w-0 flex-1"
+          value={scope}
+          onChange={(event) => setWholeScore(event.target.value === 'score')}
+        >
+          <option value="score">{t('chat.scopeScore')}</option>
+          <option value="selection" disabled={!selection?.selectionCount}>{t('chat.scopeSelection')}</option>
+        </select>
+        {(messages.length > 0 || pendingConfirmation) && (
           <button
             type="button"
             onClick={copyTranscript}
-            className="px-2 py-1 text-[11px] font-medium text-nex-accent hover:text-nex-ink border border-nex-border rounded-md disabled:opacity-40 transition-colors"
+            className="flex h-9 shrink-0 items-center rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-nex-surface hover:text-nex-ink"
             title={t('chat.copyTranscript')}
             aria-label={t('chat.copyTranscript')}
           >
             {copyState === 'copied' ? t('chat.copied') : copyState === 'failed' ? t('chat.copyFailed') : t('chat.copyLog')}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto space-y-4 mb-4 min-h-0 pr-1">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4 pr-1">
         {messages.length === 0 && (
-          <div className="mt-10 text-center px-4">
-            <p className="text-slate-500 text-sm leading-relaxed">
-              {t('chat.empty', { language: t('manual.languageName') })}
-            </p>
-            <div className="mt-4 space-y-1.5 text-xs text-slate-500">
-              <p>&ldquo;{t('chat.example.remove')}&rdquo;</p>
-              <p>&ldquo;{t('chat.example.key')}&rdquo;</p>
-              <p>&ldquo;{t('chat.example.chords')}&rdquo;</p>
-              <p>&ldquo;Arrangiere diese Melodie f&uuml;r Klavier: C4 D4 E4 G4 | E4 D4 C4&rdquo;</p>
-              <p>&ldquo;/lyrics add verse 2 to the selected phrase&rdquo;</p>
-              <p>&ldquo;/layout add a system break before measure 8&rdquo;</p>
-              <p>&ldquo;/layout-cleanup tidy up the score layout&rdquo;</p>
-            </div>
+          <div className="space-y-3 text-sm leading-6 text-slate-600">
+            <p>{t('chat.empty', { language: t('manual.languageName') })}</p>
+            <ul className="space-y-1.5">
+              {(['chat.example.remove', 'chat.example.key', 'chat.example.chords', 'chat.example.melody', 'chat.example.lyrics', 'chat.example.layout', 'chat.example.cleanup'] as const).map((key) => (
+                <li key={key}>
+                  <button type="button" className="text-left text-[13px] text-slate-600 hover:text-nex-accent" onClick={() => setInput(t(key))}>{t(key)}</button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
         {messages.map((m, i) => (
-          <div key={i} className={`flex flex-col gap-0.5 ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-            <div className={`max-w-[85%] px-3 py-2 rounded-xl text-sm leading-relaxed ${
-              m.role === 'user'
-                ? 'nex-brand-active rounded-br-sm'
-                : 'bg-nex-surface text-slate-800 rounded-bl-sm border-l-2 border-nex-accent/20'
-            } whitespace-pre-wrap select-text`}>
+          <div key={i} className={`flex flex-col gap-1 ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+            <div className={`max-w-full select-text whitespace-pre-wrap break-words text-sm leading-relaxed text-nex-ink ${m.role === 'user' ? 'rounded-md bg-nex-accent-muted px-3.5 py-2' : ''}`}>
               {m.text}
             </div>
-            {m.model && (
-              <p className="text-[11px] text-slate-500 px-1">{m.model} · {m.latencyMs}ms</p>
+            {m.detail && (
+              <details className="max-w-full text-xs leading-5 text-slate-600">
+                <summary className="cursor-pointer hover:text-nex-ink">{t('chat.details')}</summary>
+                <p className="mt-1 select-text whitespace-pre-wrap break-words">{m.detail}</p>
+                {m.model && <p className="mt-1">{m.model} · {m.latencyMs}ms</p>}
+              </details>
             )}
           </div>
         ))}
 
-        {loading && (
-          <div className="flex items-start">
-            <div className="bg-nex-surface px-3 py-2 rounded-xl rounded-bl-sm text-sm text-slate-500 animate-pulse border-l-2 border-nex-accent/20">
-              {t('chat.thinking')}
+        {pendingConfirmation && pendingPreview && (
+          <section data-testid="chat-preview" aria-label={t('chat.preview')} className="border-t border-nex-border pt-4">
+            <h3 className="flex items-center gap-2 text-base font-semibold text-nex-ink"><SparkleIcon />{t('chat.preview')}</h3>
+            {pendingPreview.changes.map((change, index) => (
+              <div key={index} className="mt-2" data-change={change.kind}>
+                <p className="text-sm text-slate-600">
+                  {change.measureNumber ? t('chat.changeInBar', { what: t(`chat.change.${change.kind}` as TranslationKey), bar: change.measureNumber }) : t(`chat.change.${change.kind}` as TranslationKey)}
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-lg font-medium text-nex-ink">
+                  {change.kind !== 'transpose' && <><span>{changeValue(change, change.before)}</span><span aria-label={t('chat.becomes')}>→</span></>}
+                  <span className="text-nex-accent">{changeValue(change, change.after)}</span>
+                </p>
+              </div>
+            ))}
+            {pendingPreview.otherCount > 0 && (
+              <p className="mt-2 text-sm text-slate-600">
+                {t(pendingPreview.otherCount === 1 ? 'chat.otherOne' : 'chat.otherMany', { count: pendingPreview.otherCount })}
+                {pendingConfirmation.affectedMeasures.length > 0 && ` · ${t('chat.affectedMeasures')}: ${pendingConfirmation.affectedMeasures.join(', ')}`}
+              </p>
+            )}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="nex-panel-button" onClick={cancelPendingPreview} disabled={loading}>{t('chat.discard')}</button>
+              <button type="button" className="nex-panel-primary" onClick={() => applyPendingPreview(pendingConfirmation)} disabled={loading}>{t('chat.apply')}</button>
             </div>
-          </div>
+          </section>
         )}
+
+        {loading && <p role="status" className="animate-pulse text-sm text-slate-600">{t('chat.thinking')}</p>}
         <div ref={bottomRef} />
       </div>
 
       {/* Arranger quick actions: one click sends the request, Alt/Option+click puts it in the input to edit. */}
       {xml && !isBenchmark && !pendingConfirmation && (
-        <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label={locale === 'de' ? 'Arrangieren' : 'Arrange'} data-testid="arranger-presets">
+        <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label={t('chat.arrange')} data-testid="arranger-presets">
           {ARRANGER_PRESETS.map((preset) => {
             const text = arrangerPresetText(preset, locale);
             return (
@@ -623,7 +668,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
                 type="button"
                 disabled={loading}
                 data-arranger-preset={preset.id}
-                title={`${text.hint}${selection?.selectionCount ? (locale === 'de' ? ' (für die Auswahl)' : ' (for the selection)') : ''}`}
+                title={`${text.hint}${scope === 'selection' ? ` (${t('chat.scopeSelection')})` : ''}`}
                 onClick={(event) => {
                   if (event.altKey) setInput(preset.prompt);
                   else return send(preset.prompt);
@@ -637,12 +682,11 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         </div>
       )}
 
-      {/* Input */}
-      <div className="flex gap-2 items-end">
+      <div className="relative shrink-0">
         <textarea
           id="nex-note-ai-message"
           name="nex-note-ai-message"
-          aria-label="AI assistant message"
+          aria-label={t('chat.message')}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -655,49 +699,22 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
             ? t('chat.applyPlaceholder')
             : (xml ? t('chat.editPlaceholder') : t('chat.melodyPlaceholder'))}
           disabled={loading || (isBenchmark && !xml)}
-          rows={2}
+          rows={3}
           spellCheck
           autoCapitalize="sentences"
           autoCorrect="on"
-          className="min-h-[44px] max-h-32 flex-1 resize-y border border-nex-border rounded-xl px-3.5 py-2.5 text-sm leading-relaxed text-nex-ink focus:outline-none focus:border-nex-accent focus:ring-2 focus:ring-nex-accent/20 disabled:bg-nex-surface disabled:text-slate-400 transition-colors placeholder:text-slate-300"
+          className="block max-h-40 min-h-[92px] w-full resize-none rounded-lg border border-nex-border py-2.5 pl-3.5 pr-14 text-sm leading-relaxed text-nex-ink transition-colors placeholder:text-slate-500 focus:border-nex-accent focus:outline-none focus:ring-2 focus:ring-nex-accent/20 disabled:bg-nex-surface"
         />
         <button
           type="button"
-          onClick={copyTranscript}
-          disabled={loading || (!messages.length && !pendingConfirmation)}
-          className="px-3 py-2.5 rounded-xl text-sm font-medium border border-nex-border text-slate-500 hover:bg-nex-surface disabled:opacity-30 transition-colors shrink-0"
-          title={t('chat.copyTranscript')}
-          aria-label={t('chat.copyTranscript')}
-        >
-          {copyState === 'copied' ? t('chat.copied') : copyState === 'failed' ? t('chat.copyFailed') : t('chat.copyLog')}
-        </button>
-        <button
           onClick={() => send()}
           disabled={!input.trim() || loading || (isBenchmark && !xml)}
-          className="nex-brand-active px-4 py-2.5 rounded-xl text-sm font-medium disabled:opacity-30 transition-colors shrink-0"
+          title={isBenchmark ? t('chat.test') : t('chat.send')}
+          aria-label={isBenchmark ? t('chat.test') : t('chat.send')}
+          className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-md bg-nex-accent-muted text-nex-accent hover:bg-nex-accent hover:text-white disabled:pointer-events-none disabled:opacity-50"
         >
-          {isBenchmark ? t('chat.test') : t('chat.send')}
+          <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 4.5 20.5 12 4 19.5 6.8 12zM6.8 12H13" /></svg>
         </button>
-        {pendingConfirmation && (
-          <>
-            <button
-              type="button"
-              onClick={() => applyPendingPreview(pendingConfirmation)}
-              disabled={loading}
-              className="px-3 py-2.5 rounded-xl text-sm font-medium border border-nex-accent text-nex-accent hover:bg-nex-accent/10 disabled:opacity-30 transition-colors shrink-0"
-            >
-              Apply
-            </button>
-            <button
-              type="button"
-              onClick={cancelPendingPreview}
-              disabled={loading}
-              className="px-3 py-2.5 rounded-xl text-sm font-medium border border-nex-border text-slate-500 hover:bg-nex-surface disabled:opacity-30 transition-colors shrink-0"
-            >
-              Cancel
-            </button>
-          </>
-        )}
       </div>
     </div>
   );

@@ -65,8 +65,10 @@ async function editOnce(page: Page) {
 
 async function openFromLibrary(page: Page, name: string) {
   const library = page.getByTitle('Library', { exact: true });
-  await library.first().click();
-  if (await page.getByTestId('welcome-screen').isVisible()) {
+  await expect(page.getByTestId('welcome-screen').or(library.first()).first()).toBeVisible();
+  if (!await page.getByTestId('welcome-screen').isVisible()) await library.first().click();
+  else {
+    await page.getByRole('button', { name: 'All scores', exact: true }).click();
     // The start screen lists the newest scores first; an older one is found by its name.
     await page.getByRole('searchbox').fill(name);
     await page.getByRole('button', { name: `Open · ${name}`, exact: true }).click({ timeout: 15_000 });

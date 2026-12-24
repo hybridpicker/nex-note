@@ -242,7 +242,7 @@ test('SW2, SW3: the keys of Sibelius and Finale open the same fields, and a tool
   const choose = async (preset: string) => {
     await page.getByTestId('header-overflow-trigger').click();
     await page.locator('#nex-note-keyboard-preset').selectOption(preset);
-    await page.getByTestId('header-overflow-trigger').click();
+    await page.getByRole('button', { name: 'Done' }).click();
   };
   const tooltip = (key: string) => page.locator(`button[title$="(${key})"]`);
   await session.clickNotehead(8);

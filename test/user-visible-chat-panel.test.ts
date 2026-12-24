@@ -41,7 +41,7 @@ function getComposer(root: Renderer['root']) {
 }
 
 function getSendButton(root: Renderer['root']) {
-  return root.findAllByType('button').find((button) => button.children.join('') === 'Send');
+  return root.findAllByType('button').find((button) => button.props['aria-label'] === 'Send');
 }
 
 function getCopyLogButton(root: Renderer['root']) {
@@ -122,13 +122,10 @@ test('ChatPanel handles local mode, undo, and redo without touching the network'
   const composer = getComposer(root);
   assert.equal(composer.props['aria-label'], 'AI assistant message');
   assert.equal(composer.props.name, 'nex-note-ai-message');
-  const initialCopyButton = getCopyLogButton(root);
-  assert.ok(initialCopyButton, 'Copy log button should stay visible in the input row');
-  assert.equal(initialCopyButton.props.disabled, true);
+  assert.equal(getCopyLogButton(root), undefined, 'nothing to copy yet: no copy button');
 
   await sendMessage(root, '/mode rehearsal');
   assert.ok(getCopyLogButtons(root).length >= 1);
-  assert.ok(getCopyLogButtons(root).some((button) => button.props.disabled === false));
   await sendMessage(root, 'undo');
   await sendMessage(root, 'redo');
 
@@ -482,6 +479,32 @@ test('ChatPanel reports failed preview apply instead of claiming a no-op changed
   await act(async () => {
     renderer?.unmount();
   });
+});
+
+test('ChatPanel explains a rejected key once, without a doubled "Error:"', async () => {
+  Object.assign(globalThis, { fetch: async () => createFetchResponse({ error: 'Error: Ollama HTTP 401' }, false) });
+  let renderer: Renderer | null = null;
+  await act(async () => { renderer = create(React.createElement(ChatPanel, buildChatPanelProps())); });
+  await sendMessage(renderer!.root, 'transpose in Bb');
+  const text = collectText(renderer!.root);
+  assert.match(text, /Settings › AI assistant/);
+  assert.doesNotMatch(text, /Error:/);
+  await act(async () => renderer?.unmount());
+});
+
+test('ChatPanel sends the selection only while the scope is the selection', async () => {
+  const bodies: Array<{ selection?: unknown }> = [];
+  Object.assign(globalThis, { fetch: async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return createFetchResponse({ xml: SAMPLE_XML, explanation: 'ok' }); } });
+  let renderer: Renderer | null = null;
+  await act(async () => {
+    renderer = create(React.createElement(ChatPanel, buildChatPanelProps({ selection: { entityIds: ['n1'], anchorEntityId: 'n1', anchor: null, selectionCount: 1 } as never })));
+  });
+  await sendMessage(renderer!.root, 'louder');
+  await act(async () => { renderer!.root.findByProps({ id: 'nex-note-ai-scope' }).props.onChange({ target: { value: 'score' } }); });
+  await sendMessage(renderer!.root, 'louder');
+  assert.ok(bodies[0]?.selection);
+  assert.equal(bodies[1]?.selection, undefined);
+  await act(async () => renderer?.unmount());
 });
 
 test('ChatPanel can send an inline melody request before any score is loaded', async () => {

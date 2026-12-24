@@ -38,3 +38,18 @@ export function channelGainFactor(state: MixerState, partId: string | null | und
   if (hasSolo(state) && !channel.solo) return 0;
   return clampVolume(channel.volume);
 }
+
+const METER_FLOOR_DB = -48;
+
+/** A gain as musicians read it: "0 dB", "−6 dB", "−∞ dB" for silence. */
+export function formatDecibels(gain: number): string {
+  if (gain <= 0.001) return '−∞ dB';
+  const decibels = Math.round(20 * Math.log10(gain));
+  return `${decibels < 0 ? '−' : decibels > 0 ? '+' : ''}${Math.abs(decibels)} dB`;
+}
+
+/** How far a level meter goes, 0 to 1, for a peak (1 = full scale). */
+export function meterFill(peak: number): number {
+  if (!(peak > 0)) return 0;
+  return Math.min(1, Math.max(0, 1 - (20 * Math.log10(peak)) / METER_FLOOR_DB));
+}

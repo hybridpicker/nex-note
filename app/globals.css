@@ -569,6 +569,11 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
     overflow: visible !important;
   }
 
+  /* Whatever stands beside the pages would begin a sheet of its own, even without a height. */
+  :has(.nex-print-page) > :not(:has(.nex-print-page)):not(.nex-print-page):not(head) {
+    display: none !important;
+  }
+
   .nex-print-preview .nex-print-page {
     width: var(--nex-page-width, 210mm);
     height: var(--nex-page-height, 297mm);
@@ -758,6 +763,10 @@ summary:focus-visible,
   outline-offset: 2px;
 }
 
+[tabindex][data-pointer-focus]:not([tabindex="-1"]):focus-visible {
+  outline: none;
+}
+
 /* On the gradient pill the accent ring would vanish: draw a white gap and an accent ring around it. */
 .nex-brand-active:focus-visible {
   outline: 2px solid var(--color-nex-accent);
@@ -908,6 +917,18 @@ summary {
 }
 
 
+@media (max-width: 1279px) {
+  .nex-header-command-center kbd {
+    display: none;
+  }
+
+  .nex-header-command-center {
+    width: 2rem;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
 /* Below 1600 px the secondary labels become icon-only: still in the accessibility tree. With them
    the name of the score had no room left at 1280 and 1440 px. */
 @media (max-width: 1599px) {
@@ -923,61 +944,9 @@ summary {
     border: 0;
   }
 
-  .nex-header-command-center kbd {
-    display: none;
-  }
-
-  .nex-header-command-center {
-    width: 2rem;
-    justify-content: center;
-    padding: 0;
-  }
-
   .nex-brand-toolbar a.nex-chip--link {
     font-size: 12px;
   }
-}
-
-/* Provider, model, AI settings, keyboard preset, language and Manual live in the popover of the
- gear at every width (board screen 02). */
-.nex-header-overflow-trigger {
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.nex-header-overflow-panel {
-  display: none;
-}
-
-.nex-header-overflow[data-open="true"] .nex-header-overflow-panel {
-  display: flex;
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 12px;
-  z-index: 60;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: max-content;
-  max-width: min(92vw, 440px);
-  padding: 12px;
-  border: 1px solid var(--color-nex-border);
-  border-radius: var(--nex-radius-card);
-  background: #ffffff;
-  box-shadow: 0 18px 60px -24px rgb(15 23 42 / 0.55);
-}
-
-.nex-header-overflow-panel [data-testid="provider-selector"] span {
-  display: inline-flex;
-}
-
-.nex-header-overflow-panel > div,
-.nex-header-overflow-panel .nex-header-overflow-hide {
-  display: flex;
-}
-
-.nex-brand-toolbar a.nex-chip--link {
-  display: inline-flex;
 }
 
 /* Name and menus on the left, the modes in the middle, search, export and settings on the right. */
@@ -1254,6 +1223,38 @@ summary {
   border: 1px solid #c4cbd8;
   border-radius: 999px;
   background: #ffffff;
+}
+
+/* The navigator: pages, or stretches of bars, left of the score. */
+.nex-navigator {
+  display: flex;
+  width: 220px;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--color-nex-border);
+  background: #ffffff;
+  padding: 18px 16px 0;
+}
+
+/* A narrow window has no room for a column: there the navigator lies over the score. */
+@media (max-width: 900px) {
+  .nex-navigator {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    box-shadow: 0 18px 60px -24px rgb(15 23 42 / 0.55);
+  }
+}
+
+/* The pages lie under one another in one drawing: a line shows where the next one starts. */
+.nex-page-canvas > div + div {
+  box-shadow: 0 -1px 0 #cbd2de;
+}
+
+.nex-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-nex-accent);
 }
 
 /* --- Bottom bar ------------------------------------------------------------------------------ */

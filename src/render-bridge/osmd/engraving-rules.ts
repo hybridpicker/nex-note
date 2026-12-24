@@ -1,5 +1,6 @@
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
+import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
@@ -63,4 +64,31 @@ export function applyPageSetup(osmd: OpenSheetMusicDisplay, setup: PageSetup) {
   rules.PageTopMargin = setup.margins.top * spaces;
   rules.PageTopMarginNarrow = setup.margins.top * spaces;
   rules.PageBottomMargin = setup.margins.bottom * spaces;
+  // The title starts at the margin like everything else on the page.
+  rules.TitleTopDistance = setup.margins.top * spaces;
+}
+
+/** The distance between the staves, in tenths, if every bar of every part asks for the same one. */
+export function uniformStaffSpacing(document: ScoreDocumentModel | null | undefined): number | null {
+  if (!document) return null;
+  const spacing = new Map(document.layoutHints.flatMap((hint) => (
+    hint.kind === 'staffSpacing' && typeof hint.value === 'number' ? [[`${hint.partId}:${hint.measureNumber}`, hint.value] as const] : []
+  )));
+  const values = new Set(document.score.parts.flatMap((part) => part.staves.flatMap((staff) => (
+    staff.measures.map((measure) => spacing.get(`${part.sourcePartId}:${measure.measureNumber}`) ?? null)
+  ))));
+  const [value] = values;
+  return values.size === 1 ? value ?? null : null;
+}
+
+/**
+ * Narrower or wider staves for the whole score. The engraver knows no distance for a single bar, so only
+ * one that holds everywhere is drawn. 84 to 96 is its own distance: tidying the layout writes 84.
+ * To be called between `load` and `render`.
+ */
+export function applyStaffSpacing(osmd: OpenSheetMusicDisplay, document: ScoreDocumentModel | null | undefined) {
+  const value = uniformStaffSpacing(document) ?? 90;
+  const extra = value < 84 ? (value - 84) / 10 : value > 96 ? (value - 96) / 10 : 0;
+  osmd.EngravingRules.MinimumStaffLineDistance = Math.max(2, 4 + extra);
+  osmd.EngravingRules.MinSkyBottomDistBetweenStaves = Math.max(0.4, 1 + extra);
 }

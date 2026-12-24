@@ -33,7 +33,7 @@ test('DS2: settings wait behind the gear, exports in one menu, and nothing is cu
   await page.keyboard.press('Escape');
   await expect(page.locator('#nex-note-language')).toBeHidden();
   await header.getByTestId('export-menu').click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Print score', 'Download .mxl', 'Export ABC', 'Export practice pack', /^Save as/, /project/i]);
+  await expect(page.getByRole('menuitem')).toHaveText([/^Print or save as PDF/, /^MusicXML/, /^ABC notation/, /^Practice pack/, /^Save as/, /project/i]);
 });
 
 test('DS4: the layout mode shows the pages with their setup, and writing brings the old view back', async ({ page }, testInfo) => {
@@ -46,7 +46,7 @@ test('DS4: the layout mode shows the pages with their setup, and writing brings 
   await expect(view).toHaveValue('page');
   await expect(page.getByTestId('left-notation-sidebar')).toBeHidden();
   const panel = page.getByTestId('page-layout-panel');
-  await panel.getByLabel('Orientation').selectOption('landscape');
+  await panel.getByRole('button', { name: 'Landscape' }).click();
   await panel.getByLabel('Left margin').fill('30');
   const sheet = () => page.getByTestId('score-canvas').locator('svg').first().evaluate((svg) => { const box = svg.getBoundingClientRect(); return box.width > box.height; });
   await expect.poll(sheet).toBe(true);

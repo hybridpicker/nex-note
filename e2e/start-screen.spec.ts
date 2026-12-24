@@ -16,7 +16,7 @@ function button(page: Page, name: string) {
 
 test('recent, library, templates and trash support search, view changes and keyboard actions', async ({ page }) => {
   await start(page, 30);
-  const recent = button(page, 'Recent');
+  const recent = button(page, 'Recently opened');
   const search = page.getByRole('searchbox');
   await expect(recent).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.start-notation .vf-notehead').first()).toBeVisible({ timeout: 20_000 });
@@ -28,7 +28,7 @@ test('recent, library, templates and trash support search, view changes and keyb
   await button(page, 'Clear filters').click();
   await button(page, 'List view').click();
   await expect(page.locator('.start-mat')).toHaveCount(0);
-  await button(page, 'Library').click();
+  await button(page, 'All scores').click();
   await button(page, 'Show more').click();
   await expect(page.getByRole('article')).toHaveCount(30);
   const menu = button(page, 'Actions for Nocturne');
@@ -39,7 +39,8 @@ test('recent, library, templates and trash support search, view changes and keyb
   await expect(menu).toBeFocused();
   await menu.click();
   await button(page, 'Toggle favorite').click();
-  await page.getByRole('button', { name: /Favorites/ }).click();
+  await expect(button(page, 'Favorite · Nocturne')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Favorites').click();
   await expect(page.getByRole('article')).toHaveCount(1);
   await menu.click();
   await button(page, 'Move to trash').click();
@@ -49,7 +50,9 @@ test('recent, library, templates and trash support search, view changes and keyb
   await menu.click();
   await button(page, 'Restore').click();
   await expect(page.getByText('The trash is empty.')).toBeVisible();
-  await button(page, 'Templates').click();
+  await recent.click();
+  await button(page, 'Show all').click();
+  await expect(button(page, 'Templates')).toHaveAttribute('aria-current', 'page');
   await search.fill('Guitar');
   await expect(button(page, 'Guitar & TAB')).toBeVisible();
   await expect(button(page, 'Piano')).toHaveCount(0);
@@ -57,7 +60,7 @@ test('recent, library, templates and trash support search, view changes and keyb
   await button(page, 'Grid view').click();
   await expect(page.locator('.start-mat').first()).toBeVisible();
   await button(page, 'Open · Nocturne.musicxml').click();
-  await expect(page.getByTestId('app-header')).toContainText('Nocturne.musicxml');
+  await expect(page.getByTestId('app-header')).toContainText('Nocturne');
   await expect(page.getByTestId('welcome-screen')).toHaveCount(0);
 });
 
@@ -94,7 +97,7 @@ async function drop(page: Page, names: string[]) {
 test('dropping MusicXML opens the score from anywhere on the start screen', async ({ page }) => {
   await start(page, 0);
   await drop(page, ['Dropped.musicxml']);
-  await expect(page.getByTestId('app-header')).toContainText('Dropped.musicxml', { timeout: 15_000 });
+  await expect(page.getByTestId('app-header')).toContainText('Dropped', { timeout: 15_000 });
 });
 
 test('multiple dropped pages reach one import with progress and both files', async ({ page }) => {
@@ -113,7 +116,7 @@ test('multiple dropped pages reach one import with progress and both files', asy
   } finally {
     release();
   }
-  await expect(page.getByTestId('app-header')).toContainText('Batch.musicxml', { timeout: 15_000 });
+  await expect(page.getByTestId('app-header')).toContainText('Batch', { timeout: 15_000 });
 });
 
 test('long title and missing preview stay within one card', async ({ page }) => {
@@ -136,7 +139,7 @@ for (const [width, height] of [[1586, 992], [1280, 800], [1194, 834], [834, 1194
       }));
       await start(page, 3, 'de');
       await expect(page.getByRole('heading', { name: 'Zuletzt geöffnet' })).toBeVisible();
-      await expect(page.locator('.start-notation > svg')).toHaveCount(3, { timeout: 20_000 });
+      await expect(page.locator('.start-notation > svg')).toHaveCount(ipad ? 3 : 2, { timeout: 20_000 });
       expect(await page.locator('.start-templates img').evaluateAll((images) =>
         images.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
       const issues = await page.getByTestId('welcome-screen').evaluate((root) => {
@@ -147,13 +150,13 @@ for (const [width, height] of [[1586, 992], [1280, 800], [1194, 834], [834, 1194
         return bad.map((el) => el.outerHTML.slice(0, 120));
       });
       expect(issues).toEqual([]);
-      if (ipad) await button(page, 'Bibliothek').tap();
+      if (ipad) await button(page, 'Alle Partituren').tap();
       else {
         await page.evaluate(() => document.documentElement.classList.add('nex-note-electron'));
         expect((await page.locator('.start-brand').boundingBox())!.x).toBeGreaterThanOrEqual(90);
-        await button(page, 'Bibliothek').click();
+        await button(page, 'Alle Partituren').click();
       }
-      await expect(button(page, 'Bibliothek')).toHaveAttribute('aria-current', 'page');
+      await expect(button(page, 'Alle Partituren')).toHaveAttribute('aria-current', 'page');
     });
   });
 }
@@ -162,19 +165,23 @@ test('browser preview keeps Ollama out of status and settings', async ({ page })
   await page.route('**/api/ollama-models', (route) => route.fulfill({ json: { aiEnabled: false, models: [] } }));
   await start(page, 0);
   await button(page, 'Settings').press('Space');
-  const settings = page.getByRole('region', { name: 'Settings' });
+  const settings = page.getByRole('dialog', { name: 'Settings' });
   await expect(settings).toBeVisible();
-  await expect(settings).not.toContainText('Ollama');
-  await button(page, 'AI model settings').click();
+  await settings.getByRole('button', { name: 'AI assistant' }).click();
   await expect(settings).toContainText('In the Browser Preview');
   await expect(settings).not.toContainText('Ollama');
   await page.keyboard.press('Escape');
-  await expect(button(page, 'AI model settings')).toBeFocused();
-  await page.keyboard.press('Escape');
   await expect(settings).toBeHidden();
+  await expect(button(page, 'Settings')).toBeFocused();
   await button(page, 'Keyboard shortcuts').click();
   await expect(page.getByPlaceholder('Search keyboard shortcuts')).toBeFocused();
 });
+
+async function expectKeys(page: Page, preset: string) {
+  await page.getByTestId('header-overflow-trigger').click();
+  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue(preset);
+  await page.keyboard.press('Escape');
+}
 
 test('SW5: a first start asks for the keys of the former program, once', async ({ page }) => {
   await start(page, 0);
@@ -182,10 +189,10 @@ test('SW5: a first start asks for the keys of the former program, once', async (
   await expect(question.getByRole('heading', { name: 'Which program do you come from?' })).toBeVisible();
   await question.getByRole('button', { name: 'Sibelius', exact: true }).click();
   await expect(question).toHaveCount(0);
-  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue('sibelius');
+  await expectKeys(page, 'sibelius');
   await page.reload();
   await expect(page.getByTestId('welcome-screen')).toBeVisible();
-  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue('sibelius');
+  await expectKeys(page, 'sibelius');
   await expect(question).toHaveCount(0);
 });
 
@@ -194,7 +201,7 @@ test('SW5: the question can be skipped, and somebody with scores is not asked', 
   const question = page.getByTestId('start-keys-question');
   await question.getByRole('button', { name: 'Keines davon' }).click();
   await expect(question).toHaveCount(0);
-  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue('nexnote');
+  await expectKeys(page, 'nexnote');
 });
 
 test('SW6: actions are found under the names of other programs', async ({ page }) => {

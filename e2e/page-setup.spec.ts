@@ -23,7 +23,7 @@ test('a landscape letter page with small staves is the same on screen and in the
   const dialog = page.getByTestId('page-setup-dialog');
   await expect(dialog.getByLabel('Paper size')).toBeFocused();
   await dialog.getByLabel('Paper size').selectOption('letter');
-  await dialog.getByLabel('Orientation').selectOption('landscape');
+  await dialog.getByRole('button', { name: 'Landscape' }).click();
   await dialog.getByLabel('Left margin').fill('400');
   await expect(dialog.getByRole('status')).toContainText('too little room');
   await expect(dialog.getByRole('button', { name: 'Apply' })).toBeDisabled();

@@ -242,7 +242,9 @@ async function openInspector(page: Page) {
   if (await showPanel.isVisible()) await showPanel.click();
   const inspector = page.getByRole('button', { name: 'Inspector' });
   await inspector.click();
-  await expect(page.getByText('Score Commands')).toBeVisible();
+  await expect(page.getByTestId('score-inspector')).toBeVisible();
+  const score = page.locator('button[aria-controls="score-inspector-section-score"]');
+  if (await score.getAttribute('aria-expanded') !== 'true') await score.click();
 }
 
 async function openInspectorSection(page: Page, sectionName: string) {

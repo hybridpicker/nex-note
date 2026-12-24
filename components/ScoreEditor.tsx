@@ -1,5 +1,7 @@
 'use client';
 
+import ScoreNavigator, { type NavigatorEntry } from '@/components/ScoreNavigator';
+import { barsOnPage, continuousStretches, indexAt, type Box, type DrawnBar } from '@/src/layout/navigator-entries';
 import { createPortal } from 'react-dom';
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
 import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
@@ -7,10 +9,10 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, applyPageSetup, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, applyPageSetup, applyStaffSpacing, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
-import { DEFAULT_PAGE_SETUP, pageWidthInUnits } from '@/src/layout/page-setup';
+import { DEFAULT_PAGE_SETUP, pageWidthInUnits, unitsPerMillimetre } from '@/src/layout/page-setup';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
@@ -170,6 +172,12 @@ interface Props {
   statusSlotRef?: (element: HTMLElement | null) => void;
   /** Where the status bar goes, for a bar over the whole window. Without it, below the score. */
   bottomBarSlot?: HTMLElement | null;
+  /** Where the navigator goes: a column of its own, left of the score. */
+  navigatorSlot?: HTMLElement | null;
+  /** The layout mode: the navigator is open, the page fits the window, margins and breaks can be shown. */
+  layoutMode?: boolean;
+  showMargins?: boolean;
+  showBreaks?: boolean;
   xml: string;
   coreDocument: ScoreDocumentModel | null;
   diagnostics?: DocumentDiagnostic[];
@@ -1590,7 +1598,7 @@ function getPitchedStaffEntriesAcrossScore(
 }
 
 const VIEW_LABELS: Record<ScoreViewMode, TranslationKey> = {
-  page: 'statusBar.page',
+  page: 'statusBar.pageView',
   'continuous-vertical': 'statusBar.vertical',
   'continuous-horizontal': 'statusBar.horizontal',
 };
@@ -4859,7 +4867,10 @@ function expandMeasureOverlayHorizontalBounds(
 
 function tintRenderedNote(svgElement: SVGElement | null, color: string | null) {
   if (!svgElement) return;
-  const targets = [svgElement, ...Array.from(svgElement.querySelectorAll<SVGElement>('path, rect, ellipse, circle, line, polygon, polyline'))];
+  // A TAB number is text on a white box that hides the string line: the number takes the colour, never the box.
+  const tab = svgElement.matches('.vf-tabnote') || svgElement.querySelector('.vf-tabnote') !== null;
+  const targets = [svgElement, ...Array.from(svgElement.querySelectorAll<SVGElement>('path, rect, text, ellipse, circle, line, polygon, polyline'))]
+    .filter((element) => !(element.tagName === 'rect' && (tab || element.getAttribute('fill') === 'white')));
   targets.forEach((element) => {
     if (color) {
       element.style.stroke = color;
@@ -5668,13 +5679,6 @@ function waitForRenderableContainer(container: HTMLElement, viewport: HTMLElemen
 function normalizeHorizontalWheelDelta(event: WheelEvent) {
   if (Math.abs(event.deltaX) > 0) return event.deltaX;
   return event.deltaY;
-}
-
-function measureNumberForPageIndex(
-  measureLayoutOverlays: RenderedMeasureLayoutOverlay[],
-  pageIndex: number,
-): number | null {
-  return measureLayoutOverlays.find((overlay) => overlay.pageIndex === pageIndex)?.measureNumber ?? null;
 }
 
 function resolveFindTarget(query: string, coreDocument: ScoreDocumentModel | null, pageCount: number): FindResult | null {
@@ -11882,6 +11886,10 @@ function* buildOsmdRenderAttempts(projectedXml: string, sourceXml: string) {
 export default function ScoreEditor({
   statusSlotRef,
   bottomBarSlot,
+  navigatorSlot,
+  layoutMode = false,
+  showMargins = false,
+  showBreaks = false,
   xml,
   coreDocument,
   diagnostics = [],
@@ -11981,6 +11989,22 @@ export default function ScoreEditor({
   const renderedZoomRef = useRef(zoomPercent);
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const [navigatorVisible, setNavigatorVisible] = useState(false);
+  const rehearsalMarks = useMemo(() => {
+    const marks = new Map<number, string>();
+    coreDocument?.score.parts.forEach((part) => part.staves.forEach((staff) => staff.measures.forEach((measure) => measure.directions.forEach((direction) => {
+      if (direction.kind === 'rehearsal' && direction.value?.trim() && !marks.has(measure.measureNumber)) marks.set(measure.measureNumber, direction.value.trim());
+    }))));
+    return [...marks].map(([measureNumber, label]) => ({ measureNumber, label })).sort((left, right) => left.measureNumber - right.measureNumber);
+  }, [coreDocument]);
+  /** Breaks written into the score, not the ones the page needs anyway. */
+  const writtenBreaks = useMemo(() => {
+    const breaks = new Map<number, 'system' | 'page'>();
+    coreDocument?.score.parts.forEach((part) => part.staves.forEach((staff) => staff.measures.forEach((measure) => {
+      if (measure.print?.newPage) breaks.set(measure.measureNumber, 'page');
+      else if (measure.print?.newSystem && !breaks.has(measure.measureNumber)) breaks.set(measure.measureNumber, 'system');
+    })));
+    return [...breaks].map(([measureNumber, kind]) => ({ measureNumber, kind }));
+  }, [coreDocument]);
   const [findVisible, setFindVisible] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findStatus, setFindStatus] = useState<string | null>(null);
@@ -12201,10 +12225,21 @@ export default function ScoreEditor({
     }
   }, [coreDocument]);
   const graceEventIds = useMemo(() => buildGraceEventIdSet(coreDocument), [coreDocument]);
-  const pageCount = useMemo(
-    () => Math.max(1, measureLayoutOverlays.reduce((max, overlay) => Math.max(max, overlay.pageIndex + 1), 1)),
-    [measureLayoutOverlays],
-  );
+  // The pages as they are drawn. The layout plan behind `overlay.pageIndex` breaks pages differently.
+  const [drawnPages, setDrawnPages] = useState<Box[]>([]);
+  const [drawingCount, setDrawingCount] = useState(0);
+  useEffect(() => {
+    const container = containerRef.current;
+    const origin = container?.getBoundingClientRect();
+    setDrawingCount((count) => count + 1);
+    setDrawnPages(viewMode !== 'page' || !container || !origin ? [] : Array.from(container.children)
+      .filter((child) => child.id.startsWith('osmdCanvasPage'))
+      .map((child) => {
+        const rect = child.getBoundingClientRect();
+        return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
+      }));
+  }, [measureLayoutOverlays, viewMode]);
+  const pageCount = Math.max(1, drawnPages.length);
   useEffect(() => {
     setVisualDebugEnabled(readClientVisualDebugEnabled());
     if (typeof window === 'undefined') return;
@@ -12234,6 +12269,10 @@ export default function ScoreEditor({
     setSelectedMeasureIds(nextIds);
     setLastSelectedMeasureId(nextAnchor);
   }, []);
+
+  // The first render of an opened score can come without its music (deferred value in NexNoteApp), and
+  // so without the viewport. What listens to the viewport starts again once it is there.
+  const viewportShown = Boolean(xml);
 
   const syncViewportBox = useCallback(() => {
     const viewport = viewportRef.current;
@@ -12319,10 +12358,41 @@ export default function ScoreEditor({
   const scrollToPageNumber = useCallback((pageNumber: number, behavior: ScrollBehavior = 'smooth') => {
     const viewport = viewportRef.current;
     if (!viewport) return false;
-    const measureNumber = measureNumberForPageIndex(measureLayoutOverlaysRef.current, pageNumber - 1);
-    if (measureNumber == null) return false;
-    return scrollToMeasureNumber(measureNumber, behavior);
-  }, [scrollToMeasureNumber]);
+    const page = containerRef.current?.querySelector(`#osmdCanvasPage${pageNumber}`);
+    if (!page) return false;
+    viewport.scrollTo({ top: viewport.scrollTop + page.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 12, behavior });
+    return true;
+  }, []);
+
+  // The layout mode opens the navigator and shows the whole width of the page, also when a panel
+  // opens or the window changes. Leaving it puts both back. A zoom of one's own stays.
+  const beforeLayoutRef = useRef<{ navigator: boolean; zoom: number; fitted: number | null } | null>(null);
+  const pageUnitsWide = pageWidthInUnits(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP);
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!layoutMode || !viewport) return undefined;
+    const before = beforeLayoutRef.current ??= { navigator: navigatorVisible, zoom: zoomPercentRef.current, fitted: null };
+    if (before.fitted == null && window.innerWidth >= 1100) setNavigatorVisible(true);
+    const fit = () => {
+      if (before.fitted != null && zoomPercentRef.current !== before.fitted) return;
+      const fitted = clamp(Math.min(before.zoom, Math.floor((viewport.clientWidth - 48) / pageUnitsWide * 100)), MIN_ZOOM, MAX_ZOOM);
+      if (fitted === before.fitted) return;
+      before.fitted = fitted;
+      zoomPercentRef.current = fitted;
+      setZoomPercent(fitted);
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(viewport);
+    return () => observer?.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutMode, pageUnitsWide, viewportShown]);
+  useLayoutEffect(() => {
+    const before = beforeLayoutRef.current;
+    if (layoutMode || !before) return;
+    beforeLayoutRef.current = null;
+    setNavigatorVisible(before.navigator);
+    setZoomPercent((current) => (current === before.fitted ? before.zoom : current));
+  }, [layoutMode]);
 
   const adjustZoom = useCallback((delta: number) => {
     setZoomPercent((current) => clamp(current + delta, MIN_ZOOM, MAX_ZOOM));
@@ -12507,7 +12577,7 @@ export default function ScoreEditor({
     const moved = target.mode === 'page'
       ? scrollToPageNumber(Number.parseInt(target.value, 10))
       : scrollToMeasureNumber(target.measureNumber);
-    setFindStatus(moved ? `${target.mode} ${target.value}` : `No match for ${trimmed}`);
+    setFindStatus(moved ? text(`find.${target.mode}` as TranslationKey, { value: target.value }) : text('find.none', { value: trimmed }));
     // As in MuseScore the first note or rest of the bar is selected, in the staff one was working in.
     if (moved && target.mode !== 'page' && coreDocument) {
       const from = selectedNote;
@@ -12561,6 +12631,7 @@ export default function ScoreEditor({
     await osmd.load(drawnXml);
     keepBreaksOfXml(osmd, drawnXml);
     leaveRhythmToTheStaff(osmd);
+    applyStaffSpacing(osmd, coreDocument);
     if (hasNestedTuplets(coreDocument)) {
       osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;
       osmd.EngravingRules.TupletsBracketedUseXMLValue = true;
@@ -14940,7 +15011,7 @@ export default function ScoreEditor({
       observer.disconnect();
       window.removeEventListener('resize', handleResize);
     };
-  }, []);
+  }, [viewportShown]);
 
   useEffect(() => {
     syncViewportBox();
@@ -15129,7 +15200,7 @@ export default function ScoreEditor({
       viewport.removeEventListener('scroll', handleScroll);
       viewport.removeEventListener('wheel', handleWheel);
     };
-  }, [adjustZoom, syncViewportBox]);
+  }, [adjustZoom, syncViewportBox, viewportShown]);
 
   useEffect(() => {
     clearActiveScoreTints();
@@ -15627,7 +15698,7 @@ export default function ScoreEditor({
       window.removeEventListener('pointercancel', handlePointerCancel, true);
       viewport?.removeEventListener('lostpointercapture', handleLostPointerCapture);
     };
-  }, [discardPendingTabletPointerMove, dragTransposeMode, flushPendingTabletPointerMove, onDragTransposeCommit, onDragStringCommit, scheduleRenderedGeometryRefresh]);
+  }, [discardPendingTabletPointerMove, dragTransposeMode, flushPendingTabletPointerMove, onDragTransposeCommit, onDragStringCommit, scheduleRenderedGeometryRefresh, viewportShown]);
 
   useEffect(() => {
     if (noteInputMode) return;
@@ -17154,29 +17225,74 @@ export default function ScoreEditor({
   if (!xml) {
     return (
       <div className="flex items-center justify-center h-full text-slate-400 text-sm">
-        No file loaded
+        {text('score.none')}
       </div>
     );
   }
 
-  const navigatorWidth = 180;
-  const navigatorHeight = 136;
-  const viewportWidthRatio = viewportBox.scrollWidth > 0 ? viewportBox.width / viewportBox.scrollWidth : 1;
-  const viewportHeightRatio = viewportBox.scrollHeight > 0 ? viewportBox.height / viewportBox.scrollHeight : 1;
-  const navigatorBoxLeft = viewportBox.scrollWidth > 0
-    ? (viewportBox.scrollLeft / viewportBox.scrollWidth) * navigatorWidth
-    : 0;
-  const navigatorBoxTop = viewportBox.scrollHeight > 0
-    ? (viewportBox.scrollTop / viewportBox.scrollHeight) * navigatorHeight
-    : 0;
-
-  // The page in the middle of the window.
-  const currentPage = (() => {
-    const middle = viewportBox.scrollTop + viewportBox.height / 2;
-    let page = 1;
-    measureLayoutOverlays.forEach((overlay) => { if (visibleMeasureRectForStaff(overlay, staffDetailsByMeasureRef.current, coreDocument).y <= middle) page = Math.max(page, (overlay.pageIndex ?? 0) + 1); });
-    return page;
+  // The window in the coordinates of the drawing, which has some paper around it.
+  const drawingOffset = (() => {
+    const container = containerRef.current?.getBoundingClientRect();
+    const viewport = viewportRef.current?.getBoundingClientRect();
+    return container && viewport ? { x: container.left - viewport.left + viewportBox.scrollLeft, y: container.top - viewport.top + viewportBox.scrollTop } : { x: 0, y: 0 };
   })();
+  const middle = { x: viewportBox.scrollLeft + viewportBox.width / 2 - drawingOffset.x, y: viewportBox.scrollTop + viewportBox.height / 2 - drawingOffset.y };
+  const currentPage = indexAt(drawnPages, middle, 'y') + 1;
+  const drawnBars: DrawnBar[] = navigatorVisible ? measureLayoutOverlays.map((overlay) => ({ measureNumber: overlay.measureNumber, box: overlay.domRect })) : [];
+  const navigatorEntries: NavigatorEntry[] = (() => {
+    const container = containerRef.current;
+    if (!navigatorVisible || !container) return [];
+    if (viewMode === 'page') {
+      return drawnPages.flatMap((page, index) => {
+        const source = container.querySelector<SVGSVGElement>(`#osmdCanvasPage${index + 1} > svg`);
+        const bars = barsOnPage(drawnBars, page);
+        return source ? [{ id: `page-${index + 1}`, page: index + 1, fromBar: bars?.fromBar ?? null, toBar: bars?.toBar ?? null, crop: { x: 0, y: 0, width: page.width, height: page.height }, source }] : [];
+      });
+    }
+    const source = container.querySelector<SVGSVGElement>('svg');
+    const margin = 24 * zoomPercent / 100;
+    return source ? continuousStretches(drawnBars).map((part) => ({
+      id: `bars-${part.fromBar}`, page: null, fromBar: part.fromBar, toBar: part.toBar, source,
+      crop: { x: Math.max(0, part.box.x - margin), y: Math.max(0, part.box.y - margin), width: part.box.width + 2 * margin, height: part.box.height + 2 * margin },
+    })) : [];
+  })();
+  const activeEntry = navigatorEntries[indexAt(navigatorEntries.map((entry) => (viewMode === 'page' ? drawnPages[entry.page! - 1]! : entry.crop)), middle, viewMode === 'continuous-horizontal' ? 'x' : 'y')];
+  const navigatorPanel = navigatorVisible && (
+    <ScoreNavigator
+      entries={navigatorEntries}
+      drawing={drawingCount}
+      activeId={activeEntry?.id ?? null}
+      rehearsals={rehearsalMarks}
+      onOpen={(entry) => { if (entry.page) scrollToPageNumber(entry.page); else if (entry.fromBar != null) scrollToMeasureNumber(entry.fromBar); }}
+      onOpenMeasure={(measureNumber) => { scrollToMeasureNumber(measureNumber); }}
+      onClose={() => setNavigatorVisible(false)}
+    />
+  );
+  const pageSetup = coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP;
+  const millimetre = unitsPerMillimetre(pageSetup) * zoomPercent / 100;
+  const pageGuides = layoutMode && viewMode === 'page' && (
+    <>
+      {showMargins && drawnPages.map((page, index) => (
+        <div key={`margins-${index}`} data-testid="page-margins" aria-hidden className="absolute border border-dashed border-nex-accent/70" style={{
+          left: page.x + pageSetup.margins.left * millimetre, top: page.y + pageSetup.margins.top * millimetre,
+          width: page.width - (pageSetup.margins.left + pageSetup.margins.right) * millimetre, height: page.height - (pageSetup.margins.top + pageSetup.margins.bottom) * millimetre,
+        }} />
+      ))}
+      {showBreaks && writtenBreaks.flatMap(({ measureNumber, kind }) => {
+        // The mark stands at the end of the bar before the break, as in MuseScore.
+        const bars = measureLayoutOverlays.filter((overlay) => overlay.measureNumber === measureNumber - 1);
+        const first = bars.sort((left, right) => left.domRect.y - right.domRect.y)[0]?.domRect;
+        return first ? [(
+          <div key={`break-${measureNumber}`} data-testid="written-break" data-break={kind} role="img" aria-label={text(kind === 'page' ? 'insp.pageBreak' : 'insp.systemBreak')}
+            className="absolute flex h-6 w-6 items-center justify-center rounded bg-nex-accent text-white" style={{ left: first.x + first.width - 26, top: first.y - 34 }}>
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={kind === 'page' ? 'M6 3h8l4 4v14H6zM14 3v4h4' : 'M19 5v8H6m4-4-4 4 4 4'} />
+            </svg>
+          </div>
+        )] : [];
+      })}
+    </>
+  );
   const bottomBar = (
       <div className="nex-bottom-bar border-t border-nex-border bg-white px-4 py-2">
         <div className="flex min-w-0 items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-600">
@@ -17302,68 +17418,13 @@ export default function ScoreEditor({
               className="nex-brand-active rounded-md px-2 py-1 text-xs font-semibold"
               onClick={() => submitFind(findQuery)}
             >
-              Go
+              {text('find.go')}
             </button>
             {findStatus && <span className="text-xs text-slate-500">{findStatus}</span>}
           </div>
         )}
 
-        {navigatorVisible && (
-          <div className="absolute right-4 top-4 z-20 w-52 rounded-2xl border border-nex-border bg-white/95 p-3 shadow-lg">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">Navigator</p>
-              <button
-                type="button"
-                className="text-xs font-semibold text-slate-500 hover:text-nex-ink"
-                onClick={() => setNavigatorVisible(false)}
-              >
-                Hide
-              </button>
-            </div>
-            <div className="space-y-2">
-              {Array.from({ length: pageCount }, (_, index) => (
-                <button
-                  key={`page-nav:${index + 1}`}
-                  type="button"
-                  className="flex w-full items-center justify-between rounded-lg border border-nex-border px-2 py-1.5 text-xs text-slate-600 hover:border-slate-300 hover:bg-nex-surface hover:text-nex-ink"
-                  onClick={() => {
-                    void scrollToPageNumber(index + 1);
-                  }}
-                >
-                  <span>Page {index + 1}</span>
-                  <span className="text-slate-400">m.{measureNumberForPageIndex(measureLayoutOverlays, index) ?? 1}</span>
-                </button>
-              ))}
-            </div>
-            <div className="relative mt-3 overflow-hidden rounded-lg border border-nex-border bg-nex-surface" style={{ width: `${navigatorWidth}px`, height: `${navigatorHeight}px` }}>
-              {measureLayoutOverlays.map((overlay) => {
-                const visibleRect = visibleMeasureRectForStaff(overlay, staffDetailsByMeasureRef.current, coreDocument);
-                return (
-                  <div
-                    key={`navigator-measure:${overlay.measureId}`}
-                    className="absolute rounded-sm bg-slate-300/90"
-                    style={{
-                      left: `${(visibleRect.x / Math.max(viewportBox.scrollWidth, 1)) * navigatorWidth}px`,
-                      top: `${(visibleRect.y / Math.max(viewportBox.scrollHeight, 1)) * navigatorHeight}px`,
-                      width: `${Math.max((visibleRect.width / Math.max(viewportBox.scrollWidth, 1)) * navigatorWidth, 2)}px`,
-                      height: `${Math.max((visibleRect.height / Math.max(viewportBox.scrollHeight, 1)) * navigatorHeight, 2)}px`,
-                    }}
-                  />
-                );
-              })}
-              <div
-                className="absolute rounded border-2 border-nex-accent bg-nex-accent/15"
-                data-testid="navigator-box"
-                style={{
-                  left: `${navigatorBoxLeft}px`,
-                  top: `${navigatorBoxTop}px`,
-                  width: `${Math.max(viewportWidthRatio * navigatorWidth, 20)}px`,
-                  height: `${Math.max(viewportHeightRatio * navigatorHeight, 20)}px`,
-                }}
-              />
-            </div>
-          </div>
-        )}
+        {!navigatorSlot && navigatorPanel}
 
         {loading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80">
@@ -17371,7 +17432,7 @@ export default function ScoreEditor({
               <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" d="M12 4v4M12 16v4M4 12H8M16 12h4" />
               </svg>
-              Rendering…
+              {text('score.rendering')}
             </div>
           </div>
         )}
@@ -17389,7 +17450,14 @@ export default function ScoreEditor({
           style={{
             touchAction: noteInputMode && !inputByDurationMode && !pencilOnlyInput ? 'none' : 'pan-x pan-y pinch-zoom',
           }}
-          onPointerDown={() => viewportRef.current?.focus()}
+          // A click puts the keys on the score without a frame around it; Tab still shows where it is.
+          onPointerDown={() => {
+            const viewport = viewportRef.current;
+            if (!viewport) return;
+            viewport.dataset.pointerFocus = 'true';
+            viewport.focus();
+          }}
+          onBlur={(event) => { if (event.target === event.currentTarget) delete event.currentTarget.dataset.pointerFocus; }}
           onClick={handlePlaybackSeekClick}
           onPointerMove={handlePointerMove}
           onPointerLeave={() => {
@@ -17416,7 +17484,7 @@ export default function ScoreEditor({
               {editorError}
             </div>
           )}
-          <div className={`relative min-h-full min-w-full ${viewMode === 'page' ? 'bg-stone-200/70 p-6' : ''}`}>
+          <div className={`relative min-h-full min-w-full ${viewMode === 'page' ? 'p-6' : ''}`}>
             <div className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}>
               <div
                 ref={containerRef}
@@ -17445,6 +17513,7 @@ export default function ScoreEditor({
                     }}
                   />
                 )}
+                {pageGuides}
                 {marquee && <div data-testid="selection-rectangle" className="absolute border border-nex-accent bg-indigo-500/10" style={{ ...marquee, left: marquee.left + overlayLayerOffset.x, top: marquee.top + overlayLayerOffset.y }} />}
                 {measureLayoutOverlays.map((overlay) => {
                   const staffIndex = staffIndexForMeasureId(coreDocument, overlay.measureId);
@@ -17913,6 +17982,7 @@ export default function ScoreEditor({
       </div>
 
       {bottomBarSlot ? createPortal(bottomBar, bottomBarSlot) : bottomBar}
+      {navigatorSlot && navigatorPanel && createPortal(navigatorPanel, navigatorSlot)}
     </div>
   );
 }

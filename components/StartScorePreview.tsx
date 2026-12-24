@@ -18,12 +18,13 @@ async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, 
   if (music.documentElement.localName !== 'score-partwise') return false;
   const heading = music.querySelector('work-title, movement-title')?.textContent?.trim();
   const composer = music.querySelector('creator[type="composer"]')?.textContent?.trim();
+  const parts = [...new Set([...music.querySelectorAll('score-part > part-name')].map((name) => name.textContent?.trim()).filter(Boolean))].join(', ');
   // Limit layout work even when the original has hundreds of measures per part.
   for (const part of music.querySelectorAll('part')) {
     for (const measure of Array.from(part.children).slice(12)) measure.remove();
   }
   const container = host.ownerDocument.createElement('div');
-  container.style.width = '650px';
+  container.style.width = '920px';
   host.replaceChildren(container);
   const osmd = new OpenSheetMusicDisplay(container, {
     autoResize: false, backend: 'svg', drawPartNames: false, drawPartAbbreviations: false,
@@ -43,10 +44,10 @@ async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, 
   svg.removeAttribute('height');
   svg.removeAttribute('width');
   host.replaceChildren(svg);
-  return { heading, composer };
+  return { heading, composer, parts };
 }
 
-export default function StartScorePreview({ score, title }: { score: LibraryScore; title: string }) {
+export default function StartScorePreview({ score, title, onParts }: { score: LibraryScore; title: string; onParts?: (parts: string) => void }) {
   const { t } = useI18n();
   const host = useRef<HTMLSpanElement>(null);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof draw>>>();
@@ -77,6 +78,7 @@ export default function StartScorePreview({ score, title }: { score: LibraryScor
         observer.disconnect();
         if (!result) element.replaceChildren();
         setPreview(result);
+        if (result) onParts?.(result.parts);
       });
     });
     observer.observe(element);
@@ -85,7 +87,7 @@ export default function StartScorePreview({ score, title }: { score: LibraryScor
       observer.disconnect();
       element.replaceChildren();
     };
-  }, [id, xml, contentHash]);
+  }, [id, xml, contentHash, onParts]);
 
   return (
     <span className="start-mat" aria-hidden="true">
