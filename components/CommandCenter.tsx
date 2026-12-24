@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { commandSynonyms, plainLetters } from '@/lib/command-synonyms';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 
 export interface CommandCenterAction {
@@ -49,9 +50,7 @@ function restoreCommandCenterInertedElements(root?: ParentNode) {
   });
 }
 
-function normalize(value: string) {
-  return value.trim().toLowerCase();
-}
+const normalize = plainLetters;
 
 function matchesQuery(action: CommandCenterAction, query: string) {
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
@@ -63,6 +62,7 @@ function matchesQuery(action: CommandCenterAction, query: string) {
     action.disabledReason ?? '',
     action.group,
     action.keywords?.join(' ') ?? '',
+    commandSynonyms(action.id),
     action.shortcut ?? '',
   ].join(' '));
 

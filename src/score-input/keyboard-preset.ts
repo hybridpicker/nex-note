@@ -306,14 +306,30 @@ export function presetShortcutLabel(shortcut: string, preset: KeyboardPresetId =
     ?? shortcut.replace(/(?<=\()[^()]+(?=\))|(?<=: )\S+$/g, (text) => named(text) ?? text);
 }
 
+/** Calls back when another preset is chosen; returns how to stop. */
+export function onKeyboardPresetChange(listener: () => void) {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return () => {};
+  window.addEventListener(KEYBOARD_PRESET_EVENT, listener);
+  return () => window.removeEventListener(KEYBOARD_PRESET_EVENT, listener);
+}
+
+/** Whether somebody has chosen the keys on this device, if only by leaving them as they are. */
+export function hasChosenKeyboardPreset() {
+  try {
+    return typeof localStorage === 'undefined' || isKeyboardPreset(localStorage.getItem(KEYBOARD_PRESET_STORAGE_KEY));
+  } catch {
+    return true;
+  }
+}
+
 export function setActiveKeyboardPreset(preset: KeyboardPresetId) {
   activeKeyboardPreset = preset;
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent(KEYBOARD_PRESET_EVENT));
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(KEYBOARD_PRESET_STORAGE_KEY, preset);
   } catch {
     // Without storage the choice lasts for this session.
   }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent(KEYBOARD_PRESET_EVENT));
 }
 
 function isFormControl(target: EventTarget | null): boolean {

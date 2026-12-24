@@ -97,6 +97,23 @@
   padding: 0 clamp(16px, 1.26vw, 24px) 12px clamp(18px, 1.58vw, 30px);
   scroll-padding: 12px;
 }
+.start-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: 0 2px 18px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: #f8f9fc;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.start-main .start-keys h2 { margin: 0 0 4px; font-size: 19px; }
+.start-keys p { color: #475268; font-size: 15px; }
+.start-keys-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.start-main .start-keys-choices button { margin: 0; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 8px; font-size: 15px; }
+.start-keys-choices button:not(.start-link) { background: #fff; box-shadow: inset 0 0 0 1px #b1bdcf; font-weight: 600; }
 .start-heading {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 'use client';
 
+import StartKeysQuestion from '@/components/StartKeysQuestion';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAppDialog } from '@/components/AppDialog';
 import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
@@ -346,6 +347,7 @@ export default function WelcomeScreen({
             ))}
           </div>
         </div>
+        {section === 'recent' && !scores.length && <StartKeysQuestion />}
         {section === 'library' && scores.length > 0 && (
           <div className="start-filters">
             <button aria-pressed={favorites} onClick={() => setFavorites(!favorites)}>★ {t('library.favorites')}</button>

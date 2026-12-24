@@ -17869,7 +17869,7 @@ export default function ScoreEditor({
                 title={concertPitch.title}
                 onClick={concertPitch.onToggle}
                 data-testid="concert-pitch-toggle"
-                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? 'nex-brand-active' : ''}`}
+                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? '!bg-nex-accent/10 !text-nex-accent ring-1 ring-inset ring-nex-accent' : ''}`}
               >
                 {concertPitch.label}
               </button>

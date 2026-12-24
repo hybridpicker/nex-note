@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { act } from 'react-test-renderer';
 
+import { commandSynonyms, plainLetters, SYNONYM_IDS } from '../lib/command-synonyms.ts';
+import { INLINE_ENTRY_SHORTCUT_LABELS } from '../src/score-input/inline-entry.ts';
 import { scoreXml, TREBLE } from './support/entry-fixtures.ts';
 import { keyEvent, mountEditor } from './support/entry-harness.ts';
 import {
@@ -220,4 +223,18 @@ test('a shown key is the key of the active preset', () => {
   assert.equal(presetShortcutLabel('Add third above (Alt/Option+3)', 'finale'), 'Add third above (3)');
   assert.equal(presetShortcutLabel('Add interval above: Alt/Option+1–9', 'sibelius'), 'Add interval above: 1–9');
   assert.equal(presetShortcutLabel('Cmd/Ctrl+C', 'finale'), 'Cmd/Ctrl+C', 'keys no preset changes stay');
+});
+
+test('the words of other programs belong to actions the Command Center has', () => {
+  const app = readFileSync(new URL('../components/NexNoteApp.tsx', import.meta.url), 'utf8');
+  const ids = [...app.matchAll(/id: [`']([\w-]+)/g)].map((match) => match[1]!);
+  for (const id of SYNONYM_IDS) {
+    const kind = /^inline-entry-(\w+)$/.exec(id)?.[1];
+    if (kind) assert.ok(kind in INLINE_ENTRY_SHORTCUT_LABELS, id);
+    else assert.ok(ids.some((entry) => (id.endsWith('*') ? entry.startsWith(id.slice(0, -1)) || id.startsWith(entry) : entry === id)), id);
+  }
+  assert.match(commandSynonyms('structure-set-ending-1'), /volta/);
+  assert.match(commandSynonyms('hairpin-crescendo'), /smart shape/);
+  assert.equal(commandSynonyms('unknown'), '');
+  assert.equal(plainLetters(' Clé Schlüssel '), 'cle schlussel');
 });

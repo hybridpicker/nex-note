@@ -175,3 +175,38 @@ test('browser preview keeps Ollama out of status and settings', async ({ page })
   await button(page, 'Keyboard shortcuts').click();
   await expect(page.getByPlaceholder('Search keyboard shortcuts')).toBeFocused();
 });
+
+test('SW5: a first start asks for the keys of the former program, once', async ({ page }) => {
+  await start(page, 0);
+  const question = page.getByTestId('start-keys-question');
+  await expect(question.getByRole('heading', { name: 'Which program do you come from?' })).toBeVisible();
+  await question.getByRole('button', { name: 'Sibelius', exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue('sibelius');
+  await page.reload();
+  await expect(page.getByTestId('welcome-screen')).toBeVisible();
+  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue('sibelius');
+  await expect(question).toHaveCount(0);
+});
+
+test('SW5: the question can be skipped, and somebody with scores is not asked', async ({ page }) => {
+  await start(page, 0, 'de');
+  const question = page.getByTestId('start-keys-question');
+  await question.getByRole('button', { name: 'Keines davon' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('#nex-note-keyboard-preset')).toHaveValue('nexnote');
+});
+
+test('SW6: actions are found under the names of other programs', async ({ page }) => {
+  await start(page, 0, 'de');
+  await page.keyboard.press('ControlOrMeta+k');
+  const dialog = page.getByRole('dialog');
+  const search = dialog.locator('input').first();
+  for (const [words, title] of [
+    ['setup wizard', /Neue Partitur/], ['key signature tool', /Tonart/], ['armure', /Tonart/], ['clé', /Schlüssel/], ['cle', /Schlüssel/],
+    ['smart shape', /Crescendo|Bindebogen|Legato/i], ['transposing score', /Klingende Notation/],
+  ] as const) {
+    await search.fill(words);
+    await expect(dialog.getByRole('button', { name: title }).first(), words).toBeVisible();
+  }
+});

@@ -10,6 +10,7 @@ import {
   describeKeyboardPreset,
   getActiveKeyboardPreset,
   isKeyboardPreset,
+  onKeyboardPresetChange,
   setActiveKeyboardPreset,
   type KeyboardPresetId,
 } from '@/src/score-input/keyboard-preset';
@@ -20,7 +21,9 @@ export default function KeyboardPresetSettings() {
 
   // The stored choice is read after mount so the server-rendered markup matches.
   useEffect(() => {
-    setPreset(getActiveKeyboardPreset());
+    const read = () => setPreset(getActiveKeyboardPreset());
+    read();
+    return onKeyboardPresetChange(read);
   }, []);
 
   return (
