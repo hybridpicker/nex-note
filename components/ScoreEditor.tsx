@@ -90,7 +90,7 @@ import {
 import { fretForMidiOnString } from '@/src/score-input/guitar-fretboard';
 import { tuningForPart } from '@/src/score-core/tab-tuning';
 import { resolveDragTransposePitch, type DragTransposeMode } from '@/src/score-input/transpose-logic';
-import { captureZoomAnchor, resolveAnchoredScroll, widerSheet, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
+import { captureZoomAnchor, readZoomWheel, resolveZoomScroll, widerSheet, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 import {
   resolveClefAtMeasure,
@@ -1620,6 +1620,8 @@ const ZOOM_PRESETS = [25, 50, 75, 100, 125, 150, 200];
 const MIN_ZOOM = 25;
 const MAX_ZOOM = 300;
 const ZOOM_STEP = 10;
+/** Fingers that rest this long on the touchpad have finished their zoom. */
+const PINCH_REST_MS = 140;
 const STEP_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
 const BARLINE_GHOST_GUARD_PX = 7;
 const LEADING_REST_ANCHOR_HOVER_TOLERANCE_PX = 12;
@@ -11990,6 +11992,13 @@ export default function ScoreEditor({
   // Zoom of the last completed render, and the pointer anchor waiting for the next one.
   const renderedZoomRef = useRef(zoomPercent);
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
+  // Two fingers on the touchpad scale the drawing on screen; it is drawn anew when they rest.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const pinchRef = useRef<{ zoom: number; timer: number } | null>(null);
+  const showDrawingUnscaled = useCallback(() => {
+    sheetRef.current?.style.removeProperty('transform');
+    sheetRef.current?.style.removeProperty('transform-origin');
+  }, []);
   const [navigatorVisible, setNavigatorVisible] = useState(false);
   const rehearsalMarks = useMemo(() => {
     const marks = new Map<number, string>();
@@ -12597,6 +12606,7 @@ export default function ScoreEditor({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const initializeOsmd = useCallback((OpenSheetMusicDisplay: any, candidateXml: string) => {
     if (!containerRef.current) return null;
+    showDrawingUnscaled();
     containerRef.current.innerHTML = '';
     // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
     const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
@@ -12620,7 +12630,7 @@ export default function ScoreEditor({
     osmdRef.current = osmd;
     publishEngraver('screen', osmd, containerRef.current);
     return osmd;
-  }, [coreDocument, viewMode, zoomPercent]);
+  }, [coreDocument, showDrawingUnscaled, viewMode, zoomPercent]);
 
   const loadAndRenderOsmd = useCallback(async (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -14646,6 +14656,8 @@ export default function ScoreEditor({
           }
           const renderedContainer = containerRef.current;
           if (!renderedContainer) return;
+          // Fingers that moved on meanwhile: everything below measures the drawing on the page.
+          showDrawingUnscaled();
           setOverlayLayerOffset(resolveOverlayLayerOffset(renderedContainer));
           renderedNotesRef.current = bridgeCollectRenderedNotes(activeOsmd, renderedContainer, coreDocument);
           drawNestedTupletBrackets(renderedContainer, coreDocument, renderedNotesRef.current);
@@ -14664,7 +14676,10 @@ export default function ScoreEditor({
           const pendingZoomAnchor = pendingZoomAnchorRef.current;
           pendingZoomAnchorRef.current = null;
           if (pendingZoomAnchor && viewportRef.current) {
-            viewportRef.current.scrollTo(resolveAnchoredScroll(pendingZoomAnchor, zoomPercent));
+            const { left, top } = resolveZoomScroll(pendingZoomAnchor, {
+              canvas: renderedContainer.getBoundingClientRect(), measures: refinedMeasureOverlays, zoom: zoomPercent,
+            });
+            viewportRef.current.scrollBy({ left, top, behavior: 'instant' });
           }
           setMeasureLayoutOverlays(refinedMeasureOverlays);
           setSystemLayoutOverlays(buildRenderedSystemLayoutOverlays(refinedMeasureOverlays, layoutBridgeRef.current));
@@ -14712,7 +14727,7 @@ export default function ScoreEditor({
       abortController.abort();
       geometryProxyRef.current.invalidate();
     };
-  }, [clearActiveScoreTints, coreDocument, loadAndRenderOsmd, onOsmdReady, onRenderError, onRenderStart, rebuildRenderedMaps, renderViewportRevision, viewMode, xml, zoomPercent]);
+  }, [clearActiveScoreTints, coreDocument, loadAndRenderOsmd, onOsmdReady, onRenderError, onRenderStart, rebuildRenderedMaps, renderViewportRevision, showDrawingUnscaled, viewMode, xml, zoomPercent]);
 
   useEffect(() => {
     if (ghostNoteTarget) markInputFeedback('input-to-preview-frame');
@@ -15175,20 +15190,44 @@ export default function ScoreEditor({
     const handleWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
-        const step = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-        const zoomWillChange = clamp(zoomPercentRef.current + step, MIN_ZOOM, MAX_ZOOM) !== zoomPercentRef.current;
+        const wanted = readZoomWheel(event);
+        const current = pinchRef.current?.zoom ?? zoomPercentRef.current;
+        const next = clamp(wanted.factor ? current * wanted.factor : current + (wanted.step ?? 0) * ZOOM_STEP, MIN_ZOOM, MAX_ZOOM);
+        const canvas = containerRef.current;
+        if (next === current || !canvas) return;
         // Keep the first anchor of a wheel burst; later events arrive before the re-render.
-        if (zoomWillChange && !pendingZoomAnchorRef.current) {
-          const viewportRect = viewport.getBoundingClientRect();
-          pendingZoomAnchorRef.current = captureZoomAnchor({
-            scrollLeft: viewport.scrollLeft,
-            scrollTop: viewport.scrollTop,
-            pointerX: event.clientX - viewportRect.left,
-            pointerY: event.clientY - viewportRect.top,
-            renderedZoom: renderedZoomRef.current,
-          });
+        pendingZoomAnchorRef.current ??= captureZoomAnchor(event, {
+          canvas: canvas.getBoundingClientRect(), measures: measureLayoutOverlaysRef.current, zoom: renderedZoomRef.current,
+        });
+        if (!wanted.factor) {
+          if (pinchRef.current) window.clearTimeout(pinchRef.current.timer);
+          pinchRef.current = null;
+          setZoom(Math.round(next));
+          return;
         }
-        adjustZoom(step);
+        const sheet = sheetRef.current;
+        if (!pinchRef.current && sheet) {
+          const box = sheet.getBoundingClientRect();
+          sheet.style.transformOrigin = `${event.clientX - box.left}px ${event.clientY - box.top}px`;
+          visibleGhostPointerLockRef.current = null;
+          setGhostNoteTarget(null);
+        } else if (pinchRef.current) {
+          window.clearTimeout(pinchRef.current.timer);
+        }
+        if (sheet) sheet.style.transform = `scale(${next / renderedZoomRef.current})`;
+        pinchRef.current = {
+          zoom: next,
+          timer: window.setTimeout(() => {
+            pinchRef.current = null;
+            const settled = Math.round(next);
+            if (settled !== zoomPercentRef.current) {
+              setZoom(settled);
+              return;
+            }
+            pendingZoomAnchorRef.current = null;
+            showDrawingUnscaled();
+          }, PINCH_REST_MS),
+        };
         return;
       }
       if (event.shiftKey) {
@@ -15204,7 +15243,7 @@ export default function ScoreEditor({
       viewport.removeEventListener('scroll', handleScroll);
       viewport.removeEventListener('wheel', handleWheel);
     };
-  }, [adjustZoom, syncViewportBox, viewportShown]);
+  }, [setZoom, showDrawingUnscaled, syncViewportBox, viewportShown]);
 
   useEffect(() => {
     clearActiveScoreTints();
@@ -17494,7 +17533,7 @@ export default function ScoreEditor({
             </div>
           )}
           <div className={`relative min-h-full min-w-full ${viewMode === 'page' ? 'p-6' : ''}`}>
-            <div className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}>
+            <div ref={sheetRef} className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}>
               <div
                 ref={containerRef}
                 className={`bg-white ${viewMode === 'page' ? 'nex-page-canvas shadow-[0_1px_3px_rgba(15,23,42,0.12),0_8px_24px_-12px_rgba(15,23,42,0.25)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}

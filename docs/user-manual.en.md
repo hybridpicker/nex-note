@@ -70,7 +70,7 @@ The selected instrument order becomes the staff order in the score.
 | Note input toolbar | Durations, accidentals, articulations, voices, insert/overwrite, chord symbols, rests, copy/paste/delete. |
 | Edit palette | Selection, transposition, articulations, dynamics, ties/slurs, and barlines. |
 | Workspace panel | AI, Library, and Inspector tabs; can be collapsed. |
-| Footer controls | Navigator, Find/Go to, zoom, and score view mode. |
+| Footer controls | Navigator, Find/Go to, zoom, and score view mode. Two fingers on the touchpad, or `Cmd/Ctrl` and the wheel, zoom at the pointer. |
 
 ## Language and Help
 

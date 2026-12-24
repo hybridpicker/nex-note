@@ -42,7 +42,7 @@ L'ordre des instruments devient l'ordre des portees.
 | Barre de saisie | Durees, alterations, articulations, voix, insertion/remplacement, symboles d'accord, silences, copier/coller/supprimer. |
 | Palette d'edition | Selection, transposition, articulations, nuances, liaisons et barres de mesure. |
 | Panneau lateral | AI, Bibliotheque et Inspector; repliable. |
-| Pied de page | Navigateur, Find/Go to, zoom et mode d'affichage. |
+| Pied de page | Navigateur, Find/Go to, zoom et mode d'affichage. Deux doigts sur le pavé tactile, ou `Cmd/Ctrl` et la molette, zooment à l'endroit du pointeur. |
 
 ## Modes, panneaux et reglages
 

@@ -64,7 +64,7 @@ Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
 | Edit Palette | Linke Werkzeugpalette fuer Auswahl, Transposition, Artikulationen, Dynamics, Ties/Slurs und Barlines. |
 | Workspace Panel | Rechter Bereich mit AI, Library und Inspector; kann eingeklappt werden. |
 | Modi | **Schreiben** zeigt die Paletten, **Layout** die Seiten mit Navigator und Seiteneinrichtung, **Wiedergabe** den Mixer. |
-| Footer Controls | Navigator, Find/Go to, Zoom und View Mode. |
+| Footer Controls | Navigator, Find/Go to, Zoom und View Mode. Zwei Finger auf dem Touchpad oder `Cmd/Ctrl` und das Mausrad zoomen am Mauszeiger. |
 
 ## Sprache und Hilfe
 

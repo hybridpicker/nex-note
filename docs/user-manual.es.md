@@ -40,7 +40,7 @@ El orden de instrumentos seleccionado define el orden de pentagramas.
 | Barra de entrada | Duraciones, alteraciones, articulaciones, voces, insertar/sobrescribir, acordes, silencios, copiar/pegar/borrar. |
 | Paleta de edicion | Seleccion, transposicion, articulaciones, dinamicas, ligaduras y barras. |
 | Panel lateral | AI, Biblioteca e Inspector; se puede plegar. |
-| Controles inferiores | Navigator, Find/Go to, zoom y modo de vista. |
+| Controles inferiores | Navigator, Find/Go to, zoom y modo de vista. Dos dedos en el panel táctil, o `Cmd/Ctrl` y la rueda, amplían en el puntero. |
 
 ## Modos, paneles y ajustes
 

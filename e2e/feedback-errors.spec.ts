@@ -125,6 +125,46 @@ const DENSE = `<?xml version="1.0"?><score-partwise version="4.0"><part-list><sc
 
 const drawn = (page: Page) => expect(page.getByTestId('score-canvas')).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
 
+for (const view of ['continuous-vertical', 'page'] as const) {
+  test(`FB5: two fingers on the touchpad zoom by what they do, at the pointer (${view})`, async ({ page }, testInfo) => {
+    test.setTimeout(60_000);
+    await EntrySession.boot(page, testInfo, { xml: DENSE });
+    const viewport = page.getByTestId('score-viewport');
+    if (view === 'page') {
+      await page.locator('select').filter({ has: page.locator('option[value="page"]') }).selectOption('page');
+      await expect(page.locator('.nex-page-canvas')).toBeVisible();
+      await page.waitForTimeout(300);
+      await drawn(page);
+    }
+    await viewport.evaluate((node) => { node.scrollTo(200, 500); });
+    const box = (await viewport.boundingBox())!;
+    const pointer = { x: Math.round(box.x + box.width * 0.6), y: Math.round(box.y + box.height * 0.5) };
+    await page.mouse.move(pointer.x, pointer.y);
+    /** The notehead nearest to the pointer, by its place among all of them, and where it is from there. */
+    const nearest = () => page.evaluate(({ x, y }) => (
+      [...document.querySelectorAll('[data-testid="score-canvas"] .vf-notehead')].map((head, index) => {
+        const rect = head.getBoundingClientRect();
+        return { index, x: rect.x + rect.width / 2 - x, y: rect.y + rect.height / 2 - y };
+      }).sort((left, right) => Math.hypot(left.x, left.y) - Math.hypot(right.x, right.y))[0]
+    ), pointer);
+    const before = await nearest();
+    const session = await page.context().newCDPSession(page);
+    // A pinch arrives as many small wheel events; at one step each it ran to 300 %.
+    await session.send('Input.synthesizePinchGesture', { ...pointer, scaleFactor: 1.5, relativeSpeed: 60, gestureSourceType: 'mouse' });
+    const zoom = page.getByLabel('Zoom percent');
+    await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(130);
+    const scale = Number(await zoom.inputValue()) / 100;
+    expect(scale).toBeLessThan(1.7);
+    await drawn(page);
+    await expect(page.locator('[data-testid="score-viewport"] [style*="scale("]')).toHaveCount(0);
+    const head = (await page.locator('[data-testid="score-canvas"] .vf-notehead').nth(before.index).boundingBox())!;
+    expect(Math.abs(head.y + head.height / 2 - pointer.y - before.y * scale), 'the note stays at the height of the pointer').toBeLessThan(12);
+    // The endless view breaks its lines anew; a page stays the same page.
+    if (view === 'page') expect(Math.abs(head.x + head.width / 2 - pointer.x - before.x * scale), 'and beside it').toBeLessThan(12);
+    else expect(head.x + head.width).toBeLessThan(box.x + box.width);
+  });
+}
+
 test('FB7: staff lines and notes stay on the sheet at every zoom and beside the navigator', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await EntrySession.boot(page, testInfo, { xml: DENSE });
