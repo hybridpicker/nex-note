@@ -15,7 +15,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  closeSync,
   copyFileSync,
   createReadStream,
   existsSync,
@@ -31,6 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { acquireLock, forgetCommittingCheckout, releaseLock, waitForLock } from './build-isolation.mjs';
 import {
   LATEST_DMG_NAME,
   MANIFEST_NAME,
@@ -47,6 +47,8 @@ const manifestPath = path.join(outputDir, MANIFEST_NAME);
 const lockPath = path.join(outputDir, '.build.lock');
 const logPath = path.join(outputDir, 'build.log');
 const buildRoot = path.join(os.homedir(), 'Library', 'Caches', 'nex-note', 'dmg-build');
+// Every checkout builds in the same place, so they take turns.
+const buildRootLockPath = `${buildRoot}.lock`;
 const arch = process.arch;
 
 function fail(message) {
@@ -79,41 +81,6 @@ function sha256(filePath) {
       .on('error', reject)
       .on('end', () => resolve(hash.digest('hex')));
   });
-}
-
-function processIsAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error?.code === 'EPERM';
-  }
-}
-
-// Returns false when another build already holds the lock.
-function acquireLock() {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const handle = openSync(lockPath, 'wx');
-      writeFileSync(handle, `${process.pid}\n`);
-      closeSync(handle);
-      return true;
-    } catch (error) {
-      if (error?.code !== 'EEXIST') throw error;
-      const owner = Number(readFileSync(lockPath, 'utf8').trim());
-      if (Number.isInteger(owner) && owner > 0 && processIsAlive(owner)) return false;
-      rmSync(lockPath, { force: true });
-    }
-  }
-  return false;
-}
-
-function releaseLock() {
-  try {
-    if (Number(readFileSync(lockPath, 'utf8').trim()) === process.pid) rmSync(lockPath, { force: true });
-  } catch {
-    // The lock is already gone.
-  }
 }
 
 function removeBuildWorktree() {
@@ -251,6 +218,7 @@ function startInBackground(argv) {
 
 async function main() {
   if (process.platform !== 'darwin') fail('DMG files can only be built on macOS');
+  forgetCommittingCheckout(process.env);
   if (!existsSync(path.join(root, 'package.json'))
     || JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).name !== 'nex-note') {
     fail('run this command from the nex-note repository root');
@@ -269,25 +237,38 @@ async function main() {
   }
 
   mkdirSync(outputDir, { recursive: true });
-  if (!acquireLock()) {
+  if (!acquireLock(lockPath)) {
     // The running build re-reads the ref when it finishes, so this commit is not lost.
     console.log('Another latest-DMG build is running; it will pick up this commit when it finishes.');
     return;
   }
-  process.on('exit', releaseLock);
+  process.on('exit', () => {
+    releaseLock(buildRootLockPath);
+    releaseLock(lockPath);
+  });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
 
+  const resolveCommit = () => git(['rev-parse', '--verify', `${options.ref}^{commit}`]);
   // Commits can arrive while a build runs. Build again until the ref stands still.
   let force = options.force;
   for (let round = 0; round < 5; round += 1) {
-    const commit = git(['rev-parse', '--verify', `${options.ref}^{commit}`]);
-    const current = isManifestCurrent(readManifest(), { commit, existingFiles: readdirSync(outputDir) });
+    const newest = resolveCommit();
+    const current = isManifestCurrent(readManifest(), { commit: newest, existingFiles: readdirSync(outputDir) });
     if (current && !force) {
-      console.log(`The latest DMG already contains ${commit.slice(0, 8)}: ${path.join(outputDir, LATEST_DMG_NAME)}`);
+      console.log(`The latest DMG already contains ${newest.slice(0, 8)}: ${path.join(outputDir, LATEST_DMG_NAME)}`);
       return;
     }
-    console.log(`\n[${new Date().toISOString()}] latest DMG build for ${commit.slice(0, 8)}`);
-    await buildCommit({ ...options, commit });
+    await waitForLock(buildRootLockPath, {
+      onWait: () => console.log('Waiting for the DMG build of another checkout.'),
+    });
+    try {
+      // The ref may have moved on during the wait.
+      const commit = resolveCommit();
+      console.log(`\n[${new Date().toISOString()}] latest DMG build for ${commit.slice(0, 8)}`);
+      await buildCommit({ ...options, commit });
+    } finally {
+      releaseLock(buildRootLockPath);
+    }
     force = false;
   }
 }

@@ -113,7 +113,7 @@ Output in `dist/dmg/`:
 | `latest.json` | version, branch, commit, build time and SHA-256 of the newest image, plus the kept history |
 | `build.log` | output of background builds |
 
-The command does nothing when the newest image already contains the commit (`--force` rebuilds). `--ref <commit|branch>` builds something other than `HEAD`. `--background` detaches the build and writes to `build.log`. Only one build runs at a time; a build that finishes re-reads the ref and builds again when new commits arrived in the meantime.
+The command does nothing when the newest image already contains the commit (`--force` rebuilds). `--ref <commit|branch>` builds something other than `HEAD`. `--background` detaches the build and writes to `build.log`. Only one build runs at a time; a build that finishes re-reads the ref and builds again when new commits arrived in the meantime. Linked worktrees have their own `dist/dmg/` but share the build directory, so their builds wait for each other (`~/Library/Caches/nex-note/dmg-build.lock`). The build forgets the variables git hands to its hooks (`GIT_INDEX_FILE` and the like); otherwise it would work on the index of the committing checkout.
 
 The tracked `post-commit` hook (`npm run hooks:install`) starts `npm run dmg:latest -- --background` after every commit on macOS, so `dist/dmg/Nex Note-latest.dmg` follows the branch without blocking the commit. Set `NEX_NOTE_SKIP_POST_COMMIT_BUILD=1` to skip it. This Developer DMG is unsigned like every local build (on another Mac, open it with right-click → Open the first time) and is never offered on the website; public downloads are Releases (`docs/release.md`).
 
