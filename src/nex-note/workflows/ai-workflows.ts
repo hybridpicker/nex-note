@@ -162,7 +162,7 @@ function inferWorkflowKind(message: string): AiWorkflowKind {
   if (/(?<![a-zäöüß])(second voice|zweite stimme|2\. stimme|gegenstimme|gegenmelodie|counter[- ]?melody|descant|four[- ]part|vierstimmig(?:e[nrs]?)?|dreistimmig(?:e[nrs]?)?|satb|chorsatz|klaviersatz|bläsersatz|blaesersatz|streichersatz|horn section|lead sheet voicing|voicings?)(?![a-zäöüß])/.test(normalized)) return 'arrangement-assist';
   if (/\b(lyric|lyrics|verse|silbe|text underlay|syllabic)\b/.test(normalized)) return 'lyrics';
   if (/\b(orchestrat(?:e|ion|ing)|reduction|reduce|mahler|strauss|hybrid orchestra|timbral blend|spatial audio|spatial production)\b/.test(normalized)) return 'arrangement-assist';
-  if (/\b(schenker|roman numeral|forte|set[- ]class|chord[- ]scale|neo[- ]riemannian|plr|sync point|hit point|timecode|dialogue|tempo map|analy[sz]e|analyse|umfang|range|tessitura|playable|spielbar|singable|singbar)\b/.test(normalized)) return 'analysis';
+  if (/\b(schenker|roman numeral|forte[- ](?:set|number|class|name|label)s?|set[- ]class|chord[- ]scale|neo[- ]riemannian|plr|sync point|hit point|timecode|dialogue|tempo map|analy[sz]e|analyse|umfang|range|tessitura|playable|spielbar|singable|singbar)\b/.test(normalized)) return 'analysis';
   if (/\b(lachenmann|extended technique|aleatoric|contemporary notation|bow pressure|air sound|key click|scratch tone|sul ponticello|multiphonic)\b/.test(normalized)) return 'notation-repair';
   if (/\b(practice|probe|rehearsal|üben|ueben|exercise|study part)\b/.test(normalized)) return 'practice-assist';
   if (/\b(midi|mid)\b/.test(normalized) && /\b(reconstruct|import|cleanup|clean|notation|layout|quantiz|quantis|rekonstru|aufraeum|aufräum)\b/.test(normalized)) return 'midi-reconstruct';

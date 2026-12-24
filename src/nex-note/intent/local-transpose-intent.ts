@@ -1,5 +1,6 @@
 import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
 import type { SupportedAppLocale } from '@/src/nex-note/language/local-response-language';
+import { fold, namedPart } from '@/src/nex-note/intent/request-words';
 import { concertKey } from '@/src/score-core/part-key';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -10,6 +11,9 @@ import type { ScoreCommand } from '@/src/shared/schemas/score-command';
  */
 
 const VERBS = /\b(?:transpose|transposer|transposez|transponiere?|transponieren|transpone|transponer|transpón)(?![\p{L}])/iu;
+/** "Bring it to F major" and "everything an octave lower" transpose too, when the rest leaves no doubt. */
+const LOOSE_VERBS = /\b(?:bring|bringe|mach|mache|setz|setze|verschieb|verschiebe|move|shift|put|take|mets|pon|sube|baja)(?![\p{L}])/iu;
+const WHOLE_FIRST = /^\s*(?:bitte\s+|please\s+)?(?:alles|das ganze|everything|the whole (?:thing|piece|score))(?![\p{L}])/iu;
 const POLITE = /\b(?:please|bitte|can you|could you|kannst du|por favor)(?![\p{L}])|s'il (?:vous|te) pla[iî]t/giu;
 const WHOLE_SCORE = /\b(?:(?:the|this|das|die|den|dieses|diese|le|la|el|toda|todo|tout|toute)\s+)?(?:(?:whole|entire|complete|ganze[ns]?|gesamte[ns]?)\s+)?(?:score|piece|song|music|everything|it|stück|partitur|lied|musik|alles|es(?=\s+(?:um|in|nach|eine[n]?|\d))|morceau|partition|pieza|partitura)(?![\p{L}])/giu;
 const UP = /\b(?:up(?:wards)?|higher|hoch|höher|hinauf|rauf|nach oben|aufwärts)(?![\p{L}])/iu;
@@ -39,7 +43,7 @@ const wrapKey = (fifths: number) => {
 };
 
 /** The key signature a key asks for, or null when the text names no key. */
-function readKey(text: string, german: boolean): number | null {
+export function readKey(text: string, german: boolean): number | null {
   const match = text.match(/^(do|ré|re|mi|fa|sol|la|si|[a-h])\s*-?\s*(?:(♭|flat|bémol|bemol|es|s|b)|(♯|#|sharp|dièse|diese|sostenido|is))?\s*-?\s*(major|maj|dur|majeur|mayor|minor|min|moll|mineur|menor)?$/iu);
   if (!match) return null;
   const [, name, flat, sharp, mode] = match;
@@ -83,18 +87,24 @@ export function readLocalTransposeIntent(
   document: ScoreDocumentModel | null,
   appLocale?: SupportedAppLocale,
 ): ParsedIntentJson | null {
-  const verb = message.match(VERBS)?.[0];
-  if (!verb || !document || message.length > 120) return null;
-  const germanOrder = /^transponier/i.test(verb);
+  const plain = message.match(VERBS)?.[0];
+  const verb = plain ?? message.match(LOOSE_VERBS)?.[0] ?? message.match(WHOLE_FIRST)?.[0];
+  if (!verb || !document || message.length > 120 || (!plain && /\?/.test(message))) return null;
+  const germanOrder = plain ? /^transponier/i.test(plain) : /\b(?:dur|moll|alles|das|tiefer|höher|oktave|bringe?|setze?|mache?)\b/i.test(message);
   const german = germanOrder || (appLocale === 'de' && !/^transpose/i.test(verb));
-  let text = message.replace(VERBS, ' ').replace(POLITE, ' ').replace(/[.!?,]/g, ' ');
+  let text = message.replace(plain ? VERBS : LOOSE_VERBS, ' ').replace(plain ? /(?!)/ : /\bdas ganze\b/iu, ' ').replace(POLITE, ' ').replace(/[.!?,]/g, ' ');
   const direction = UP.test(text) ? 1 : DOWN.test(text) ? -1 : 0;
-  text = text.replace(UP, ' ').replace(DOWN, ' ').replace(WHOLE_SCORE, ' ').replace(/\s+/g, ' ').trim();
+  text = text.replace(UP, ' ').replace(DOWN, ' ');
+  const part = document.score.parts.length > 1
+    ? text.split(/\s+/).map((word) => ({ word, part: word.length > 3 ? namedPart([fold(word)], document) : null })).find((entry) => entry.part) : undefined;
+  if (part) text = text.replace(part.word, ' ').replace(/\b(?:the|die|das|der|den|la|le|el|part|stimme|voice)(?![\p{L}])/giu, ' ');
+  text = text.replace(WHOLE_SCORE, ' ').replace(/\s+/g, ' ').trim();
 
   const keys = keysOf(document);
   const home = keys[0]![1];
   const target = text.match(/^(?:(?:in|to|into|nach|auf|en|vers|a|à)\s+)(?:the key of\s+|die tonart\s+)?(.+)$/iu)?.[1];
-  const targetKey = target ? readKey(target, germanOrder) : null;
+  // "Put it in a" is no key; the other verbs need the mode as well.
+  const targetKey = target && (plain || /(?:major|maj|dur|majeur|mayor|minor|min|moll|mineur|menor)$/i.test(target)) ? readKey(target, germanOrder) : null;
   let semitones: number;
   if (targetKey !== null) {
     const up = (((targetKey - home) * 7) % 12 + 12) % 12;
@@ -103,6 +113,26 @@ export function readLocalTransposeIntent(
     const steps = direction ? readSemitones(text.toLowerCase()) : null;
     if (!steps || steps > 24) return null;
     semitones = steps * direction;
+  }
+
+  if (part) {
+    // A part of its own moves by octaves only: any other step would need a key of its own as well.
+    if (targetKey !== null || semitones % 12 !== 0) return null;
+    const lanes = part.part!.staves.flatMap((staff) => [...new Set(staff.measures.flatMap((measure) => measure.voices.filter((voice) => voice.events.some((event) => event.kind === 'note')).map((voice) => voice.voiceId)))]
+      .map((voiceId): ScoreCommand => {
+        const at = { corePartId: part.part!.id, staffIndex: staff.staffIndex, voiceId, timestampDen: 4 };
+        return { type: 'transposeRangeChromatic', semitones, range: { start: { ...at, measureNumber: staff.measures[0]!.measureNumber, timestampNum: 0 }, end: { ...at, measureNumber: staff.measures.at(-1)!.measureNumber, timestampNum: 999 } } };
+      }));
+    if (lanes.length === 0) return null;
+    const octaves = Math.abs(semitones) / 12;
+    const name = part.part!.name;
+    return {
+      commands: lanes,
+      explanation: german
+        ? `${name}: ${octaves === 1 ? 'eine Oktave' : `${octaves} Oktaven`} ${semitones > 0 ? 'höher' : 'tiefer'}.`
+        : `${name}: ${octaves === 1 ? 'one octave' : `${octaves} octaves`} ${semitones > 0 ? 'higher' : 'lower'}.`,
+      confidence: 'high', ambiguities: [], plan: [],
+    };
   }
 
   const newHome = targetKey ?? wrapKey(home + semitones * 7);

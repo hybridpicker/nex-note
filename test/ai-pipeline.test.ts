@@ -1337,7 +1337,7 @@ test('runAiCommandPipeline keeps German simple catalog arrangements local', asyn
   assert.equal(result.provider, 'local-layout');
   assert.equal(result.model, 'musician-arrangement-engine');
   assert.equal(result.requiresConfirmation, true);
-  assert.match(result.explanation, /Ich bereite/);
+  assert.match(result.explanation, /^Vorschlag: Akkordsymbole/);
   assert.equal(result.rawIntent.planner, undefined);
   const fitCommand = result.commands.find((command) => command.type === 'fitPartToInstrument');
   assert.ok(fitCommand);

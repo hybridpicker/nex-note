@@ -1,6 +1,10 @@
 import { documentConcertKey } from '@/src/score-core/part-key';
 import { coreDocumentsDifferIgnoringRevision } from '@/src/score-core/document-difference';
 import { readLocalRemoveIntent } from '@/src/nex-note/intent/local-remove-intent';
+import { readLocalAccompanimentIntent } from '@/src/nex-note/intent/local-accompaniment-intent';
+import { readLocalChordIntent } from '@/src/nex-note/intent/local-chord-intent';
+import { readLocalScoreQuestion } from '@/src/nex-note/intent/local-score-question';
+import { readLocalSecondVoiceIntent } from '@/src/nex-note/intent/local-voice-intent';
 import { readLocalTransposeIntent } from '@/src/nex-note/intent/local-transpose-intent';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { askProvider, type AIResponse } from '@/lib/ai-providers';
@@ -129,6 +133,7 @@ function isSafeLocalCreativeDraft(commands: ScoreCommand[], assessment: ReturnTy
     command.type === 'setKey'
     || command.type === 'setTimeSignature'
     || command.type === 'setTempo'
+    || command.type === 'insertMeasureAfter'
     || command.type === 'insertNoteAt'
     || command.type === 'insertRestAt'
     || command.type === 'addExpressionText'
@@ -623,6 +628,45 @@ async function planAiCommands(params: RunAiCommandPipelineParams): Promise<RunAi
     };
   };
 
+  // One selected note is where the caret stands; more of them are a part of the score to work on.
+  const transposeIntent = workflow.kind === 'general' && (selection?.selectionCount ?? 0) <= 1
+    ? readLocalTransposeIntent(workflow.cleanedMessage, documentState.coreDocument, sessionContext?.appLocale)
+    : null;
+  const editIntent = transposeIntent ?? ((selection?.selectionCount ?? 0) <= 1
+    ? readLocalRemoveIntent(message, documentState.coreDocument, sessionContext?.appLocale)
+      ?? readLocalChordIntent(message, documentState.coreDocument)
+      ?? readLocalSecondVoiceIntent(message, documentState.coreDocument)
+      ?? readLocalAccompanimentIntent(message, documentState.coreDocument)
+      ?? readLocalScoreQuestion(message, documentState.coreDocument)
+    : null);
+  if (editIntent) {
+    const execution = applyDocumentCommands(documentState, repairCommandBatch(editIntent.commands ?? []).validCommands);
+    const rejected = execution.diagnostics.find((diagnostic) => diagnostic.code === 'transpose_command_rejected');
+    const applied = rejected ? [] : execution.appliedCommands;
+    return {
+      xml: rejected ? xml : execution.xml,
+      coreDocument: rejected ? documentState.coreDocument : execution.coreDocument,
+      diagnostics: execution.diagnostics,
+      explanation: rejected?.message ?? editIntent.explanation,
+      context,
+      commands: applied,
+      operations: applied,
+      provider: 'local-layout',
+      model: transposeIntent ? 'transpose-engine' : 'edit-engine',
+      latencyMs: 0,
+      confidence: 'high',
+      ambiguities: [],
+      affectedMeasures: collectAffectedMeasures(applied),
+      plan: [],
+      riskReasons: [],
+      validatorFindings: [],
+      requiresConfirmation: false,
+      rawIntent: editIntent,
+      workflow: workflow.kind,
+      workflowLabel: workflow.label,
+    };
+  }
+
   const buildLocalArrangementFallback = () => (workflow.kind === 'arrangement-assist'
     ? buildMusicianChatResponse({
       message: workflow.cleanedMessage,
@@ -706,41 +750,6 @@ async function planAiCommands(params: RunAiCommandPipelineParams): Promise<RunAi
 
     const arrangementFallback = buildLocalArrangementFallback();
     if (arrangementFallback) return respondWithLocalMusicianIntent(arrangementFallback);
-  }
-
-  // One selected note is where the caret stands; more of them are a part of the score to work on.
-  const transposeIntent = workflow.kind === 'general' && (selection?.selectionCount ?? 0) <= 1
-    ? readLocalTransposeIntent(workflow.cleanedMessage, documentState.coreDocument, sessionContext?.appLocale)
-    : null;
-  const editIntent = transposeIntent ?? ((selection?.selectionCount ?? 0) <= 1
-    ? readLocalRemoveIntent(message, documentState.coreDocument, sessionContext?.appLocale)
-    : null);
-  if (editIntent) {
-    const execution = applyDocumentCommands(documentState, repairCommandBatch(editIntent.commands ?? []).validCommands);
-    const rejected = execution.diagnostics.find((diagnostic) => diagnostic.code === 'transpose_command_rejected');
-    const applied = rejected ? [] : execution.appliedCommands;
-    return {
-      xml: rejected ? xml : execution.xml,
-      coreDocument: rejected ? documentState.coreDocument : execution.coreDocument,
-      diagnostics: execution.diagnostics,
-      explanation: rejected?.message ?? editIntent.explanation,
-      context,
-      commands: applied,
-      operations: applied,
-      provider: 'local-layout',
-      model: transposeIntent ? 'transpose-engine' : 'edit-engine',
-      latencyMs: 0,
-      confidence: 'high',
-      ambiguities: [],
-      affectedMeasures: collectAffectedMeasures(applied),
-      plan: [],
-      riskReasons: [],
-      validatorFindings: [],
-      requiresConfirmation: false,
-      rawIntent: editIntent,
-      workflow: workflow.kind,
-      workflowLabel: workflow.label,
-    };
   }
 
   // For arrangement requests, only the precise materialized local path may

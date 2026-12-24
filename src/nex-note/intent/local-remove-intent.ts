@@ -2,18 +2,21 @@ import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
 import type { SupportedAppLocale } from '@/src/nex-note/language/local-response-language';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
+import { isOneOf, namedPart, readBars, wordsOf, type LatinLanguage, type RequestLanguage } from '@/src/nex-note/intent/request-words';
 
 /*
  * "Delete all chords" needs no AI provider (FB19), as "Transpose to B flat" needs none (FB6). Every
  * word of the order has to be understood: "delete all chords except the last" is left to the assistant.
  */
 
-type Language = 'en' | 'de' | 'fr' | 'es' | 'zh';
-type Target = 'harmony' | 'dynamics' | 'wedge' | 'words' | 'lyrics';
+type Language = RequestLanguage;
+type Mark = 'staccato' | 'accent' | 'tenuto' | 'fermata';
+type Target = 'harmony' | 'dynamics' | 'wedge' | 'words' | 'lyrics' | Mark;
+const isMark = (target: Target): target is Mark => target === 'staccato' || target === 'accent' || target === 'tenuto' || target === 'fermata';
 
-const VERBS: Record<Exclude<Language, 'zh'>, string[]> = {
+const VERBS: Record<LatinLanguage, string[]> = {
   en: ['delete', 'remove', 'erase', 'clear', 'drop', 'strip'],
-  de: ['losche', 'loschen', 'losch', 'loesche', 'loeschen', 'entferne', 'entfernen', 'entfern', 'streiche', 'streichen', 'nimm', 'mach', 'tu'],
+  de: ['losche', 'loschen', 'losch', 'loesche', 'loeschen', 'entferne', 'entfernen', 'entfern', 'streiche', 'streichen', 'wegmachen', 'wegnehmen', 'wegtun', 'rausnehmen', 'rausmachen', 'rausloschen', 'ausradieren', 'nimm', 'mach', 'tu'],
   fr: ['supprime', 'supprimer', 'supprimez', 'enleve', 'enlever', 'enlevez', 'efface', 'effacer', 'effacez', 'retire', 'retirer', 'retirez'],
   es: ['elimina', 'eliminar', 'borra', 'borrar', 'quita', 'quitar', 'suprime', 'suprimir'],
 };
@@ -30,41 +33,25 @@ const TARGETS: Record<Target, string[]> = {
     'dynamic', 'dynamics', 'dynamik', 'dynamikzeichen', 'dynamikangaben', 'dynamikangabe', 'lautstarkezeichen', 'lautstarkeangaben',
     'nuance', 'nuances', 'dinamica', 'dinamicas', 'matiz', 'matices',
   ],
-  wedge: ['hairpin', 'hairpins', 'crescendogabel', 'crescendogabeln', 'gabel', 'gabeln', 'soufflet', 'soufflets', 'regulador', 'reguladores'],
+  wedge: ['crescendo', 'crescendi', 'decrescendo', 'diminuendo', 'hairpin', 'hairpins', 'crescendogabel', 'crescendogabeln', 'gabel', 'gabeln', 'soufflet', 'soufflets', 'regulador', 'reguladores'],
   words: ['spielanweisung', 'spielanweisungen', 'ausdrucksangaben', 'ausdruckstext', 'ausdruckstexte'],
+  staccato: ['staccato', 'staccatos', 'staccati', 'staccatopunkt', 'staccatopunkte', 'staccatopunkten', 'staccatozeichen'],
+  accent: ['accent', 'accents', 'akzent', 'akzente', 'akzenten', 'akzentzeichen', 'acento', 'acentos'],
+  tenuto: ['tenuto', 'tenutos', 'tenutostrich', 'tenutostriche', 'tenutostrichen', 'tenutozeichen'],
+  fermata: ['fermata', 'fermatas', 'fermate', 'fermaten', 'calderon', 'calderones'],
   lyrics: ['lyric', 'lyrics', 'liedtext', 'liedtexte', 'gesangstext', 'songtext', 'paroles', 'letra', 'letras'],
 };
 const FILLER = new Set((
   'the a all any every of in out from on with please can could would you me my this that it score piece song sheet music mark marks marking markings symbol symbols sign signs now again just '
-  + 'alle aller alles allen die der das den dem des aus von vom im in bitte kannst konntest du mir mal jetzt wieder ganze ganzen gesamte gesamten partitur stuck stuckes lied noten notenblatt zeichen symbole wieder und sind '
+  + 'alle aller alles allen kanst konnten die der das den dem des aus von vom im in bitte kannst konntest du mir mal jetzt wieder ganze ganzen gesamte gesamten partitur stuck stuckes lied noten notenblatt zeichen symbole punkt punkte punkten strich striche tone tonen wieder und sind '
   + 'tous toutes tout toute les le la l du de des d dans partition morceau s il te vous plait '
   + 'todos todas todo toda los las el la lo del de en partitura pieza por favor simbolos simbolo signos'
 ).split(' '));
 
-const BAR = '(?:bars?|measures?|mm?\\.?|takte?n?|t\\.|mesures?|comp[aá]s(?:es)?)';
-const RANGE = new RegExp(`(?:\\b(?:in|from|ab|von|aus|im|de|des|dans|en|los|les|la|el)\\s+)*\\b${BAR}\\s*(\\d+)(?:\\s*(?:-|–|—|bis|to|through|until|and|und|à|a|al|y|et)\\s*(?:${BAR}\\s*)?(\\d+))?`, 'iu');
-const ONWARD = /\b(?:ab|onwards?|on)\b/iu;
-
-function fold(text: string) {
-  return text.toLocaleLowerCase('de-AT').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
-}
-
-/** One letter wrong, missing, doubled or swapped, in a word long enough to be recognised. */
-function nearly(word: string, wanted: string) {
-  if (word === wanted) return true;
-  if (wanted.length < 6 || Math.abs(word.length - wanted.length) > 1) return false;
-  let at = 0;
-  while (at < word.length && word[at] === wanted[at]) at += 1;
-  const restIs = (left: number, right: number) => word.slice(at + left) === wanted.slice(at + right);
-  return restIs(1, 1) || restIs(1, 0) || restIs(0, 1)
-    || (word[at] === wanted[at + 1] && word[at + 1] === wanted[at] && restIs(2, 2));
-}
-const isOneOf = (word: string, list: readonly string[]) => list.includes(word) || list.some((entry) => nearly(word, entry));
-
 /** True when the message holds a word for deleting, whatever else it says. */
 export function asksToRemove(message: string) {
   if (/(?:删除|删掉|去掉|移除|清除|去除)/.test(message)) return true;
-  const words = fold(message).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = wordsOf(message);
   const particle = words.some((word) => PARTICLES.has(word)) || /\b(?:get rid of|take (?:out|away))\b/i.test(message);
   return particle || words.some((word) => !NEEDS_PARTICLE.has(word) && (
     Object.values(VERBS).some((list) => isOneOf(word, list.filter((entry) => !NEEDS_PARTICLE.has(entry)))) || /^(?:geloscht|loscht|entfernt|deleted|removed)$/.test(word)
@@ -88,21 +75,8 @@ function readChinese(message: string): Order | null {
 
 function readOrder(message: string, document: ScoreDocumentModel): Order | null {
   if (/[\u4e00-\u9fff]/.test(message)) return readChinese(message);
-  const range = message.match(RANGE);
-  let from: number | null = null;
-  let to: number | null = null;
-  let text = message;
-  if (range) {
-    from = Number(range[1]);
-    to = range[2] ? Number(range[2]) : null;
-    const around = `${message.slice(Math.max(0, range.index! - 4), range.index! + range[0].length)}${message.slice(range.index! + range[0].length)}`;
-    const onward = to == null && ONWARD.test(around);
-    text = message.replace(range[0], ' ');
-    if (onward) { to = Number.POSITIVE_INFINITY; text = text.replace(ONWARD, ' '); }
-    else to ??= from;
-    if (to < from) [from, to] = [to, from];
-  }
-  const words = fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const { from, to, text } = readBars(message);
+  const words = wordsOf(text);
   if (words.length > 16) return null;
 
   let language: Language | null = null;
@@ -115,7 +89,7 @@ function readOrder(message: string, document: ScoreDocumentModel): Order | null 
     const target = (Object.keys(TARGETS) as Target[]).find((key) => isOneOf(word, TARGETS[key]));
     if (target) { targets.add(target); continue; }
     if (FILLER.has(word)) continue;
-    const verb: Exclude<Language, 'zh'> | undefined = language ? undefined : (Object.keys(VERBS) as Array<Exclude<Language, 'zh'>>).find((key) => isOneOf(word, VERBS[key]));
+    const verb: LatinLanguage | undefined = language ? undefined : (Object.keys(VERBS) as Array<LatinLanguage>).find((key) => isOneOf(word, VERBS[key]));
     if (verb) { language = verb; needsParticle = NEEDS_PARTICLE.has(word); continue; }
     unknown.push(word);
   }
@@ -124,22 +98,19 @@ function readOrder(message: string, document: ScoreDocumentModel): Order | null 
   if (!language || (needsParticle && !particle) || targets.size === 0) return null;
   let corePartId: string | null = null;
   if (unknown.length > 0) {
-    const named = document.score.parts.filter((part) => {
-      const name = fold(part.name ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-      return unknown.every((word) => name.includes(word));
-    });
-    if (named.length !== 1) return null;
-    corePartId = named[0]!.id;
+    const part = namedPart(unknown, document);
+    if (!part) return null;
+    corePartId = part.id;
   }
   return { language, targets, from, to, corePartId };
 }
 
 const NAMES: Record<Language, Record<Target, [one: string, many: string]>> = {
-  en: { harmony: ['chord symbol', 'chord symbols'], dynamics: ['dynamic', 'dynamics'], wedge: ['hairpin', 'hairpins'], words: ['text', 'texts'], lyrics: ['syllable', 'syllables'] },
-  de: { harmony: ['Akkordsymbol', 'Akkordsymbole'], dynamics: ['Dynamikzeichen', 'Dynamikzeichen'], wedge: ['Crescendo-Gabel', 'Crescendo-Gabeln'], words: ['Spielanweisung', 'Spielanweisungen'], lyrics: ['Textsilbe', 'Textsilben'] },
-  fr: { harmony: ['symbole d’accord', 'symboles d’accord'], dynamics: ['nuance', 'nuances'], wedge: ['soufflet', 'soufflets'], words: ['indication', 'indications'], lyrics: ['syllabe', 'syllabes'] },
-  es: { harmony: ['acorde cifrado', 'acordes cifrados'], dynamics: ['matiz', 'matices'], wedge: ['regulador', 'reguladores'], words: ['indicación', 'indicaciones'], lyrics: ['sílaba', 'sílabas'] },
-  zh: { harmony: ['个和弦符号', '个和弦符号'], dynamics: ['个力度记号', '个力度记号'], wedge: ['个渐强渐弱记号', '个渐强渐弱记号'], words: ['处文字', '处文字'], lyrics: ['个歌词音节', '个歌词音节'] },
+  en: { staccato: ['staccato mark', 'staccato marks'], accent: ['accent', 'accents'], tenuto: ['tenuto mark', 'tenuto marks'], fermata: ['fermata', 'fermatas'], harmony: ['chord symbol', 'chord symbols'], dynamics: ['dynamic', 'dynamics'], wedge: ['hairpin', 'hairpins'], words: ['text', 'texts'], lyrics: ['syllable', 'syllables'] },
+  de: { staccato: ['Staccato-Punkt', 'Staccato-Punkte'], accent: ['Akzent', 'Akzente'], tenuto: ['Tenuto-Strich', 'Tenuto-Striche'], fermata: ['Fermate', 'Fermaten'], harmony: ['Akkordsymbol', 'Akkordsymbole'], dynamics: ['Dynamikzeichen', 'Dynamikzeichen'], wedge: ['Crescendo-Gabel', 'Crescendo-Gabeln'], words: ['Spielanweisung', 'Spielanweisungen'], lyrics: ['Textsilbe', 'Textsilben'] },
+  fr: { staccato: ['point de staccato', 'points de staccato'], accent: ['accent', 'accents'], tenuto: ['tenuto', 'tenutos'], fermata: ['point d’orgue', 'points d’orgue'], harmony: ['symbole d’accord', 'symboles d’accord'], dynamics: ['nuance', 'nuances'], wedge: ['soufflet', 'soufflets'], words: ['indication', 'indications'], lyrics: ['syllabe', 'syllabes'] },
+  es: { staccato: ['punto de staccato', 'puntos de staccato'], accent: ['acento', 'acentos'], tenuto: ['tenuto', 'tenutos'], fermata: ['calderón', 'calderones'], harmony: ['acorde cifrado', 'acordes cifrados'], dynamics: ['matiz', 'matices'], wedge: ['regulador', 'reguladores'], words: ['indicación', 'indicaciones'], lyrics: ['sílaba', 'sílabas'] },
+  zh: { staccato: ['个断奏记号', '个断奏记号'], accent: ['个重音记号', '个重音记号'], tenuto: ['个保持音记号', '个保持音记号'], fermata: ['个延长记号', '个延长记号'], harmony: ['个和弦符号', '个和弦符号'], dynamics: ['个力度记号', '个力度记号'], wedge: ['个渐强渐弱记号', '个渐强渐弱记号'], words: ['处文字', '处文字'], lyrics: ['个歌词音节', '个歌词音节'] },
 };
 
 function explain(order: Order, counts: Array<[Target, number]>) {
@@ -185,6 +156,25 @@ export function readLocalRemoveIntent(message: string, document: ScoreDocumentMo
   const counts: Array<[Target, number]> = [];
   const commands: ScoreCommand[] = [];
   for (const target of order.targets) {
+    if (isMark(target)) {
+      const mark = target;
+      const chords = new Set<string>();
+      const marked = measures.flatMap(({ part, staff, measure }) => measure.voices.flatMap((voice) => voice.events.flatMap((event) => {
+        const onset = `${part.id}:${staff.staffIndex}:${voice.voiceId}:${measure.id}:${event.timestampNum / event.timestampDen}`;
+        const holds = mark === 'fermata' ? document.fermataEventIds.has(event.id) : (event.articulations ?? []).includes(mark);
+        // The tones of a chord share the mark.
+        if (!holds || chords.has(onset)) return [];
+        chords.add(onset);
+        const at = {
+          coreEntityId: event.id, corePartId: part.id, coreMeasureId: measure.id, measureNumber: measure.measureNumber,
+          staffIndex: staff.staffIndex, voiceId: voice.voiceId, timestampNum: event.timestampNum, timestampDen: event.timestampDen,
+        };
+        return [mark === 'fermata' ? { type: 'removeFermata' as const, ...at } : { type: 'toggleArticulation' as const, articulation: mark, ...at }];
+      })));
+      counts.push([target, marked.length]);
+      commands.push(...marked);
+      continue;
+    }
     if (target === 'lyrics') {
       const syllables = measures.flatMap(({ part, staff, measure }) => measure.voices.flatMap((voice) => voice.events.flatMap((event) => (
         event.kind === 'note' ? (event.lyrics ?? []).map((lyric) => ({

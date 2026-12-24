@@ -1,6 +1,8 @@
+import { chordsFromSound } from '@/src/nex-note/analysis/chords-from-sound';
+import { readKey } from '@/src/nex-note/intent/local-transpose-intent';
 import { asksToRemove } from '@/src/nex-note/intent/local-remove-intent';
 import { notationToTabPitch } from '@/src/score-core/guitar-octave';
-import { documentConcertKey } from '@/src/score-core/part-key';
+import { documentConcertKey, writtenKey } from '@/src/score-core/part-key';
 import type { EditorSelection } from '@/hooks/useNoteEditor';
 import type { AiSessionContext } from '@/lib/prompts';
 import type { DocumentState } from '@/src/score-core/commands/apply-document-commands';
@@ -931,9 +933,14 @@ function buildArrangementResponse(
   if (instrument) commands.push({ type: 'fitPartToInstrument', instrument, ...(targetPartId ? { partId: targetPartId } : {}) });
 
   const measureCount = new Set(scoped.map((entry) => entry.measure.measureNumber)).size;
-  const explanation = german
-    ? `Ich bereite ein spielbares Arrangement mit ${chordPlan ? 'passenden Akkordsymbolen' : 'klarer Melodieführung'}, ${expression} und ${tempo ? `einem Tempo von ♩=${tempo}` : 'einem musikantischen Standardtempo'} vor${instrument ? ` und richte die Linie auf ${INSTRUMENT_PROFILES[instrument].labelDe} aus` : ''}.`
-    : `I am preparing a playable arrangement with ${chordPlan ? 'supporting chord symbols' : 'a clear melodic lead'}, ${expression}, and ${tempo ? `a tempo of quarter=${tempo}` : 'a musician-friendly default tempo'}${instrument ? ` while fitting the line for ${INSTRUMENT_PROFILES[instrument].labelEn}` : ''}.`;
+  const pieces = [
+    chordPlan ? (german ? `Akkordsymbole (${describeChords(chordPlan)})` : `chord symbols (${describeChords(chordPlan)})`) : null,
+    german ? `„${expression}“` : `“${expression}”`,
+    tempo ? (german ? `Tempo ♩ = ${tempo}` : `tempo ♩ = ${tempo}`) : null,
+    instrument ? (german ? `Lage passend für ${INSTRUMENT_PROFILES[instrument].labelDe}` : `register for ${INSTRUMENT_PROFILES[instrument].labelEn}`) : null,
+  ].filter((entry): entry is string => Boolean(entry));
+  const list = pieces.length > 1 ? `${pieces.slice(0, -1).join(', ')} ${german ? 'und' : 'and'} ${pieces.at(-1)}` : pieces[0]!;
+  const explanation = german ? `Vorschlag: ${list}.` : `Suggestion: ${list}.`;
 
   return {
     commands,
@@ -952,6 +959,16 @@ function buildArrangementResponse(
         'Add practical expression guidance',
       ],
   };
+}
+
+/** `1:F,2:Dm,2:G7` as a player writes it: "F | Dm G7". */
+function describeChords(chords: string) {
+  const bars = new Map<string, string[]>();
+  chords.split(',').forEach((entry) => {
+    const [bar, symbol] = entry.split(':');
+    if (bar && symbol) bars.set(bar, [...(bars.get(bar) ?? []), symbol]);
+  });
+  return [...bars.values()].map((symbols) => symbols.join(' ')).join(' | ');
 }
 
 function extractExplicitChordTarget(message: string) {
@@ -973,13 +990,16 @@ function buildHarmonyResponse(message: string, documentState: DocumentState, app
   if (!isHarmonyEditLike(tokens)) return null;
   // Whoever wants chords gone must not get new ones (FB19).
   if (asksToRemove(message)) return null;
+  // Nor may a question, or a remark that has chords in it, be answered with new ones.
+  if (!hasHarmonyCreationVerb(tokens) && !/\b(?:mach|make)\b.*\b(?:mir|me|some|neue|new|passende|fitting|andere|other)\b/i.test(message)) return null;
 
   const targetChord = extractExplicitChordTarget(message);
   const german = isLikelyGerman(message, appLocale);
   const sourceNotes = detectPrimaryVoiceNotes(documentState);
   const keyFifths = getDocumentKeyFifths(documentState);
   const preferFlats = keyFifths < 0 || Boolean(targetChord && /b|♭/.test(targetChord));
-  const inferredPlan = buildChordPlan(sourceNotes, preferFlats, keyFifths);
+  const concert = documentConcertKey(documentState.coreDocument);
+  const inferredPlan = (documentState.coreDocument ? chordsFromSound(documentState.coreDocument, concert) : null) ?? buildChordPlan(sourceNotes, preferFlats, keyFifths);
   const chords = targetChord && inferredPlan
     ? `${inferredPlan},4:${targetChord}`
     : targetChord
@@ -990,16 +1010,16 @@ function buildHarmonyResponse(message: string, documentState: DocumentState, app
     commands: [{ type: 'addChords', chords }],
     explanation: german
       ? targetChord
-        ? `Ich bereite Akkordsymbole vor und setze ${targetChord} als ausdrücklich gewünschtes Ziel ein.`
-        : 'Ich bereite einen strukturellen Akkordplan als stärkstes lokal verfügbares Harmony-Kommando vor.'
+        ? `Akkordvorschlag mit ${targetChord} als Ziel: ${describeChords(chords)}`
+        : `Akkordvorschlag: ${describeChords(chords)}`
       : targetChord
-        ? `I am preparing chord symbols and using ${targetChord} as the requested target chord.`
-        : 'I am preparing a structural chord-symbol plan as the strongest locally available harmony command.',
+        ? `Suggested chords, with ${targetChord} as the target: ${describeChords(chords)}`
+        : `Suggested chords: ${describeChords(chords)}`,
     confidence: 'high',
     ambiguities: [],
     plan: german
-      ? ['Leite Akkordsymbole aus der Linie ab', targetChord ? `Setze ${targetChord} als Zielakkord` : 'Dokumentiere die harmonische Idee als strukturellen Plan', 'Halte die Harmonik previewbar']
-      : ['Derive chord symbols from the line', targetChord ? `Use ${targetChord} as the target chord` : 'Document the harmonic idea as a structural plan', 'Keep the harmony previewable'],
+      ? ['Leite Akkordsymbole aus der Linie ab', targetChord ? `Setze ${targetChord} als Zielakkord` : 'Prüfe die Folge gegen Bass und Tonart']
+      : ['Derive chord symbols from the line', targetChord ? `Use ${targetChord} as the target chord` : 'Check the progression against bass and key'],
   };
 }
 
@@ -1276,8 +1296,8 @@ function buildPracticeResponse(
   return {
     commands,
     explanation: german
-      ? `Ich bereite eine Probeversion mit langsamem Tempo, Probezeichen alle vier Takte und ${practiceProfile === 'roomy' ? 'luftigerem' : 'probenfreundlichem'} Layout vor${instrument ? ` und richte die Stimme auf ${INSTRUMENT_PROFILES[instrument].labelDe} aus` : ''}.`
-      : `I am preparing a practice version with a slower tempo, rehearsal marks every four measures, and a ${practiceProfile === 'roomy' ? 'roomier' : 'rehearsal-friendly'} layout${instrument ? ` while fitting the part for ${INSTRUMENT_PROFILES[instrument].labelEn}` : ''}.`,
+      ? `Übefassung: Tempo 80, alle vier Takte ein Studierzeichen und ${practiceProfile === 'roomy' ? 'luftigeres' : 'probenfreundliches'} Layout${instrument ? ` und die Lage passend für ${INSTRUMENT_PROFILES[instrument].labelDe}` : ''}.`
+      : `Practice version: tempo 80, a rehearsal mark every four bars and a ${practiceProfile === 'roomy' ? 'roomier' : 'rehearsal-friendly'} layout${instrument ? ` with the register for ${INSTRUMENT_PROFILES[instrument].labelEn}` : ''}.`,
     confidence: 'high',
     ambiguities: [],
     plan: german
@@ -1363,6 +1383,13 @@ function isHarmonyEditLike(tokens: string[]) {
   return hasTokenWithStem(tokens, [
     'chord', 'harmony', 'harmon', 'reharmon', 'progression',
     'akkord', 'kadenz',
+  ]);
+}
+
+function hasHarmonyCreationVerb(tokens: string[]) {
+  return hasTokenWithStem(tokens, [
+    'create', 'writ', 'compos', 'insert', 'add', 'generat', 'draft', 'suggest', 'propos', 'build', 'giv', 'put', 'prepar', 'includ', 'harmonis', 'harmoniz', 'reharm', 'find', 'extend', 'design', 'enrich', 'sketch', 'plan',
+    'erstell', 'schreib', 'komponier', 'fug', 'setz', 'notier', 'generier', 'erganz', 'vorschl', 'schlag', 'such', 'gib', 'bau', 'erfind',
   ]);
 }
 
@@ -1815,8 +1842,8 @@ function seededChoice(seed: number, index: number, modulo: number) {
 
 function detectSimpleMelodyCharacter(message: string): SimpleMelodyCharacter {
   const normalized = message.toLowerCase();
-  if (/\b(ruhig|calm|slow|langsam|adagio|dolce|lyrisch|lyrical|zart|tender)\b/.test(normalized)) return 'calm';
-  if (/\b(lebhaft|upbeat|bright|schnell|quick|animato|dance|tanz|frohlich|fröhlich)\b/.test(normalized)) return 'upbeat';
+  if (/\b(ruhige?[rsn]?|calm|slow|langsame?[rsn]?|adagio|dolce|lyrische?[rsn]?|lyrical|zarte?[rsn]?|tender|traurige?[rsn]?|sad)\b/.test(normalized)) return 'calm';
+  if (/\b(lebhafte?[rsn]?|upbeat|bright|schnelle?[rsn]?|quick|animato|dance|tanz|frohliche?[rsn]?|fröhliche?[rsn]?|happy|cheerful)\b/.test(normalized)) return 'upbeat';
   return 'default';
 }
 
@@ -1955,20 +1982,41 @@ function nextMelodyDegree(input: {
   return Math.max(0, Math.min(7, steered));
 }
 
+/** "In G major", "in a-Moll": the key a piece was asked for in, as it sounds. */
+function readRequestedKey(message: string) {
+  const match = message.match(/\b(?:in|en)\s+(?:the key of\s+|der tonart\s+)?((?:do|ré|re|mi|fa|sol|la|si|[a-h])\s*-?\s*(?:♭|♯|#|flat|sharp|bémol|bemol|dièse|sostenido|es|is|s|b)?\s*-?\s*(major|maj|dur|majeur|mayor|minor|min|moll|mineur|menor))\b/iu);
+  const fifths = match ? readKey(match[1]!, /dur|moll/i.test(match[2]!)) : null;
+  return fifths === null ? null : { fifths, minor: /^(?:min|moll|men)/i.test(match![2]!) };
+}
+
+function readRequestedMeter(message: string) {
+  const match = message.match(/\b([2-9]|12)\s*\/\s*([248])\b/);
+  if (match) return { beats: Number(match[1]), beatType: Number(match[2]) };
+  return /\b(?:walzer|waltz|valse|vals)\b/i.test(message) ? { beats: 3, beatType: 4 } : null;
+}
+
 export function buildSimpleMelodyDraftResponse(message: string, documentState: DocumentState, sessionContext?: AiSessionContext): ParsedIntentJson | null {
   if (!shouldCreateSimpleMelody(message) || !documentState.coreDocument) return null;
   const german = isLikelyGerman(message, sessionContext?.appLocale);
   const measureCount = requestedMeasureCount(message);
   const staffIndex = detectMelodyTargetStaff(documentState, message);
-  const keyFifths = getDocumentKeyFifths(documentState);
-  const keyName = keyNameFromFifths(keyFifths, german);
-  const time = currentTimeSignature(documentState);
+  const wanted = readRequestedKey(message);
+  const firstPart = documentState.coreDocument.score.parts[0];
+  const keyFifths = wanted && firstPart ? writtenKey(wanted.fifths, firstPart) : getDocumentKeyFifths(documentState);
+  const keyName = wanted ? keyNameFromFifths(wanted.fifths, german).split(' / ')[wanted.minor ? 1 : 0]! : keyNameFromFifths(keyFifths, german);
+  const written = documentState.coreDocument.score.parts.some((part) => part.staves.some((staff) => staff.measures.some((measure) => measure.voices.some((voice) => voice.events.some((event) => event.kind === 'note')))));
+  // Bars that hold music keep their meter; an empty score takes the one that was asked for.
+  const time = (written ? null : readRequestedMeter(message)) ?? currentTimeSignature(documentState);
   const character = detectSimpleMelodyCharacter(message);
   const seed = hashTextSeed(`${message}|${keyFifths}|${time.beats}/${time.beatType}|${staffIndex}`);
   const commands: ParsedIntentJson['commands'] = [
-    { type: 'setKey', fifths: documentConcertKey(documentState.coreDocument) },
+    { type: 'setKey', fifths: wanted?.fifths ?? documentConcertKey(documentState.coreDocument) },
     { type: 'setTimeSignature', beats: time.beats, beatType: time.beatType, measureNumber: 1 },
   ];
+
+  // A melody longer than the score gets the bars it needs.
+  const lastMeasure = documentMeasureBounds(documentState).end;
+  for (let measure = lastMeasure; measure < measureCount; measure += 1) commands.push({ type: 'insertMeasureAfter', measureNumber: measure });
 
   let currentDegree = seededChoice(seed, 0, 3);
   let seedIndex = 1;
@@ -1989,7 +2037,9 @@ export function buildSimpleMelodyDraftResponse(message: string, documentState: D
       seedIndex += 1;
       const pitch = simpleMelodyPitch({
         keyFifths,
-        degree: measure === measureCount && eventIndex === rhythm.length - 1 ? 0 : currentDegree,
+        // The minor key starts on the sixth degree of its major key.
+        degree: (measure === measureCount && eventIndex === rhythm.length - 1 ? 0 : currentDegree) + (wanted?.minor ? 5 : 0),
+        octaveShift: wanted?.minor ? -1 : 0,
         staffIndex,
       });
       commands.push({
@@ -2011,8 +2061,8 @@ export function buildSimpleMelodyDraftResponse(message: string, documentState: D
   return {
     commands,
     explanation: german
-      ? `Ich bereite eine einfache ${measureCount}-taktige Melodie in ${keyName} und ${time.beats}/${time.beatType} mit ${character === 'calm' ? 'ruhiger' : character === 'upbeat' ? 'lebhaftem' : 'abwechslungsreicher'} Rhythmik für die ${staffIndex === 1 ? 'rechte Hand' : 'linke Hand'} vor.`
-      : `I am preparing a simple ${measureCount}-bar melody in ${keyName} and ${time.beats}/${time.beatType} with ${character === 'calm' ? 'calm' : character === 'upbeat' ? 'upbeat' : 'varied'} rhythm for the ${staffIndex === 1 ? 'right hand' : 'left hand'}.`,
+      ? `Eine ${measureCount}-taktige Melodie in ${keyName} und ${time.beats}/${time.beatType} mit ${character === 'calm' ? 'ruhiger' : character === 'upbeat' ? 'lebhafter' : 'abwechslungsreicher'} Rhythmik für die ${staffIndex === 1 ? 'rechte Hand' : 'linke Hand'}.`
+      : `A ${measureCount}-bar melody in ${keyName} and ${time.beats}/${time.beatType} with ${character === 'calm' ? 'calm' : character === 'upbeat' ? 'upbeat' : 'varied'} rhythm for the ${staffIndex === 1 ? 'right hand' : 'left hand'}.`,
     confidence: 'high',
     ambiguities: [],
     plan: german

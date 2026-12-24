@@ -639,8 +639,8 @@ function resolveVoiceScope(
   document: ScoreDocumentModel,
   scope?: { coreMeasureId?: string | null; corePartId?: string | null } | null,
 ) {
-  const corePartId = scope?.corePartId && document.score.parts.some((part) => part.id === scope.corePartId)
-    ? scope.corePartId
+  const corePartId = scope?.corePartId
+    ? document.score.parts.find((part) => commandTargetsPart(part, scope.corePartId))?.id ?? null
     : null;
   const coreMeasureId = scope?.coreMeasureId && document.score.parts.some((part) => (
     (!corePartId || part.id === corePartId)
@@ -917,7 +917,7 @@ function collectEventsInRange(
   const collected: Array<EventVoiceContext & { eventIndex: number }> = [];
 
   document.score.parts.forEach((part) => {
-    if (corePartId && part.id !== corePartId) return;
+    if (!commandTargetsPart(part, corePartId)) return;
     part.staves.forEach((staff) => {
       if (staff.staffIndex !== start.staffIndex) return;
       staff.measures.forEach((measure) => {
@@ -5755,7 +5755,10 @@ export function executeCoreCommands(
           if (!Number.isFinite(measureNumber) || !chordToken?.trim()) return;
           byMeasure.set(measureNumber, [...(byMeasure.get(measureNumber) ?? []), chordToken.trim()]);
         });
-        byMeasure.forEach((chords, measureNumber) => nextDocument.score.parts.forEach((part) => {
+        // They stand once in the score: where symbols are already, else over the first part.
+        const withSymbols = nextDocument.score.parts.filter((part) => part.staves.some((staff) => staff.measures.some((measure) => measure.directions.some((direction) => direction.kind === 'harmony'))));
+        const hosts = withSymbols.length > 0 ? withSymbols : nextDocument.score.parts.slice(0, 1);
+        byMeasure.forEach((chords, measureNumber) => hosts.forEach((part) => {
           const hostStaff = part.staves.find((staff) => staff.measures.some((entry) => entry.measureNumber === measureNumber));
           part.staves.forEach((staff) => {
             const measure = staff.measures.find((entry) => entry.measureNumber === measureNumber);
