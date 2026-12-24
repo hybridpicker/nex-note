@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { EntrySession } from './support/entry-session';
 
-/* FB11 and FB14 of docs/first-class-editor-ledger.md: marks and texts on the page, by mouse. */
+/* FB11, FB14 and FB15 of docs/first-class-editor-ledger.md: marks and texts on the page, by mouse. */
 
 const note = (step: string, octave: number, duration: number, type: string, options: { alter?: number; voice?: number; staff?: number } = {}) => (
   `<note><pitch><step>${step}</step>${options.alter ? `<alter>${options.alter}</alter>` : ''}<octave>${octave}</octave></pitch><duration>${duration}</duration>`
@@ -173,4 +173,35 @@ test('FB14: a clicked chord symbol is selected and can be deleted, as an emptied
   await page.keyboard.press('Enter');
   await session.settle();
   expect(await marks(session, 'harmony')).toEqual(['s1 m1 Cmin7', 's1 m2 F#m7b5', 's1 m3 Gmin7', 's1 m3 C7']);
+});
+
+test('FB15: a click elsewhere closes the chord field, keeps what was typed and does its own work', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  const symbol = await center(page, '.osmd-chord-symbol', 0);
+  await page.mouse.dblclick(symbol.x, symbol.y);
+  await expect(chordField(page)).toBeFocused();
+  // Unchanged text writes nothing.
+  const head = await session.noteheadCenter(3);
+  await session.click(head.x, head.y);
+  await expect(chordField(page)).toHaveCount(0);
+  expect((await session.state()).selectedNote).toMatchObject({ measureNumber: 2, step: 'F' });
+  expect((await session.state()).historyDepth).toBe(0);
+  // Changed text is written, as with Enter.
+  await page.mouse.dblclick(symbol.x, symbol.y);
+  await chordField(page).fill('A7');
+  await page.getByRole('button', { name: /^Play(?!back)/ }).first().click();
+  await expect(chordField(page)).toHaveCount(0);
+  await expect.poll(() => marks(session, 'harmony')).toContain('s1 m1 A7');
+});
+
+test('FB15: a click elsewhere closes the field of a dynamic; a text that is none changes nothing', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  await session.clickNotehead(0);
+  await session.keys('Alt+Shift+D');
+  await expect(page.getByTestId('inline-entry-popover')).toBeVisible();
+  await page.keyboard.type('nonsense');
+  const head = await session.noteheadCenter(1);
+  await session.click(head.x, head.y);
+  await expect(page.getByTestId('inline-entry-popover')).toHaveCount(0);
+  expect(await marks(session, 'dynamics')).toEqual([]);
 });

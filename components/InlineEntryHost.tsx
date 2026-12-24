@@ -38,7 +38,7 @@ interface InlineEntryHostProps {
   place: (position: EntryPosition, below: boolean) => { left: number; top: number } | null;
   onSetChordSymbol?: (value: string, targetNote?: SelectedNote | null) => void | boolean;
   onApplyInlineEntry?: (commands: ScoreCommand[]) => { ok: boolean; message?: string };
-  onClose: () => void;
+  onClose: (reason?: 'key' | 'outside') => void;
 }
 
 interface OpenEntry {
@@ -212,10 +212,10 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     containerRef.current?.querySelector('[data-testid="inline-entry-popover"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [entry?.step, entry?.kind]);
 
-  const close = useCallback(() => { setEntry(null); onClose(); }, [onClose]);
+  const close = useCallback(() => { setEntry(null); onClose('key'); }, [onClose]);
 
   /** Enter hands a chord symbol to the score with its note; an emptied field takes the symbol away. */
-  const writeChord = (at: OpenEntry, value: string) => {
+  const writeChord = (at: OpenEntry, value: string, keepSelection: boolean) => {
     if (!value) {
       const found = at.value.trim() ? harmonyDirectionAt(coreDocument, at.position) : null;
       if (!found) return;
@@ -223,6 +223,9 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
         type: 'removeDirection', kind: 'harmony', directionId: found.harmony.id, text: found.harmony.value ?? 'harmony',
         corePartId: found.corePartId, measureNumber: at.position.measureNumber,
       }]);
+    } else if (keepSelection && onApplyInlineEntry) {
+      const { corePartId, measureNumber, staffIndex, timestampNum, timestampDen } = at.position;
+      onApplyInlineEntry([{ type: 'setHarmonyAt', value, corePartId, measureNumber, staffIndex, timestampNum, timestampDen }]);
     } else {
       onSetChordSymbol?.(value, toSelectedNote(at.position));
     }
@@ -232,6 +235,18 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     rangeEnd: at.rangeEnd ? toLocator(at.rangeEnd) : null,
     rangeStop: endOfEvent(coreDocument, at.rangeEnd ?? at.position),
   });
+  /** After a press elsewhere (FB15): what was changed and is accepted counts, the selection of the press stays. */
+  const leave = (at: OpenEntry, text: string) => {
+    // The press itself may have opened the field at another place.
+    if (entry === at) { setEntry(null); onClose('outside'); }
+    const value = text.trim();
+    if (value === at.value.trim() && !at.melisma) return;
+    if (at.kind === 'chord') { writeChord(at, value, true); return; }
+    const parsed = at.kind === 'lyrics' ? { ok: true as const, commands: lyricStep(at, value, null).commands } : parse(at, value);
+    if (parsed.ok && parsed.commands.length > 0) onApplyInlineEntry?.(parsed.commands);
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
 
   if (!entry) return null;
   const { kind, position } = entry;
@@ -253,7 +268,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
   const commit = (text: string, advance: InlineEntryAdvance | null): boolean => {
     if (kind === 'chord') {
       const value = text.trim();
-      if (value || entry.value.trim()) writeChord(entry, value);
+      if (value || entry.value.trim()) writeChord(entry, value, false);
       if (advance == null) { close(); return true; }
       if (advance === 'hyphen' || advance === 'melisma' || advance === 'verseDown' || advance === 'verseUp') return true;
       const next = chordNeighbour(coreDocument, position, advance);
@@ -305,6 +320,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
         preview={preview}
         onCommit={commit}
         onCancel={close}
+        onOutside={(text) => () => leaveRef.current(entry, text)}
       />
     </div>
   );

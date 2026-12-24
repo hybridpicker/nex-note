@@ -2,13 +2,16 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { useOutsidePress } from '@/hooks/useOutsidePress';
+
 /*
  * The shared inline-entry popover (K4 to K6 in docs/note-entry-mastery-ledger.md): one text field
  * anchored at the caret or selection for lyrics, chord symbols, dynamics and hairpins, tempo, key and
  * time signature, clef, text, rehearsal marks, octave and pedal lines, repeats and barlines.
  *
  * It opens on a key, takes typed text and shows the parsed result before anything is written.
- * `Enter` commits as one Undo step and closes, `Esc` closes without a trace. Chord symbols and lyrics
+ * `Enter` commits as one Undo step and closes, `Esc` closes without a trace, a press outside commits
+ * what has been changed and is accepted, and closes in any case (FB15). Chord symbols and lyrics
  * advance from position to position without leaving the field: `Space`, `Tab`, `-`, `_` and the arrow
  * keys commit what is typed and move on, as MuseScore does.
  */
@@ -45,12 +48,14 @@ export interface InlineEntryPopoverProps {
   /** Commit the text. `advance` is null for `Enter`. Returns false when the text was not accepted. */
   onCommit: (text: string, advance: InlineEntryAdvance | null) => boolean;
   onCancel: () => void;
+  /** The pointer went down outside of the field, which still reads `value`; answers what to do after the press. */
+  onOutside: (value: string) => () => void;
 }
 
 const VALUE_KEYS: Record<string, string> = { '1': '64', '2': '32', '3': '16', '4': '8', '5': '4', '6': '2', '7': '1' };
 
 export default function InlineEntryPopover(props: InlineEntryPopoverProps) {
-  const { flow, kind, label, ariaLabel, hint, placeholder, left, top, positionKey, initialValue, positionLabel, preview, onCommit, onCancel } = props;
+  const { flow, kind, label, ariaLabel, hint, placeholder, left, top, positionKey, initialValue, positionLabel, preview, onCommit, onCancel, onOutside } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(initialValue);
   const [rejected, setRejected] = useState<string | null>(null);
@@ -125,11 +130,14 @@ export default function InlineEntryPopover(props: InlineEntryPopoverProps) {
     if (event.key === 'ArrowUp') return advance('verseUp');
   };
 
+  const popoverRef = useOutsidePress<HTMLDivElement>(() => onOutside(inputRef.current?.value ?? value));
+
   const status = rejected ?? (parsed ? parsed.text : hint);
   const statusTone = rejected || (parsed && !parsed.ok) ? 'text-rose-700' : parsed ? 'text-emerald-700' : 'text-slate-500';
 
   return (
     <div
+      ref={popoverRef}
       className="pointer-events-auto absolute z-30 flex flex-col gap-1 rounded-lg border border-nex-accent bg-white p-1.5 shadow-xl"
       data-testid="inline-entry-popover"
       data-entry-kind={kind}

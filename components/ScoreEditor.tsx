@@ -15060,10 +15060,10 @@ export default function ScoreEditor({
     };
   }, [openInlineEntry]);
 
-  const closeInlineEntry = useCallback(() => {
+  const closeInlineEntry = useCallback((reason: 'key' | 'outside' = 'key') => {
     setInlineEntryRequest(null);
-    // The next key is a note or a shortcut again.
-    viewportRef.current?.focus();
+    // The next key is a note or a shortcut again, unless the press that closed the field went elsewhere.
+    if (reason === 'key') viewportRef.current?.focus();
   }, []);
 
   // The selected mark keeps its colour over a redraw, and loses it with the selection.
