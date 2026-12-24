@@ -60,7 +60,7 @@ test('DS4: the layout mode shows the pages with their setup, and writing brings 
   await expect(view).toHaveValue(before);
 });
 
-test('the playback mode shows the mixer, and both mixers are one', async ({ page }, testInfo) => {
+test('the playback mode shows the mixer, and the toolbar opens and closes it', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1586, height: 992 });
   await EntrySession.boot(page, testInfo, { xml: TUNE });
   await page.getByTestId('workspace-modes').getByRole('button', { name: 'Playback' }).click();
@@ -68,5 +68,10 @@ test('the playback mode shows the mixer, and both mixers are one', async ({ page
   const mute = page.getByTestId('playback-panel').getByTitle('Mute');
   await mute.click();
   await expect(mute).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('playback-mixer').locator('button[title="Mute"]')).toHaveAttribute('aria-pressed', 'true');
+  // The mixer closes and opens from the toolbar, and keeps what was set.
+  const button = page.locator('[data-panel-button="mixer"]');
+  await button.click();
+  await expect(page.getByTestId('playback-panel')).toHaveCount(0);
+  await button.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
 });

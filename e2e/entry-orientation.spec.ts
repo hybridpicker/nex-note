@@ -99,7 +99,7 @@ test('O2: the note-input bar shows what is armed and follows every change', asyn
   await page.getByTestId('note-input-bar').locator('[data-armed-set="value:quarter"]').click();
   expect((await session.armed()).fields.value).toBe('quarter');
   expect((await session.state()).selectedDuration).toBe('4');
-  await page.getByTestId('note-input-bar').locator('[data-armed-set="voice:1"]').click();
+  await page.getByTestId('note-input-bar').locator('[data-armed-set="voice"]').selectOption('1');
   expect((await session.state()).selectedVoice).toBe(1);
 
   await session.keys('Escape');

@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
 import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 
@@ -17,7 +18,7 @@ import { afterNextPaint, inputMetricsEnabled, recordInputMetric, markInputStart,
 import { clearPendingEntries, getPendingEntries, getServerPendingEntries, pendingEntriesFor, settlePendingEntries, subscribePendingEntries } from '@/src/score-input/pending-entry';
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import { VOICE_COLOURS } from '@/components/NoteInputBar';
+import { VOICE_COLOURS } from '@/components/QuickNoteTools';
 import InlineEntryHost, { type InlineEntryFlowKind, type InlineEntryRequest } from '@/components/InlineEntryHost';
 import type { EntryPosition } from '@/src/score-input/inline-entry-navigation';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -167,6 +168,8 @@ function mouseEntryBottomStaffStep(lineCount: number) {
 interface Props {
   /** Given the element of the status bar that shows bar, beat and voice. */
   statusSlotRef?: (element: HTMLElement | null) => void;
+  /** Where the status bar goes, for a bar over the whole window. Without it, below the score. */
+  bottomBarSlot?: HTMLElement | null;
   xml: string;
   coreDocument: ScoreDocumentModel | null;
   diagnostics?: DocumentDiagnostic[];
@@ -11878,6 +11881,7 @@ function* buildOsmdRenderAttempts(projectedXml: string, sourceXml: string) {
 
 export default function ScoreEditor({
   statusSlotRef,
+  bottomBarSlot,
   xml,
   coreDocument,
   diagnostics = [],
@@ -17166,6 +17170,111 @@ export default function ScoreEditor({
     ? (viewportBox.scrollTop / viewportBox.scrollHeight) * navigatorHeight
     : 0;
 
+  // The page in the middle of the window.
+  const currentPage = (() => {
+    const middle = viewportBox.scrollTop + viewportBox.height / 2;
+    let page = 1;
+    measureLayoutOverlays.forEach((overlay) => { if (visibleMeasureRectForStaff(overlay, staffDetailsByMeasureRef.current, coreDocument).y <= middle) page = Math.max(page, (overlay.pageIndex ?? 0) + 1); });
+    return page;
+  })();
+  const bottomBar = (
+      <div className="nex-bottom-bar border-t border-nex-border bg-white px-4 py-2">
+        <div className="flex min-w-0 items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-600">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className={`nex-bar-button ${navigatorVisible ? 'nex-brand-active' : ''}`}
+              onClick={() => setNavigatorVisible((current) => !current)}
+              aria-pressed={navigatorVisible}
+              title={text('statusBar.navigator')}
+            >
+              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg>
+              {text('statusBar.navigator')}
+            </button>
+            <button
+              type="button"
+              className={`nex-bar-button ${findVisible ? 'nex-brand-active' : ''}`}
+              onClick={() => setFindVisible((current) => !current)}
+              aria-pressed={findVisible}
+              title={`${text('statusBar.find')} (${formatShortcutHint('Cmd/Ctrl+F')})`}
+            >
+              {text('statusBar.find')}
+            </button>
+            {statusSlotRef && <div ref={statusSlotRef} className="nex-status-slot min-w-0" />}
+          </div>
+
+          {viewMode === 'page' && pageCount > 0 && (
+            <span data-testid="page-position" className="shrink-0 tabular-nums">{text('statusBar.page', { page: Math.min(currentPage, pageCount), pages: pageCount })}</span>
+          )}
+
+          <div className="flex min-w-0 items-center gap-2">
+            {partChoices && partChoices.length > 2 && (
+              <select
+                aria-label={partChoiceLabel}
+                title={partChoiceLabel}
+                className="nex-select nex-view-select min-w-0"
+                value={coreDocument?.viewOfPart ?? ''}
+                onChange={(event) => onPartChoice?.(event.target.value)}
+              >
+                {partChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
+              </select>
+            )}
+            {concertPitch && (
+              <button
+                type="button"
+                aria-pressed={concertPitch.on}
+                title={concertPitch.title}
+                onClick={concertPitch.onToggle}
+                data-testid="concert-pitch-toggle"
+                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? 'nex-brand-active' : ''}`}
+              >
+                {concertPitch.label}
+              </button>
+            )}
+            <span className="sr-only">{text('statusBar.view')}</span>
+            <select
+              aria-label={text('statusBar.viewMode')}
+              className="nex-select nex-view-select min-w-0"
+              value={viewMode}
+              onChange={(event) => setViewMode(event.target.value as ScoreViewMode)}
+            >
+              {Object.entries(VIEW_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{text(label)}</option>
+              ))}
+            </select>
+          <div className="nex-zoom-group shrink-0" role="group" aria-label="Zoom">
+            <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomOut')} title={text('statusBar.zoomOut')} onClick={() => adjustZoom(-ZOOM_STEP)}>{'\u2212'}</button>
+            <button type="button" className="nex-zoom-segment nex-zoom-reset" aria-label={text('statusBar.zoomReset')} title={text('statusBar.zoomReset')} onClick={() => setZoom(100)}>{'\u21BA'}</button>
+            <span className="nex-zoom-value">
+              <input
+                type="number"
+                min={MIN_ZOOM}
+                max={MAX_ZOOM}
+                value={zoomPercent}
+                onChange={(event) => setZoom(Number.parseInt(event.target.value || '100', 10))}
+                className="nex-zoom-input"
+                aria-label="Zoom percent"
+              />
+              <span aria-hidden className="nex-zoom-unit">%</span>
+            </span>
+            <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomIn')} title={text('statusBar.zoomIn')} onClick={() => adjustZoom(ZOOM_STEP)}>+</button>
+            <select
+              aria-label="Zoom preset"
+              title="Zoom preset"
+              className="nex-select nex-zoom-preset"
+              value={String(zoomPercent)}
+              onChange={(event) => setZoom(Number.parseInt(event.target.value, 10))}
+            >
+              {ZOOM_PRESETS.map((preset) => (
+                <option key={preset} value={preset}>{preset}%</option>
+              ))}
+            </select>
+          </div>
+          </div>
+        </div>
+      </div>
+  );
+
   return (
     <div className={`relative flex h-full min-h-0 flex-col ${!visualDebugEnabled && ((noteInputMode && ghostNoteTarget) || dragPreviewTarget) ? 'cursor-none' : 'cursor-default'}`}>
       <div className="relative min-h-0 flex-1">
@@ -17803,97 +17912,7 @@ export default function ScoreEditor({
         </div>
       </div>
 
-      <div className="nex-bottom-bar border-t border-nex-border bg-white px-3 py-2">
-        <div className="flex min-w-0 items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-600">
-          <div className="flex min-w-0 items-center gap-2">
-            {statusSlotRef && <div ref={statusSlotRef} className="nex-status-slot min-w-0" />}
-            <button
-              type="button"
-              className={`nex-bar-button ${navigatorVisible ? 'nex-brand-active' : ''}`}
-              onClick={() => setNavigatorVisible((current) => !current)}
-              aria-pressed={navigatorVisible}
-              title={text('statusBar.navigator')}
-            >
-              {text('statusBar.navigator')}
-            </button>
-            <button
-              type="button"
-              className={`nex-bar-button ${findVisible ? 'nex-brand-active' : ''}`}
-              onClick={() => setFindVisible((current) => !current)}
-              aria-pressed={findVisible}
-              title={`${text('statusBar.find')} (${formatShortcutHint('Cmd/Ctrl+F')})`}
-            >
-              {text('statusBar.find')}
-            </button>
-          </div>
-
-          <div className="nex-zoom-group shrink-0" role="group" aria-label="Zoom">
-            <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomOut')} title={text('statusBar.zoomOut')} onClick={() => adjustZoom(-ZOOM_STEP)}>{'\u2212'}</button>
-            <button type="button" className="nex-zoom-segment nex-zoom-reset" aria-label={text('statusBar.zoomReset')} title={text('statusBar.zoomReset')} onClick={() => setZoom(100)}>{'\u21BA'}</button>
-            <span className="nex-zoom-value">
-              <input
-                type="number"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
-                value={zoomPercent}
-                onChange={(event) => setZoom(Number.parseInt(event.target.value || '100', 10))}
-                className="nex-zoom-input"
-                aria-label="Zoom percent"
-              />
-              <span aria-hidden className="nex-zoom-unit">%</span>
-            </span>
-            <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomIn')} title={text('statusBar.zoomIn')} onClick={() => adjustZoom(ZOOM_STEP)}>+</button>
-            <select
-              aria-label="Zoom preset"
-              title="Zoom preset"
-              className="nex-select nex-zoom-preset"
-              value={String(zoomPercent)}
-              onChange={(event) => setZoom(Number.parseInt(event.target.value, 10))}
-            >
-              {ZOOM_PRESETS.map((preset) => (
-                <option key={preset} value={preset}>{preset}%</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex min-w-0 items-center gap-2">
-            {partChoices && partChoices.length > 2 && (
-              <select
-                aria-label={partChoiceLabel}
-                title={partChoiceLabel}
-                className="nex-select nex-view-select min-w-0"
-                value={coreDocument?.viewOfPart ?? ''}
-                onChange={(event) => onPartChoice?.(event.target.value)}
-              >
-                {partChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
-              </select>
-            )}
-            {concertPitch && (
-              <button
-                type="button"
-                aria-pressed={concertPitch.on}
-                title={concertPitch.title}
-                onClick={concertPitch.onToggle}
-                data-testid="concert-pitch-toggle"
-                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? 'nex-brand-active' : ''}`}
-              >
-                {concertPitch.label}
-              </button>
-            )}
-            <span className="nex-view-label font-medium text-slate-600">{text('statusBar.view')}</span>
-            <select
-              aria-label={text('statusBar.viewMode')}
-              className="nex-select nex-view-select min-w-0"
-              value={viewMode}
-              onChange={(event) => setViewMode(event.target.value as ScoreViewMode)}
-            >
-              {Object.entries(VIEW_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>{text(label)}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
+      {bottomBarSlot ? createPortal(bottomBar, bottomBarSlot) : bottomBar}
     </div>
   );
 }

@@ -505,7 +505,7 @@ test.describe('Pencil focus layout', () => {
     await expect(page.getByTestId('score-viewport')).toHaveAttribute('data-note-input-gesture-policy', 'navigation');
     await page.locator('[data-testid="score-canvas"] .vf-notehead').last().tap();
     expect(await currentXml(page)).toBe(after);
-    await page.getByRole('button', { name: /^Measures barlines$/i }).tap();
+    await page.locator('[data-palette-section="barlines"]').tap();
     await page.getByRole('button', { name: 'Double barline', exact: true }).tap();
     await expect.poll(() => currentXml(page)).not.toBe(after);
     await page.locator('button[title^="Undo ("]:visible').first().click();

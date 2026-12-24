@@ -19,6 +19,7 @@ type VexFlowNamespace = {
     };
     Stave: new (x: number, y: number, width: number) => {
       setContext: (context: unknown) => { draw: () => unknown };
+      addClef: (clef: string) => unknown;
     };
     StaveNote: new (options: {
       keys: string[];
@@ -81,6 +82,8 @@ export interface EngravedNoteGlyphProps {
   className?: string;
   color?: string;
   dotted?: boolean;
+  /** The rest of this value instead of the note. */
+  rest?: boolean;
   stemDirection?: GhostStemDirection;
   accidentalAlter?: number;
   noteheadCenterX?: number;
@@ -98,6 +101,7 @@ export function EngravedNoteGlyph({
   className = 'h-6 w-6',
   color = 'currentColor',
   dotted = false,
+  rest = false,
   stemDirection = 'up',
   accidentalAlter = 0,
   noteheadCenterX,
@@ -139,7 +143,7 @@ export function EngravedNoteGlyph({
       const beats = vexDuration === '1/2' ? 2 : 1;
       const note = new VF.StaveNote({
         keys: ['b/4'],
-        duration: vexDuration,
+        duration: rest ? `${vexDuration}r` : vexDuration,
         stem_direction: stemDirection === 'down' ? VF.Stem.DOWN : VF.Stem.UP,
       });
       const accidental = VEXFLOW_ACCIDENTAL[accidentalAlter];
@@ -195,6 +199,7 @@ export function EngravedNoteGlyph({
     noteheadCenterX,
     noteheadCenterY,
     overlayMode,
+    rest,
     stemDirection,
   ]);
 
@@ -218,4 +223,36 @@ export function EngravedNoteGlyph({
       <span ref={hostRef} className="absolute inset-0 block overflow-visible" />
     </span>
   );
+}
+
+/** A clef as it is engraved in the score. */
+export function EngravedClefGlyph({ clef, className = 'h-8 w-7' }: { clef: 'treble' | 'bass' | 'alto'; className?: string }) {
+  const hostRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadVexFlow().then((Vex) => {
+      const host = hostRef.current;
+      if (cancelled || !host) return;
+      host.innerHTML = '';
+      const renderer = new Vex.Flow.Renderer(host, Vex.Flow.Renderer.Backends.SVG);
+      renderer.resize(120, 120);
+      const stave = new Vex.Flow.Stave(0, 0, 100);
+      stave.addClef(clef);
+      stave.setContext(renderer.getContext()).draw();
+      const svg = host.querySelector('svg');
+      if (!svg) return;
+      // The staff lines are flat; the clef is the only tall outline.
+      const sign = Array.from(svg.querySelectorAll('path')).sort((left, right) => right.getBBox().height - left.getBBox().height)[0];
+      if (!sign) return;
+      const box = sign.getBBox();
+      svg.replaceChildren(sign);
+      colorizeEngraving(svg);
+      svg.setAttribute('viewBox', `${box.x - 1} ${box.y - 1} ${box.width + 2} ${box.height + 2}`);
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', '100%');
+      svg.setAttribute('aria-hidden', 'true');
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [clef]);
+  return <span ref={hostRef} aria-hidden className={`inline-block ${className}`} data-engraving-source="vexflow" />;
 }

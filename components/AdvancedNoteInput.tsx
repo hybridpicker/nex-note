@@ -1,6 +1,8 @@
 'use client';
 import { useI18n } from '@/lib/i18n';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { PanelHeader, PanelSection } from '@/components/PanelSection';
+import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import type { useMidiRecording } from '@/hooks/useMidiRecording';
 import type { SelectedNote } from '@/hooks/useNoteEditor';
 import type { ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
@@ -8,6 +10,11 @@ import type { NoteLocatorLike, ScoreCommand } from '@/src/shared/schemas/score-c
 import { prepareDocumentCommands, type PreparedDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 
 interface Props {
+  /** `rhythm` for the selected note, `record` for playing notes in. */
+  view: 'rhythm' | 'record';
+  onClose: () => void;
+  /** The microphone controls, which live in the toolbar component. */
+  microphone?: ReactNode;
   xml: string;
   document: ScoreDocumentModel;
   selected: SelectedNote | null;
@@ -16,7 +23,7 @@ interface Props {
   recording: ReturnType<typeof useMidiRecording>;
   midi: { enabled: boolean; status: string; toggle: () => void; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
 }
-export function AdvancedNoteInput({ xml, document, selected, selection, apply, midi, recording }: Props) {
+export function AdvancedNoteInput({ view, onClose, microphone, xml, document, selected, selection, apply, midi, recording }: Props) {
   const { t: text } = useI18n();
   const valueName = (value: '1' | '2' | '4' | '8' | '16' | '32' | '64') => text(`note.duration.${value}`).replace(/\s*\([^)]*\)\s*$/, '');
   const [actual, setActual] = useState(3);
@@ -29,7 +36,12 @@ export function AdvancedNoteInput({ xml, document, selected, selection, apply, m
   const [scope, setScope] = useState<'voice' | 'instrument' | 'score'>('voice');
   const [stopBar, setStopBar] = useState<number | null>(null);
   const [durationType, setDurationType] = useState('quarter');
+  const [ownRatio, setOwnRatio] = useState(false);
   const [message, setMessage] = useState('');
+  const [open, setOpen] = useState<Record<string, boolean>>({ tuplets: true, duration: true, keyboard: true, take: true, mic: true });
+  const section = (id: string, title: string, children: ReactNode) => (
+    <PanelSection id={`note-panel-${id}`} title={title} open={Boolean(open[id])} onToggle={() => setOpen((state) => ({ ...state, [id]: !state[id] }))}>{children}</PanelSection>
+  );
   const [activeGrace, setActiveGrace] = useState<string | null>(null);
   const part = document.score.parts.find(p => p.id === selected?.corePartId) ?? document.score.parts[0];
   const staff = part?.staves.find(s => s.staffIndex === selected?.staffIndex);
@@ -57,56 +69,108 @@ export function AdvancedNoteInput({ xml, document, selected, selection, apply, m
     const last = convertRange ? ordered.at(-1)! : selected;
     run([{ type: 'addTuplet', ...locator(), coreEntityId: first.coreEntityId, startTimestampNum: first.timestampNum, startTimestampDen: first.timestampDen, stopTimestampNum: last.timestampNum, stopTimestampDen: last.timestampDen, actualNotes: actual, normalNotes: normal, convertRange, bracket: true, showNumber: 'both' }]);
   };
-  const control = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800';
-  return <details className="nex-advanced-input border-b border-nex-border bg-white px-3 py-1.5 text-xs" data-testid="advanced-note-input">
-    <summary className="nex-advanced-input-summary"><svg className="nex-advanced-input-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden><path d="M4 2.5 7.5 6 4 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>{text('noteInput.advanced')}</summary>
-    <div className="flex flex-wrap items-start gap-5 py-3">
-      <fieldset disabled={!selected} className="space-y-2 disabled:opacity-50">
-        <legend className="font-semibold">{text('adv.rhythm')}</legend>
-        <label>{text('adv.scope')} <select className={control} aria-label={text('adv.rhythmScope')} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="voice">{text('adv.scopeVoice')}</option><option value="instrument">{text('adv.scopeInstrument')}</option><option value="score">{text('adv.scopeScore')}</option></select></label>{' '}
-        <label>{text('adv.stopAfter')} <input className={`${control} w-16`} aria-label={text('adv.stopBar')} type="number" min={selected?.measureNumber ?? 1} value={endMeasure} onChange={e => setStopBar(Number(e.target.value))}/></label>
-        <div><select className={control} aria-label={text('adv.rhythmDuration')} value={durationType} onChange={e => setDurationType(e.target.value)}>{([['whole','1'],['half','2'],['quarter','4'],['eighth','8'],['16th','16'],['32nd','32'],['64th','64']] as const).map(([type, value]) => <option key={type} value={type}>{valueName(value)}</option>)}</select>{' '}
-          {(['insert','delete','resize'] as const).map(operation => <button className={control} key={operation} onClick={() => run([{ type: 'editRhythm', ...locator(), operation, scope, endMeasureNumber: endMeasure, durationType }])}>{operation === 'insert' ? text('adv.insertTime') : operation === 'delete' ? text('adv.deleteTime') : text('adv.resize')}</button>)}
-        </div><p>{text('adv.shiftEnds', { bar: endMeasure })}</p>
-      </fieldset>
-      <fieldset disabled={!selected} className="space-y-2">
-        <legend className="font-semibold">{text('adv.tuplets')}</legend>
-        <label>{text('adv.actual')} <input aria-label={text('adv.tupletActual')} className={`${control} w-14`} type="number" min="2" max="32" value={actual} onChange={e => setActual(Number(e.target.value))}/></label>{' : '}
-        <label>{text('adv.normal')} <input aria-label={text('adv.tupletNormal')} className={`${control} w-14`} type="number" min="1" max="32" value={normal} onChange={e => setNormal(Number(e.target.value))}/></label>
-        <div><button className={control} onClick={() => addTuplet(false)}>{text('adv.divide')}</button>{' '}<button className={control} onClick={() => addTuplet(true)}>{text('adv.convert')}</button></div>
-        {selected?.coreEntityId && document.tuplets.some(t => t.eventIds.includes(selected.coreEntityId!)) && <div>
-          <select aria-label={text('adv.unitPitch')} className={control} value={unitPitch} onChange={e => setUnitPitch(e.target.value)}>{'CDEFGAB'.split('').map(n => <option key={n}>{n}</option>)}</select>
-          <input aria-label={text('adv.unitOctave')} className={`${control} w-14`} type="number" min="0" max="8" value={unitOctave} onChange={e => setUnitOctave(Number(e.target.value))}/>
-          <select aria-label={text('adv.unitAccidental')} className={control} value={unitAlter} onChange={e => setUnitAlter(Number(e.target.value))}>{([[-1,'noteInputBar.flat'],[0,'noteInputBar.natural'],[1,'noteInputBar.sharp']] as const).map(([n,label]) => <option key={n} value={n}>{text(label)}</option>)}</select>
-          {(['pitch','chord','rest'] as const).map(action => <button key={action} className={control} onClick={() => run([{ type: 'editTupletUnit', ...locator(), action, step: unitPitch, alter: unitAlter, octave: unitOctave }])}>{action === 'pitch' ? text('adv.setUnit') : action === 'chord' ? text('adv.chordUnit') : text('adv.restUnit')}</button>)}
-        </div>}
-      </fieldset>
-      <fieldset disabled={!selected} className="space-y-2">
-        <legend className="font-semibold">{text('adv.notation')}</legend>
-        <label>{text('adv.beatGroups')} <input aria-label={text('adv.beatGroups')} className={`${control} w-20`} value={groups} onChange={e => setGroups(e.target.value)}/></label>{' / '}
-        <select aria-label={text('adv.beatUnit')} className={control} value={beatType} onChange={e => setBeatType(Number(e.target.value))}>{[2,4,8,16].map(n => <option key={n}>{n}</option>)}</select>{' '}
-        <button className={control} onClick={() => { const beatGroups = groups.split('+').map(Number); run([{ type: 'setTimeSignature', measureNumber: selected!.measureNumber, beats: beatGroups.reduce((a,b) => a+b, 0), beatType, beatGroups }]); }}>{text('adv.applyMeter')}</button>
-        <div><button className={control} onClick={() => run([{ type: 'setRhythmSpelling', ...locator(), literal: true }])}>{text('adv.keepWritten')}</button>{' '}<button className={control} onClick={() => run([{ type: 'setRhythmSpelling', ...locator(), literal: false }])}>{text('adv.automatic')}</button></div>
-        <label>{text('adv.cautionaries')} <select aria-label={text('adv.cautionaries')} className={control} value={document.accidentalPolicy ?? 'none'} onChange={e => run([{ type: 'setAccidentalPolicy', policy: e.target.value as 'none' | 'barline' | 'always' }])}><option value="none">{text('adv.off')}</option><option value="barline">{text('adv.previousBar')}</option><option value="always">{text('adv.everyPitch')}</option></select></label>
-      </fieldset>
-      <fieldset disabled={!selected} className="space-y-2">
-        <legend className="font-semibold">{text('adv.grace')}</legend>
-        <button className={control} onClick={() => run([{ type: 'addGraceNote', ...locator(), slash: true }])}>{text('adv.addGrace')}</button>{' '}
-        <select aria-label={text('adv.graceNote')} className={control} value={activeGrace ?? ''} onChange={e => setActiveGrace(e.target.value)}><option value="">{text('adv.selectGrace')}</option>{graceNotes.map((e,i) => <option key={e.id} value={e.id}>{i+1}: {e.kind === 'note' ? `${e.pitch.step}${e.pitch.alter ? `(${e.pitch.alter})` : ''}${e.pitch.octave}` : 'rest'}</option>)}</select>
-        {grace?.kind === 'note' && <div><select aria-label={text('adv.gracePitch')} className={control} value={grace.pitch.step} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, step: e.target.value }])}>{'CDEFGAB'.split('').map(n => <option key={n}>{n}</option>)}</select><input aria-label={text('adv.graceOctave')} className={`${control} w-14`} type="number" min="0" max="8" value={grace.pitch.octave} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, octave: Number(e.target.value) }])}/>{(['earlier', 'later'] as const).map(direction => <button className={control} key={direction} onClick={() => run([{ type: 'moveGraceNote', ...locator(grace), direction }])}>{text(`adv.${direction}`)}</button>)}<button className={control} onClick={() => run([{ type: 'removeGraceNote', ...locator(grace) }])}>{text('adv.deleteGrace')}</button></div>}
-      </fieldset>
-      <div><button className={control} onClick={midi.toggle}>{midi.enabled ? text('adv.midiOff') : text('adv.midiOn')}</button><p>MIDI: {midi.status}</p></div>
-      <fieldset disabled={!midi.enabled} className="space-y-2">
-        <legend className="font-semibold">{text('adv.realTime')}</legend>
-        <label>{text('adv.tempo')} <input aria-label={text('adv.recTempo')} className={`${control} w-16`} type="number" min="20" max="300" value={recording.bpm} onChange={e => recording.setBpm(Number(e.target.value))}/></label>{' '}
-        <label>{text('adv.countIn')} <input aria-label={text('adv.recCountIn')} className={`${control} w-14`} type="number" min="0" max="16" value={recording.countIn} onChange={e => recording.setCountIn(Number(e.target.value))}/></label>{' '}
-        <label>{text('adv.quantize')} <select aria-label={text('adv.recQuantize')} className={control} value={recording.grid} onChange={e => recording.setGrid(Number(e.target.value))}>{([[1,'4'],[2,'8'],[4,'16'],[8,'32']] as const).map(([n, value]) => <option key={n} value={n}>{valueName(value)}</option>)}</select></label>
-        <div>{recording.phase === 'recording' || recording.phase === 'count-in' ? <><button className={control} onClick={recording.stop}>{text('adv.stopTake')}</button><button className={control} onClick={recording.cancel}>{text('adv.cancelTake')}</button></> : <button className={control} onClick={() => { void recording.start(); }}>{text('adv.record')}</button>}{' '}
-          <button className={control} disabled={!recording.noteCount} onClick={() => { const command = recording.buildCommand(); if (!command || command.type !== 'replaceMidiPassage') return; const proposal = prepareDocumentCommands({ xml, coreDocument: document }, [command]); const rejection = proposal.result.diagnostics.find(d => d.code.endsWith('_rejected')); if (rejection) { setMessage(rejection.message); return; } if (apply([command], proposal)) recording.applied(proposal.result.coreDocument, command.lengthTicks / command.ticksPerQuarter); else setMessage(text('adv.takeRefused')); }}>{text('adv.applyTake')}</button>
-        </div><p role="status">{recording.phase} · Beat {recording.beat} · {recording.noteCount} captured notes</p><p>{recording.message}</p><p>{text('adv.gates')}</p>
-      </fieldset>
-      {midi.enabled && <label>{text('adv.midiInput')} <select aria-label={text('adv.midiDevice')} className={control} value={midi.selectedDeviceId} onChange={e => midi.selectDevice(e.target.value)}><option value="">{text('adv.selectDevice')}</option>{!midi.devices.some(d => d.id === midi.selectedDeviceId) && midi.selectedDeviceId && <option value={midi.selectedDeviceId}>{text('adv.disconnected')}</option>}{midi.devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select><p>{text('adv.release')}</p></label>}
-    </div>
-    {message && <p role="status" className="pb-2">{message}</p>}
-  </details>;
+  const field = 'nex-panel-field';
+  const button = 'nex-panel-button';
+  const row = 'flex items-center justify-between gap-3 text-sm text-nex-ink';
+  const preset = actual === 3 && normal === 2 ? 'triplet' : actual === 5 && normal === 4 ? 'quintuplet' : 'custom';
+  const inTuplet = Boolean(selected?.coreEntityId && document.tuplets.some(t => t.eventIds.includes(selected.coreEntityId!)));
+  const applyTake = () => {
+    const command = recording.buildCommand();
+    if (!command || command.type !== 'replaceMidiPassage') return;
+    const proposal = prepareDocumentCommands({ xml, coreDocument: document }, [command]);
+    const rejection = proposal.result.diagnostics.find(d => d.code.endsWith('_rejected'));
+    if (rejection) { setMessage(rejection.message); return; }
+    if (apply([command], proposal)) recording.applied(proposal.result.coreDocument, command.lengthTicks / command.ticksPerQuarter);
+    else setMessage(text('adv.takeRefused'));
+  };
+
+  const rhythm = <>
+    {!selected && <p className="border-b border-nex-border py-4 text-sm text-slate-600">{text('adv.selectFirst')}</p>}
+    {section('tuplets', text('adv.tuplets'), <fieldset disabled={!selected} className="space-y-4 disabled:opacity-50">
+      <div role="group" aria-label={text('adv.tuplets')} className="grid grid-cols-3 overflow-hidden rounded-lg border border-nex-border">
+        {([['triplet', 3, 2], ['quintuplet', 5, 4], ['custom', 0, 0]] as const).map(([id, notes, instead]) => {
+          const on = id === 'custom' ? ownRatio || preset === 'custom' : !ownRatio && preset === id;
+          return <button key={id} type="button" aria-pressed={on} className={`h-9 border-l border-nex-border text-sm first:border-l-0 ${on ? 'bg-nex-accent-muted font-medium text-nex-accent' : 'bg-white text-nex-ink hover:bg-nex-surface'}`}
+            onClick={() => { setOwnRatio(id === 'custom'); if (notes) { setActual(notes); setNormal(instead); } }}>{text(`adv.${id}`)}</button>;
+        })}
+      </div>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <input aria-label={text('adv.tupletActual')} className={`${field} w-24`} type="number" min="2" max="32" value={actual} onChange={e => setActual(Number(e.target.value))}/>
+        <span>{text('adv.instead')}</span>
+        <input aria-label={text('adv.tupletNormal')} className={`${field} w-24`} type="number" min="1" max="32" value={normal} onChange={e => setNormal(Number(e.target.value))}/>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="nex-panel-primary" onClick={() => addTuplet(false)}>{text('adv.divide')}</button>
+        <button type="button" className={button} onClick={() => addTuplet(true)}>{text('adv.convert')}</button>
+      </div>
+      {inTuplet && <div className="space-y-2">
+        <div className="flex gap-2">
+          <select aria-label={text('adv.unitPitch')} className={field} value={unitPitch} onChange={e => setUnitPitch(e.target.value)}>{'CDEFGAB'.split('').map(n => <option key={n}>{n}</option>)}</select>
+          <select aria-label={text('adv.unitAccidental')} className={field} value={unitAlter} onChange={e => setUnitAlter(Number(e.target.value))}>{([[-1,'noteInputBar.flat'],[0,'noteInputBar.natural'],[1,'noteInputBar.sharp']] as const).map(([n,label]) => <option key={n} value={n}>{text(label)}</option>)}</select>
+          <input aria-label={text('adv.unitOctave')} className={`${field} w-16`} type="number" min="0" max="8" value={unitOctave} onChange={e => setUnitOctave(Number(e.target.value))}/>
+        </div>
+        <div className="flex flex-wrap gap-2">{(['pitch','chord','rest'] as const).map(action => <button type="button" key={action} className={button} onClick={() => run([{ type: 'editTupletUnit', ...locator(), action, step: unitPitch, alter: unitAlter, octave: unitOctave }])}>{action === 'pitch' ? text('adv.setUnit') : action === 'chord' ? text('adv.chordUnit') : text('adv.restUnit')}</button>)}</div>
+      </div>}
+    </fieldset>)}
+    {section('duration', text('adv.rhythm'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
+      <label className={row}>{text('adv.scope')}<select className={`${field} w-44`} aria-label={text('adv.rhythmScope')} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="voice">{text('adv.scopeVoice')}</option><option value="instrument">{text('adv.scopeInstrument')}</option><option value="score">{text('adv.scopeScore')}</option></select></label>
+      <label className={row}>{text('adv.stopAfter')}<input className={`${field} w-44`} aria-label={text('adv.stopBar')} type="number" min={selected?.measureNumber ?? 1} value={endMeasure} onChange={e => setStopBar(Number(e.target.value))}/></label>
+      <label className={row}>{text('adv.value')}<select className={`${field} w-44`} aria-label={text('adv.rhythmDuration')} value={durationType} onChange={e => setDurationType(e.target.value)}>{([['whole','1'],['half','2'],['quarter','4'],['eighth','8'],['16th','16'],['32nd','32'],['64th','64']] as const).map(([type, value]) => <option key={type} value={type}>{valueName(value)}</option>)}</select></label>
+      {(['resize','insert','delete'] as const).map(operation => <button type="button" className={`${button} w-full`} key={operation} onClick={() => run([{ type: 'editRhythm', ...locator(), operation, scope, endMeasureNumber: endMeasure, durationType }])}>{operation === 'insert' ? text('adv.insertTime') : operation === 'delete' ? text('adv.deleteTime') : text('adv.resize')}</button>)}
+      <p className="text-xs leading-5 text-slate-600">{text('adv.shiftEnds', { bar: endMeasure })}</p>
+    </fieldset>)}
+    {section('groups', text('adv.notation'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
+      <div className={row}><span>{text('adv.beatGroups')}</span><span className="flex items-center gap-2"><input aria-label={text('adv.beatGroups')} className={`${field} w-20`} value={groups} onChange={e => setGroups(e.target.value)}/>/
+        <select aria-label={text('adv.beatUnit')} className={`${field} w-16`} value={beatType} onChange={e => setBeatType(Number(e.target.value))}>{[2,4,8,16].map(n => <option key={n}>{n}</option>)}</select></span></div>
+      <button type="button" className={`${button} w-full`} onClick={() => { const beatGroups = groups.split('+').map(Number); run([{ type: 'setTimeSignature', measureNumber: selected!.measureNumber, beats: beatGroups.reduce((a,b) => a+b, 0), beatType, beatGroups }]); }}>{text('adv.applyMeter')}</button>
+      <p className="pt-2 text-sm font-medium text-nex-ink">{text('adv.spelling')}</p>
+      <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => run([{ type: 'setRhythmSpelling', ...locator(), literal: true }])}>{text('adv.keepWritten')}</button><button type="button" className={button} onClick={() => run([{ type: 'setRhythmSpelling', ...locator(), literal: false }])}>{text('adv.automatic')}</button></div>
+      <label className="block space-y-1.5 pt-2 text-sm font-medium text-nex-ink">{text('adv.cautionaries')}<select aria-label={text('adv.cautionaries')} className={`${field} w-full font-normal`} value={document.accidentalPolicy ?? 'none'} onChange={e => run([{ type: 'setAccidentalPolicy', policy: e.target.value as 'none' | 'barline' | 'always' }])}><option value="none">{text('adv.off')}</option><option value="barline">{text('adv.previousBar')}</option><option value="always">{text('adv.everyPitch')}</option></select></label>
+    </fieldset>)}
+    {section('grace', text('adv.grace'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
+      <div className="flex gap-2"><button type="button" className={button} onClick={() => run([{ type: 'addGraceNote', ...locator(), slash: true }])}>{text('adv.addGrace')}</button>
+        <select aria-label={text('adv.graceNote')} className={`${field} min-w-0 flex-1`} value={activeGrace ?? ''} onChange={e => setActiveGrace(e.target.value)}><option value="">{text('adv.selectGrace')}</option>{graceNotes.map((e,i) => <option key={e.id} value={e.id}>{i+1}: {e.kind === 'note' ? `${e.pitch.step}${e.pitch.alter ? `(${e.pitch.alter})` : ''}${e.pitch.octave}` : text('note.rest')}</option>)}</select></div>
+      {grace?.kind === 'note' && <>
+        <div className="flex gap-2"><select aria-label={text('adv.gracePitch')} className={field} value={grace.pitch.step} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, step: e.target.value }])}>{'CDEFGAB'.split('').map(n => <option key={n}>{n}</option>)}</select>
+          <input aria-label={text('adv.graceOctave')} className={`${field} w-16`} type="number" min="0" max="8" value={grace.pitch.octave} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, octave: Number(e.target.value) }])}/></div>
+        <div className="flex flex-wrap gap-2">{(['earlier', 'later'] as const).map(direction => <button type="button" className={button} key={direction} onClick={() => run([{ type: 'moveGraceNote', ...locator(grace), direction }])}>{text(`adv.${direction}`)}</button>)}<button type="button" className={button} onClick={() => run([{ type: 'removeGraceNote', ...locator(grace) }])}>{text('adv.deleteGrace')}</button></div>
+      </>}
+    </fieldset>)}
+  </>;
+
+  const record = <>
+    {section('keyboard', text('adv.keyboard'), <div className="space-y-3 text-sm">
+      <div className="flex items-center gap-3"><button type="button" className={midi.enabled ? button : 'nex-panel-primary'} onClick={midi.toggle}>{midi.enabled ? text('adv.midiOff') : text('adv.midiOn')}</button><span className="text-slate-600">MIDI: {midi.status}</span></div>
+      {midi.enabled && <label className="block space-y-1.5 font-medium">{text('adv.midiInput')}<select aria-label={text('adv.midiDevice')} className={`${field} w-full font-normal`} value={midi.selectedDeviceId} onChange={e => midi.selectDevice(e.target.value)}><option value="">{text('adv.selectDevice')}</option>{!midi.devices.some(d => d.id === midi.selectedDeviceId) && midi.selectedDeviceId && <option value={midi.selectedDeviceId}>{text('adv.disconnected')}</option>}{midi.devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+      <p className="text-xs leading-5 text-slate-600">{text('adv.release')}</p>
+    </div>)}
+    {section('take', text('adv.realTime'), <fieldset disabled={!midi.enabled} className="space-y-3 disabled:opacity-50">
+      <label className={row}>{text('adv.tempo')}<input aria-label={text('adv.recTempo')} className={`${field} w-44`} type="number" min="20" max="300" value={recording.bpm} onChange={e => recording.setBpm(Number(e.target.value))}/></label>
+      <label className={row}>{text('adv.countIn')}<input aria-label={text('adv.recCountIn')} className={`${field} w-44`} type="number" min="0" max="16" value={recording.countIn} onChange={e => recording.setCountIn(Number(e.target.value))}/></label>
+      <label className={row}>{text('adv.quantize')}<select aria-label={text('adv.recQuantize')} className={`${field} w-44`} value={recording.grid} onChange={e => recording.setGrid(Number(e.target.value))}>{([[1,'4'],[2,'8'],[4,'16'],[8,'32']] as const).map(([n, value]) => <option key={n} value={n}>{valueName(value)}</option>)}</select></label>
+      <div className="flex flex-wrap gap-2">
+        {recording.phase === 'recording' || recording.phase === 'count-in'
+          ? <><button type="button" className="nex-panel-primary" onClick={recording.stop}>{text('adv.stopTake')}</button><button type="button" className={button} onClick={recording.cancel}>{text('adv.cancelTake')}</button></>
+          : <button type="button" className="nex-panel-primary" onClick={() => { void recording.start(); }}>{text('adv.record')}</button>}
+        <button type="button" className={button} disabled={!recording.noteCount} onClick={applyTake}>{text('adv.applyTake')}</button>
+      </div>
+      <p role="status" data-take-phase={recording.phase} className="text-xs text-slate-600">{text('adv.takeState', { beat: recording.beat, notes: recording.noteCount })}</p>
+      {recording.message && <p className="text-xs text-slate-600">{recording.message}</p>}
+      <p className="text-xs leading-5 text-slate-600">{text('adv.gates')}</p>
+    </fieldset>)}
+    {section('mic', text('adv.micTitle'), <div className="flex flex-wrap items-center gap-2">{microphone}</div>)}
+  </>;
+
+  return (
+    <aside className="nex-workspace-panel nex-side-panel" data-testid="advanced-note-input" data-panel={view} aria-label={text(view === 'rhythm' ? 'toolbar.rhythm' : 'adv.recTitle')}>
+      <PanelHeader
+        title={text(view === 'rhythm' ? 'toolbar.rhythm' : 'adv.recTitle')}
+        context={view === 'record' ? text('adv.recHint') : selected ? text('adv.barVoice', { bar: selected.measureNumber, voice: inputVoiceOf(selected.voiceId) }) : null}
+        closeLabel={text('panel.close')}
+        onClose={onClose}
+      />
+      {message && <p role="status" className="mt-3 rounded-lg bg-nex-surface px-3 py-2 text-sm text-nex-ink">{message}</p>}
+      {view === 'rhythm' ? rhythm : record}
+    </aside>
+  );
 }

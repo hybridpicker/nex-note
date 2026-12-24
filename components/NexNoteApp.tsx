@@ -23,7 +23,7 @@ import type { EditPaletteSectionId } from '@/components/EditPalette';
 import LeftNotationSidebar from '@/components/LeftNotationSidebar';
 import IpadSelectionActions from '@/components/IpadSelectionActions';
 import NoteInputToolbar from '@/components/NoteInputToolbar';
-import NotationToolbar from '@/components/NotationToolbar';
+import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
 import ScoreInspector from '@/components/ScoreInspector';
 import type { CommandCenterAction } from '@/components/CommandCenter';
 import FileMenu, { HeaderOverflowMenu, type FileMenuItem } from '@/components/FileMenu';
@@ -77,7 +77,6 @@ import WorkspaceModeSwitch, { type WorkspaceMode } from '@/components/WorkspaceM
 import type { PageSetup } from '@/src/layout/page-setup';
 import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
 import type { MixerState } from '@/lib/playback-mixer';
-import NoteInputBar from '@/components/NoteInputBar';
 import { useMidiRecording } from '@/hooks/useMidiRecording';
 import { useMidiInput } from '@/hooks/useMidiInput';
 import { leavesNoteInputWithRecord } from '@/src/score-input/instrument-input-profile';
@@ -754,7 +753,9 @@ export default function Home({ searchParams }: HomeProps) {
   const aiKeys = useAiKeyStore({ hydrated: aiModelSettingsHydrated, setAiModelSettings });
   const { applySessionKey } = aiKeys;
   const [connectAiDismissed, setConnectAiDismissed] = useState(false);
-  const [workspaceTab, setWorkspaceTab] = useState<'assistant' | 'library' | 'inspector'>('assistant');
+  const [workspaceTab, setWorkspaceTab] = useState<'assistant' | 'library' | 'inspector'>('inspector');
+  /** A window with room for the palette, the paper and the inspector side by side (design concept, picture 01). */
+  const roomyWindowRef = useRef(false);
   const initialLeftNotationSidebarCollapsed = embedConfig.enabled
     ? embedConfig.initialLeftToolsCollapsed ?? false
     : true;
@@ -779,14 +780,28 @@ export default function Home({ searchParams }: HomeProps) {
   const [mixerState, setMixerState] = useState<MixerState>({});
   const [sidebarCollapsed, setSidebarCollapsedState] = useState(() => initialWorkspaceCollapsed);
   const [leftNotationSidebarCollapsed, setLeftNotationSidebarCollapsedState] = useState(() => initialLeftNotationSidebarCollapsed);
+  /** The panel of the toolbar beside the score, in the place of the inspector. */
+  const [notePanel, setNotePanel] = useState<'rhythm' | 'record' | null>(null);
+  const [mixerOpen, setMixerOpen] = useState(true);
+  const [followPlayback, setFollowPlayback] = useState(true);
+  const [recordSlot, setRecordSlot] = useState<HTMLElement | null>(null);
+  const [bottomBarSlot, setBottomBarSlot] = useState<HTMLElement | null>(null);
   // Whoever opens a panel of the writing mode wants to see it.
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
-    if (!collapsed) setWorkspaceMode('write');
+    if (!collapsed) { setWorkspaceMode('write'); setNotePanel(null); }
     setSidebarCollapsedState(collapsed);
   }, []);
   const setLeftNotationSidebarCollapsed = useCallback((next: boolean | ((current: boolean) => boolean)) => {
     if (next === false) setWorkspaceMode('write');
     setLeftNotationSidebarCollapsedState(next);
+  }, []);
+  useEffect(() => {
+    if (embedConfig.enabled || !window.matchMedia('(min-width: 1440px) and (pointer: fine)').matches) return;
+    roomyWindowRef.current = true;
+    setLeftNotationSidebarCollapsedState(false);
+    setSidebarCollapsedState(false);
+    // Once, for the window the app starts in: later the panels are as the user left them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [leftNotationSidebarHydrated, setLeftNotationSidebarHydrated] = useState(false);
   const skipNextLeftNotationSidebarPersistRef = useRef(false);
@@ -901,7 +916,7 @@ export default function Home({ searchParams }: HomeProps) {
       skipNextLeftNotationSidebarPersistRef.current = true;
       setLeftNotationSidebarCollapsed(embedConfig.initialLeftToolsCollapsed);
     } else {
-      setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed);
+      setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
     }
     setLeftNotationSidebarHydrated(true);
   }, []);
@@ -1951,8 +1966,8 @@ export default function Home({ searchParams }: HomeProps) {
     });
     setScoreOpenStatus(`${t('library.rendering')} score…`);
     setNativeProjectCacheEnabled(Boolean(options.cacheNativeProject));
-    setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed);
-    setSidebarCollapsed(initialWorkspaceCollapsed);
+    setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
+    setSidebarCollapsed(initialWorkspaceCollapsed && !roomyWindowRef.current);
     const saved = { id: resolveLibraryScoreId({ name, xml: newXml }), name };
     scoreAutosave.offer({ ...saved, xml: newXml });
     void scoreAutosave.flush();
@@ -2281,8 +2296,8 @@ export default function Home({ searchParams }: HomeProps) {
     handleXmlFileLoaded(xml, buildNewScoreFilename(draft.title));
     setPrintView(false);
     setWorkspaceTab('assistant');
-    setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed);
-    setSidebarCollapsed(initialWorkspaceCollapsed);
+    setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
+    setSidebarCollapsed(initialWorkspaceCollapsed && !roomyWindowRef.current);
     setNewScoreDialogOpen(false);
   }, [handleXmlFileLoaded, initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, mayLeaveScore]);
 
@@ -2632,8 +2647,8 @@ export default function Home({ searchParams }: HomeProps) {
     setBenchmarkResults([]);
     setSuiteResults([]);
     setWorkspaceTab('assistant');
-    setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed);
-    setSidebarCollapsed(initialWorkspaceCollapsed);
+    setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
+    setSidebarCollapsed(initialWorkspaceCollapsed && !roomyWindowRef.current);
     setLastOperations([]);
     stop();
     recordBugReportEvent('library', 'open-score', {
@@ -5243,6 +5258,16 @@ export default function Home({ searchParams }: HomeProps) {
     [fileMenuItems],
   );
 
+  /** Behind the name of the score: what is done with the file as a whole. The Mac app has no other menu in the window. */
+  const scoreMenuItems = useMemo<FileMenuItem[]>(
+    () => ['new', 'open', 'save', 'save-as', 'save-project', 'project-folder', 'page-setup', 'close'].flatMap((id) => fileMenuItems.filter((item) => item.id === id)),
+    [fileMenuItems],
+  );
+  const handleToolbarPanel = useCallback((next: ToolbarPanel) => {
+    if (next === 'mixer') setMixerOpen((open) => !open);
+    else setNotePanel((current) => (current === next ? null : next));
+  }, []);
+
   const editMenuItems = useMemo<FileMenuItem[]>(() => {
     const hasScore = Boolean(xml);
     const scoreRequired = t('command.disabled.scoreRequired');
@@ -5514,7 +5539,8 @@ export default function Home({ searchParams }: HomeProps) {
       playbackCursorTarget={viewOnly ? null : playbackCursorTarget}
       playbackPlayhead={viewOnly ? null : playhead}
       playbackTransport={viewOnly ? null : playbackTransport}
-      followPlayback={!viewOnly}
+      followPlayback={!viewOnly && followPlayback}
+      bottomBarSlot={viewOnly ? undefined : bottomBarSlot}
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
       pencilOnlyInput={(pencilInputDevice || pencilFocus) && noteInputMode && !printView}
       onPlaceNoteAt={viewOnly ? () => undefined : placeNoteAt}
@@ -5602,6 +5628,12 @@ export default function Home({ searchParams }: HomeProps) {
     </>
   );
 
+  const layoutTools = (
+    <button type="button" className="nex-toolbar-field" title={formatShortcutHint(`${t('app.printScore')} (Cmd/Ctrl+P)`)} onClick={handlePrintScore}>
+      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 8V4h10v4M7 17H4V9h16v8h-3M7 14h10v6H7z" /></svg>
+      {t('pageSetup.print')}
+    </button>
+  );
   const pencilFocusActive = pencilFocus && noteInputMode && !printView;
   const handlePageSetup = (setup: PageSetup) => {
     handleApplyCommands([viewedPartId
@@ -5703,7 +5735,7 @@ export default function Home({ searchParams }: HomeProps) {
         }}
       />
       {xml && (
-      <header className="nex-brand-toolbar relative border-b nex-header-zones px-5 h-14 whitespace-nowrap shrink-0" data-testid="app-header">
+      <header className="nex-brand-toolbar relative border-b nex-header-zones px-5 h-[72px] whitespace-nowrap shrink-0" data-testid="app-header">
         <div className="flex min-w-0 items-center gap-2">
         {/* Logo + name */}
         <NexNoteBrand compact className="shrink-0" />
@@ -5711,10 +5743,8 @@ export default function Home({ searchParams }: HomeProps) {
         {/* Filename */}
         {xml && filename && (
           <>
-            <div className="w-px h-5 bg-nex-border shrink-0" />
-            <span className="text-[13px] font-semibold text-nex-ink nex-score-name max-w-[240px] truncate" title={filename}>
-              {filename}
-            </span>
+            <div className="mx-1 h-6 w-px shrink-0 bg-nex-border" />
+            <FileMenu menuId="score" trigger="name" label={filename.replace(/\.(musicxml|mxl|xml|abc|mid|midi|mscz|mscx|nxn)$/i, '')} title={filename} items={scoreMenuItems} />
             {currentScoreId && saveState !== 'idle' && (
               <span
                 role="img"
@@ -5768,12 +5798,12 @@ export default function Home({ searchParams }: HomeProps) {
             });
           }}
           title={formatShortcutHint(`${t('app.searchCommands')} (Cmd/Ctrl+K)`)}
+          aria-label={t('app.searchCommands')}
           className="nex-header-command-center nex-chip-button hidden h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-nex-border bg-nex-surface px-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-white hover:text-nex-ink sm:flex"
         >
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14z" />
           </svg>
-          <span className="nex-header-action-label">{t('app.searchCommands')}</span>
           <kbd className="rounded border border-nex-border bg-white px-1 py-0.5 text-[11px] leading-none text-slate-500">{formatShortcutHint('Cmd+K')}</kbd>
         </button>
         <button
@@ -5792,7 +5822,7 @@ export default function Home({ searchParams }: HomeProps) {
           onClick={() => { setWorkspaceTab('library'); setSidebarCollapsed(false); setPencilFocus(false); }}
           title={t('app.library')}
           className={`h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors ${
-            workspaceTab === 'library'
+            workspaceTab === 'library' && !sidebarCollapsed && !notePanel && workspaceMode === 'write'
               ? 'nex-brand-active'
               : 'nex-brand-button'
           }`}
@@ -5801,7 +5831,7 @@ export default function Home({ searchParams }: HomeProps) {
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
             </svg>
-            <span className="nex-header-action-label hidden sm:inline">{t('app.library')}</span>
+            <span className="sr-only">{t('app.library')}</span>
           </span>
         </button>
         <button
@@ -5905,6 +5935,18 @@ export default function Home({ searchParams }: HomeProps) {
                 {!printView && (
                   <NotationToolbar
                     statusSlot={statusSlot}
+                    mode={workspaceMode}
+                    panel={workspaceMode === 'playback' ? (mixerOpen ? 'mixer' : null) : notePanel}
+                    onTogglePanel={handleToolbarPanel}
+                    recordSlot={recordSlot}
+                    tupletLabel={(() => {
+                      const id = selectedNote?.coreEntityId;
+                      const tuplet = id ? coreDocument?.tuplets.find((entry) => entry.eventIds.includes(id)) : null;
+                      return tuplet ? `${tuplet.actualNotes ?? 3}:${tuplet.normalNotes ?? 2}` : null;
+                    })()}
+                    layoutTools={layoutTools}
+                    followPlayback={followPlayback}
+                    onToggleFollowPlayback={() => setFollowPlayback((on) => !on)}
                     playbackState={playbackState}
                     currentMeasure={currentMeasure}
                     totalBeats={totalBeats}
@@ -5924,7 +5966,6 @@ export default function Home({ searchParams }: HomeProps) {
                     onToggleMetronome={() => setMetronomeEnabled(v => !v)}
                     mixerState={mixerState}
                     onMixerChange={setMixerState}
-                    showQuickTools={workspaceMode !== 'playback'}
                     noteInputMode={noteInputMode}
                     chordInputMode={chordInputMode}
                     stepInputKeyboardMode={stepInputKeyboardMode}
@@ -6014,38 +6055,6 @@ export default function Home({ searchParams }: HomeProps) {
                   />
                 )}
 
-                {!printView && coreDocument && (
-                  <div className={workspaceMode === 'write' ? 'relative' : 'hidden'}>
-                    <AdvancedNoteInput xml={xml} document={coreDocument} selected={selectedNote} selection={selectedNotes}
-                      apply={(commands, prepared) => applyCommands(commands, { prepared, selectionAnchor: currentSelectionAnchor }).applied}
-                      recording={midiRecording}
-                      midi={{ enabled: midiInputEnabled, status: midiInputStatus, toggle: toggleMidiInput, devices: midiDevices, selectedDeviceId: midiSelectedDeviceId, selectDevice: selectMidiDevice }} />
-                    {/* The armed state of note input sits at the end of this row, which is always there:
-                        showing it moves nothing (O2 and F2 in docs/note-entry-mastery-ledger.md). */}
-                    {noteInputMode && (
-                      <div className="absolute right-2 top-[3px] z-10">
-                        <NoteInputBar
-                          selectedDuration={selectedDuration}
-                          isDotted={isDotted}
-                          selectedAccidental={selectedAccidental}
-                          selectedVoice={selectedVoice}
-                          entryMode={entryMode}
-                          tupletLabel={(() => {
-                            const id = selectedNote?.coreEntityId;
-                            const tuplet = id ? coreDocument.tuplets.find((entry) => entry.eventIds.includes(id)) : null;
-                            return tuplet ? `${tuplet.actualNotes ?? 3}:${tuplet.normalNotes ?? 2}` : null;
-                          })()}
-                          onDurationChange={setDuration}
-                          onToggleDotted={toggleDotted}
-                          onAccidentalChange={setAccidental}
-                          onVoiceChange={setVoice}
-                          onToggleEntryMode={toggleEntryMode}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 {printView ? (
                   <div className="nex-score-stage nex-print-preview-shell flex-1 overflow-auto bg-nex-score-bg p-6">
                     <div className="mx-auto w-full max-w-[980px] rounded-[2rem] border border-nex-border bg-white shadow-[0_24px_80px_-36px_rgba(11,15,20,0.35)]">
@@ -6092,7 +6101,13 @@ export default function Home({ searchParams }: HomeProps) {
                         </button>
                       ) : null}
                     >
-                      {!pencilFocusActive && <EditPalette
+                      <NoteInputToolbar
+                        placement="sidebar"
+                        editSections={(only, openFirst) => (
+                          <EditPalette
+                            only={only}
+                            openFirst={openFirst}
+                            onAddHairpin={addHairpin}
                         selectedNote={selectedNote}
                         selectedNotes={selectedNotes}
                         noteInputMode={noteInputMode}
@@ -6114,10 +6129,9 @@ export default function Home({ searchParams }: HomeProps) {
                         onDuplicateSelection={duplicateSelection}
                         onDeleteSelection={handleDeleteSelection}
                         onClearSelection={clearSelection}
-                        iconMode
-                      />}
-                      <NoteInputToolbar
-                        placement="sidebar"
+                          />
+                        )}
+                        onApplyEntry={applyInlineEntryCommands}
                         pencilFocus={pencilFocusActive}
                         coreDocument={deferredCoreDocument}
                         noteInputMode={noteInputMode}
@@ -6210,7 +6224,17 @@ export default function Home({ searchParams }: HomeProps) {
                 onPrint={handlePrintScore}
               />
             ) : workspaceMode === 'playback' && coreDocument ? (
-              <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} />
+              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} onClose={() => setMixerOpen(false)} />
+            ) : notePanel && coreDocument && !printView ? (
+              <AdvancedNoteInput
+                view={notePanel}
+                onClose={() => setNotePanel(null)}
+                microphone={<div ref={setRecordSlot} className="contents" />}
+                xml={xml} document={coreDocument} selected={selectedNote} selection={selectedNotes}
+                apply={(commands, prepared) => applyCommands(commands, { prepared, selectionAnchor: currentSelectionAnchor }).applied}
+                recording={midiRecording}
+                midi={{ enabled: midiInputEnabled, status: midiInputStatus, toggle: toggleMidiInput, devices: midiDevices, selectedDeviceId: midiSelectedDeviceId, selectDevice: selectMidiDevice }}
+              />
             ) : (sidebarCollapsed || pencilFocusActive) ? (
               <div className="flex flex-col items-center justify-start pt-2 w-8 bg-white border-l border-nex-border shrink-0" data-testid="workspace-collapsed-rail">
                 <button
@@ -6224,20 +6248,21 @@ export default function Home({ searchParams }: HomeProps) {
                 </button>
               </div>
             ) : (
-            <div className="nex-workspace-panel w-[30%] min-w-[300px] flex flex-col bg-white overflow-hidden border-l border-nex-border" data-testid="workspace-panel">
+            <div className="nex-workspace-panel w-[347px] flex shrink-0 flex-col bg-white overflow-hidden border-l border-nex-border" data-testid="workspace-panel">
               <div className="border-b border-nex-border px-4 bg-nex-toolbar-bg">
                 <div className="flex items-center gap-0">
                   {([
-                    ['assistant', t('workspace.ai')],
-                    ['library', t('workspace.library')],
                     ['inspector', t('workspace.inspector')],
+                    ['assistant', t('workspace.ai')],
+                    // The library comes from the header; its tab is there while it is open.
+                    ...(workspaceTab === 'library' ? [['library', t('workspace.library')] as const] : []),
                   ] as const).map(([tabId, label]) => (
                     <button
                       key={tabId}
                       onClick={() => setWorkspaceTab(tabId)}
-                      className={`px-4 py-2.5 text-xs font-semibold tracking-wide transition-colors border-b-2 -mb-px ${
+                      className={`h-12 px-4 text-sm font-medium transition-colors border-b-2 -mb-px ${
                         workspaceTab === tabId
-                          ? 'border-nex-accent bg-nex-accent-muted text-nex-accent'
+                          ? 'border-nex-accent text-nex-accent'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
@@ -6328,6 +6353,7 @@ export default function Home({ searchParams }: HomeProps) {
           </div>
         )}
       </div>
+      <div ref={setBottomBarSlot} className="shrink-0" />
     </div>
   );
 }

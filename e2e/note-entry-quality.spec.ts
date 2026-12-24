@@ -14,7 +14,14 @@ async function boot(page: Page, source = syntheticScore(3)) {
   await page.goto('/nex-note-app/');
   await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 30000 });
   await page.locator('[data-testid="score-canvas"] .vf-notehead').first().click();
-  await page.getByTestId('advanced-note-input').locator('summary').click();
+  await openNotePanel(page, 'rhythm');
+}
+/** The panel beside the score with every group open: `rhythm` for the selected note, `record` for playing in. */
+async function openNotePanel(page: Page, panel: 'rhythm' | 'record') {
+  const button = page.locator(`[data-panel-button="${panel}"]`);
+  if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
+  await expect(page.getByTestId('advanced-note-input')).toHaveAttribute('data-panel', panel);
+  await page.getByTestId('advanced-note-input').locator('button[aria-expanded="false"]').evaluateAll((toggles) => toggles.forEach((toggle) => (toggle as HTMLElement).click()));
 }
 async function undo(page: Page) { await page.locator('button[title^="Undo ("]:visible').first().click(); }
 async function redo(page: Page) { await page.locator('button[title^="Redo ("]:visible').first().click(); }
@@ -23,11 +30,11 @@ test('custom nested tuplet UI renders both levels and restores one transaction a
   await boot(page);
   const before = await xml(page);
   await page.getByLabel('Tuplet actual', { exact: true }).fill('5');
-  await page.getByRole('button', { name: 'Divide selected unit', exact: true }).click();
+  await page.getByRole('button', { name: 'Divide note', exact: true }).click();
   await expect.poll(async () => importMusicXmlToCore(await xml(page)).tuplets.length).toBe(1);
   const outer = await xml(page);
   await page.getByLabel('Tuplet actual', { exact: true }).fill('3');
-  await page.getByRole('button', { name: 'Divide selected unit', exact: true }).click();
+  await page.getByRole('button', { name: 'Divide note', exact: true }).click();
   await expect.poll(async () => importMusicXmlToCore(await xml(page)).tuplets.length).toBe(2);
   await expect(page.locator('[data-testid="score-canvas"] svg').first()).toBeVisible();
   await expect(page.getByText(/Preview error:/)).toHaveCount(0);
@@ -64,9 +71,9 @@ test('custom nested tuplet UI renders both levels and restores one transaction a
 test('nested brackets survive print preview, resizing and actual PDF output before printing is released', async ({ page }) => {
   await boot(page);
   await page.getByLabel('Tuplet actual', { exact: true }).fill('5');
-  await page.getByRole('button', { name: 'Divide selected unit', exact: true }).click();
+  await page.getByRole('button', { name: 'Divide note', exact: true }).click();
   await page.getByLabel('Tuplet actual', { exact: true }).fill('3');
-  await page.getByRole('button', { name: 'Divide selected unit', exact: true }).click();
+  await page.getByRole('button', { name: 'Divide note', exact: true }).click();
   await expect(page.locator('[data-nex-tuplet] text')).toHaveText(['5:2', '3:2']);
   const before = await xml(page);
   await page.evaluate(() => {
@@ -140,6 +147,7 @@ for (const inputByDuration of [false, true]) test(`MIDI device selection and phy
   });
   await boot(page);
   await page.getByTestId('score-viewport').focus(); await page.keyboard.press('N');
+  await openNotePanel(page, 'record');
   await page.getByRole('button', { name: 'Enable MIDI', exact: true }).click();
   await expect(page.getByLabel('MIDI input device', { exact: true })).toBeVisible();
   await page.getByLabel('MIDI input device', { exact: true }).selectOption('second');
@@ -173,6 +181,7 @@ test('MIDI recording applies and requantizes the same captured take with indepen
   });
   await boot(page, syntheticScore(3).replaceAll('<duration>2</duration>', '<duration>1</duration>').replaceAll('<type>eighth</type>', '<type>16th</type>'));
   await page.getByTestId('score-viewport').focus(); await page.keyboard.press('N');
+  await openNotePanel(page, 'record');
   await page.getByRole('button', { name: 'Enable MIDI', exact: true }).click();
   await page.getByLabel('Recording count-in', { exact: true }).fill('0');
   await page.getByLabel('Recording tempo', { exact: true }).fill('120');
@@ -199,9 +208,11 @@ test('MIDI recording applies and requantizes the same captured take with indepen
   // Undo and make a different edit: the numeric revision can be reused, but
   // the previous take must not be allowed to replace this independent branch.
   await undo(page);
+  await openNotePanel(page, 'rhythm');
   await page.getByLabel('Automatic cautionaries', { exact: true }).selectOption('always');
   const independent = await xml(page);
   expect(independent).not.toBe(applied);
+  await openNotePanel(page, 'record');
   await page.getByRole('button', { name: 'Apply / requantize take', exact: true }).click();
   await expect(page.getByTestId('advanced-note-input')).toContainText('The score changed after this take');
   expect(await xml(page)).toBe(independent);
@@ -216,6 +227,7 @@ test('rapid MIDI arrivals retain every pitch in arrival order before a renderer 
   });
   await boot(page, syntheticScore(128, 4));
   await page.getByTestId('score-viewport').focus(); await page.keyboard.press('N'); await page.keyboard.press('4');
+  await openNotePanel(page, 'record');
   await page.getByRole('button', { name: 'Enable MIDI', exact: true }).click();
   const before = importMusicXmlToCore(await xml(page));
   const sequence = Array.from({ length: 24 }, (_, i) => 60 + i % 12);
@@ -238,7 +250,7 @@ for (const [size, measures, parts] of [['small',4,1],['medium',32,2],['large',12
   test(`software latency corpus ${size}`, async ({ page }) => {
     test.setTimeout(180000);
     await boot(page, syntheticScore(measures, parts));
-    await page.getByTestId('advanced-note-input').locator('summary').click();
+    await openNotePanel(page, 'rhythm');
     await page.getByTestId('score-viewport').focus(); await page.keyboard.press('N'); await page.keyboard.press('4');
     await page.evaluate(() => (window as any).__NEX_NOTE_INPUT_METRICS__?.reset());
     for (let index = 0; index < 20; index++) {

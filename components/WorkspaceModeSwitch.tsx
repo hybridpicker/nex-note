@@ -14,7 +14,7 @@ const MODES: Array<{ mode: WorkspaceMode; path: string }> = [
 export default function WorkspaceModeSwitch({ mode, onChange }: { mode: WorkspaceMode; onChange: (mode: WorkspaceMode) => void }) {
   const { t } = useI18n();
   return (
-    <div role="group" aria-label={t('mode.label')} data-testid="workspace-modes" className="flex h-9 items-stretch overflow-hidden rounded-lg border border-nex-border bg-nex-surface">
+    <div role="group" aria-label={t('mode.label')} data-testid="workspace-modes" className="flex h-full items-stretch gap-2 self-stretch">
       {MODES.map((entry) => (
         <button
           key={entry.mode}
@@ -24,8 +24,8 @@ export default function WorkspaceModeSwitch({ mode, onChange }: { mode: Workspac
           title={t(`mode.${entry.mode}`)}
           data-mode={entry.mode}
           onClick={() => onChange(entry.mode)}
-          className={`flex min-w-9 items-center justify-center gap-2 px-3 text-[13px] font-medium transition-colors ${
-            mode === entry.mode ? 'bg-nex-accent-muted text-nex-accent' : 'text-slate-700 hover:bg-white'
+          className={`flex min-w-11 items-center justify-center gap-2 border-b-2 border-t-2 border-t-transparent px-4 text-[15px] font-medium transition-colors ${
+            mode === entry.mode ? 'border-b-nex-accent text-nex-accent' : 'border-b-transparent text-nex-ink hover:text-nex-accent'
           }`}
         >
           <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={entry.path} /></svg>

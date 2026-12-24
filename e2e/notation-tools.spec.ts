@@ -389,9 +389,17 @@ async function openNotationTools(page: Page) {
   await expect(panel).toBeVisible();
 }
 
+/** Opens one group of the palette by its name. */
+async function openPaletteGroup(page: Page, name: string) {
+  const showTools = page.getByRole('button', { name: 'Show notation tools', exact: true });
+  if (await showTools.isVisible()) await showTools.click();
+  const toggle = page.locator('.nex-note-sidebar-section-toggle').filter({ has: page.getByText(name, { exact: true }) });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+}
+
 async function openPaletteSection(page: Page, name: 'Selection' | 'Transpose' | 'Articulations' | 'Dynamics' | 'Ties' | 'Barlines') {
   await openNotationTools(page);
-  const dialog = page.getByRole('dialog', { name });
+  const dialog = page.getByRole('group', { name });
   if (await dialog.isVisible().catch(() => false)) return dialog;
   await page.locator(`[data-palette-section="${name.toLowerCase()}"]`).click();
   await expect(dialog).toBeVisible();
@@ -420,6 +428,7 @@ test('notation toolbar states active voice and entry intent in plain language', 
 
   await page.getByTitle('Toggle note input (N)').click();
   // The note-input bar has a voice button of the same title; this test means the notation tools.
+  await openPaletteGroup(page, 'Entry modes');
   await page.getByTestId('left-notation-sidebar').getByTitle(hostShortcutHint('Voice 3 (Cmd/Ctrl+Alt/Option+3)'), { exact: true }).click();
   await page.getByTitle(hostShortcutHint('Entry mode: Standard (I, Cmd/Ctrl+I, Cmd/Ctrl+Shift+I)'), { exact: true }).click();
   await page.getByTitle(hostShortcutHint('Chord input off (Cmd/Ctrl+Shift+H)'), { exact: true }).click();
@@ -611,6 +620,7 @@ test('N duration-first editing previews and commits a three-note chord atomicall
   await page.keyboard.press('Shift+E');
   await page.keyboard.press('Shift+G');
 
+  await openPaletteGroup(page, 'Entry modes');
   const durationMode = page.locator('button[title^="Input by duration (M)"]:visible').first();
   await expect(durationMode).toHaveAttribute('aria-pressed', 'true');
   await expect(durationMode).toContainText('Pitch first C4+E4+G4');
@@ -651,6 +661,8 @@ test('N duration-first mouse controls prepare chords and rests before an atomic 
 
   await clickRenderedNotehead(page, 0);
   await page.locator('button[title="Toggle note input (N)"]:visible').first().click();
+  await openPaletteGroup(page, 'Entry modes');
+  await openPaletteGroup(page, 'Active note');
   await page.locator('button[title^="Input by duration (M)"]:visible').first().click();
   await page.locator('button[title^="Set active note to C"]:visible').first().click();
   await page.locator('button[title^="Set active note to E"]:visible').first().click({ modifiers: ['Shift'] });
@@ -659,7 +671,7 @@ test('N duration-first mouse controls prepare chords and rests before an atomic 
   await expect(page.locator('button[title^="Input by duration (M)"]:visible').first()).toContainText('Pitch first C4+E4+G4');
   expect(await readCurrentXml(page)).toBe(initialXml);
 
-  await page.locator('button[title^="Quarter note: 5"]:visible').first().click();
+  await page.locator('button[title="Quarter note (5)"]:visible').first().click();
   await expect.poll(async () => {
     const measure = (await readCurrentCore(page)).score.parts[0].staves[0].measures[0];
     return (measure.voices[0]?.events ?? [])
@@ -672,7 +684,7 @@ test('N duration-first mouse controls prepare chords and rests before an atomic 
   await expect(page.locator('button[title^="Input by duration (M)"]:visible').first()).toContainText('Pitch first REST');
   expect(await readCurrentXml(page)).toBe(chordXml);
 
-  await page.locator('button[title^="Eighth note: 4"]:visible').first().click();
+  await page.locator('button[title="Eighth note (4)"]:visible').first().click();
   await expect.poll(async () => {
     const measure = (await readCurrentCore(page)).score.parts[0].staves[0].measures[0];
     const event = (measure.voices[0]?.events ?? []).find((candidate) => (
@@ -903,7 +915,7 @@ test('a palette dynamic on the second instrument stays in that instrument', asyn
   await clickRenderedNotehead(page, 4);
   await expect.poll(async () => (await readE2EState(page))?.selectedNote?.octave ?? null).toBe(3);
   const dynamicsPanel = await openPaletteSection(page, 'Dynamics');
-  await dynamicsPanel.getByRole('button', { name: 'F', exact: true }).click();
+  await dynamicsPanel.getByRole('button', { name: 'Forte (f)', exact: true }).click();
   const dynamicsByPart = async () => (await readCurrentCore(page)).score.parts.map((part) => (
     part.staves[0].measures[0].directions.filter((direction) => direction.kind === 'dynamics').map((direction) => direction.value)
   ));
@@ -1137,6 +1149,7 @@ test('one-shot accidental entry carries within the measure and preserves atomic 
   await clickRenderedNotehead(page, 0);
   await expectSingleNoteSelection(page, 0);
   await page.keyboard.press('N');
+  await openPaletteGroup(page, 'Notes');
   const sharpButton = page.locator('button[title="Sharp (+)"]:visible').first();
   await sharpButton.click();
   await expect(sharpButton).toHaveClass(/bg-nex-accent-muted/);
@@ -1205,7 +1218,7 @@ test('courtesy accidental palette is pitch-neutral, rendered, accessible, and at
 
   await clickRenderedNotehead(page, 0);
   await expectSingleNoteSelection(page, 0);
-  await page.locator('button[title="Accidentals"]:visible').click();
+  await openPaletteGroup(page, 'Accidentals');
   const courtesy = page.locator('button[title="Courtesy / cautionary accidental"]:visible');
   const round = page.locator('button[title="Round parentheses"]:visible');
   await expect(courtesy).toHaveAttribute('aria-pressed', 'false');
@@ -1476,8 +1489,7 @@ test('notation palette tools update clicked notes visually, semantically, and du
 
     const dynamicsPanel = await openPaletteSection(page, 'Dynamics');
     await dynamicsPanel.getByRole('button', {
-      name: DYNAMICS[dynamicIndex].toUpperCase(),
-      exact: true,
+      name: `(${DYNAMICS[dynamicIndex]})`,
     }).click();
 
     await expectSingleNoteSelection(page, noteIndex);
@@ -1609,7 +1621,7 @@ test('single-note dynamic edits never promote the note selection to a measure se
   await clickRenderedNotehead(page, 0);
   await expectSingleNoteSelection(page, 0);
   const dynamicsPanel = await openPaletteSection(page, 'Dynamics');
-  await dynamicsPanel.getByRole('button', { name: 'MF', exact: true }).click();
+  await dynamicsPanel.getByRole('button', { name: 'Mezzo forte (mf)', exact: true }).click();
 
   await expectSingleNoteSelection(page, 0);
   await expectNoDoctorIssues(page, 'after single-note dynamic edit');
@@ -1981,6 +1993,8 @@ for (const change of ['replace score', 'edit score', 'selection only'] as const)
     const dialogs: string[] = [];
     page.on('dialog', async (dialog) => { dialogs.push(dialog.type()); await dialog.accept(); });
     const layout = page.getByRole('button', { name: 'Tidy up score layout with AI', exact: true });
+    // Tidying up belongs to the tools of the pages.
+    await page.locator('[data-mode="layout"]').click();
     await layout.click();
     await expect.poll(() => Boolean(held)).toBe(true);
     if (change === 'replace score') {

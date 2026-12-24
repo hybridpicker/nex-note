@@ -82,7 +82,7 @@ export default function PlaybackMixer({ parts, state, onChange }: PlaybackMixerP
 }
 
 /** The mixer beside the score in the playback mode. */
-export function PlaybackMixerPanel(props: PlaybackMixerProps) {
+export function PlaybackMixerPanel({ onClose, ...props }: PlaybackMixerProps & { onClose?: () => void }) {
   const { t } = useI18n();
   return (
     <aside className="nex-workspace-panel flex w-[300px] shrink-0 flex-col overflow-y-auto border-l border-nex-border bg-white p-5" data-testid="playback-panel" aria-label={t('mixer.title')}>

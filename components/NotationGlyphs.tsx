@@ -197,3 +197,75 @@ export function BarlineGlyph({
     </svg>
   );
 }
+
+function MarcatoIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
+      <path d="M1.2 9L6 2.3L10.8 9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function AccentIcon() {
+  return (
+    <svg width="13" height="9" viewBox="0 0 14 10" fill="none" aria-hidden>
+      <path d="M13 5L1 1.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M13 5L1 8.7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function TenutoIcon() {
+  return (
+    <svg width="13" height="3" viewBox="0 0 14 3" fill="none" aria-hidden>
+      <line x1="1" y1="1.5" x2="13" y2="1.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function StaccatoIcon() {
+  return (
+    <svg width="6" height="6" viewBox="0 0 6 6" fill="currentColor" aria-hidden>
+      <circle cx="3" cy="3" r="2.2" />
+    </svg>
+  );
+}
+
+function StaccatissimoIcon() {
+  return (
+    <svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden>
+      <path d="M4 8.8L.9 1.4h6.2L4 8.8z" />
+    </svg>
+  );
+}
+
+function FermataIcon() {
+  return (
+    <svg width="16" height="13" viewBox="0 0 18 14" fill="none" aria-hidden>
+      <path d="M2 9.2C3.6 4.4 6 2 9 2s5.4 2.4 7 7.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="9" cy="10" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+export const ARTICULATION_GLYPHS = {
+  staccato: <StaccatoIcon />,
+  staccatissimo: <StaccatissimoIcon />,
+  accent: <AccentIcon />,
+  'strong-accent': <MarcatoIcon />,
+  tenuto: <TenutoIcon />,
+  fermata: <FermataIcon />,
+};
+
+/** A rest as it is engraved in the score. */
+export function RestValueGlyph({ duration, className = 'h-6 w-6' }: { duration: NoteDuration; className?: string }) {
+  return <EngravedNoteGlyph duration={duration} rest className={className} fallback={<RestGlyph className={className} />} />;
+}
+
+export function HairpinGlyph({ kind }: { kind: 'crescendo' | 'diminuendo' }) {
+  return (
+    <svg width="44" height="12" viewBox="0 0 44 12" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+      <path d={kind === 'crescendo' ? 'M43 1 1 6l42 5' : 'm1 1 42 5L1 11'} />
+    </svg>
+  );
+}

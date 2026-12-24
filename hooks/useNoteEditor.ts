@@ -4246,7 +4246,9 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: noteInputModeRef.current ? null : toSelectionAnchor(targetNote, selectedNotesRef.current) });
   }, [applyEditorCommands, onApplyCommands, selectedNote, warnNoOpEdit, xml]);
 
-  const insertRest = useCallback(() => {
+  const insertRest = useCallback((duration?: NoteDuration) => {
+    // Callers also hand this to a button, which passes its event.
+    if (typeof duration === 'string') setSelectedDurationLive(duration);
     const targetNote = selectedNoteRef.current ?? selectedNote;
     if (!targetNote) return false;
     const lastEntered = beyondScoreCursor();

@@ -476,6 +476,14 @@ async function ensureRightPanelOpen(page: Page) {
   await expect(page.getByTitle(/Hide panel|Panel ausblenden/)).toBeVisible();
 }
 
+/** Opens one group of the palette by its name. */
+async function openPaletteGroup(page: Page, name: string) {
+  const showTools = page.getByRole('button', { name: 'Show notation tools', exact: true });
+  if (await showTools.isVisible()) await showTools.click();
+  const toggle = page.locator('.nex-note-sidebar-section-toggle').filter({ has: page.getByText(name, { exact: true }) });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+}
+
 async function openNotationSection(page: Page, name: RegExp | string) {
   const showTools = page.getByRole('button', { name: 'Show notation tools', exact: true });
   if (await showTools.isVisible()) await showTools.click();
@@ -664,7 +672,7 @@ test('new score dialog creates a configured score in the browser @smoke', async 
   await page.getByRole('button', { name: 'Create score' }).click();
 
   await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Spring Sketch.musicxml')).toBeVisible();
+  await expect(page.getByTitle('Spring Sketch.musicxml')).toBeVisible();
 
   await ensureRightPanelOpen(page);
 
@@ -799,7 +807,7 @@ test('command center opens palette sections and focuses their controls @smoke', 
   await commandSearch.fill('palette transpose');
   await page.keyboard.press('Enter');
 
-  const transposePanel = page.getByRole('dialog', { name: 'Transpose' });
+  const transposePanel = page.getByRole('group', { name: 'Transpose' });
   await expect(transposePanel).toBeVisible();
   await expect(page.getByRole('button', { name: '−1 octave' })).toBeFocused();
 
@@ -810,9 +818,9 @@ test('command center opens palette sections and focuses their controls @smoke', 
   await commandSearch.fill('palette dynamics');
   await page.keyboard.press('Enter');
 
-  const dynamicsPanel = page.getByRole('dialog', { name: 'Dynamics' });
+  const dynamicsPanel = page.getByRole('group', { name: 'Dynamics' });
   await expect(dynamicsPanel).toBeVisible();
-  await expect(dynamicsPanel.getByRole('button', { name: /PP/ })).toBeFocused();
+  await expect(dynamicsPanel.getByRole('button', { name: /^Pianissimo/ })).toBeFocused();
 });
 
 test('command center and shortcuts focus inspector text workflows @smoke', async ({ page }) => {
@@ -1133,30 +1141,24 @@ test('toolbar disabled note actions explain selection requirements @smoke', asyn
   await waitForRenderedScore(page);
 
   await ensureNotationToolsOpen(page, { expandSections: false });
-  await expect(page.locator('button[title^="Quarter note: 5"]').first()).toBeVisible();
+  for (const group of ['Notes', 'Entry modes', 'Active note']) await openPaletteGroup(page, group);
+  await expect(page.locator('button[title="Quarter note (5)"]').first()).toBeVisible();
   await expect(voiceButton(page, 3)).toBeVisible();
-  await page.getByRole('button', { name: /Expression slur/ }).click();
-  await page.getByRole('button', { name: /Harmony Cmaj7/ }).click();
-  await page.getByRole('button', { name: /Edit Clipboard/ }).click();
+  await openPaletteGroup(page, 'Tuplets & grace notes');
+  await openPaletteGroup(page, 'Text & chords');
   await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Triplet from selection (Cmd/Ctrl+3) - Select a note first') })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Insert rest (R or 0) - Select a note first' })).toBeDisabled();
   await expect(page.getByTitle(await expectedShortcutHint(page, 'Chord symbol (Cmd/Ctrl+K) - Select a note first'))).toBeDisabled();
-  await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Copy (Cmd/Ctrl+C) - Select a note first') })).toBeDisabled();
-  await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Cut (Cmd/Ctrl+X) - Select a note first') })).toBeDisabled();
-  await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Paste (Cmd/Ctrl+V) - Select a note first') })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Delete (Del) - Select a note first' })).toBeDisabled();
   await page.getByRole('button', { name: 'Selection', exact: true }).click();
   await expect(page.getByRole('button', { name: /Copy selection .*Select a note first/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Cut selection .*Select a note first/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Paste selection .*Select a note first/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Transpose', exact: true }).click();
   await expect(page.getByTitle('−1 octave - Select a note first')).toBeDisabled();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Transpose', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Transpose', exact: true }).click();
   await expect(page.getByTitle('−1 octave - Select a note first')).toBeHidden();
-  await page.getByRole('button', { name: 'Articulations', exact: true }).click();
+  // Articulations are open from the start.
   await expect(page.getByTitle('Staccato - Select a note first')).toBeDisabled();
-  await page.keyboard.press('Escape');
 
   await clickRenderedNotehead(page, 0);
 
@@ -1173,17 +1175,12 @@ test('toolbar disabled note actions explain selection requirements @smoke', asyn
     const core = await readCurrentCore(page);
     return core.score.parts[0]?.staves[0]?.measures[0]?.directions.find((direction) => direction.kind === 'harmony')?.value ?? '';
   }).toBe('Dm7');
-  await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Copy (Cmd/Ctrl+C)') })).toBeEnabled();
-  await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Cut (Cmd/Ctrl+X)') })).toBeEnabled();
-  await expect(page.getByRole('button', { name: await expectedShortcutHint(page, 'Paste (Cmd/Ctrl+V) - Copy a selection first') })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Delete (Del)' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Selection', exact: true }).click();
+  // The groups opened above stay open.
   await expect(page.getByRole('button', { name: /Copy selection/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Cut selection/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Paste selection .*Copy a selection first/ })).toBeDisabled();
-  await page.getByRole('button', { name: 'Transpose', exact: true }).click();
+  await openPaletteGroup(page, 'Transpose');
   await expect(page.getByTitle('−1 octave')).toBeEnabled();
-  await page.getByRole('button', { name: 'Articulations', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Staccato', exact: true })).toBeEnabled();
 });
 
@@ -1192,10 +1189,11 @@ test('note input toolbar exposes shortcut hints and active-note controls @smoke'
   await waitForRenderedScore(page);
 
   await ensureNotationToolsOpen(page, { expandSections: false });
-  await expect(page.locator('button[title^="Quarter note: 5"]').first()).toBeVisible();
+  for (const group of ['Notes', 'Entry modes', 'Active note']) await openPaletteGroup(page, group);
+  await expect(page.locator('button[title="Quarter note (5)"]').first()).toBeVisible();
   await expect(page.getByTitle('Flat (-)')).toBeVisible();
   await expect(voiceButton(page, 3)).toBeVisible();
-  await page.getByRole('button', { name: /Expression slur/ }).click();
+  await openPaletteGroup(page, 'Ties / Slurs');
   await expect(page.getByTitle('Toggle slur (S) - Select a note first')).toBeDisabled();
 
   await clickRenderedNotehead(page, 0);
@@ -1270,18 +1268,18 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   };
   const ensureRenamedScoreLoaded = async () => {
     await page.waitForTimeout(750);
-    if (!(await appHeader.getByText('renamed-score.musicxml').isVisible().catch(() => false))) {
+    if (!(await appHeader.getByTitle('renamed-score.musicxml').isVisible().catch(() => false))) {
       await armRenamedReloadBoot();
       await page.reload();
     }
-    await expect(appHeader.getByText('renamed-score.musicxml')).toBeVisible();
+    await expect(appHeader.getByTitle('renamed-score.musicxml')).toBeVisible();
     await armRenamedReloadBoot();
   };
 
   await appHeader.getByTitle('Library').click();
   await expect(page.getByText('Quick access to scores')).toBeVisible();
   await expect(page.getByRole('button', { name: 'renamed-score.musicxml' })).toBeVisible();
-  await expect(appHeader.getByText('renamed-score.musicxml')).toBeVisible();
+  await expect(appHeader.getByTitle('renamed-score.musicxml')).toBeVisible();
   await armRenamedReloadBoot();
 
   // The dev server rebuilds while the test opens the library and its previews ("[Fast Refresh]
@@ -1467,6 +1465,7 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await page.keyboard.press('Escape');
 
   await ensureRightPanelOpen(page);
+  await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
   const input = page.getByPlaceholder('Describe your edit…');
   await input.fill('set the title');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -1487,7 +1486,7 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await page.getByRole('button', { name: 'Inspector' }).click();
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('AI Applied Title');
 
-  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
   await page.getByRole('button', { name: 'Library' }).last().click();
   const presetName = page.getByPlaceholder('Preset name…');
   await presetName.fill('restore-ai-title');
@@ -1522,7 +1521,8 @@ test('playback controls and responsive panel behavior work in the browser with s
   await page.getByTitle('Metronome off').click();
   await expect(page.getByTitle('Metronome on')).toBeVisible();
 
-  const tempo = page.locator('input[type="range"]').first();
+  await page.locator('.nex-tempo > summary').click();
+  const tempo = page.getByRole('slider', { name: 'Tempo' });
   await tempo.fill('150');
   await expect(page.getByTestId('tempo-value').filter({ hasText: /^150$/ })).toBeVisible();
 
@@ -1641,7 +1641,8 @@ test('visible guitar TAB controls write the sounding pitch under a treble clef w
   const showTools = page.getByRole('button', { name: 'Show notation tools', exact: true });
   if (await showTools.isVisible()) await showTools.click();
   await page.getByTitle('Toggle note input (N)').click();
-  await page.getByTitle(/^Eighth note: 4/).click();
+  await page.getByTitle('Eighth note (4)').first().click();
+  await openPaletteGroup(page, 'Entry modes');
   await page.getByTitle('Guitar tab input (TAB button)').click();
   await page.getByTitle('Fret 0: E4').click();
 
@@ -1721,8 +1722,9 @@ test('tempo changes during playback keep the playhead position', async ({ page }
   await expect.poll(readPlayheadMs, { timeout: 5_000 }).toBeGreaterThan(100);
   const beforeTempoChangeMs = await readPlayheadMs();
 
-  await page.locator('input[type="range"]').first().fill('170');
-  await expect(page.getByTitle('Tempo: 170 BPM')).toBeVisible();
+  await page.locator('.nex-tempo > summary').click();
+  await page.getByRole('slider', { name: 'Tempo' }).fill('170');
+  await expect(page.getByTestId('tempo-value')).toHaveText('170');
 
   const afterTempoChangeMs = await readPlayheadMs();
   expect(afterTempoChangeMs).toBeGreaterThan(beforeTempoChangeMs - 75);
@@ -3132,6 +3134,7 @@ test('mouse note input visible ghost coverage includes Alt-click committing sele
   await page.keyboard.press('Escape');
   await page.keyboard.press('N');
   await page.keyboard.press('5');
+  await openPaletteGroup(page, 'Entry modes');
   await voiceButton(page, 2).click();
   await expect.poll(async () => (await readE2EState(page))?.selectedVoice).toBe(2);
 
@@ -3827,6 +3830,7 @@ test('note input commits the selected voice on lower piano staff rest targets', 
   await page.keyboard.press('5');
   const showTools = page.getByRole('button', { name: 'Show notation tools', exact: true });
   if (await showTools.isVisible()) await showTools.click();
+  await openPaletteGroup(page, 'Entry modes');
   await voiceButton(page, 2).click();
   await expect.poll(async () => (await readE2EState(page))?.selectedVoice).toBe(2);
 
@@ -3873,6 +3877,7 @@ test('debug doctor verifies multi-voice lower-staff input and note frequencies',
   await page.keyboard.press('5');
   const showTools = page.getByRole('button', { name: 'Show notation tools', exact: true });
   if (await showTools.isVisible()) await showTools.click();
+  await openPaletteGroup(page, 'Entry modes');
   await voiceButton(page, 2).click();
   await expect.poll(async () => (
     await page.evaluate(() => Boolean((window as any).__NEX_NOTE_DOCTOR__?.settings?.enabled))
@@ -4087,7 +4092,7 @@ test('browser inspector and palette flows cover measure insertion, deletion, tie
   await page.keyboard.press('T');
   await expect.poll(async () => (await readCurrentXml(page)).includes('<tie type="start"/>')).toBeTruthy();
 
-  await openNotationSection(page, /Expression/);
+  await openPaletteGroup(page, 'Tuplets & grace notes');
   await page.getByTitle('Grace note').click();
   await expect.poll(async () => (await readCurrentXml(page)).includes('<grace')).toBeTruthy();
 
@@ -4104,7 +4109,7 @@ test('browser tuplet tools divide one quarter or eighth anchor into editable tup
   await waitForRenderedScore(page);
 
   await clickRenderedNotehead(page, 0);
-  await openNotationSection(page, /Expression/);
+  await openPaletteGroup(page, 'Tuplets & grace notes');
   await expect(page.getByTitle(await expectedShortcutHint(page, 'Septuplet 7:4 from selection (Cmd/Ctrl+7)'))).toBeVisible();
   await page.getByTitle(await expectedShortcutHint(page, 'Triplet from selection (Cmd/Ctrl+3)')).click();
   await expect.poll(async () => {
@@ -4120,7 +4125,7 @@ test('browser tuplet tools divide one quarter or eighth anchor into editable tup
   await bootWithScore(page, 'quintuplet.musicxml', buildQuintupletFixtureXml());
   await waitForRenderedScore(page);
   await clickRenderedNotehead(page, 0);
-  await openNotationSection(page, /Expression/);
+  await openPaletteGroup(page, 'Tuplets & grace notes');
   await page.getByTitle(await expectedShortcutHint(page, 'Quintuplet from selection (Cmd/Ctrl+5)')).click();
   await expect.poll(async () => {
     const core = await readCurrentCore(page);

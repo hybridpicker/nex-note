@@ -1,7 +1,7 @@
 'use client';
 
 import { openingTempo } from '@/src/score-core/model/direction-source';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import PlaybackMixer from '@/components/PlaybackMixer';
@@ -9,6 +9,7 @@ import type { MixerState } from '@/lib/playback-mixer';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import NoteInputToolbar from '@/components/NoteInputToolbar';
 import QuickNoteTools from '@/components/QuickNoteTools';
+import type { WorkspaceMode } from '@/components/WorkspaceModeSwitch';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { describePosition, durationLabelKey } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
@@ -28,11 +29,24 @@ import type {
 } from '@/hooks/useMicrophonePitchInput';
 import type { DiatonicIntervalNumber } from '@/src/score-input/staff-pitch';
 
+export type ToolbarPanel = 'rhythm' | 'record' | 'mixer';
+
 interface Props {
   /** The place in the status bar for bar, beat and voice. */
   statusSlot?: HTMLElement | null;
-  /** Note values and signs in the toolbar; the playback mode has none. */
-  showQuickTools?: boolean;
+  /** What the row holds: the tools of writing, of the pages or of listening. Without it (tests, other hosts) everything. */
+  mode?: WorkspaceMode;
+  /** The panel beside the score that the row can open. */
+  panel?: ToolbarPanel | null;
+  onTogglePanel?: (panel: ToolbarPanel) => void;
+  /** The place in the recording panel for the microphone. */
+  recordSlot?: HTMLElement | null;
+  /** Ratio of the tuplet the cursor stands in, such as `3:2`. */
+  tupletLabel?: string | null;
+  /** The tools of the pages, shown in the layout mode. */
+  layoutTools?: ReactNode;
+  followPlayback?: boolean;
+  onToggleFollowPlayback?: () => void;
   // Playback
   playbackState: PlaybackState;
   currentMeasure: number;
@@ -319,8 +333,49 @@ export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null,
   return { text, bar: position.bar, beat: position.beat, pitch, value: value.durationType ?? '', dotted: value.isDotted };
 }
 
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+/** Where the playback stands, as a slider with times. While playing it follows the sound every frame, without React. */
+function PlaybackPosition({ transport, beat, totalBeats, tempo, playing, onSeek }: {
+  transport: PlaybackTransport | null; beat: number; totalBeats: number; tempo: number; playing: boolean; onSeek: (beat: number) => void;
+}) {
+  const { t } = useI18n();
+  const slider = useRef<HTMLInputElement | null>(null);
+  const time = useRef<HTMLSpanElement | null>(null);
+  const seconds = (beats: number) => (beats * 60) / Math.max(1, tempo);
+  useEffect(() => {
+    let frame = 0;
+    const show = (at: number) => {
+      if (slider.current) {
+        slider.current.value = String(at);
+        slider.current.style.setProperty('--nex-fill', `${totalBeats > 0 ? Math.min(100, (at / totalBeats) * 100) : 0}%`);
+      }
+      const text = clock(seconds(at));
+      if (time.current && time.current.textContent !== text) time.current.textContent = text;
+    };
+    show(beat);
+    if (!playing || !transport) return undefined;
+    const draw = () => {
+      const position = transport.read();
+      if (position) show(Math.max(0, position.location.beats));
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beat, playing, tempo, totalBeats, transport]);
+  return (
+    <div className="flex min-w-[220px] flex-1 items-center gap-4 px-2 text-sm tabular-nums text-nex-ink" data-testid="playback-position">
+      <span ref={time}>0:00</span>
+      <input ref={slider} type="range" min={0} max={Math.max(totalBeats, 0.01)} step="any" defaultValue={0} disabled={totalBeats <= 0}
+        aria-label={t('toolbar.position')} className="nex-range min-w-0 flex-1" onChange={(event) => onSeek(Number(event.target.value))} />
+      <span>{clock(seconds(totalBeats))}</span>
+    </div>
+  );
+}
+
 export default function NotationToolbar({
-  statusSlot = null, showQuickTools = true,
+  statusSlot = null, mode, panel = null, onTogglePanel, recordSlot = null, tupletLabel = null, layoutTools = null, followPlayback = true, onToggleFollowPlayback,
   playbackState, currentMeasure, totalBeats, currentBeat, playbackTransport = null, midiLoading,
   playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, mixerState, onMixerChange,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, microphoneInputEnabled, microphoneInputStatus, microphoneDetectedPitchLabel, microphoneDetectedSoundingPitchLabel, microphoneSignalLevelDb, microphoneSignalQuality, microphoneInputDevices, microphoneSelectedDeviceId, microphoneDetectionMode, microphoneInstrumentMode, microphoneInputProfile = 'microphone', microphoneAmpInputChoice = null, leadsheetMode, selectedDuration, selectedAccidental, isDotted, selectedVoice,
@@ -444,36 +499,7 @@ export default function NotationToolbar({
     </div>
   );
 
-  return (
-    <div className="nex-brand-toolbar relative shrink-0 select-none border-b px-3 py-2" data-testid="notation-toolbar">
-
-      {/* Main row */}
-      <div className="nex-toolbar-scroll" data-fade-start="false" data-fade-end="false">
-      <div ref={rowRef} className="nex-toolbar-row flex items-center gap-1 overflow-x-auto">
-
-        {/* History */}
-        <Group>
-          <ToolBtn
-            onClick={onUndo}
-            disabled={!canUndo}
-            title={t('toolbar.undo')}
-            disabledReason={undoDisabledReason}
-          >
-            <IconUndo />
-          </ToolBtn>
-          <ToolBtn
-            onClick={onRedo}
-            disabled={!canRedo}
-            title={t('toolbar.redo')}
-            disabledReason={redoDisabledReason}
-          >
-            <IconRedo />
-          </ToolBtn>
-        </Group>
-
-        <Divider />
-
-        {/* Playback */}
+  const transportTools = (
         <Group>
           <ToolBtn
             onClick={playRestartsSelection || !isPlaying ? onPlay : onPause}
@@ -497,56 +523,42 @@ export default function NotationToolbar({
             <IconMetronome />
           </ToolBtn>
         </Group>
-
-        <Divider />
-
-        {/* Tempo */}
-        <div className="hidden sm:flex items-center gap-2 h-8 px-2 shrink-0">
-          <span className="text-xs text-slate-600">♩=</span>
-          <input
-            type="range"
-            min={20}
-            max={320}
-            value={displayTempo}
-            onChange={e => onTempoChange(Number(e.target.value))}
-            className="h-1 w-20 cursor-pointer accent-nex-accent"
-            title={`Tempo: ${displayTempo} BPM`}
-          />
-          <span data-testid="tempo-value" className="w-8 text-xs font-semibold tabular-nums text-slate-700">{displayTempo}</span>
-        </div>
-
-        {onMixerChange && mixerState && coreDocument && (
-          <PlaybackMixer parts={coreDocument.score.parts} state={mixerState} onChange={onMixerChange} />
-        )}
-
-        <Divider />
-
-        {!showNoteInputTools && showQuickTools && (
-          <QuickNoteTools
-            selectedDuration={selectedDuration} isDotted={isDotted} selectedAccidental={selectedAccidental} canEditNote={Boolean(selectedNote)}
-            isRest={selectedNote?.isRest ?? false}
-            onDurationChange={onDurationChange} onToggleDotted={onToggleDotted} onAccidentalChange={onAccidentalChange}
-            onInsertRest={onInsertRest} onToggleSlur={onToggleSlur}
-          />
-        )}
-
-        {statusSlot ? createPortal(status, statusSlot) : status}
-
-        <div className="min-w-0 flex-1" />
-
-        {/* Note Input toggle */}
+  );
+  const tempoTools = (
+        <details className="nex-tempo relative shrink-0">
+          <summary title={t('toolbar.tempo', { bpm: displayTempo })} aria-label={t('toolbar.tempo', { bpm: displayTempo })}>
+            <span aria-hidden className="text-base">♩</span><span aria-hidden className="px-1">=</span>
+            <span data-testid="tempo-value" className="tabular-nums">{displayTempo}</span>
+          </summary>
+          <div className="nex-toolbar-popover flex items-center gap-3">
+            <input
+              type="range"
+              min={20}
+              max={320}
+              value={displayTempo}
+              onChange={e => onTempoChange(Number(e.target.value))}
+              className="h-1 w-44 cursor-pointer accent-nex-accent"
+              title={`Tempo: ${displayTempo} BPM`}
+              aria-label="Tempo"
+            />
+          </div>
+        </details>
+  );
+  const noteInputToggle = (
         <button
           onClick={onToggleNoteInput}
           title={t('toolbar.noteInputTitle')}
-          className={`h-8 flex items-center gap-1.5 whitespace-nowrap px-3 rounded-md text-xs font-medium transition-colors shrink-0 ${
-            noteInputMode
-              ? 'nex-brand-active'
-              : 'nex-brand-button'
+          aria-pressed={noteInputMode}
+          className={`nex-note-input-toggle flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3.5 text-[13px] font-medium transition-colors ${
+            noteInputMode ? 'nex-brand-active' : 'bg-nex-accent-muted text-nex-accent hover:brightness-95'
           }`}
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${noteInputMode ? 'bg-white' : 'bg-slate-400'}`} />
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4 20 1-4L16.5 4.5a2 2 0 0 1 3 3L8 19l-4 1Z" /></svg>
           {t('toolbar.noteInput')}
         </button>
+  );
+  const microphoneTools = (
+    <>
         <button
           type="button"
           data-testid="instrument-record-toggle"
@@ -670,6 +682,9 @@ export default function NotationToolbar({
             ))}
           </select>
         ) : null}
+    </>
+  );
+  const leadButton = (
         <button
           onClick={onToggleLeadsheetMode}
           title={leadsheetMode ? t('toolbar.leadOn') : t('toolbar.leadOff')}
@@ -682,10 +697,8 @@ export default function NotationToolbar({
           <span className={`h-1.5 w-1.5 rounded-full ${leadsheetMode ? 'bg-white' : 'bg-slate-400'}`} />
           {t('toolbar.lead')}
         </button>
-
-        <Divider />
-
-        {/* Layout cleanup */}
+  );
+  const cleanupButton = (
         <button
           onClick={onLayoutCleanup}
           disabled={layoutCleanupLoading}
@@ -700,13 +713,111 @@ export default function NotationToolbar({
           {layoutCleanupLoading ? <IconSpinner /> : <IconSparkles />}
           {t('toolbar.layout')}
         </button>
+  );
+  const panelButton = (id: ToolbarPanel, label: string, arrow: boolean) => (
+    <button
+      type="button"
+      data-panel-button={id}
+      aria-expanded={panel === id}
+      // The next key belongs to the score.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onTogglePanel?.(id)}
+      className={`nex-toolbar-field ${panel === id ? 'nex-toolbar-field--on' : ''}`}
+    >
+      {label}
+      {arrow && <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden><path strokeLinecap="round" strokeLinejoin="round" d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>}
+    </button>
+  );
+  const quickTools = (
+    <QuickNoteTools
+      selectedDuration={selectedDuration} isDotted={isDotted} selectedAccidental={selectedAccidental} canEditNote={Boolean(selectedNote)}
+      isRest={selectedNote?.isRest ?? false} noteInputMode={noteInputMode} selectedVoice={selectedVoice} entryMode={entryMode} tupletLabel={tupletLabel}
+      onDurationChange={onDurationChange} onToggleDotted={onToggleDotted} onAccidentalChange={onAccidentalChange}
+      onInsertRest={onInsertRest} onToggleSlur={onToggleSlur} onVoiceChange={onVoiceChange} onToggleEntryMode={onToggleEntryMode}
+    >
+      {panelButton('rhythm', t('toolbar.rhythm'), true)}
+      {panelButton('record', 'MIDI', false)}
+    </QuickNoteTools>
+  );
+
+  return (
+    <div className="nex-brand-toolbar relative shrink-0 select-none border-b px-3 py-2" data-testid="notation-toolbar">
+
+      {/* Main row */}
+      <div className="nex-toolbar-scroll" data-fade-start="false" data-fade-end="false">
+      <div ref={rowRef} className="nex-toolbar-row flex items-center gap-1 overflow-x-auto">
+
+        {/* History */}
+        <Group>
+          <ToolBtn
+            onClick={onUndo}
+            disabled={!canUndo}
+            title={t('toolbar.undo')}
+            disabledReason={undoDisabledReason}
+          >
+            <IconUndo />
+          </ToolBtn>
+          <ToolBtn
+            onClick={onRedo}
+            disabled={!canRedo}
+            title={t('toolbar.redo')}
+            disabledReason={redoDisabledReason}
+          >
+            <IconRedo />
+          </ToolBtn>
+        </Group>
+
+        <Divider />
+
+        {mode === 'layout' ? (
+          <>
+            {layoutTools}
+            <div className="min-w-0 flex-1" />
+            {cleanupButton}
+          </>
+        ) : mode === 'playback' ? (
+          <>
+            <ToolBtn onClick={() => onSeek(0)} title={t('toolbar.toStart')}>
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M5 5h2.2v14H5zM19 5.6v12.8a.8.8 0 0 1-1.25.66L8.6 12.66a.8.8 0 0 1 0-1.32l9.15-6.4A.8.8 0 0 1 19 5.6z" /></svg>
+            </ToolBtn>
+            {transportTools}
+            <Divider />
+            {tempoTools}
+            <Divider />
+            <PlaybackPosition transport={playbackTransport} beat={currentBeat} totalBeats={totalBeats} tempo={displayTempo} playing={isPlaying} onSeek={onSeek} />
+            <Divider />
+            {onToggleFollowPlayback && (
+              <label className="flex shrink-0 cursor-pointer items-center gap-3 px-2 text-sm text-nex-ink">
+                {t('toolbar.follow')}
+                <input type="checkbox" role="switch" className="nex-switch" checked={followPlayback} onChange={onToggleFollowPlayback} />
+              </label>
+            )}
+            {panelButton('mixer', t('mixer.title'), false)}
+          </>
+        ) : (
+          <>
+            {transportTools}
+            {tempoTools}
+            {!mode && onMixerChange && mixerState && coreDocument && (
+              <PlaybackMixer parts={coreDocument.score.parts} state={mixerState} onChange={onMixerChange} />
+            )}
+            <Divider />
+            {noteInputToggle}
+            {!showNoteInputTools && quickTools}
+            {(!mode || (microphoneInputEnabled && !recordSlot)) && microphoneTools}
+            {!mode && leadButton}
+            {!mode && cleanupButton}
+          </>
+        )}
+        {mode && recordSlot && createPortal(microphoneTools, recordSlot)}
+        {statusSlot ? createPortal(status, statusSlot) : status}
       </div>
       </div>
 
       {/* Playback progress bar. It lies over the toolbar's bottom edge and takes no room of its own:
           it appears with a selection or playback, and the score below must not move then (F2 in
           docs/note-entry-mastery-ledger.md: a click landed two staff steps off its preview). */}
-      {showPlaybackProgress && (
+      {showPlaybackProgress && mode !== 'playback' && (
         <div
           data-testid="playback-progress-bar"
           className="absolute inset-x-3 bottom-0.5 h-1 cursor-pointer overflow-hidden rounded-full bg-nex-border"

@@ -987,8 +987,7 @@ test('NotationToolbar starts note input when a duration button is clicked', () =
   const root = renderer!.root;
   const quarterDurationButton = root.findAllByType('button').find((button) => (
     typeof button.props.title === 'string'
-    && button.props.title.startsWith('Quarter note: 5')
-    && button.props.title.includes('64th note: 1')
+    && button.props.title === 'Quarter note (5)'
   ));
   act(() => {
     quarterDurationButton!.props.onClick();
@@ -1019,8 +1018,7 @@ test('NotationToolbar changes the selected note duration without starting note i
   const root = renderer!.root;
   const quarterDurationButton = root.findAllByType('button').find((button) => (
     typeof button.props.title === 'string'
-    && button.props.title.startsWith('Quarter note: 5')
-    && button.props.title.includes('64th note: 1')
+    && button.props.title === 'Quarter note (5)'
   ));
   act(() => {
     quarterDurationButton!.props.onClick();
@@ -1049,20 +1047,12 @@ test('NotationToolbar exposes MuseScore 1-9 duration buttons including breve and
   const root = renderer!.root;
   const titles = root.findAllByType('button').map((button) => button.props.title).filter(Boolean);
   assert.equal(root.findAllByProps({ 'data-engraving-source': 'vexflow' }).length, 9);
-  assert.ok(titles.some((title) => (
-    typeof title === 'string'
-    && title.startsWith('Breve: 8')
-    && title.includes('Long: 9')
-  )));
-  assert.ok(titles.some((title) => (
-    typeof title === 'string'
-    && title.startsWith('Long: 9')
-    && title.includes('Breve: 8')
-  )));
+  assert.ok(titles.includes('Breve (8)'));
+  assert.ok(titles.includes('Long (9)'));
 
   const longButton = root.findAllByType('button').find((button) => (
     typeof button.props.title === 'string'
-    && button.props.title.startsWith('Long: 9')
+    && button.props.title === 'Long (9)'
   ));
   act(() => {
     longButton!.props.onClick();
@@ -1086,11 +1076,12 @@ test('Notes palette optically balances long-duration and accidental glyphs witho
   });
 
   const root = renderer!.root;
+  act(() => { root.findAllByType('button').find((button) => button.props['aria-expanded'] === false && nodeText(button).startsWith('Notes'))!.props.onClick(); });
   const buttonByTitle = (prefix: string) => root.findAllByType('button').find((button) => (
     typeof button.props.title === 'string' && button.props.title.startsWith(prefix)
   ));
-  const wholeButton = buttonByTitle('Whole note: 7')!;
-  const breveButton = buttonByTitle('Breve: 8')!;
+  const wholeButton = buttonByTitle('Whole note (7)')!;
+  const breveButton = buttonByTitle('Breve (8)')!;
   const flatButton = buttonByTitle('Flat (')!;
   const doubleSharpButton = buttonByTitle('Double sharp (')!;
 
@@ -1187,15 +1178,7 @@ test('NotationToolbar exposes consistent shortcut hints and pitched-note disable
 
   let root = renderer!.root;
   let titles = root.findAllByType('button').map((button) => button.props.title).filter(Boolean);
-  assert.ok(titles.some((title) => (
-    typeof title === 'string'
-    && title.startsWith('Quarter note: 5')
-    && title.includes('Duration shortcuts (only when Note Input is active)')
-    && title.includes('64th note: 1')
-    && title.includes('Breve: 8')
-    && title.includes('Long: 9')
-    && title.includes('Dotted note: .')
-  )));
+  assert.ok(titles.includes('Quarter note (5)'));
   assert.ok(titles.includes(formatShortcutHint('Voice 3 (Cmd/Ctrl+Alt/Option+3)')));
   assert.ok(titles.includes('Flat (-)'));
   assert.ok(titles.includes('Toggle slur (S) - Select a pitched note first'));
@@ -1217,33 +1200,17 @@ test('NotationToolbar exposes consistent shortcut hints and pitched-note disable
   });
 });
 
-test('NoteInputToolbar exposes the full Notes shortcut map on the sidebar header', () => {
+test('the palette tells each note value and its key in one line', () => {
   let renderer: ReturnType<typeof create> | null = null;
-
   act(() => {
-    renderer = create(React.createElement(NoteInputToolbar, noteInputToolbarProps({
-      placement: 'sidebar',
-      noteInputMode: true,
-    })));
+    renderer = create(React.createElement(NoteInputToolbar, noteInputToolbarProps({ placement: 'sidebar', noteInputMode: true })));
   });
-
   const root = renderer!.root;
-  const notesHeader = root.findAll((node) => (
-    node.type === 'button'
-    && typeof node.props.title === 'string'
-    && node.props.title.includes('Duration shortcuts (only when Note Input is active)')
-  ))[0];
-
-  assert.ok(notesHeader.props.title.includes('64th note: 1'));
-  assert.ok(notesHeader.props.title.includes('Quarter note: 5'));
-  assert.ok(notesHeader.props.title.includes('Breve: 8'));
-  assert.ok(notesHeader.props.title.includes('Long: 9'));
-  assert.ok(notesHeader.props.title.includes('Dotted note: .'));
-  assert.ok(notesHeader.props.title.includes('Sharp: +'));
-
-  act(() => {
-    renderer?.unmount();
-  });
+  act(() => { root.findAllByType('button').find((button) => button.props['aria-expanded'] === false && nodeText(button).startsWith('Notes'))!.props.onClick(); });
+  const titles = root.findAllByType('button').map((button) => button.props.title).filter(Boolean) as string[];
+  for (const title of ['64th note (1)', 'Quarter note (5)', 'Breve (8)', 'Long (9)', 'Sharp (+)']) assert.ok(titles.includes(title), title);
+  assert.ok(titles.every((title) => !title.includes('\n') || title.includes('MIDI')), 'no tooltip lists every shortcut');
+  act(() => { renderer?.unmount(); });
 });
 
 test('NoteInputToolbar states voice and entry intent without relying on active-button color', () => {
@@ -1369,7 +1336,7 @@ test('EditPalette exposes accessible courtesy and enclosure controls for written
   act(() => renderer?.unmount());
 });
 
-test('EditPalette opens icon-rail sections from focus events and keyboard', () => {
+test('EditPalette opens a closed section when a command asks for it', () => {
   const [selectedNote] = makeSelectedNotes(SAMPLE_XML);
   let renderer: ReturnType<typeof create> | null = null;
   const listeners = new Map<string, EventListener>();
@@ -1406,7 +1373,7 @@ test('EditPalette opens icon-rail sections from focus events and keyboard', () =
 
   act(() => {
     renderer = create(React.createElement(EditPalette, paletteProps({
-      iconMode: true,
+      openFirst: [],
       noteInputMode: true,
       selectedNote,
       selectedNotes: [selectedNote],
@@ -1418,21 +1385,15 @@ test('EditPalette opens icon-rail sections from focus events and keyboard', () =
   act(() => {
     focusListener!(new CustomEvent('nex-note:focus-edit-palette-section', { detail: { section: 'transpose' } }));
   });
-  assert.ok(renderer!.root.findAllByProps({ role: 'dialog', 'aria-label': 'Transpose' })[0]);
+  assert.ok(renderer!.root.findAllByProps({ role: 'group', 'aria-label': 'Transpose' })[0]);
 
   act(() => {
     focusListener!(new CustomEvent('nex-note:focus-edit-palette-section', { detail: { section: 'ties' } }));
   });
-  assert.ok(renderer!.root.findAllByProps({ role: 'dialog', 'aria-label': 'Ties / Slurs' })[0]);
+  assert.ok(renderer!.root.findAllByProps({ role: 'group', 'aria-label': 'Ties / Slurs' })[0]);
   assert.ok(renderer!.root.findAllByType('button').some((button) => (
     button.props.title === 'Add tied note or chord (T)'
   )));
-
-  const rail = renderer!.root.findAll((node: ReactTestInstance) => node.type === 'div' && typeof node.props.onKeyDown === 'function')[0];
-  act(() => {
-    rail.props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
-  });
-  assert.ok(renderer!.root.findAllByProps({ role: 'dialog', 'aria-label': 'Transpose' })[0]);
 
   act(() => {
     renderer?.unmount();

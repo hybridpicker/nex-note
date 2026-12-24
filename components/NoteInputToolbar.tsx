@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NoteDuration, AccidentalChoice, NoteEntryMode, SelectedNote, ArticulationKind, BarlineKind, DynamicKind, GuitarTechniqueKind, TupletNumber } from '@/hooks/useNoteEditor';
-import { AccidentalGlyph, BarlineGlyph, NoteDurationGlyph, RestGlyph, type NotationBarline } from '@/components/NotationGlyphs';
+import { EngravedClefGlyph } from '@/components/EngravedNoteGlyph';
+import { PaletteGroup, PaletteQuery } from '@/components/PaletteGroup';
+import type { EditPaletteSectionId } from '@/components/EditPalette';
+import { parseInlineEntry, type InlineEntryKind } from '@/src/score-input/inline-entry';
+import type { ScoreCommand } from '@/src/shared/schemas/score-command';
+import { ARTICULATION_GLYPHS, RestValueGlyph, AccidentalGlyph, BarlineGlyph, NoteDurationGlyph, RestGlyph, type NotationBarline } from '@/components/NotationGlyphs';
 import { describePosition } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
@@ -63,65 +68,13 @@ const ACCIDENTALS: {
   { value: 'double-sharp', icon: <AccidentalGlyph accidental="double-sharp" className="h-4 w-4" />,              titleKey: 'tool.doubleSharp' },
 ];
 
-// ─── Articulation glyphs ──────────────────────────────────────────────────────
-
-function MarcatoIcon() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
-      <path d="M1.2 9L6 2.3L10.8 9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function AccentIcon() {
-  return (
-    <svg width="13" height="9" viewBox="0 0 14 10" fill="none" aria-hidden>
-      <path d="M1 5L13 1.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M1 5L13 8.7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function TenutoIcon() {
-  return (
-    <svg width="13" height="3" viewBox="0 0 14 3" fill="none" aria-hidden>
-      <line x1="1" y1="1.5" x2="13" y2="1.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function StaccatoIcon() {
-  return (
-    <svg width="6" height="6" viewBox="0 0 6 6" fill="currentColor" aria-hidden>
-      <circle cx="3" cy="3" r="2.2" />
-    </svg>
-  );
-}
-
-function StaccatissimoIcon() {
-  return (
-    <svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden>
-      <path d="M4 8.8L.9 1.4h6.2L4 8.8z" />
-    </svg>
-  );
-}
-
-function FermataIcon() {
-  return (
-    <svg width="16" height="13" viewBox="0 0 18 14" fill="none" aria-hidden>
-      <path d="M2 9.2C3.6 4.4 6 2 9 2s5.4 2.4 7 7.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      <circle cx="9" cy="10" r="1.5" fill="currentColor" />
-    </svg>
-  );
-}
-
 const ARTICULATIONS_QUICK: { kind: ArticulationKind; icon: React.ReactNode; titleKey: TranslationKey }[] = [
-  { kind: 'strong-accent', icon: <MarcatoIcon />,  titleKey: 'tool.marcato' },
-  { kind: 'accent',        icon: <AccentIcon />,   titleKey: 'tool.accentKey' },
-  { kind: 'tenuto',        icon: <TenutoIcon />,   titleKey: 'tool.tenutoKey' },
-  { kind: 'staccato',      icon: <StaccatoIcon />, titleKey: 'tool.staccatoKey' },
-  { kind: 'staccatissimo', icon: <StaccatissimoIcon />, titleKey: 'tool.staccatissimo' },
-  { kind: 'fermata',       icon: <FermataIcon />, titleKey: 'tool.fermata' },
+  { kind: 'strong-accent', icon: ARTICULATION_GLYPHS['strong-accent'],  titleKey: 'tool.marcato' },
+  { kind: 'accent',        icon: ARTICULATION_GLYPHS.accent,   titleKey: 'tool.accentKey' },
+  { kind: 'tenuto',        icon: ARTICULATION_GLYPHS.tenuto,   titleKey: 'tool.tenutoKey' },
+  { kind: 'staccato',      icon: ARTICULATION_GLYPHS.staccato, titleKey: 'tool.staccatoKey' },
+  { kind: 'staccatissimo', icon: ARTICULATION_GLYPHS.staccatissimo, titleKey: 'tool.staccatissimo' },
+  { kind: 'fermata',       icon: ARTICULATION_GLYPHS.fermata, titleKey: 'tool.fermata' },
 ];
 
 const TUPLETS_QUICK: { actual: TupletNumber; normal: number; titleKey: TranslationKey }[] = [
@@ -192,6 +145,10 @@ const ACCIDENTAL_SHORTCUTS: Record<Exclude<AccidentalChoice, null>, string> = {
 
 interface Props {
   placement?: 'toolbar' | 'sidebar';
+  /** The groups that change notes which are already there, set between the groups of this component. */
+  editSections?: (only: readonly EditPaletteSectionId[], openFirst: readonly EditPaletteSectionId[]) => React.ReactNode;
+  /** Commits a clef, key or time signature at the selection. */
+  onApplyEntry?: (commands: ScoreCommand[]) => unknown;
   pencilFocus?: boolean;
   coreDocument: ScoreDocumentModel | null;
   noteInputMode: boolean;
@@ -235,7 +192,8 @@ interface Props {
   onAccidentalChange: (a: AccidentalChoice) => void;
   onToggleDotted: () => void;
   onVoiceChange: (v: number) => void;
-  onInsertRest: () => void;
+  /** The rest of the armed value, or of the given one. */
+  onInsertRest: (duration?: NoteDuration) => void;
   onInsertSlash: () => void;
   onFillSlashMeasure: () => void;
   onInsertStepInputPitch: (step: string, octave: number, alter: number) => void;
@@ -333,80 +291,19 @@ function Group({ children }: { children: React.ReactNode }) {
   );
 }
 
-type SidebarSectionId =
-  | 'notes'
-  | 'entry'
-  | 'intervals'
-  | 'keyboard'
-  | 'expression'
-  | 'dynamics'
-  | 'measures'
-  | 'harmony'
-  | 'guitar'
-  | 'edit'
-  | 'active';
+type SidebarSectionId = 'notes' | 'rests' | 'entry' | 'intervals' | 'keyboard' | 'tuplets' | 'clefs' | 'keys' | 'times' | 'text' | 'guitar' | 'active';
 
-const SIDEBAR_SECTION_DEFAULTS: Record<SidebarSectionId, boolean> = {
-  notes: true,
-  entry: true,
-  intervals: true,
-  keyboard: true,
-  expression: false,
-  dynamics: false,
-  measures: false,
-  harmony: false,
-  guitar: true,
-  edit: false,
-  active: true,
-};
+/** Groups that only show once their mode is on are open then. */
+const SIDEBAR_SECTION_DEFAULTS: Partial<Record<SidebarSectionId, boolean>> = { keyboard: true, guitar: true };
 
-function SidebarSection({
-  title,
-  summary,
-  hoverTitle,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  summary?: React.ReactNode;
-  hoverTitle?: string;
-  open: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="nex-note-sidebar-section">
-      <button
-        type="button"
-        className="nex-note-sidebar-section-toggle"
-        aria-expanded={open}
-        title={hoverTitle}
-        onClick={onToggle}
-      >
-        <span className="min-w-0">
-          <span className="nex-note-sidebar-section-label block text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{title}</span>
-          {summary && (
-            <span className="nex-note-sidebar-section-summary mt-0.5 block text-xs font-semibold text-nex-ink">{summary}</span>
-          )}
-        </span>
-        <svg
-          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`}
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden
-        >
-          <path d="M6 3.8L10.2 8L6 12.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <div className="nex-note-sidebar-section-content">
-          {children}
-        </div>
-      )}
-    </section>
-  );
-}
+const CLEFS = [['treble', 'palette.clefTreble'], ['bass', 'palette.clefBass'], ['alto', 'palette.clefAlto'], ['tenor', 'palette.clefTenor']] as const;
+/** Sharps up, flats down, each with its major and its minor key. */
+const KEYS = [
+  [0, 'C', 'Am'], [1, 'G', 'Em'], [2, 'D', 'Bm'], [3, 'A', 'F♯m'], [4, 'E', 'C♯m'], [5, 'B', 'G♯m'], [6, 'F♯', 'D♯m'], [7, 'C♯', 'A♯m'],
+  [-1, 'F', 'Dm'], [-2, 'B♭', 'Gm'], [-3, 'E♭', 'Cm'], [-4, 'A♭', 'Fm'], [-5, 'D♭', 'B♭m'], [-6, 'G♭', 'E♭m'], [-7, 'C♭', 'A♭m'],
+] as const;
+const TIMES = ['2/4', '3/4', '4/4', '5/4', '3/8', '6/8', '9/8', '12/8', '2/2'];
+const TEXT_ENTRIES = ['lyrics', 'staffText', 'systemText', 'expression', 'tempo', 'rehearsal', 'line', 'repeat'] as const;
 
 function withShortcut(label: string, shortcut: string) {
   return `${label} (${formatShortcutHint(shortcut)})`;
@@ -420,6 +317,8 @@ function stripShortcutSuffix(label: string) {
 
 export default function NoteInputToolbar({
   placement = 'toolbar',
+  editSections,
+  onApplyEntry,
   pencilFocus = false,
   coreDocument,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
@@ -433,7 +332,8 @@ export default function NoteInputToolbar({
 }: Props) {
   const { t } = useI18n();
   const [chordDraft, setChordDraft] = useState('');
-  const [sidebarSections, setSidebarSections] = useState<Record<SidebarSectionId, boolean>>(SIDEBAR_SECTION_DEFAULTS);
+  const [sidebarSections, setSidebarSections] = useState(SIDEBAR_SECTION_DEFAULTS);
+  const [query, setQuery] = useState('');
   const chordInputRef = useRef<HTMLInputElement | null>(null);
   const isSidebar = placement === 'sidebar';
   const isRest = selectedNote?.isRest ?? false;
@@ -517,29 +417,9 @@ export default function NoteInputToolbar({
     [],
   );
   // Named anew on every render: another keyboard preset gives other keys.
-  const noteSectionShortcutTitle = (() => {
-    const durationLines = DURATIONS.map((duration) => (
-      `${stripShortcutSuffix(t(duration.titleKey))}: ${formatShortcutHint(DURATION_SHORTCUTS[duration.key])}`
-    ));
-    const accidentalLines = ACCIDENTALS.map((accidental) => (
-      `${t(accidental.titleKey)}: ${formatShortcutHint(ACCIDENTAL_SHORTCUTS[accidental.value])}`
-    ));
-
-    return [
-      'Duration shortcuts (only when Note Input is active)',
-      ...durationLines,
-      `${stripShortcutSuffix(t('note.dotted'))}: ${formatShortcutHint('.')}`,
-      '',
-      'Accidental shortcuts',
-      ...accidentalLines,
-    ].join('\n');
-  })();
-
-  const durationTitle = (duration: (typeof DURATIONS)[number]) => [
-    `${stripShortcutSuffix(t(duration.titleKey))}: ${formatShortcutHint(DURATION_SHORTCUTS[duration.key])}`,
-    '',
-    noteSectionShortcutTitle,
-  ].join('\n');
+  const durationTitle = (duration: (typeof DURATIONS)[number]) => (
+    `${stripShortcutSuffix(t(duration.titleKey))} (${formatShortcutHint(DURATION_SHORTCUTS[duration.key])})`
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
@@ -547,7 +427,7 @@ export default function NoteInputToolbar({
       if (isSidebar) {
         setSidebarSections((current) => ({
           ...current,
-          harmony: true,
+          text: true,
         }));
       }
       requestAnimationFrame(() => {
@@ -591,7 +471,7 @@ export default function NoteInputToolbar({
   };
 
   const rootClassName = isSidebar
-    ? 'nex-note-input-tools nex-note-input-tools--sidebar flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1.5 overflow-y-auto border-r border-nex-border bg-white p-2'
+    ? 'nex-note-input-tools nex-note-input-tools--sidebar flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-r border-nex-border bg-white px-3 pb-3'
     : 'nex-note-input-tools mt-2 flex flex-wrap items-center gap-1 border-t border-nex-border pt-2';
 
   const inputStateSummary = (
@@ -660,6 +540,36 @@ export default function NoteInputToolbar({
     </Group>
   );
 
+  const tupletButtons = (<>
+      {TUPLETS_QUICK.map((tuplet) => (
+        <TBtn
+          key={tuplet.actual}
+          onClick={() => onAddTuplet(tuplet.actual)}
+          disabled={!selectedNote}
+          title={formatShortcutHint(t(tuplet.titleKey))}
+          disabledReason={!selectedNote ? noteRequiredReason : undefined}
+          wide
+        >
+          <span className="text-[11px] font-semibold tracking-wider">{tuplet.actual}:{tuplet.normal}</span>
+        </TBtn>
+      ))}
+  </>);
+  const graceButton = (
+      <TBtn
+        onClick={onAddGraceNote}
+        disabled={!selectedNote}
+        title={t('note.grace')}
+        disabledReason={!selectedNote ? noteRequiredReason : undefined}
+      >
+        <svg className="h-4 w-4" viewBox="0 0 16 20" fill="none" aria-hidden>
+          <ellipse cx="5.5" cy="15" rx="3.7" ry="2.6" fill="currentColor" transform="rotate(-18 5.5 15)" />
+          <line x1="8.8" y1="13.8" x2="8.8" y2="3.5" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" />
+          <path d="M8.8 3.5C12.6 4.4 12.6 9.2 8.8 11.8" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" fill="none" />
+          <line x1="3.2" y1="12" x2="12.2" y2="6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+        </svg>
+      </TBtn>
+  );
+
   const expressionTools = (
     <Group>
       <TBtn
@@ -683,31 +593,8 @@ export default function NoteInputToolbar({
           {a.icon}
         </TBtn>
       ))}
-      <TBtn
-        onClick={onAddGraceNote}
-        disabled={!selectedNote}
-        title={t('note.grace')}
-        disabledReason={!selectedNote ? noteRequiredReason : undefined}
-      >
-        <svg className="h-4 w-4" viewBox="0 0 16 20" fill="none" aria-hidden>
-          <ellipse cx="5.5" cy="15" rx="3.7" ry="2.6" fill="currentColor" transform="rotate(-18 5.5 15)" />
-          <line x1="8.8" y1="13.8" x2="8.8" y2="3.5" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" />
-          <path d="M8.8 3.5C12.6 4.4 12.6 9.2 8.8 11.8" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" fill="none" />
-          <line x1="3.2" y1="12" x2="12.2" y2="6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
-        </svg>
-      </TBtn>
-      {TUPLETS_QUICK.map((tuplet) => (
-        <TBtn
-          key={tuplet.actual}
-          onClick={() => onAddTuplet(tuplet.actual)}
-          disabled={!selectedNote}
-          title={formatShortcutHint(t(tuplet.titleKey))}
-          disabledReason={!selectedNote ? noteRequiredReason : undefined}
-          wide
-        >
-          <span className="text-[11px] font-semibold tracking-wider">{tuplet.actual}:{tuplet.normal}</span>
-        </TBtn>
-      ))}
+      {graceButton}
+      {tupletButtons}
     </Group>
   );
 
@@ -860,7 +747,7 @@ export default function NoteInputToolbar({
         <span className="text-[11px] font-semibold tracking-wider">////</span>
       </TBtn>
       <TBtn
-        onClick={onInsertRest}
+        onClick={() => onInsertRest()}
         disabled={!selectedNote}
         title={t('note.insertRest')}
         disabledReason={!selectedNote ? noteRequiredReason : undefined}
@@ -1159,7 +1046,7 @@ export default function NoteInputToolbar({
         <Group>{[1, 2, 3, 4].map(v => <TBtn key={v} title={`${t('note.voice')} ${v}`} active={selectedVoice === v} onClick={() => onVoiceChange(v)}>{v}</TBtn>)}</Group>
         <Group>
           <TBtn title={t('note.inputAudition')} active={inputAuditionEnabled} onClick={onToggleInputAudition}>♪</TBtn>
-          <TBtn title={t('tool.insertRest')} disabled={!selectedNote} onClick={onInsertRest}><RestGlyph className="h-6 w-6" /></TBtn>
+          <TBtn title={t('tool.insertRest')} disabled={!selectedNote} onClick={() => onInsertRest()}><RestGlyph className="h-6 w-6" /></TBtn>
           <TBtn title={t('tool.deleteNote')} disabled={!selectedNote} onClick={onDeleteNote}>⌫</TBtn>
           <TBtn title={t('tool.chordInput')} active={chordInputMode} onClick={onToggleChordInputMode}>{t('note.chordShort')}</TBtn>
         </Group>
@@ -1169,105 +1056,78 @@ export default function NoteInputToolbar({
   }
 
   if (isSidebar) {
+    const group = (id: SidebarSectionId, title: string, children: React.ReactNode, summary?: React.ReactNode) => (
+      <PaletteGroup key={id} title={title} summary={summary} open={Boolean(sidebarSections[id])} onToggle={() => toggleSidebarSection(id)}>{children}</PaletteGroup>
+    );
+    /** The same parser as the text field at the note, so both write the same signs. */
+    const enter = (kind: InlineEntryKind, text: string) => {
+      if (!selectedNote) return;
+      const { corePartId, measureNumber, staffIndex, voiceId, timestampNum, timestampDen } = selectedNote;
+      const entry = parseInlineEntry(kind, text, { anchor: { corePartId: corePartId ?? undefined, measureNumber, staffIndex, voiceId, timestampNum, timestampDen } });
+      if (entry.ok) onApplyEntry?.(entry.commands);
+    };
+    const entryButton = (kind: InlineEntryKind, text: string, title: string, label: React.ReactNode, wide = false) => (
+      <TBtn key={text} onClick={() => enter(kind, text)} disabled={!selectedNote} title={title} disabledReason={noteRequiredReason} wide={wide}>{label}</TBtn>
+    );
     return (
-      <div className={rootClassName} aria-label="Notation tools">
-        {inputStateSummary}
-        <SidebarSection
-          title={t('note.section.notes')}
-          summary={`${t(selectedDurationTitleKey)} · ${isDotted ? t('note.dotted') : selectedAccidentalLabel}`}
-          hoverTitle={noteSectionShortcutTitle}
-          open={sidebarSections.notes}
-          onToggle={() => toggleSidebarSection('notes')}
-        >
-          {durationTools}
-          {accidentalTools}
-        </SidebarSection>
-        <SidebarSection
-          title={t('note.section.entry')}
-          summary={activeModes}
-          open={sidebarSections.entry}
-          onToggle={() => toggleSidebarSection('entry')}
-        >
-          {entryTools}
-        </SidebarSection>
-        <SidebarSection
-          title={t('tool.intervals')}
-          summary="1 · 3 · 5 · 8"
-          hoverTitle={formatShortcutHint(t('tool.addInterval'))}
-          open={sidebarSections.intervals}
-          onToggle={() => toggleSidebarSection('intervals')}
-        >
-          {intervalTools}
-        </SidebarSection>
-        {stepKeyboardTools && (
-          <SidebarSection
-            title={t('note.section.keyboard')}
-            summary="QWERTY"
-            open={sidebarSections.keyboard}
-            onToggle={() => toggleSidebarSection('keyboard')}
-          >
-            {stepKeyboardTools}
-          </SidebarSection>
-        )}
-        <SidebarSection
-          title={t('note.section.expression')}
-          summary={t('note.section.expressionSummary')}
-          open={sidebarSections.expression}
-          onToggle={() => toggleSidebarSection('expression')}
-        >
-          {expressionTools}
-        </SidebarSection>
-        <SidebarSection
-          title={t('note.section.dynamics')}
-          summary="pp · mf · ff · sfz"
-          open={sidebarSections.dynamics}
-          onToggle={() => toggleSidebarSection('dynamics')}
-        >
-          {dynamicsTools}
-        </SidebarSection>
-        <SidebarSection
-          title={t('note.section.measures')}
-          summary={t('note.section.measuresSummary')}
-          open={sidebarSections.measures}
-          onToggle={() => toggleSidebarSection('measures')}
-        >
-          {barlineTools}
-        </SidebarSection>
-        <SidebarSection
-          title={t('note.section.harmony')}
-          summary={selectedHarmony || 'Cmaj7'}
-          open={sidebarSections.harmony}
-          onToggle={() => toggleSidebarSection('harmony')}
-        >
-          {chordTools}
-        </SidebarSection>
-        {guitarTools && (
-          <SidebarSection
-            title={t('note.section.guitar')}
-            summary={`${selectedGuitarString}/${guitarFretBuffer || selectedGuitarFret} ${activeGuitarPitch.label}`}
-            open={sidebarSections.guitar}
-            onToggle={() => toggleSidebarSection('guitar')}
-          >
-            {guitarTools}
-          </SidebarSection>
-        )}
-        <SidebarSection
-          title={t('note.section.edit')}
-          summary={`${t('note.section.clipboard')}: ${clipboardCount}`}
-          open={sidebarSections.edit}
-          onToggle={() => toggleSidebarSection('edit')}
-        >
-          {editTools}
-        </SidebarSection>
-        <SidebarSection
-          title={t('note.section.active')}
-          summary={selectedNote ? `${selectedNoteLabel} m.${selectedNote.measureNumber}` : selectedNoteLabel}
-          open={sidebarSections.active}
-          onToggle={() => toggleSidebarSection('active')}
-        >
-          {activeTools}
-        </SidebarSection>
-      </div>
+      <PaletteQuery.Provider value={query}>
+        <div className={rootClassName} aria-label="Notation tools">
+          <div className="sr-only">{inputStateSummary}</div>
+          <label className="nex-palette-search">
+            <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden><path strokeLinecap="round" d="m21 21-4.35-4.35M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14z" /></svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setQuery(''); } }}
+              placeholder={t('palette.search')}
+              aria-label={t('palette.search')}
+            />
+          </label>
+          {guitarTools && group('guitar', t('note.section.guitar'), guitarTools, `${selectedGuitarString}/${guitarFretBuffer || selectedGuitarFret} ${activeGuitarPitch.label}`)}
+          {stepKeyboardTools && group('keyboard', t('note.section.keyboard'), stepKeyboardTools)}
+          {group('notes', t('note.section.notes'), <>{durationTools}{accidentalTools}</>, `${t(selectedDurationTitleKey)} · ${isDotted ? t('note.dotted') : selectedAccidentalLabel}`)}
+          {group('rests', t('palette.rests'), (
+            <Group>
+              {(['1', '2', '4', '8', '16', '32'] as const).map((value) => (
+                <TBtn key={value} onClick={() => onInsertRest(value)} disabled={!selectedNote} disabledReason={noteRequiredReason}
+                  title={`${t('note.rest')}: ${stripShortcutSuffix(t(`note.duration.${value}`))}`}>
+                  <RestValueGlyph duration={value} className="h-5 w-6" />
+                </TBtn>
+              ))}
+            </Group>
+          ))}
+          {group('intervals', t('tool.intervals'), intervalTools)}
+          {editSections?.(['dynamics', 'articulations', 'ornaments', 'barlines'], ['dynamics', 'articulations'])}
+          {group('clefs', t('palette.clefs'), <Group>{CLEFS.map(([clef, title]) => entryButton('clef', clef, t(title), <EngravedClefGlyph clef={clef === 'tenor' ? 'alto' : clef} />))}</Group>)}
+          {group('keys', t('palette.keys'), (
+            <div className="nex-palette-keys">
+              {KEYS.map(([fifths, major, minor]) => entryButton('key', `${Math.abs(fifths)}${fifths < 0 ? 'b' : '#'}`, `${major} · ${minor}`, (
+                <span className="text-xs font-medium">{fifths === 0 ? 'C' : `${Math.abs(fifths)} ${fifths < 0 ? '♭' : '♯'}`}</span>
+              ), true))}
+            </div>
+          ))}
+          {group('times', t('palette.times'), <Group>{TIMES.map((time) => entryButton('time', time, `${t('entry.label.time')} ${time}`, <span className="text-[13px] font-semibold tabular-nums">{time}</span>, true))}</Group>)}
+          {group('text', t('palette.text'), (
+            <>
+              {chordTools}
+              <Group>
+                {TEXT_ENTRIES.map((kind) => (
+                  <TBtn key={kind} wide disabled={!selectedNote} disabledReason={noteRequiredReason} title={t('command.inlineEntry.title', { what: t(`entry.label.${kind}`) })}
+                    onClick={() => window.dispatchEvent(new CustomEvent('nex-note:open-inline-entry', { detail: { kind } }))}>
+                    <span className="text-xs font-medium">{t(`entry.label.${kind}`)}</span>
+                  </TBtn>
+                ))}
+              </Group>
+            </>
+          ), selectedHarmony)}
+          {group('tuplets', t('palette.tuplets'), <Group>{tupletButtons}{graceButton}</Group>)}
+          {editSections?.(['ties', 'beams', 'accidentals', 'transpose'], [])}
+          {group('entry', t('note.section.entry'), entryTools, activeModes)}
+          {editSections?.(['selection'], [])}
+          {group('active', t('note.section.active'), activeTools, selectedNote ? `${selectedNoteLabel} m.${selectedNote.measureNumber}` : selectedNoteLabel)}
+        </div>
+      </PaletteQuery.Provider>
     );
   }
 

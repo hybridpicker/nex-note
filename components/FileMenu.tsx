@@ -20,6 +20,9 @@ interface Props {
   items: FileMenuItem[];
   /** A button of its own, not a part of the menu bar and its arrow keys. */
   standalone?: boolean;
+  /** `name`: the name of the score with a small arrow, the menu below its left edge. */
+  trigger?: 'button' | 'name';
+  title?: string;
 }
 
 function getMenubarTriggers(currentMenuId?: string) {
@@ -28,7 +31,9 @@ function getMenubarTriggers(currentMenuId?: string) {
     .filter((button) => !currentMenuId || button.dataset.menuId !== currentMenuId);
 }
 
-export default function FileMenu({ menuId, label, items, standalone = false }: Props) {
+export default function FileMenu({ menuId, label, items, standalone: standaloneProp = false, trigger = 'button', title: triggerTitle }: Props) {
+  const isName = trigger === 'name';
+  const standalone = standaloneProp || isName;
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [pendingFocusIndex, setPendingFocusIndex] = useState<number | null>(null);
@@ -146,10 +151,11 @@ export default function FileMenu({ menuId, label, items, standalone = false }: P
   };
 
   return (
-    <div ref={menuRef} className="relative">
+    <div ref={menuRef} className={`relative ${isName ? 'min-w-0' : ''}`}>
       <button
         ref={triggerRef}
         type="button"
+        title={triggerTitle}
         data-menubar-trigger={standalone ? undefined : 'true'}
         data-testid={standalone ? `${menuId}-menu` : undefined}
         data-menu-id={menuId}
@@ -207,7 +213,7 @@ export default function FileMenu({ menuId, label, items, standalone = false }: P
             }
           }
         }}
-        className={`h-8 shrink-0 whitespace-nowrap rounded-md border px-3 text-xs font-semibold transition-colors ${
+        className={isName ? `nex-score-name flex h-9 max-w-[260px] items-center gap-2 rounded-md px-2 text-[15px] font-semibold text-nex-ink hover:bg-nex-surface ${open ? 'bg-nex-surface' : ''}` : `h-9 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm font-medium transition-colors ${
           open
             ? 'border-nex-accent bg-nex-accent text-white'
             : standalone
@@ -215,13 +221,14 @@ export default function FileMenu({ menuId, label, items, standalone = false }: P
               : 'border-transparent bg-transparent text-slate-600 hover:bg-nex-surface hover:text-nex-ink'
         }`}
       >
-        <span className="inline-flex items-center gap-1.5">
-          {standalone && (
+        <span className={`inline-flex min-w-0 items-center gap-2 ${isName ? '' : 'shrink-0'}`}>
+          {standalone && !isName && (
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 15V3.5m0 0L8 7.5m4-4 4 4M7 11H5v9.5h14V11h-2" />
             </svg>
           )}
-          {label}
+          {isName ? <span className="truncate">{label}</span> : label}
+          {isName && <svg className="h-3 w-3 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden><path strokeLinecap="round" strokeLinejoin="round" d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>}
         </span>
       </button>
 
@@ -266,7 +273,7 @@ export default function FileMenu({ menuId, label, items, standalone = false }: P
               setOpen(false);
             }
           }}
-          className="absolute right-0 top-9 z-40 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_18px_60px_-24px_rgba(15,23,42,0.65)]"
+          className={`absolute ${standalone && !isName ? 'right-0' : 'left-0'} top-10 z-40 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_18px_60px_-24px_rgba(15,23,42,0.65)]`}
         >
           {items.map((item, index) => {
             const title = item.disabled && item.disabledReason

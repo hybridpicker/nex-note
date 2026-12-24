@@ -48,7 +48,7 @@ export default function LeftNotationSidebar({ collapsed, onToggleCollapsed, labe
       ) : (
         <div id="nex-left-notation-tools-panel" className="nex-left-tools-panel">
           <div className="nex-left-tools-header">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">{labels.title}</span>
+            <span className="text-lg font-semibold text-nex-ink">{labels.title}</span>
             <button
               type="button"
               onClick={onToggleCollapsed}
