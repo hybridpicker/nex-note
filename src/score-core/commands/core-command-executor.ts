@@ -1539,7 +1539,7 @@ function removeDirectionById(document: ScoreDocumentModel, directionId: string, 
       for (let index = from; index < staff.measures.length; index += 1) {
         const measure = staff.measures[index]!;
         const next = measure.directions.find((direction) => (
-          direction.kind === 'wedge' && (direction.number ?? 1) === (removed.number ?? 1) 
+          direction.kind === 'wedge' && (direction.number ?? 1) === (removed.number ?? 1)
           // The end of the hairpin before may stand at the same onset, in front of the start.
           && (index > from || onset(direction) > onset(removed) || (onset(direction) === onset(removed) && behind.includes(direction)))
         ));

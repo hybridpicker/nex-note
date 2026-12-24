@@ -3586,7 +3586,8 @@ test('note input click activation moves the active anchor after keyboard entry',
     const anchor = (await readE2EState(page))?.noteInputAnchor;
     return anchor ? { timestampNum: anchor.timestampNum, step: anchor.step, octave: anchor.octave } : null;
   }).toEqual({ timestampNum: 0, step: 'B', octave: 3 });
-  await waitForRenderedScore(page);
+  // A click while the page is drawn again is dropped (SP4 in docs/first-class-editor-ledger.md).
+  await waitForRenderedRevision(page);
 
   await clickRenderedNotehead(page, 1);
 
