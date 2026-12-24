@@ -73,7 +73,8 @@ test('nested brackets survive print preview, resizing and actual PDF output befo
     (window as any).printEvidence = [];
     window.print = () => { (window as any).printEvidence.push({ labels: [...document.querySelectorAll('.nex-print-preview [data-nex-tuplet] text')].map(e => e.textContent), notes: document.querySelectorAll('.nex-print-preview .vf-notehead').length }); };
   });
-  await page.locator('button[title="Print score"]:visible').first().click();
+  await page.getByTestId('export-menu').click();
+  await page.getByRole('menuitem', { name: 'Print score' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).printEvidence.length)).toBe(1);
   expect(await page.evaluate(() => (window as any).printEvidence[0].labels)).toEqual(['5:2', '3:2']);
   const labels = page.locator('.nex-print-preview [data-nex-tuplet] text');

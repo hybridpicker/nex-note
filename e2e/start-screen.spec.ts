@@ -71,7 +71,7 @@ for (const [label, expected] of [
     await start(page, 0);
     await expect(page.getByText('No files yet')).toBeVisible();
     await button(page, label).click();
-    await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => (
       window as typeof window & { __NEX_NOTE_E2E_STATE__?: { xml: string } }
     ).__NEX_NOTE_E2E_STATE__?.xml ?? '')).toMatch(expected);

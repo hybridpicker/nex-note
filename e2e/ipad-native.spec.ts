@@ -32,7 +32,7 @@ test('native iPad portrait keeps the score usable and opens side panels as overl
   }, { xml: fixtureXml });
 
   await page.goto('/nex-note-app/');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('left-notation-sidebar-collapsed-rail')).toBeVisible();
   await expect(page.getByTestId('workspace-collapsed-rail')).toBeVisible();
 
@@ -84,7 +84,7 @@ test('native iPad exposes a contextual touch action for deleting the selected no
   }, { xml: fixtureXml });
 
   await page.goto('/nex-note-app/');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 20_000 });
 
   await expect.poll(() => page.evaluate(() => (
     Boolean((window as typeof window & {

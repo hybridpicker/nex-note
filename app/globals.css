@@ -224,6 +224,27 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   word-break: normal;
 }
 
+/* One line per group (board screen 02); the state stays readable for a screen reader. */
+.nex-note-sidebar-section-label {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-nex-ink);
+}
+
+.nex-note-sidebar-section-toggle .nex-note-sidebar-section-summary {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.nex-note-sidebar-section-toggle[aria-expanded="true"] {
+  background: #f3f1ff;
+}
+
 .nex-note-sidebar-section-summary {
   line-height: 1.2;
 }
@@ -295,8 +316,8 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
 }
 
 .nex-left-tools-shell--expanded {
-  width: clamp(19.5rem, 28vw, 24rem);
-  flex-basis: clamp(19.5rem, 28vw, 24rem);
+  width: 18.5rem;
+  flex-basis: 18.5rem;
 }
 
 .nex-left-tools-shell--collapsed {
@@ -308,7 +329,7 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   display: flex;
   height: 100%;
   min-height: 0;
-  width: clamp(19.5rem, 28vw, 24rem);
+  width: 18.5rem;
   flex-direction: column;
   overflow: visible;
   border-right: 1px solid #e6e9ef;
@@ -877,17 +898,6 @@ summary {
   flex-shrink: 0;
 }
 
-.nex-header-overflow {
-  display: contents;
-}
-
-.nex-header-overflow-trigger {
-  display: none;
-}
-
-.nex-header-overflow-panel {
-  display: contents;
-}
 
 /* Below 1600 px the secondary labels become icon-only: still in the accessibility tree. With them
    the name of the score had no room left at 1280 and 1440 px. */
@@ -919,73 +929,80 @@ summary {
   }
 }
 
-/* 1200-1599 px: provider and language stay in the header; the Manual link steps aside and the
-   model tag is cut short so the name of the score is readable and the right-hand actions are not clipped. */
-@media (min-width: 1200px) and (max-width: 1599px) {
-  .nex-brand-toolbar a.nex-chip--link {
-    display: none;
-  }
+/* Provider, model, AI settings, keyboard preset, language and Manual live in the popover of the
+ gear at every width (board screen 02). */
+.nex-header-overflow-trigger {
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
-@media (min-width: 1300px) and (max-width: 1599px) {
-  .nex-brand-toolbar [data-testid="provider-selector"] span {
-    display: none;
-  }
+.nex-header-overflow-panel {
+  display: none;
 }
 
-@media (min-width: 1200px) and (max-width: 1599px) {
-  .nex-brand-toolbar [data-testid="provider-selector"] span {
-    max-width: 4.5rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .nex-brand-toolbar #nex-note-keyboard-preset {
-    max-width: 6rem;
-  }
+.nex-header-overflow[data-open="true"] .nex-header-overflow-panel {
+  display: flex;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 12px;
+  z-index: 60;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(92vw, 440px);
+  padding: 12px;
+  border: 1px solid var(--color-nex-border);
+  border-radius: var(--nex-radius-card);
+  background: #ffffff;
+  box-shadow: 0 18px 60px -24px rgb(15 23 42 / 0.55);
 }
 
-/* Below ~1200 px provider, model, AI settings, keyboard preset, language and Manual move into
-   one overflow popover (the same elements, so tests and state are unchanged). */
+.nex-header-overflow-panel [data-testid="provider-selector"] span {
+  display: inline-flex;
+}
+
+.nex-header-overflow-panel > div,
+.nex-header-overflow-panel .nex-header-overflow-hide {
+  display: flex;
+}
+
+.nex-brand-toolbar a.nex-chip--link {
+  display: inline-flex;
+}
+
+/* Name and menus on the left, the modes in the middle, search, export and settings on the right. */
+.nex-header-zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 1rem;
+}
+
 @media (max-width: 1199px) {
-  .nex-header-overflow-trigger {
-    display: inline-flex;
-    flex-shrink: 0;
-  }
-
-  .nex-header-overflow-panel {
+  .nex-mode-label {
     display: none;
   }
+}
 
-  .nex-header-overflow[data-open="true"] .nex-header-overflow-panel {
+/* Open, New and the print view are in the menus; the shells without a menu bar keep their buttons. */
+.nex-header-native-only {
+  display: none;
+}
+
+.nex-note-native .nex-header-native-only {
+  display: flex;
+  align-items: center;
+}
+
+/* The note values need the room of a wide window; below it the palette holds them. */
+.nex-quick-note-tools {
+  display: none;
+}
+
+@media (min-width: 1400px) {
+  html:not(.nex-note-native) .nex-quick-note-tools {
     display: flex;
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 12px;
-    z-index: 60;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    width: max-content;
-    max-width: min(92vw, 440px);
-    padding: 12px;
-    border: 1px solid var(--color-nex-border);
-    border-radius: var(--nex-radius-card);
-    background: #ffffff;
-    box-shadow: 0 18px 60px -24px rgb(15 23 42 / 0.55);
-  }
-
-  .nex-header-overflow-panel [data-testid="provider-selector"] span {
-    display: inline-flex;
-  }
-
-  .nex-header-overflow-panel > div,
-  .nex-header-overflow-panel .nex-header-overflow-hide {
-    display: flex;
-  }
-
-  .nex-brand-toolbar a.nex-chip--link {
-    display: inline-flex;
   }
 }
 
@@ -997,6 +1014,8 @@ summary {
 }
 
 .nex-toolbar-row {
+  /* The same height in every mode, or the score would move with the mode. */
+  min-height: 36px;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;

@@ -208,7 +208,7 @@ async function bootWithScore(page: Page, xml = buildNotationToolsFixtureXml(), o
     localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'notation-tools.musicxml' }));
   }, { xml });
   await page.goto(options?.strictDoctor === false ? '/' : '/?debug=true&doctor=strict');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 15_000 });
   // Tools now start closed; this suite explicitly opens the controls it tests.
   await openNotationTools(page);
@@ -2098,7 +2098,8 @@ test('eight-bar keyboard replacement preserves correction and MusicXML reopen', 
   const expectedMidi = await readMainVoiceMidi(page);
   expect(expectedMidi.at(-1)).toBe(87);
   const downloadPromise = page.waitForEvent('download');
-  await page.getByTitle('Download .mxl', { exact: true }).focus();
+  await page.getByTestId('export-menu').click();
+  await page.getByRole('menuitem', { name: 'Download .mxl' }).focus();
   await page.keyboard.press('Enter');
   const download = await downloadPromise;
   const exported = testInfo.outputPath('eight-bars.mxl');

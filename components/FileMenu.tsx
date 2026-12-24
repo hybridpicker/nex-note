@@ -18,6 +18,8 @@ interface Props {
   menuId: string;
   label: string;
   items: FileMenuItem[];
+  /** A button of its own, not a part of the menu bar and its arrow keys. */
+  standalone?: boolean;
 }
 
 function getMenubarTriggers(currentMenuId?: string) {
@@ -26,7 +28,7 @@ function getMenubarTriggers(currentMenuId?: string) {
     .filter((button) => !currentMenuId || button.dataset.menuId !== currentMenuId);
 }
 
-export default function FileMenu({ menuId, label, items }: Props) {
+export default function FileMenu({ menuId, label, items, standalone = false }: Props) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [pendingFocusIndex, setPendingFocusIndex] = useState<number | null>(null);
@@ -148,7 +150,8 @@ export default function FileMenu({ menuId, label, items }: Props) {
       <button
         ref={triggerRef}
         type="button"
-        data-menubar-trigger="true"
+        data-menubar-trigger={standalone ? undefined : 'true'}
+        data-testid={standalone ? `${menuId}-menu` : undefined}
         data-menu-id={menuId}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -207,14 +210,18 @@ export default function FileMenu({ menuId, label, items }: Props) {
         className={`h-8 shrink-0 whitespace-nowrap rounded-md border px-3 text-xs font-semibold transition-colors ${
           open
             ? 'border-nex-accent bg-nex-accent text-white'
-            : 'border-nex-border bg-nex-surface text-slate-600 hover:border-slate-300 hover:bg-white hover:text-nex-ink'
+            : standalone
+              ? 'border-nex-border bg-white text-nex-ink hover:border-slate-300 hover:bg-nex-surface'
+              : 'border-transparent bg-transparent text-slate-600 hover:bg-nex-surface hover:text-nex-ink'
         }`}
       >
         <span className="inline-flex items-center gap-1.5">
+          {standalone && (
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 15V3.5m0 0L8 7.5m4-4 4 4M7 11H5v9.5h14V11h-2" />
+            </svg>
+          )}
           {label}
-          <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
-            <path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6" />
-          </svg>
         </span>
       </button>
 
@@ -361,10 +368,9 @@ export function HeaderOverflowMenu({ label, children }: { label: string; childre
         title={label}
         onClick={() => setOpen((value) => !value)}
       >
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
+        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
+          <circle cx="12" cy="12" r="3" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.07l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       </button>
       <div className="nex-header-overflow-panel" data-testid="header-overflow-panel">

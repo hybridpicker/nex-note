@@ -112,7 +112,7 @@ async function bootWithScore(page: Page, xml: string, filename: string) {
     document.documentElement.style.scrollBehavior = 'auto';
   });
   await page.goto('/?debug=true&visual-debug=true');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid="score-canvas"] svg')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-measure-number="1"]').first()).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('score-viewport').focus();

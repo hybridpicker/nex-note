@@ -64,6 +64,8 @@ The selected instrument order becomes the staff order in the score.
 | Area | Purpose |
 | --- | --- |
 | Score view | Rendered notation, selection, navigation, ghost-note targets, and playback cursor. |
+| Header | File, Edit and View menus, the modes Write, Layout and Playback, command search, Library, Export, and the gear with AI provider, keyboard preset and language. |
+| Modes | Write shows the palettes, Layout the pages with paper, margins and staff size beside them, Playback the mixer. Turning note input on returns to Write. |
 | Notation toolbar | Undo/redo, playback, tempo, metronome, note input, lead mode, drag-transpose mode, and layout cleanup. |
 | Note input toolbar | Durations, accidentals, articulations, voices, insert/overwrite, chord symbols, rests, copy/paste/delete. |
 | Edit palette | Selection, transposition, articulations, dynamics, ties/slurs, and barlines. |
@@ -72,7 +74,7 @@ The selected instrument order becomes the staff order in the score.
 
 ## Language and Help
 
-The header includes a compact language selector. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
+The language selector is behind the gear in the header. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
 
 Next to it, the **Keyboard shortcuts** selector helps people who come from another program: `Nex Note / MuseScore` (default), `Sibelius (keypad)`, `Sibelius (laptop)` and `Finale (Simple Entry)`. A preset changes the note-entry keys (values, accidentals, rest, tie, intervals above and below, voices) and a few signs such as the time signature; every other shortcut stays. On a first start the start screen asks which program you come from. The choice is stored per device, and tooltips name the keys of the chosen preset. The exact keys are listed in [keyboard-shortcuts.md](./keyboard-shortcuts.md). The selector is hidden in narrow windows.
 

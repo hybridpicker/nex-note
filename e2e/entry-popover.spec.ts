@@ -239,7 +239,11 @@ test('WF5: beams are joined and broken from the command center, and the page sho
 test('SW2, SW3: the keys of Sibelius and Finale open the same fields, and a tooltip names them', async ({ page }, testInfo) => {
   const session = await EntrySession.boot(page, testInfo, { xml: TUNE });
   const popover = page.getByTestId('inline-entry-popover');
-  const choose = (preset: string) => page.locator('#nex-note-keyboard-preset').selectOption(preset);
+  const choose = async (preset: string) => {
+    await page.getByTestId('header-overflow-trigger').click();
+    await page.locator('#nex-note-keyboard-preset').selectOption(preset);
+    await page.getByTestId('header-overflow-trigger').click();
+  };
   const tooltip = (key: string) => page.locator(`button[title$="(${key})"]`);
   await session.clickNotehead(8);
   await session.keys('n');

@@ -65,7 +65,7 @@ Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
 
 ## Sprache und Hilfe
 
-In der Kopfzeile gibt es eine kompakte Sprachauswahl. nex-note unterstuetzt Deutsch, English, Francais, Espanol und 中文. Die Auswahl wird lokal im Browser gespeichert, beim naechsten Start wiederhergestellt und aktualisiert die App-Oberflaeche ohne Neuladen. Der Link **Handbuch/Manual** oeffnet automatisch die Manual-Version der aktuell gewaehlten Sprache.
+Die Sprachauswahl steht hinter dem Zahnrad in der Kopfzeile. nex-note unterstuetzt Deutsch, English, Francais, Espanol und 中文. Die Auswahl wird lokal im Browser gespeichert, beim naechsten Start wiederhergestellt und aktualisiert die App-Oberflaeche ohne Neuladen. Der Link **Handbuch/Manual** oeffnet automatisch die Manual-Version der aktuell gewaehlten Sprache.
 
 Daneben steht die Auswahl **Tastaturbelegung** fuer Umsteiger: `Nex Note / MuseScore` (Standard), `Sibelius (Keypad)`, `Sibelius (Laptop)` und `Finale (Simple Entry)`. Ein Preset aendert nur die Kerntasten der Noteneingabe (Notenwerte, Vorzeichen, Pause, Haltebogen, Intervalle, Stimmen); alle uebrigen Kuerzel bleiben. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.md](./keyboard-shortcuts.md). Auf schmalen Fenstern ist die Auswahl ausgeblendet.
 Das Command Center (`Cmd/Ctrl+K`) findet nicht nur Datei-, Text- und Bearbeitungsbefehle, sondern jetzt auch Navigator-, Find/Go to-, Zoom- und View-Mode-Aktionen ueber Suchbegriffe wie `navigator`, `find`, `zoom` oder `page view`.

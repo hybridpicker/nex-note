@@ -426,7 +426,7 @@ async function bootWithScore(
     localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: fileName }));
   }, { xml, fileName: name }).catch(() => {});
   await page.goto(url);
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
 }
 
 async function waitForRenderedScore(page: Page) {
@@ -663,7 +663,7 @@ test('new score dialog creates a configured score in the browser @smoke', async 
   await page.getByLabel('Pickup beat type').selectOption('4');
   await page.getByRole('button', { name: 'Create score' }).click();
 
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Spring Sketch.musicxml')).toBeVisible();
 
   await ensureRightPanelOpen(page);
@@ -1252,7 +1252,8 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   }
   await bootWithScore(page);
 
-  await page.getByTitle('Save as').click();
+  await page.getByTestId('export-menu').click();
+  await page.getByRole('menuitem', { name: 'Save as' }).click();
   const saveAs = page.getByRole('dialog', { name: 'Save as' });
   await saveAs.getByLabel('Name').fill('renamed-score');
   await saveAs.getByRole('button', { name: 'Save', exact: true }).click();
@@ -1289,7 +1290,8 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   const downloadFrom = async (title: string) => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const pending = page.waitForEvent('download', { timeout: 20_000 }).catch(() => null);
-      await appHeader.getByTitle(title).click();
+      await appHeader.getByTestId('export-menu').click();
+      await appHeader.getByRole('menuitem', { name: title }).click();
       const download = await pending;
       if (download) return download;
       await ensureRenamedScoreLoaded();
@@ -1303,11 +1305,11 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   expect((await downloadFrom('Download .mxl')).suggestedFilename()).toBe('renamed-score.mxl');
   await ensureRenamedScoreLoaded();
 
-  await expect(appHeader.getByTitle('New file')).toBeVisible();
-  await appHeader.getByTitle('New file').click();
+  await appHeader.getByRole('button', { name: 'File', exact: true }).click();
+  await appHeader.getByRole('menuitem', { name: 'New file' }).click();
   await expect(page.getByRole('heading', { name: 'Set up your score' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByTitle('Save as')).toBeVisible();
+  await expect(page.getByTestId('export-menu')).toBeVisible();
 });
 
 test('near-note fallback clicks activate, highlight, and preview the resolved note', async ({ page }) => {
@@ -1448,6 +1450,7 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
 
   await bootWithScore(page);
 
+  await page.getByTestId('header-overflow-trigger').click();
   await page.getByRole('button', { name: /Ollama/ }).click();
   await page.getByRole('button', { name: 'Claude' }).click();
   await expect(page.getByRole('button', { name: /Claude/ })).toBeVisible();
@@ -1461,6 +1464,7 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await page.getByPlaceholder('model:tag').fill('llama3:8b');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByTitle('llama3:8b')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   await ensureRightPanelOpen(page);
   const input = page.getByPlaceholder('Describe your edit…');
@@ -1492,10 +1496,11 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await expect(page.getByText('Saved')).toBeVisible();
   await expect(page.getByRole('button', { name: /restore-ai-title/ })).toBeVisible();
 
-  await page.getByTitle('New file').click();
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New file' }).click();
   await expect(page.getByRole('heading', { name: 'Set up your score' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
   await ensureRightPanelOpen(page);
   await page.getByRole('button', { name: 'Inspector' }).click();
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('AI Applied Title');
@@ -1512,7 +1517,7 @@ test('playback controls and responsive panel behavior work in the browser with s
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('playing');
   await expect(page.getByText(/Measure 1/)).toBeVisible();
   await page.getByTitle('Stop').click();
-  await expect(page.getByText('Ready')).toBeVisible();
+  await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('stopped');
 
   await page.getByTitle('Metronome off').click();
   await expect(page.getByTitle('Metronome on')).toBeVisible();
@@ -1526,7 +1531,7 @@ test('playback controls and responsive panel behavior work in the browser with s
     await progressBars.first().click({ position: { x: 120, y: 1 } });
     await expect(page.getByTitle(/Play \(Space\)|Pause \(Space\)/)).toBeVisible();
   } else {
-    await expect(page.getByText('Ready')).toBeVisible();
+    await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('stopped');
   }
 
   await ensureRightPanelOpen(page);

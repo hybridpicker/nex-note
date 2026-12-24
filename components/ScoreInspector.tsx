@@ -84,16 +84,16 @@ const DEFAULT_OPEN_SECTIONS: Record<InspectorSectionId, boolean> = {
   parts: false,
 };
 
-const INSPECTOR_SECTION_LABELS: Array<{ id: InspectorSectionId; label: string }> = [
-  { id: 'selection', label: 'Selection' },
-  { id: 'score-setup', label: 'Score Setup' },
-  { id: 'key', label: 'Key' },
-  { id: 'repeats-endings', label: 'Repeats & Endings' },
-  { id: 'time-clef', label: 'Time & Clef' },
-  { id: 'measure', label: 'Measure' },
-  { id: 'text-rehearsal', label: 'Text & Rehearsal' },
-  { id: 'lyrics', label: 'Lyrics' },
-  { id: 'parts', label: 'Parts & Instruments' },
+const INSPECTOR_SECTION_LABELS: Array<{ id: InspectorSectionId; label: TranslationKey }> = [
+  { id: 'selection', label: 'insp.selection' },
+  { id: 'score-setup', label: 'insp.scoreSetup' },
+  { id: 'key', label: 'insp.key' },
+  { id: 'repeats-endings', label: 'insp.repeats' },
+  { id: 'time-clef', label: 'insp.timeClef' },
+  { id: 'measure', label: 'insp.measure' },
+  { id: 'text-rehearsal', label: 'insp.textRehearsal' },
+  { id: 'lyrics', label: 'insp.lyrics' },
+  { id: 'parts', label: 'insp.parts' },
 ];
 
 function buildSelectionRange(selectedNotes: SelectedNote[]) {
@@ -408,11 +408,11 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
   const targetMeasure = selectedNote?.measureNumber ?? Math.max(currentMeasure, 1);
   const noteRequiredReason = t('command.disabled.noteRequired');
-  const dynamicMarkingLabel = selectedNote ? 'Dynamic marking' : `Dynamic marking - ${noteRequiredReason}`;
-  const addDynamicLabel = selectedNote ? 'Add dynamic' : `Add dynamic - ${noteRequiredReason}`;
-  const lyricTextLabel = selectedNote ? 'Lyric for selected note' : `Lyric for selected note - ${noteRequiredReason}`;
-  const lyricVerseLabel = selectedNote ? 'Lyric verse' : `Lyric verse - ${noteRequiredReason}`;
-  const attachLyricLabel = selectedNote ? 'Attach lyric line' : `Attach lyric line - ${noteRequiredReason}`;
+  const dynamicMarkingLabel = selectedNote ? t('insp.dynamicMarking') : `${t('insp.dynamicMarking')} - ${noteRequiredReason}`;
+  const addDynamicLabel = selectedNote ? t('insp.addDynamic') : `${t('insp.addDynamic')} - ${noteRequiredReason}`;
+  const lyricTextLabel = selectedNote ? t('insp.lyricFor') : `${t('insp.lyricFor')} - ${noteRequiredReason}`;
+  const lyricVerseLabel = selectedNote ? t('insp.lyricVerse') : `${t('insp.lyricVerse')} - ${noteRequiredReason}`;
+  const attachLyricLabel = selectedNote ? t('insp.attachLyric') : `${t('insp.attachLyric')} - ${noteRequiredReason}`;
   const pitchedSelection = useMemo(() => sortSelection(selectedNotes).filter((note) => !note.isRest), [selectedNotes]);
   const selectedTie = useMemo(() => resolveSelectedTie(coreDocument, selectedNote), [coreDocument, selectedNote]);
   const selectedSlur = useMemo(() => resolveSelectedSlur(coreDocument, selectedNotes), [coreDocument, selectedNotes]);
@@ -632,8 +632,8 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
   return (
     <div className="h-full overflow-auto rounded-[2rem] border border-gray-200 bg-white p-5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-gray-400">Inspector</p>
-      <h3 className="mt-2 text-xl font-semibold text-gray-900">Score Commands</h3>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-gray-400">{t('insp.name')}</p>
+      <h3 className="mt-2 text-xl font-semibold text-gray-900">{t('insp.heading')}</h3>
       <p className="mt-2 text-sm leading-6 text-gray-600">{t('inspector.intro')}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {INSPECTOR_SECTION_LABELS.map((section) => (
@@ -648,14 +648,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700'
             }`}
           >
-            {section.label}
+            {t(section.label)}
           </button>
         ))}
       </div>
 
       <InspectorSection
         id="selection"
-        title="Selection"
+        title={t('insp.selection')}
         open={openSections.selection}
         onToggle={() => setOpenSections((state) => ({ ...state, selection: !state.selection }))}
       >
@@ -710,7 +710,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
         <div ref={selectionSummaryRef} tabIndex={-1} className="rounded-2xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-600 outline-none">
           {selection?.selectionCount
             ? `Selected ${selection.selectionCount} item(s)${range ? ` across m.${range.start.measureNumber}-${range.end.measureNumber}` : selectedNote ? ` at m.${selectedNote.measureNumber}` : ''}.`
-            : 'No semantic selection active.'}
+            : t('insp.nothing')}
           {range && (
             <div className="mt-2 flex flex-wrap gap-2">
               <button
@@ -741,7 +741,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 onClick={() => onApplyCommands([{ type: 'clearRangeArticulations', range }], 'Clear selected articulations')}
                 className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
               >
-                Clear articulations
+                {t('insp.clearArticulations')}
               </button>
               <button
                 onClick={() => onApplyCommands(buildPerNoteCommands(selectedNotes, (note) => ({
@@ -756,7 +756,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 })), 'Toggle staccato on selection')}
                 className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
               >
-                Toggle staccato
+                {t('insp.toggleStaccato')}
               </button>
               <button
                 onClick={() => onApplyCommands(buildPerNoteCommands(selectedNotes, (note) => ({
@@ -771,7 +771,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 })), 'Toggle accents on selection')}
                 className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
               >
-                Toggle accent
+                {t('insp.toggleAccent')}
               </button>
               <button
                 onClick={() => onApplyCommands(buildPerNoteCommands(pitchedSelection, (note) => ({
@@ -787,7 +787,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 disabled={pitchedSelection.length === 0}
                 className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-40"
               >
-                Add mf
+                {t('insp.addMf')}
               </button>
               <button
                 onClick={() => {
@@ -815,19 +815,19 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 disabled={pitchedSelection.length < 2}
                 className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100 disabled:opacity-40"
               >
-                Toggle slur
+                {t('insp.toggleSlur')}
               </button>
               {selectedSlur ? (
                 <>
-                  <label className="sr-only" htmlFor="inspector-slur-placement">Slur placement</label>
+                  <label className="sr-only" htmlFor="inspector-slur-placement">{t('insp.slurPlacement')}</label>
                   <select
                     id="inspector-slur-placement"
                     value={slurPlacement}
                     onChange={(event) => setSlurPlacement(event.target.value === 'below' ? 'below' : 'above')}
                     className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs text-violet-900"
                   >
-                    <option value="above">Slur above</option>
-                    <option value="below">Slur below</option>
+                    <option value="above">{t('insp.slurAbove')}</option>
+                    <option value="below">{t('insp.slurBelow')}</option>
                   </select>
                   <button
                     onClick={() => onApplyCommands([{
@@ -849,22 +849,22 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     }], `Set slur ${slurPlacement}`)}
                     className="rounded-xl bg-violet-100 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-200"
                   >
-                    Apply slur placement
+                    {t('insp.applySlur')}
                   </button>
                 </>
               ) : null}
             </div>
           )}
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3" data-testid="inspector-accidental-display">
-            <p className="text-xs font-semibold text-amber-950">Courtesy accidental</p>
+            <p className="text-xs font-semibold text-amber-950">{t('insp.courtesy')}</p>
             <p className="mt-1 text-[11px] leading-5 text-amber-800">
-              Pitch-neutral cautionary intent and optional enclosure for explicitly written accidentals.
+              {t('insp.courtesyHint')}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-xs text-amber-950">
                 <input
                   type="checkbox"
-                  aria-label="Mark selected accidentals as cautionary"
+                  aria-label={t('insp.markCautionary')}
                   checked={Boolean(accidentalDisplayAnchor?.accidentalCautionary)}
                   disabled={accidentalDisplayTargets.length === 0}
                   onChange={(event) => onApplyCommands(
@@ -876,12 +876,12 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     event.target.checked ? 'Mark cautionary accidental' : 'Clear cautionary accidental',
                   )}
                 />
-                Cautionary
+                {t('insp.cautionary')}
               </label>
-              <label className="sr-only" htmlFor="inspector-accidental-enclosure">Accidental enclosure</label>
+              <label className="sr-only" htmlFor="inspector-accidental-enclosure">{t('insp.enclosure')}</label>
               <select
                 id="inspector-accidental-enclosure"
-                aria-label="Accidental enclosure"
+                aria-label={t('insp.enclosure')}
                 value={accidentalDisplayAnchor?.accidentalEnclosure ?? 'none'}
                 disabled={accidentalDisplayTargets.length === 0}
                 onChange={(event) => {
@@ -897,12 +897,12 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 }}
                 className="rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-xs text-amber-950 disabled:opacity-50"
               >
-                <option value="none">No enclosure</option>
-                <option value="round">Round parentheses</option>
-                <option value="square">Square brackets</option>
+                <option value="none">{t('insp.enclosureNone')}</option>
+                <option value="round">{t('insp.enclosureRound')}</option>
+                <option value="square">{t('insp.enclosureSquare')}</option>
               </select>
               {accidentalDisplayTargets.length === 0 ? (
-                <span className="text-[11px] text-amber-700">Select an explicitly written accidental.</span>
+                <span className="text-[11px] text-amber-700">{t('insp.selectAccidental')}</span>
               ) : (
                 <span className="text-[11px] text-amber-700">Applies atomically to {accidentalDisplayTargets.length} selected note(s).</span>
               )}
@@ -910,7 +910,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
           </div>
           {selectedNote && selectedArticulations.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              <label className="sr-only" htmlFor="inspector-articulation-kind">Articulation</label>
+              <label className="sr-only" htmlFor="inspector-articulation-kind">{t('insp.articulation')}</label>
               <select
                 id="inspector-articulation-kind"
                 value={articulationPlacementKind}
@@ -926,15 +926,15 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                   <option key={entry.kind} value={entry.kind}>{entry.label}</option>
                 ))}
               </select>
-              <label className="sr-only" htmlFor="inspector-articulation-placement">Articulation placement</label>
+              <label className="sr-only" htmlFor="inspector-articulation-placement">{t('insp.articulationPlacement')}</label>
               <select
                 id="inspector-articulation-placement"
                 value={articulationPlacement}
                 onChange={(event) => setArticulationPlacement(event.target.value === 'below' ? 'below' : 'above')}
                 className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900"
               >
-                <option value="above">Articulation above</option>
-                <option value="below">Articulation below</option>
+                <option value="above">{t('insp.articulationAbove')}</option>
+                <option value="below">{t('insp.articulationBelow')}</option>
               </select>
               <button
                 onClick={() => {
@@ -953,21 +953,21 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 }}
                 className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-200"
               >
-                Apply articulation placement
+                {t('insp.applyArticulation')}
               </button>
             </div>
           ) : null}
           {selectedTie ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              <label className="sr-only" htmlFor="inspector-tie-placement">Tie placement</label>
+              <label className="sr-only" htmlFor="inspector-tie-placement">{t('insp.tiePlacement')}</label>
               <select
                 id="inspector-tie-placement"
                 value={tiePlacement}
                 onChange={(event) => setTiePlacement(event.target.value === 'below' ? 'below' : 'above')}
                 className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs text-violet-900"
               >
-                <option value="above">Tie above</option>
-                <option value="below">Tie below</option>
+                <option value="above">{t('insp.tieAbove')}</option>
+                <option value="below">{t('insp.tieBelow')}</option>
               </select>
               <button
                 onClick={() => onApplyCommands([{
@@ -982,7 +982,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 }], `Set tie ${tiePlacement}`)}
                 className="rounded-xl bg-violet-100 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-200"
               >
-                Apply tie placement
+                {t('insp.applyTie')}
               </button>
             </div>
           ) : null}
@@ -991,16 +991,16 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
       <InspectorSection
         id="score-setup"
-        title="Score Setup"
+        title={t('insp.scoreSetup')}
         open={openSections['score-setup']}
         onToggle={() => setOpenSections((state) => ({ ...state, 'score-setup': !state['score-setup'] }))}
       >
         <div className="space-y-2">
-          <input ref={scoreSetupTitleRef} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" aria-label="Title" className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
-          <input value={subtitle} onChange={(event) => setSubtitle(event.target.value)} placeholder="Subtitle / Work number" aria-label="Subtitle / Work number" className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
+          <input ref={scoreSetupTitleRef} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('insp.title')} aria-label={t('insp.title')} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
+          <input value={subtitle} onChange={(event) => setSubtitle(event.target.value)} placeholder={t('insp.subtitle')} aria-label={t('insp.subtitle')} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
           <div className="grid grid-cols-2 gap-2">
-            <input value={composer} onChange={(event) => setComposer(event.target.value)} placeholder="Composer" aria-label="Composer" className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
-            <input value={arranger} onChange={(event) => setArranger(event.target.value)} placeholder="Arranger" aria-label="Arranger" className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
+            <input value={composer} onChange={(event) => setComposer(event.target.value)} placeholder={t('insp.composer')} aria-label={t('insp.composer')} className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
+            <input value={arranger} onChange={(event) => setArranger(event.target.value)} placeholder={t('insp.arranger')} aria-label={t('insp.arranger')} className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400" />
           </div>
           <button
             onClick={() => {
@@ -1017,14 +1017,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             }}
             className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
           >
-            Apply score metadata
+            {t('insp.applyMetadata')}
           </button>
         </div>
       </InspectorSection>
 
       <InspectorSection
         id="key"
-        title="Key"
+        title={t('insp.key')}
         open={openSections.key}
         onToggle={() => setOpenSections((state) => ({ ...state, key: !state.key }))}
       >
@@ -1044,7 +1044,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
       <InspectorSection
         id="repeats-endings"
-        title="Repeats & Endings"
+        title={t('insp.repeats')}
         open={openSections['repeats-endings']}
         onToggle={() => setOpenSections((state) => ({ ...state, 'repeats-endings': !state['repeats-endings'] }))}
       >
@@ -1054,32 +1054,32 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             onClick={() => onApplyCommands([{ type: 'addStartRepeat' }], 'Start repeat')}
             className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
           >
-            Start repeat
+            {t('insp.startRepeat')}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'addEndRepeat', measureNumber: targetMeasure }], 'End repeat')}
             className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
           >
-            End repeat on m.{targetMeasure}
+            {t('insp.endRepeatOn')}{targetMeasure}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '1', endingType: 'start' }], 'Ending 1')}
             className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
           >
-            1st ending
+            {t('insp.ending1')}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '2', endingType: 'start' }], 'Ending 2')}
             className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900 hover:bg-violet-100"
           >
-            2nd ending
+            {t('insp.ending2')}
           </button>
         </div>
       </InspectorSection>
 
       <InspectorSection
         id="time-clef"
-        title="Time & Clef"
+        title={t('insp.timeClef')}
         open={openSections['time-clef']}
         onToggle={() => setOpenSections((state) => ({ ...state, 'time-clef': !state['time-clef'] }))}
       >
@@ -1108,7 +1108,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
       <InspectorSection
         id="measure"
-        title="Measure"
+        title={t('insp.measure')}
         open={openSections.measure}
         onToggle={() => setOpenSections((state) => ({ ...state, measure: !state.measure }))}
       >
@@ -1118,32 +1118,32 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             onClick={() => onApplyCommands([{ type: 'insertMeasureAfter', measureNumber: targetMeasure }], 'Insert measure')}
             className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 hover:bg-amber-100"
           >
-            Insert after m.{targetMeasure}
+            {t('insp.insertAfter')}{targetMeasure}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'deleteMeasure', measureNumber: targetMeasure }], 'Delete measure')}
             className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
           >
-            Delete m.{targetMeasure}
+            {t('insp.deleteBar')}{targetMeasure}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setSystemBreak', measureNumber: targetMeasure }], 'System break')}
             className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-200"
           >
-            System break
+            {t('insp.systemBreak')}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setPageBreak', measureNumber: targetMeasure }], 'Page break')}
             className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-200"
           >
-            Page break
+            {t('insp.pageBreak')}
           </button>
         </div>
         <div className="mt-3 flex gap-2">
           <input
             value={staffSpacing}
             onChange={(event) => setStaffSpacing(event.target.value)}
-            placeholder="Staff spacing"
+            placeholder={t('insp.staffSpacing')}
             className="flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
           />
           <button
@@ -1155,11 +1155,11 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             }}
             className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
           >
-            Apply spacing
+            {t('insp.applySpacing')}
           </button>
         </div>
         <div className="mt-3">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Collision spacing</div>
+          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{t('insp.collision')}</div>
           <div className="grid grid-cols-3 gap-2">
             {(['balanced', 'relaxed', 'open'] as const).map((policy) => (
               <button
@@ -1184,7 +1184,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
       <InspectorSection
         id="text-rehearsal"
-        title="Text & Rehearsal"
+        title={t('insp.textRehearsal')}
         open={openSections['text-rehearsal']}
         onToggle={() => setOpenSections((state) => ({ ...state, 'text-rehearsal': !state['text-rehearsal'] }))}
       >
@@ -1198,14 +1198,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               event.preventDefault();
               submitRehearsalMark();
             }}
-            placeholder="Rehearsal mark, e.g. A"
+            placeholder={t('insp.rehearsalMark')}
             className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
           />
           <button
             onClick={submitRehearsalMark}
             className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
           >
-            Add rehearsal mark
+            {t('insp.addRehearsal')}
           </button>
           <input
             ref={staffTextRef}
@@ -1216,29 +1216,29 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               event.preventDefault();
               submitStaffText();
             }}
-            placeholder="Staff text / expression"
+            placeholder={t('insp.staffText')}
             className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
           />
           <div className="grid grid-cols-2 gap-2">
-            <label className="sr-only" htmlFor="inspector-text-kind">Text kind</label>
+            <label className="sr-only" htmlFor="inspector-text-kind">{t('insp.textKind')}</label>
             <select
               id="inspector-text-kind"
               value={textKind}
               onChange={(event) => setTextKind(event.target.value === 'expression' ? 'expression' : 'words')}
               className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
             >
-              <option value="words">Staff text</option>
-              <option value="expression">Expression text</option>
+              <option value="words">{t('insp.textStaff')}</option>
+              <option value="expression">{t('insp.textExpression')}</option>
             </select>
-            <label className="sr-only" htmlFor="inspector-text-placement">Text placement</label>
+            <label className="sr-only" htmlFor="inspector-text-placement">{t('insp.textPlacement')}</label>
             <select
               id="inspector-text-placement"
               value={textPlacement}
               onChange={(event) => setTextPlacement(event.target.value === 'below' ? 'below' : 'above')}
               className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
             >
-              <option value="above">Above staff</option>
-              <option value="below">Below staff</option>
+              <option value="above">{t('insp.aboveStaff')}</option>
+              <option value="below">{t('insp.belowStaff')}</option>
             </select>
           </div>
           <button
@@ -1248,7 +1248,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             {staffTextActionLabel}
           </button>
           <div className="grid grid-cols-[1fr_150px_auto] gap-2">
-            <label className="sr-only" htmlFor="inspector-dynamic-marking">Dynamic marking</label>
+            <label className="sr-only" htmlFor="inspector-dynamic-marking">{t('insp.dynamicMarking')}</label>
             <select
               id="inspector-dynamic-marking"
               ref={dynamicMarkingRef}
@@ -1268,7 +1268,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 <option key={choice} value={choice}>{choice}</option>
               ))}
             </select>
-            <label className="sr-only" htmlFor="inspector-dynamic-placement">Dynamic placement</label>
+            <label className="sr-only" htmlFor="inspector-dynamic-placement">{t('insp.dynamicPlacement')}</label>
             <select
               id="inspector-dynamic-placement"
               value={dynamicPlacement}
@@ -1279,12 +1279,12 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 submitDynamic();
               }}
               disabled={!selectedNote}
-              aria-label={selectedNote ? 'Dynamic placement' : `Dynamic placement - ${noteRequiredReason}`}
-              title={selectedNote ? 'Dynamic placement' : `Dynamic placement - ${noteRequiredReason}`}
+              aria-label={selectedNote ? t('insp.dynamicPlacement') : `${t('insp.dynamicPlacement')} - ${noteRequiredReason}`}
+              title={selectedNote ? t('insp.dynamicPlacement') : `${t('insp.dynamicPlacement')} - ${noteRequiredReason}`}
               className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400 disabled:bg-gray-50 disabled:text-gray-400"
             >
-              <option value="below">Below staff</option>
-              <option value="above">Above staff</option>
+              <option value="below">{t('insp.belowStaff')}</option>
+              <option value="above">{t('insp.aboveStaff')}</option>
             </select>
             <button
               onClick={submitDynamic}
@@ -1293,7 +1293,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               title={addDynamicLabel}
               className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Add dynamic
+              {t('insp.addDynamic')}
             </button>
           </div>
         </div>
@@ -1301,7 +1301,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
       <InspectorSection
         id="lyrics"
-        title="Lyrics"
+        title={t('insp.lyrics')}
         open={openSections.lyrics}
         onToggle={() => setOpenSections((state) => ({ ...state, lyrics: !state.lyrics }))}
       >
@@ -1316,7 +1316,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 event.preventDefault();
                 submitLyricLine();
               }}
-              placeholder={selectedNote ? 'Lyric for selected note' : 'Select a note first'}
+              placeholder={selectedNote ? t('insp.lyricFor') : noteRequiredReason}
               disabled={!selectedNote}
               aria-label={lyricTextLabel}
               title={lyricTextLabel}
@@ -1330,7 +1330,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                 event.preventDefault();
                 submitLyricLine();
               }}
-              placeholder="Verse"
+              placeholder={t('insp.verse')}
               disabled={!selectedNote}
               aria-label={lyricVerseLabel}
               title={lyricVerseLabel}
@@ -1344,14 +1344,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             title={attachLyricLabel}
             className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-blue-200"
           >
-            Attach lyric line
+            {t('insp.attachLyric')}
           </button>
         </div>
       </InspectorSection>
 
       <InspectorSection
         id="parts"
-        title="Parts & Instruments"
+        title={t('insp.parts')}
         open={openSections.parts}
         onToggle={() => setOpenSections((state) => ({ ...state, parts: !state.parts }))}
       >
@@ -1378,20 +1378,20 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     ref={(element) => { partNameRefs.current[part.id] = element; }}
                     value={draft.name}
                     onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, name: event.target.value } }))}
-                    placeholder="Part name"
+                    placeholder={t('insp.partName')}
                     className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       value={draft.abbreviation}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, abbreviation: event.target.value } }))}
-                      placeholder="Abbrev."
+                      placeholder={t('insp.abbrev')}
                       className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
                     />
                     <input
                       value={draft.instrumentName}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, instrumentName: event.target.value } }))}
-                      placeholder="Instrument"
+                      placeholder={t('insp.instrument')}
                       className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
                     />
                   </div>
@@ -1399,13 +1399,13 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     <input
                       value={draft.chromatic}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, chromatic: event.target.value } }))}
-                      placeholder="Chromatic transpose"
+                      placeholder={t('insp.chromatic')}
                       className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
                     />
                     <input
                       value={draft.diatonic}
                       onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, diatonic: event.target.value } }))}
-                      placeholder="Diatonic transpose"
+                      placeholder={t('insp.diatonic')}
                       className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
                     />
                   </div>
@@ -1426,20 +1426,20 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                     }}
                     className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
                   >
-                    Apply part setup
+                    {t('insp.applyPart')}
                   </button>
                   <button
                     onClick={() => onOpenExtractedPart(part.id, draft.name.trim() || part.name)}
                     className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 hover:bg-sky-100"
                   >
-                    Open extracted part
+                    {t('insp.openPart')}
                   </button>
                   <div className="rounded-xl bg-stone-50 p-3">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                      Print & Layout at m.{targetMeasure}
+                      {t('insp.printAt')}{targetMeasure}
                     </p>
                     <div className="mt-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">Preset page setup</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t('insp.presetPage')}</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {PRINT_LAYOUT_PRESETS.map((preset) => (
                           <button
@@ -1462,7 +1462,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                         ))}
                       </div>
                       <p className="mt-2 text-xs leading-5 text-stone-500">
-                        Applies staff spacing across the full part for print preview and exported layout.
+                        {t('insp.presetHint')}
                       </p>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -1476,7 +1476,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                         }], `System break ${part.id}`)}
                         className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
                       >
-                        System break here
+                        {t('insp.systemBreakHere')}
                       </button>
                       <button
                         onClick={() => onApplyCommands([{
@@ -1488,7 +1488,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                         }], `Page break ${part.id}`)}
                         className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-200"
                       >
-                        Page break here
+                        {t('insp.pageBreakHere')}
                       </button>
                       <button
                         onClick={() => onApplyCommands([
@@ -1509,14 +1509,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                         ], `Clear breaks ${part.id}`)}
                         className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-100"
                       >
-                        Clear breaks
+                        {t('insp.clearBreaks')}
                       </button>
                     </div>
                     <div className="mt-2 flex gap-2">
                       <input
                         value={layoutDraft.staffSpacing}
                         onChange={(event) => setPartLayoutDrafts((state) => ({ ...state, [part.id]: { staffSpacing: event.target.value } }))}
-                        placeholder="Staff spacing"
+                        placeholder={t('insp.staffSpacing')}
                         className="flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
                       />
                       <button
@@ -1535,7 +1535,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                         }}
                         className="rounded-xl bg-gray-900 px-3 py-2 text-xs font-medium text-white hover:bg-gray-700"
                       >
-                        Apply spacing
+                        {t('insp.applySpacing')}
                       </button>
                     </div>
                   </div>

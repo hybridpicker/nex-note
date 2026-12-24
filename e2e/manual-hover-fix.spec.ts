@@ -108,7 +108,7 @@ async function bootWithScore(page: Page, xml = polyphonicFixtureXml, fileName = 
     localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: fileName }));
   }, { xml, fileName });
   await page.goto('/');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 15_000 });
 }
 

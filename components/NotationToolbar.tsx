@@ -2,11 +2,13 @@
 
 import { openingTempo } from '@/src/score-core/model/direction-source';
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 import PlaybackMixer from '@/components/PlaybackMixer';
 import type { MixerState } from '@/lib/playback-mixer';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import NoteInputToolbar from '@/components/NoteInputToolbar';
+import QuickNoteTools from '@/components/QuickNoteTools';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { describePosition, durationLabelKey } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
@@ -27,6 +29,10 @@ import type {
 import type { DiatonicIntervalNumber } from '@/src/score-input/staff-pitch';
 
 interface Props {
+  /** The place in the status bar for bar, beat and voice. */
+  statusSlot?: HTMLElement | null;
+  /** Note values and signs in the toolbar; the playback mode has none. */
+  showQuickTools?: boolean;
   // Playback
   playbackState: PlaybackState;
   currentMeasure: number;
@@ -46,6 +52,7 @@ interface Props {
   onTempoChange: (bpm: number) => void;
   onSeek: (beat: number) => void;
   onToggleMetronome: () => void;
+  mixerState?: MixerState;
   onMixerChange?: (state: MixerState) => void;
   // Note editing
   noteInputMode: boolean;
@@ -313,8 +320,9 @@ export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null,
 }
 
 export default function NotationToolbar({
+  statusSlot = null, showQuickTools = true,
   playbackState, currentMeasure, totalBeats, currentBeat, playbackTransport = null, midiLoading,
-  playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, onMixerChange,
+  playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, mixerState, onMixerChange,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, microphoneInputEnabled, microphoneInputStatus, microphoneDetectedPitchLabel, microphoneDetectedSoundingPitchLabel, microphoneSignalLevelDb, microphoneSignalQuality, microphoneInputDevices, microphoneSelectedDeviceId, microphoneDetectionMode, microphoneInstrumentMode, microphoneInputProfile = 'microphone', microphoneAmpInputChoice = null, leadsheetMode, selectedDuration, selectedAccidental, isDotted, selectedVoice,
   guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
   entryMode, selectedNote, selectedBarlineMeasureNumber = null, onChangeActivePitch, onChangeActiveOctave, onToggleNoteInput, onToggleEntryMode, onToggleChordInputMode, onToggleStepInputKeyboardMode, onToggleInputByDurationMode, onToggleMidiInput, onToggleInputAudition, onToggleMicrophoneInput, onSelectMicrophoneInput, onSelectMicrophoneDetectionMode, onSelectMicrophoneInstrumentMode, onSelectMicrophoneInputProfile, onToggleLeadsheetMode, onToggleGuitarInputMode, onInsertGuitarFret, onGuitarTuningChange, onToggleGuitarTechnique, onDurationChange, onAccidentalChange,
@@ -395,12 +403,12 @@ export default function NotationToolbar({
       ? t('toolbar.play')
       : t('toolbar.pause');
   const microphoneSignalLabel = microphoneSignalQuality === 'silent'
-    ? 'No input signal'
+    ? t('mic.silent')
     : microphoneSignalQuality === 'too-low'
-      ? 'Input too low'
+      ? t('mic.low')
       : microphoneSignalQuality === 'too-high'
-        ? 'Input too high'
-        : 'Signal good';
+        ? t('mic.high')
+        : t('mic.good');
   const microphoneIdleLabel = microphoneSignalQuality === 'silent'
     ? 'NO INPUT'
     : microphoneSignalQuality === 'too-low'
@@ -419,6 +427,22 @@ export default function NotationToolbar({
         : microphoneAmpInputChoice === 'not-found'
           ? t('instrumentRecord.amp.chooseInput')
           : '';
+
+  // The status bar at the foot of the score shows it; without one (tests, other hosts) it stays here.
+  const status = (
+    <div
+      className="nex-toolbar-status min-w-[96px] max-w-[440px] truncate px-1 text-xs font-medium text-slate-600"
+      title={toolbarStatus}
+      data-testid="selection-status"
+      data-status-bar={selectionDescription?.bar ?? ''}
+      data-status-beat={selectionDescription?.beat ?? ''}
+      data-status-pitch={selectionDescription?.pitch ?? ''}
+      data-status-value={selectionDescription?.value ?? ''}
+      data-status-dotted={selectionDescription?.dotted ? 'true' : 'false'}
+    >
+      {toolbarStatus}
+    </div>
+  );
 
   return (
     <div className="nex-brand-toolbar relative shrink-0 select-none border-b px-3 py-2" data-testid="notation-toolbar">
@@ -491,30 +515,22 @@ export default function NotationToolbar({
           <span data-testid="tempo-value" className="w-8 text-xs font-semibold tabular-nums text-slate-700">{displayTempo}</span>
         </div>
 
-        {onMixerChange && coreDocument && (
-          <PlaybackMixer parts={coreDocument.score.parts} onChange={onMixerChange} />
+        {onMixerChange && mixerState && coreDocument && (
+          <PlaybackMixer parts={coreDocument.score.parts} state={mixerState} onChange={onMixerChange} />
         )}
 
         <Divider />
 
-        {/* Status */}
-        <div
-          className="nex-toolbar-status min-w-[96px] max-w-[380px] shrink truncate px-1 text-xs font-medium text-slate-600"
-          title={toolbarStatus}
-          data-testid="selection-status"
-          data-status-bar={selectionDescription?.bar ?? ''}
-          data-status-beat={selectionDescription?.beat ?? ''}
-          data-status-pitch={selectionDescription?.pitch ?? ''}
-          data-status-value={selectionDescription?.value ?? ''}
-          data-status-dotted={selectionDescription?.dotted ? 'true' : 'false'}
-        >
-          {toolbarStatus}
-        </div>
-        {isStopped && selectionStatus && (
-          <div className="shrink-0 whitespace-nowrap px-1 text-xs font-medium text-slate-500">
-            {t('toolbar.ready')}
-          </div>
+        {!showNoteInputTools && showQuickTools && (
+          <QuickNoteTools
+            selectedDuration={selectedDuration} isDotted={isDotted} selectedAccidental={selectedAccidental} canEditNote={Boolean(selectedNote)}
+            isRest={selectedNote?.isRest ?? false}
+            onDurationChange={onDurationChange} onToggleDotted={onToggleDotted} onAccidentalChange={onAccidentalChange}
+            onInsertRest={onInsertRest} onToggleSlur={onToggleSlur}
+          />
         )}
+
+        {statusSlot ? createPortal(status, statusSlot) : status}
 
         <div className="min-w-0 flex-1" />
 
@@ -538,7 +554,7 @@ export default function NotationToolbar({
           disabled={microphoneInputStatus === 'requesting' || microphoneInputStatus === 'unsupported'}
           aria-pressed={microphoneInputEnabled}
           title={[
-            microphoneInputEnabled ? 'Stop microphone Instrument Record' : 'Start microphone Instrument Record',
+            microphoneInputEnabled ? t('mic.stop') : t('mic.start'),
             microphoneDetectionMode === 'single'
               ? 'Choose a note value with 1–9; every played pitch advances automatically'
               : microphoneDetectionMode === 'strum'
@@ -615,7 +631,7 @@ export default function NotationToolbar({
               </span>
             ) : null}
             <select
-              aria-label="Pitch recognition mode"
+              aria-label={t('mic.mode')}
               title={formatShortcutHint(microphoneInputProfile === 'guitar-amp'
                 ? "Single notes advance automatically; Build chord collects individually played tones until Right Arrow; Strummed chord writes up to six strings played together and advances; Alt/Option+C switches modes"
                 : "Single notes advance automatically; Build chord collects individually played tones until Right Arrow; Alt/Option+C switches modes")}
@@ -623,28 +639,28 @@ export default function NotationToolbar({
               onChange={(event) => onSelectMicrophoneDetectionMode(event.target.value as MicrophoneDetectionMode)}
               className="nex-select shrink-0 text-xs text-slate-700"
             >
-              <option value="single">Single notes · auto → · ⌥C</option>
-              <option value="chord">Build chord · manual → · ⌥C</option>
+              <option value="single">{t('mic.single')}</option>
+              <option value="chord">{t('mic.build')}</option>
               {microphoneInputProfile === 'guitar-amp' ? (
-                <option value="strum">Strummed chord · auto → · ⌥C</option>
+                <option value="strum">{t('mic.strum')}</option>
               ) : null}
             </select>
             <select
-              aria-label="Instrument transposition"
-              title="Guitar mode writes every sounding pitch one octave higher"
+              aria-label={t('mic.transposition')}
+              title={t('mic.transpositionHint')}
               value={microphoneInstrumentMode}
               onChange={(event) => onSelectMicrophoneInstrumentMode(event.target.value as MicrophoneInstrumentMode)}
               className="nex-select shrink-0 text-xs text-slate-700"
             >
-              <option value="concert">Concert pitch</option>
-              <option value="guitar">Guitar · written +8va</option>
+              <option value="concert">{t('mic.concert')}</option>
+              <option value="guitar">{t('mic.guitar')}</option>
             </select>
           </>
         ) : null}
         {microphoneInputEnabled && microphoneInputDevices.length > 1 ? (
           <select
-            aria-label="Microphone input"
-            title="Choose the microphone used for Instrument Record"
+            aria-label={t('mic.input')}
+            title={t('mic.inputHint')}
             value={microphoneSelectedDeviceId}
             onChange={(event) => onSelectMicrophoneInput(event.target.value)}
             className="nex-select max-w-40 shrink-0 text-xs text-slate-700"

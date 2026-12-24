@@ -16,7 +16,7 @@ async function boot(page: Page) {
     }));
   }, { xml: fixtureXml });
   await page.goto('/nex-note-app/');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('score-canvas')).toHaveAttribute('data-edit-map-measure-count', /^[1-9]\d*$/);
   await page.getByTestId('score-viewport').focus();

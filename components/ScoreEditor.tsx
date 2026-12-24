@@ -165,6 +165,8 @@ function mouseEntryBottomStaffStep(lineCount: number) {
 }
 
 interface Props {
+  /** Given the element of the status bar that shows bar, beat and voice. */
+  statusSlotRef?: (element: HTMLElement | null) => void;
   xml: string;
   coreDocument: ScoreDocumentModel | null;
   diagnostics?: DocumentDiagnostic[];
@@ -11875,6 +11877,7 @@ function* buildOsmdRenderAttempts(projectedXml: string, sourceXml: string) {
 }
 
 export default function ScoreEditor({
+  statusSlotRef,
   xml,
   coreDocument,
   diagnostics = [],
@@ -17802,7 +17805,8 @@ export default function ScoreEditor({
 
       <div className="nex-bottom-bar border-t border-nex-border bg-white px-3 py-2">
         <div className="flex min-w-0 items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-600">
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            {statusSlotRef && <div ref={statusSlotRef} className="nex-status-slot min-w-0" />}
             <button
               type="button"
               className={`nex-bar-button ${navigatorVisible ? 'nex-brand-active' : ''}`}

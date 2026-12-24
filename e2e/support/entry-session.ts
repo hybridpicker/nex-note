@@ -179,7 +179,7 @@ export class EntrySession {
       if (document.documentElement) document.documentElement.style.scrollBehavior = 'auto';
     });
     await page.goto(options.url ?? '/');
-    await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
     const session = new EntrySession(page, testInfo, { screenshots: true, ...options });
     await session.waitForScore();
     await session.record('boot');

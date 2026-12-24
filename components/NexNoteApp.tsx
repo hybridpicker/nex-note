@@ -73,6 +73,10 @@ import { resolveClefAtMeasure } from '@/src/score-input/staff-pitch';
 import { usePlayback } from '@/hooks/usePlayback';
 import type { PlaybackSampleBank } from '@/lib/playback-sample-bank';
 import { AdvancedNoteInput } from '@/components/AdvancedNoteInput';
+import WorkspaceModeSwitch, { type WorkspaceMode } from '@/components/WorkspaceModeSwitch';
+import type { PageSetup } from '@/src/layout/page-setup';
+import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
+import type { MixerState } from '@/lib/playback-mixer';
 import NoteInputBar from '@/components/NoteInputBar';
 import { useMidiRecording } from '@/hooks/useMidiRecording';
 import { useMidiInput } from '@/hooks/useMidiInput';
@@ -142,6 +146,7 @@ const ScoreEditor = dynamic(() => import('@/components/ScoreEditor'), { ssr: fal
 const ScorePreview = dynamic(() => import('@/components/ScorePreview'), { ssr: false });
 const ChatPanel = dynamic(() => import('@/components/ChatPanel'), { ssr: false });
 const BenchmarkPanel = dynamic(() => import('@/components/BenchmarkPanel'), { ssr: false });
+const PageLayoutPanel = dynamic(() => import('@/components/PageSetupDialog').then((module) => module.PageLayoutPanel), { ssr: false });
 const PageSetupDialog = dynamic(() => import('@/components/PageSetupDialog'), { ssr: false });
 const InstrumentsDialog = dynamic(() => import('@/components/InstrumentsDialog'), { ssr: false });
 const NewScoreDialog = dynamic(() => import('@/components/NewScoreDialog'), { ssr: false });
@@ -770,11 +775,24 @@ export default function Home({ searchParams }: HomeProps) {
       setPencilInputDevice(true);
     }
   }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => initialWorkspaceCollapsed);
-  const [leftNotationSidebarCollapsed, setLeftNotationSidebarCollapsed] = useState(() => initialLeftNotationSidebarCollapsed);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('write');
+  const [mixerState, setMixerState] = useState<MixerState>({});
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState(() => initialWorkspaceCollapsed);
+  const [leftNotationSidebarCollapsed, setLeftNotationSidebarCollapsedState] = useState(() => initialLeftNotationSidebarCollapsed);
+  // Whoever opens a panel of the writing mode wants to see it.
+  const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    if (!collapsed) setWorkspaceMode('write');
+    setSidebarCollapsedState(collapsed);
+  }, []);
+  const setLeftNotationSidebarCollapsed = useCallback((next: boolean | ((current: boolean) => boolean)) => {
+    if (next === false) setWorkspaceMode('write');
+    setLeftNotationSidebarCollapsedState(next);
+  }, []);
   const [leftNotationSidebarHydrated, setLeftNotationSidebarHydrated] = useState(false);
   const skipNextLeftNotationSidebarPersistRef = useRef(false);
   const [commandCenterOpen, setCommandCenterOpen] = useState(false);
+  /** Where the status bar shows bar, beat and voice; the notation toolbar fills it. */
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [shortcutsOnlyMode, setShortcutsOnlyMode] = useState(false);
   const [layoutCleanupLoading, setLayoutCleanupLoading] = useState(false);
   const [importStatus, setImportStatus] = useState('');
@@ -2644,6 +2662,31 @@ export default function Home({ searchParams }: HomeProps) {
     setPrintView((current) => !current);
     recordBugReportEvent('workspace', 'toggle-print-view');
   }, []);
+
+  useEffect(() => { setMixer(mixerState); }, [mixerState, setMixer]);
+
+  /** The view the score had before the layout mode showed its pages. */
+  const viewBeforeLayoutRef = useRef<ScoreViewModeCommand | null>(null);
+  const handleWorkspaceMode = useCallback((mode: WorkspaceMode) => {
+    if (printView) handlePrintViewToggle();
+    if (mode !== 'write' && noteInputMode) toggleNoteInput();
+    if (mode === 'layout' && workspaceMode !== 'layout') {
+      viewBeforeLayoutRef.current = session.viewMode ?? 'continuous-vertical';
+      dispatchScoreViewCommand('set-view-mode', 'page');
+    } else if (mode !== 'layout' && workspaceMode === 'layout' && viewBeforeLayoutRef.current) {
+      dispatchScoreViewCommand('set-view-mode', viewBeforeLayoutRef.current);
+      viewBeforeLayoutRef.current = null;
+    }
+    setWorkspaceMode(mode);
+  }, [dispatchScoreViewCommand, handlePrintViewToggle, noteInputMode, printView, session.viewMode, toggleNoteInput, workspaceMode]);
+
+  // Note input belongs to the writing mode, however it is switched on.
+  useEffect(() => {
+    if (noteInputMode && workspaceMode !== 'write') handleWorkspaceModeRef.current('write');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteInputMode]);
+  const handleWorkspaceModeRef = useRef(handleWorkspaceMode);
+  handleWorkspaceModeRef.current = handleWorkspaceMode;
 
   const handlePrintScore = useCallback(() => {
     if (!xml) return;
@@ -5191,6 +5234,15 @@ export default function Home({ searchParams }: HomeProps) {
     xml,
   ]);
 
+  /** The Export button of the header: every way out of the app, also for the shells without a menu bar. */
+  const exportMenuItems = useMemo<FileMenuItem[]>(
+    () => ['print', 'export-mxl', 'export-abc', 'export-practice', 'save-as', 'save-project'].flatMap((id) => {
+      const item = fileMenuItems.find((entry) => entry.id === id);
+      return item ? [{ ...item, separatorBefore: id === 'export-mxl' || id === 'save-as' }] : [];
+    }),
+    [fileMenuItems],
+  );
+
   const editMenuItems = useMemo<FileMenuItem[]>(() => {
     const hasScore = Boolean(xml);
     const scoreRequired = t('command.disabled.scoreRequired');
@@ -5435,6 +5487,7 @@ export default function Home({ searchParams }: HomeProps) {
   const scoreOnlyEmbed = embedConfig.enabled && embedConfig.scoreOnly;
   const renderScoreEditor = (viewOnly = false) => (
     <ScoreEditor
+      statusSlotRef={viewOnly ? undefined : setStatusSlot}
       xml={shownXml}
       coreDocument={shownDocument}
       partChoices={viewOnly ? undefined : partChoices}
@@ -5550,6 +5603,11 @@ export default function Home({ searchParams }: HomeProps) {
   );
 
   const pencilFocusActive = pencilFocus && noteInputMode && !printView;
+  const handlePageSetup = (setup: PageSetup) => {
+    handleApplyCommands([viewedPartId
+      ? { type: 'setPartLayout', partId: viewedPartId, layout: { ...coreDocument?.partLayouts?.[viewedPartId], pageSetup: setup } }
+      : { type: 'setPageSetup', setup }], t('pageSetup.changed'));
+  };
 
   return (
     <div data-pencil-focus={pencilFocusActive ? "true" : "false"} className={`nex-app-shell h-screen bg-nex-surface flex flex-col overflow-hidden ${printView ? 'nex-print-view' : ''}`}>
@@ -5569,9 +5627,7 @@ export default function Home({ searchParams }: HomeProps) {
           setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
           onClose={() => setPageSetupOpen(false)}
           onApply={(setup) => {
-            handleApplyCommands([viewedPartId
-              ? { type: 'setPartLayout', partId: viewedPartId, layout: { ...coreDocument.partLayouts?.[viewedPartId], pageSetup: setup } }
-              : { type: 'setPageSetup', setup }], t('pageSetup.changed'));
+            handlePageSetup(setup);
             setPageSetupOpen(false);
           }}
         />
@@ -5647,7 +5703,8 @@ export default function Home({ searchParams }: HomeProps) {
         }}
       />
       {xml && (
-      <header className="nex-brand-toolbar relative border-b px-5 h-14 flex items-center gap-2 whitespace-nowrap shrink-0" data-testid="app-header">
+      <header className="nex-brand-toolbar relative border-b nex-header-zones px-5 h-14 whitespace-nowrap shrink-0" data-testid="app-header">
+        <div className="flex min-w-0 items-center gap-2">
         {/* Logo + name */}
         <NexNoteBrand compact className="shrink-0" />
 
@@ -5673,11 +5730,17 @@ export default function Home({ searchParams }: HomeProps) {
           </>
         )}
 
-        <div className="min-w-0 flex-1" />
+        <div role="menubar" aria-label="Score menus" className="nex-electron-hidden flex shrink-0 items-center gap-1.5">
+          <FileMenu menuId="file" label={t('command.group.file')} items={fileMenuItems} />
+          <FileMenu menuId="edit" label={t('app.editMenu')} items={editMenuItems} />
+          <FileMenu menuId="view" label={t('app.viewMenu')} items={viewMenuItems} />
+        </div>
 
-        <HeaderOverflowMenu label={t('app.settings')}>
-          {settingsControls}
-        </HeaderOverflowMenu>
+        </div>
+
+        <WorkspaceModeSwitch mode={workspaceMode} onChange={handleWorkspaceMode} />
+
+        <div className="flex items-center justify-end gap-2">
 
         {debugMode && (
           <>
@@ -5697,14 +5760,6 @@ export default function Home({ searchParams }: HomeProps) {
           </>
         )}
 
-        <div className="w-px h-5 bg-nex-border shrink-0" />
-
-        {/* File actions */}
-        <div role="menubar" aria-label="Score menus" className="nex-electron-hidden flex shrink-0 items-center gap-1.5">
-          <FileMenu menuId="file" label={t('command.group.file')} items={fileMenuItems} />
-          <FileMenu menuId="edit" label={t('app.editMenu')} items={editMenuItems} />
-          <FileMenu menuId="view" label={t('app.viewMenu')} items={viewMenuItems} />
-        </div>
         <button
           onClick={() => {
             setCommandCenterOpen(true);
@@ -5724,7 +5779,7 @@ export default function Home({ searchParams }: HomeProps) {
         <button
           onClick={handleOpenFilePicker}
           title={t('app.openFile')}
-          className="nex-electron-hidden nex-brand-button h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors"
+          className="nex-header-native-only nex-brand-button h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors"
         >
           <span className="inline-flex items-center gap-2">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
@@ -5749,63 +5804,31 @@ export default function Home({ searchParams }: HomeProps) {
             <span className="nex-header-action-label hidden sm:inline">{t('app.library')}</span>
           </span>
         </button>
-        {xml && (
-          <span className="contents nex-electron-hidden">
-            <button
-              onClick={handlePrintViewToggle}
-              title={printView ? t('app.editView') : t('app.printView')}
-              className={`w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors ${
-                printView
-                  ? 'nex-brand-active'
-                  : 'nex-brand-button'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M7 8V5a2 2 0 012-2h6a2 2 0 012 2v3M7 16H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 12h10v9H7v-9z" />
-              </svg>
-            </button>
-            <button onClick={handlePrintScore} title={t('app.printScore')} className="nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V4h12v5M6 18h12v2H6z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 14H5a2 2 0 01-2-2v-1a3 3 0 013-3h12a3 3 0 013 3v1a2 2 0 01-2 2h-1" />
-              </svg>
-            </button>
-            <button onClick={handleSaveAs} title={t('app.saveAs')} className="nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-              </svg>
-            </button>
-            <button onClick={handleSaveProject} title={t('app.saveProject')} className="nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 4h11l3 3v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 4v6h8" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 14h8M8 18h5" />
-              </svg>
-            </button>
-            <button onClick={handleDownloadAbc} title={t('app.exportAbc')} className="nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-            </button>
-            <button onClick={handleDownloadPracticePack} title={t('app.exportPracticePack')} className="nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m6-6H6" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 19h14" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M7 5h10" />
-              </svg>
-            </button>
-            <button onClick={handleDownload} title={t('app.downloadMxl')} className="nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-            </button>
-          </span>
-        )}
-        <button onClick={() => handleOpenNewScoreDialog()} title={t('app.newFile')} className="nex-electron-hidden nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
+        <button
+          onClick={handlePrintViewToggle}
+          title={printView ? t('app.editView') : t('app.printView')}
+          className={`nex-header-native-only w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors ${
+            printView
+              ? 'nex-brand-active'
+              : 'nex-brand-button'
+          }`}
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M7 8V5a2 2 0 012-2h6a2 2 0 012 2v3M7 16H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 12h10v9H7v-9z" />
+          </svg>
+        </button>
+        <button onClick={() => handleOpenNewScoreDialog()} title={t('app.newFile')} className="nex-header-native-only nex-brand-button w-8 h-8 shrink-0 flex items-center justify-center rounded-md transition-colors">
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
           </svg>
         </button>
+
+        <FileMenu menuId="export" standalone label={t('app.export')} items={exportMenuItems} />
+
+        <HeaderOverflowMenu label={t('app.settings')}>
+          {settingsControls}
+        </HeaderOverflowMenu>
+        </div>
       </header>
       )}
 
@@ -5881,6 +5904,7 @@ export default function Home({ searchParams }: HomeProps) {
                 )}
                 {!printView && (
                   <NotationToolbar
+                    statusSlot={statusSlot}
                     playbackState={playbackState}
                     currentMeasure={currentMeasure}
                     totalBeats={totalBeats}
@@ -5898,7 +5922,9 @@ export default function Home({ searchParams }: HomeProps) {
                     onTempoChange={setTempo}
                     onSeek={seek}
                     onToggleMetronome={() => setMetronomeEnabled(v => !v)}
-                    onMixerChange={setMixer}
+                    mixerState={mixerState}
+                    onMixerChange={setMixerState}
+                    showQuickTools={workspaceMode !== 'playback'}
                     noteInputMode={noteInputMode}
                     chordInputMode={chordInputMode}
                     stepInputKeyboardMode={stepInputKeyboardMode}
@@ -5989,7 +6015,7 @@ export default function Home({ searchParams }: HomeProps) {
                 )}
 
                 {!printView && coreDocument && (
-                  <div className="relative">
+                  <div className={workspaceMode === 'write' ? 'relative' : 'hidden'}>
                     <AdvancedNoteInput xml={xml} document={coreDocument} selected={selectedNote} selection={selectedNotes}
                       apply={(commands, prepared) => applyCommands(commands, { prepared, selectionAnchor: currentSelectionAnchor }).applied}
                       recording={midiRecording}
@@ -6037,6 +6063,8 @@ export default function Home({ searchParams }: HomeProps) {
                   </div>
                 ) : (
                   <div className="nex-score-stage flex-1 flex overflow-hidden">
+                    {/* Hidden, not unmounted: its open groups stay as they are. */}
+                    <div className={workspaceMode === 'write' ? 'contents' : 'hidden'}>
                     <LeftNotationSidebar
                       collapsed={pencilFocusActive ? false : leftNotationSidebarCollapsed}
                       onToggleCollapsed={() => setLeftNotationSidebarCollapsed((current) => !current)}
@@ -6158,6 +6186,7 @@ export default function Home({ searchParams }: HomeProps) {
                         onAddInterval={addIntervalAbove}
                       />
                     </LeftNotationSidebar>
+                    </div>
                     <div className="flex-1 overflow-auto p-6 bg-nex-score-bg">
                       {/* `contents`: the wrapper only listens and takes no part in the layout. */}
                       <div className="contents" onContextMenu={handleScoreContextMenu}>
@@ -6174,7 +6203,15 @@ export default function Home({ searchParams }: HomeProps) {
             )}
 
             {/* Right panel: Workspace */}
-            {(sidebarCollapsed || pencilFocusActive) ? (
+            {workspaceMode === 'layout' && coreDocument ? (
+              <PageLayoutPanel
+                setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
+                onApply={handlePageSetup}
+                onPrint={handlePrintScore}
+              />
+            ) : workspaceMode === 'playback' && coreDocument ? (
+              <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} />
+            ) : (sidebarCollapsed || pencilFocusActive) ? (
               <div className="flex flex-col items-center justify-start pt-2 w-8 bg-white border-l border-nex-border shrink-0" data-testid="workspace-collapsed-rail">
                 <button
                   onClick={() => { setPencilFocus(false); setSidebarCollapsed(false); }}

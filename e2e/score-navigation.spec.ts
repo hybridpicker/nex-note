@@ -165,7 +165,7 @@ async function bootWithScore(
     document.documentElement.style.scrollBehavior = 'auto';
   });
   await page.goto('/');
-  await expect(page.getByTitle('Save as')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('export-menu')).toBeVisible({ timeout: 15_000 });
 }
 
 test.beforeEach(async ({ page }) => {
