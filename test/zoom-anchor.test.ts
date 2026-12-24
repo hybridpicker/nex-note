@@ -33,10 +33,12 @@ test('FB5: a notch is one step, a pinch scales by what the fingers did', () => {
 });
 
 test('FB7: the sheet grows with the zoom instead of crushing the music', () => {
-  assert.equal(widerSheet(760, 100), null);
-  assert.equal(widerSheet(760, 110), null);
-  assert.equal(widerSheet(760, 200), 1280);
-  assert.equal(widerSheet(440, 100), null);
-  assert.equal(widerSheet(440, 150), 660);
-  assert.equal(widerSheet(1600, 200), null);
+  // At 100 % one unit is about two thirds of a pixel.
+  const at = (width: number, zoom: number) => widerSheet(width, zoom, 0.66 * zoom / 100);
+  assert.equal(at(760, 100), null);
+  assert.equal(at(760, 170), null);
+  assert.equal(at(760, 300), 1268);
+  assert.equal(at(300, 100), null, 'a narrow window is not made to scroll at 100 %');
+  assert.equal(at(300, 120), 360);
+  assert.equal(at(1600, 300), null);
 });

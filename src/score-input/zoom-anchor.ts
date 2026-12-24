@@ -79,11 +79,11 @@ export function readZoomWheel(event: { deltaY: number; deltaMode: number; ctrlKe
   return { factor: Math.exp(-event.deltaY / (event.ctrlKey ? 100 : 300)) };
 }
 
-/** Sheets of the endless view are as wide as the window, but never so narrow that music is crushed. */
+/** Sheets of the endless view are as wide as the window, but never so narrow that music is crushed; in units. */
 const NARROWEST_SHEET = 640;
 
 /** The width of the sheet when it has to be wider than the window, else null (FB7). */
-export function widerSheet(windowWidth: number, zoom: number) {
-  const needed = Math.ceil(Math.min(windowWidth, NARROWEST_SHEET) * zoom / 100);
+export function widerSheet(windowWidth: number, zoom: number, unitPx: number) {
+  const needed = Math.ceil(Math.min(windowWidth * zoom / 100, NARROWEST_SHEET * unitPx));
   return needed > windowWidth ? needed : null;
 }

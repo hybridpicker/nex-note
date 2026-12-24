@@ -190,7 +190,8 @@ async function findMeasureOneTreblePitchBeatOne(page: Page, pitch: string, near?
   };
 
   if (near) {
-    for (const yOffset of [5, 7, 9, 11, 13, 15, 18, 21, 24, 28, 32, 36, 40, 0, -5, -9]) {
+    // The next step down is 3.3 px away at 100 %.
+    for (const yOffset of [3, 5, 7, 9, 11, 13, 15, 18, 21, 24, 28, 32, 36, 40, 0, -5, -9]) {
       for (const xOffset of [0, -4, 4, -8, 8, -12, 12]) {
         const candidate = await readCandidate(near.x + xOffset, near.y + yOffset);
         if (candidate) return candidate;

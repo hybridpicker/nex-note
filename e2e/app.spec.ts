@@ -1311,7 +1311,8 @@ test('near-note fallback clicks activate, highlight, and preview the resolved no
   await waitForRenderedScore(page);
 
   const firstNote = await noteheadCenter(page, 0);
-  await page.mouse.click(firstNote.x + 18, firstNote.y);
+  // A little under two staff spaces beside the note.
+  await page.mouse.click(firstNote.x + 12, firstNote.y);
 
   await expect.poll(async () => {
     const selected = (await readE2EState(page))?.selectedNote;
@@ -3423,7 +3424,8 @@ test('direct notehead drag can transpose the existing note without toolbar mode 
   // 24 px: until the score stopped moving under the pointer (F2 in
   // docs/note-entry-mastery-ledger.md) the mouse-down slid the canvas 12 px down, so the 12 px this
   // test dragged acted as 24. The distance is now written out; the expected pitch is unchanged.
-  await page.mouse.move(target.x, target.y - 24, { steps: 6 });
+  // 16 px since 100 % is the size of the print: two thirds, like the staff.
+  await page.mouse.move(target.x, target.y - 16, { steps: 6 });
   await page.mouse.up();
 
   await expect.poll(async () => {
@@ -3493,7 +3495,7 @@ test('note-input replace drag keeps one chord tone active and repitches it in pl
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(start.x, start.y - 14, { steps: 8 });
+  await page.mouse.move(start.x, start.y - 9, { steps: 8 });
 
   const ghost = page.getByTestId('ghost-note-preview');
   await expect(ghost).toBeVisible();

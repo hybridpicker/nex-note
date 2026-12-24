@@ -268,6 +268,9 @@ test('F41: a rejected entry says why on screen and moves nothing', async ({ page
 test('F42: a preview does not stay on screen when the score scrolls under the resting pointer', async ({ page }, testInfo) => {
   const tall = scoreXml({ beats: 4, beatType: 4, measures: 48, parts: [{ ...TREBLE }] });
   const session = await EntrySession.boot(page, testInfo, { xml: tall });
+  // At 100 % the 48 bars fit the window, and nothing could scroll.
+  await setZoom(page, 150);
+  await session.settle();
   await session.keys('N 5');
   const point = await pointInBar(session, 2, 0.5, -6);
   await session.move(point.x, point.y);

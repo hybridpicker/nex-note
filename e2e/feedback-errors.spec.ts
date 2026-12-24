@@ -118,17 +118,18 @@ test('FB3: opening a score leaves its line breaks alone and fills the lines', as
 });
 
 const SIXTEENTHS = 'CDEFGAGF'.repeat(2).split('').map((step) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>16th</type></note>`).join('');
-/** Thirteen bars of sixteenths. */
-const DENSE = `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">${
-  Array.from({ length: 13 }, (_, index) => `<measure number="${index + 1}">${index ? '' : '<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${SIXTEENTHS}</measure>`).join('')
+const sixteenths = (bars: number) => `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">${
+  Array.from({ length: bars }, (_, index) => `<measure number="${index + 1}">${index ? '' : '<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${SIXTEENTHS}</measure>`).join('')
 }</part></score-partwise>`;
+const DENSE = sixteenths(13);
 
 const drawn = (page: Page) => expect(page.getByTestId('score-canvas')).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
 
 for (const view of ['continuous-vertical', 'page'] as const) {
   test(`FB5: two fingers on the touchpad zoom by what they do, at the pointer (${view})`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
-    await EntrySession.boot(page, testInfo, { xml: DENSE });
+    // Long enough that there is room to scroll wherever the zoom puts the bar.
+    await EntrySession.boot(page, testInfo, { xml: sixteenths(60) });
     const viewport = page.getByTestId('score-viewport');
     if (view === 'page') {
       await page.locator('select').filter({ has: page.locator('option[value="page"]') }).selectOption('page');
@@ -136,10 +137,19 @@ for (const view of ['continuous-vertical', 'page'] as const) {
       await page.waitForTimeout(300);
       await drawn(page);
     }
+    const zoom = page.getByLabel('Zoom percent');
+    if (view === 'page') {
+      // Already wider than the window, so that there is room to scroll sideways.
+      await zoom.fill('150');
+      await zoom.press('Enter');
+      await expect.poll(() => viewport.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(20);
+      await page.waitForTimeout(300);
+      await drawn(page);
+    }
+    const start = Number(await zoom.inputValue());
     await viewport.evaluate((node) => { node.scrollTo(200, 500); });
     const box = (await viewport.boundingBox())!;
     const pointer = { x: Math.round(box.x + box.width * 0.6), y: Math.round(box.y + box.height * 0.5) };
-    await page.mouse.move(pointer.x, pointer.y);
     /** The notehead nearest to the pointer, by its place among all of them, and where it is from there. */
     const nearest = () => page.evaluate(({ x, y }) => (
       [...document.querySelectorAll('[data-testid="score-canvas"] .vf-notehead')].map((head, index) => {
@@ -147,13 +157,17 @@ for (const view of ['continuous-vertical', 'page'] as const) {
         return { index, x: rect.x + rect.width / 2 - x, y: rect.y + rect.height / 2 - y };
       }).sort((left, right) => Math.hypot(left.x, left.y) - Math.hypot(right.x, right.y))[0]
     ), pointer);
+    // On a note: the bar under the pointer is what stays, and lines above and below it break anew.
+    const target = await nearest();
+    pointer.x = Math.round(pointer.x + target.x);
+    pointer.y = Math.round(pointer.y + target.y);
+    await page.mouse.move(pointer.x, pointer.y);
     const before = await nearest();
     const session = await page.context().newCDPSession(page);
     // A pinch arrives as many small wheel events; at one step each it ran to 300 %.
     await session.send('Input.synthesizePinchGesture', { ...pointer, scaleFactor: 1.5, relativeSpeed: 60, gestureSourceType: 'mouse' });
-    const zoom = page.getByLabel('Zoom percent');
-    await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(130);
-    const scale = Number(await zoom.inputValue()) / 100;
+    await expect.poll(async () => Number(await zoom.inputValue()) / start).toBeGreaterThan(1.3);
+    const scale = Number(await zoom.inputValue()) / start;
     expect(scale).toBeLessThan(1.7);
     await drawn(page);
     await expect(page.locator('[data-testid="score-viewport"] [style*="scale("]')).toHaveCount(0);
@@ -186,6 +200,18 @@ test('FB6: "Transpose in Bb" works without an AI provider, and Undo takes it bac
   await page.locator('[data-testid="score-viewport"]').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => notes(session)).toEqual(before);
+});
+
+test('FB3: at 100 % the score has the size of the print, and two bars of sixteenths fit a line', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: DENSE });
+  const staves = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="score-canvas"] .vf-stave')].map((stave) => {
+    const lines = [...stave.querySelectorAll('path')].map((path) => path.getBoundingClientRect()).filter((rect) => rect.width > 20 && rect.height < 3);
+    return { top: Math.round(lines[0].y), height: Math.max(...lines.map((line) => line.y)) - Math.min(...lines.map((line) => line.y)) };
+  }));
+  // 7 mm at 96 px to the inch, as MuseScore draws it.
+  expect((await staves())[0].height).toBeCloseTo(26.5, 0);
+  const tops = (await staves()).map((stave) => stave.top);
+  expect(tops.filter((top) => top === tops[0]).length).toBeGreaterThanOrEqual(2);
 });
 
 test('FB7: staff lines and notes stay on the sheet at every zoom and beside the navigator', async ({ page }, testInfo) => {

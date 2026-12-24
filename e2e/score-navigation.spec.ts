@@ -243,6 +243,10 @@ test('playback cursor advances through measures and keeps the current bar visibl
   const viewport = page.getByTestId('score-viewport');
   await expect(viewport).toBeVisible();
   await page.getByLabel('Score view mode').selectOption('continuous-vertical');
+  // At 100 % the forty bars fit the window, and there is nothing to follow.
+  await page.getByLabel('Zoom percent').fill('150');
+  await page.getByLabel('Zoom percent').press('Enter');
+  await expect.poll(() => viewport.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(100);
   await viewport.evaluate((node) => node.scrollTo({ top: 0, left: 0 }));
 
   const beforeScrollTop = await viewport.evaluate((node) => node.scrollTop);

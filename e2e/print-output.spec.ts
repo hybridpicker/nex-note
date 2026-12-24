@@ -12,6 +12,8 @@ test('blank page canvas retains available width before note entry', async ({ pag
   await page.addInitScript(xml => localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'blank-page.musicxml' })), xml);
   await page.goto('/');
   await page.getByLabel('Score view mode', { exact: true }).selectOption('page');
+  // At 100 % the paper has its own size and is narrower than the window.
+  await page.getByLabel('Zoom percent', { exact: true }).fill('150');
   await page.getByTestId('score-viewport').focus();
   await page.keyboard.press('N');
   await expect.poll(async () => {

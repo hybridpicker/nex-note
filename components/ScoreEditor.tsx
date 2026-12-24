@@ -13,6 +13,8 @@ import { applyEngravingRules, applyPageSetup, applyStaffSpacing, keepBreaksOfXml
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
 import { DEFAULT_PAGE_SETUP, pageWidthInUnits, unitsPerMillimetre } from '@/src/layout/page-setup';
+import { pixelsPerUnit } from '@/src/layout/screen-size';
+import { writtenBreaksOf } from '@/src/layout/written-breaks';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
@@ -1616,9 +1618,9 @@ interface ScoreViewCommandDetail {
   viewMode?: ScoreViewMode;
 }
 
-const ZOOM_PRESETS = [25, 50, 75, 100, 125, 150, 200];
+const ZOOM_PRESETS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
 const MIN_ZOOM = 25;
-const MAX_ZOOM = 300;
+const MAX_ZOOM = 500;
 const ZOOM_STEP = 10;
 /** Fingers that rest this long on the touchpad have finished their zoom. */
 const PINCH_REST_MS = 140;
@@ -1626,16 +1628,28 @@ const STEP_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
 const BARLINE_GHOST_GUARD_PX = 7;
 const LEADING_REST_ANCHOR_HOVER_TOLERANCE_PX = 12;
 
-function leadingTimeSignatureGuardPx() {
-  return BARLINE_GHOST_GUARD_PX * 2;
+type StaffLines = Pick<RenderedMeasureLayoutOverlay, 'staffDetails'> | null | undefined;
+
+/** The limits in px are for staff lines 10 px apart; in a smaller drawing they would cover whole bars. */
+function scaledToStaff(px: number, overlay: StaffLines) {
+  const lineDistance = median((overlay?.staffDetails ?? []).map((staff) => staff.lineDistanceDom).filter((distance) => distance > 0));
+  return px * Math.min((lineDistance ?? 10) / 10, 1);
 }
 
-function leadingTimeSignatureGuardRightX(overlay: Pick<RenderedMeasureLayoutOverlay, 'domRect'>) {
-  return overlay.domRect.x + leadingTimeSignatureGuardPx();
+function barlineGuardPx(overlay: StaffLines) {
+  return scaledToStaff(BARLINE_GHOST_GUARD_PX, overlay);
 }
 
-function ghostStaffHysteresisPx(zoomPercent: number, isDragLocked: boolean) {
-  const normalized = clamp((zoomPercent - 50) / 150, 0, 1);
+function leadingTimeSignatureGuardPx(overlay: StaffLines) {
+  return barlineGuardPx(overlay) * 2;
+}
+
+function leadingTimeSignatureGuardRightX(overlay: Pick<RenderedMeasureLayoutOverlay, 'domRect' | 'staffDetails'>) {
+  return overlay.domRect.x + leadingTimeSignatureGuardPx(overlay);
+}
+
+function ghostStaffHysteresisPx(unitPx: number, isDragLocked: boolean) {
+  const normalized = clamp((unitPx - 0.5) / 1.5, 0, 1);
   const base = 5 + (normalized * 5);
   return isDragLocked ? base * 1.5 : base;
 }
@@ -2164,7 +2178,7 @@ export function quantizeGhostPitchIndex(
     .sort((a, b) => a.index - b.index || a.y - b.y);
   const stepCandidates = collectPitchStepCandidates(sorted);
 
-  const stepPx = Math.max(median(stepCandidates) ?? 0, 4);
+  const stepPx = median(stepCandidates) ?? 4;
   const interceptCandidates = sorted.map((sample) => sample.y + stepPx * sample.index);
   const intercept = median(interceptCandidates) ?? (fallbackY + stepPx * fallbackIndex);
   const rawTargetIndex = Math.round((intercept - pointerY) / stepPx);
@@ -2183,7 +2197,7 @@ function filterPitchCalibrationEntries<T extends { index: number; y: number }>(s
 
   const stepCandidates = collectPitchStepCandidates(sorted);
 
-  const stepPx = Math.max(median(stepCandidates) ?? 0, 4);
+  const stepPx = median(stepCandidates) ?? 4;
   const intercept = median(sorted.map((sample) => sample.y + stepPx * sample.index))
     ?? (sorted[0]!.y + stepPx * sorted[0]!.index);
   const tolerance = Math.max(stepPx * 1.5, 10);
@@ -4019,8 +4033,8 @@ function pointerInLeadingFirstSlotBuffer(
   if (isResolvedFirstSlotRestSnapTarget(target, guardRight)) {
     const noteheadX = ghostVisibleNoteheadCenterX(target);
     const anchorLeft = target.semanticAnchorRect
-      ? Math.min(target.semanticAnchorRect.x, noteheadX - LEADING_REST_ANCHOR_HOVER_TOLERANCE_PX)
-      : noteheadX - LEADING_REST_ANCHOR_HOVER_TOLERANCE_PX;
+      ? Math.min(target.semanticAnchorRect.x, noteheadX - scaledToStaff(LEADING_REST_ANCHOR_HOVER_TOLERANCE_PX, overlay))
+      : noteheadX - scaledToStaff(LEADING_REST_ANCHOR_HOVER_TOLERANCE_PX, overlay);
     const anchorRight = target.semanticAnchorRect
       ? Math.max(target.semanticAnchorRect.x + target.semanticAnchorRect.width, noteheadX + 1)
       : noteheadX + 1;
@@ -4036,8 +4050,8 @@ function pointerInMeasureBarlineGuard(
   if (!overlay) return false;
   const left = overlay.domRect.x;
   const right = overlay.domRect.x + overlay.domRect.width;
-  return Math.abs(pointerX - left) <= BARLINE_GHOST_GUARD_PX
-    || Math.abs(pointerX - right) <= BARLINE_GHOST_GUARD_PX;
+  return Math.abs(pointerX - left) <= barlineGuardPx(overlay)
+    || Math.abs(pointerX - right) <= barlineGuardPx(overlay);
 }
 
 function isPointInsideNoteRect(point: PointLike, rect: RectLike): boolean {
@@ -5932,7 +5946,7 @@ function uniformNoteStartXForEntries(input: {
   const lineDistance = details.length > 0
     ? details.reduce((sum, detail) => sum + Math.max(detail.lineDistanceDom, 1), 0) / details.length
     : 10;
-  const minimumModifierStart = measureRect.x + Math.max(lineDistance * 4.2, 50);
+  const minimumModifierStart = measureRect.x + Math.max(lineDistance * 4.2, scaledToStaff(50, { staffDetails: details }));
   if (firstAnchorXs.length === 0 && firstRestXs.length > 0) {
     const firstRestStart = measureRect.x + clamp(
       Math.min(...firstRestXs) - measureRect.x,
@@ -5970,7 +5984,7 @@ function uniformNoteStartXForEntries(input: {
     0,
     Math.max(measureRect.width - 8, 0),
   );
-  return Math.min(measureRight - 1, Math.max(firstAnchorStart, measureRect.x + leadingTimeSignatureGuardPx()));
+  return Math.min(measureRight - 1, Math.max(firstAnchorStart, measureRect.x + leadingTimeSignatureGuardPx({ staffDetails: details })));
 }
 
 function getRenderedAnchorRect(renderedNote: RenderedNote, containerRect: DOMRect | null): RectLike {
@@ -7923,8 +7937,8 @@ function ghostTargetOverlapsBarlineGuard(
     ) return false;
     const left = overlay.domRect.x;
     const right = overlay.domRect.x + overlay.domRect.width;
-    return Math.abs(noteheadX - left) <= BARLINE_GHOST_GUARD_PX
-      || Math.abs(noteheadX - right) <= BARLINE_GHOST_GUARD_PX;
+    return Math.abs(noteheadX - left) <= barlineGuardPx(overlay)
+      || Math.abs(noteheadX - right) <= barlineGuardPx(overlay);
   });
 }
 
@@ -11989,6 +12003,10 @@ export default function ScoreEditor({
   const [zoomPercent, setZoomPercent] = useState(() => clamp(sessionZoomPercent ?? 100, MIN_ZOOM, MAX_ZOOM));
   const zoomPercentRef = useRef(zoomPercent);
   zoomPercentRef.current = zoomPercent;
+  /** Pixels for one unit of the engraver; ten units are one staff space. */
+  const unitPx = pixelsPerUnit(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP, zoomPercent);
+  const unitPxRef = useRef(unitPx);
+  unitPxRef.current = unitPx;
   // Zoom of the last completed render, and the pointer anchor waiting for the next one.
   const renderedZoomRef = useRef(zoomPercent);
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
@@ -12007,15 +12025,7 @@ export default function ScoreEditor({
     }))));
     return [...marks].map(([measureNumber, label]) => ({ measureNumber, label })).sort((left, right) => left.measureNumber - right.measureNumber);
   }, [coreDocument]);
-  /** Breaks written into the score, not the ones the page needs anyway. */
-  const writtenBreaks = useMemo(() => {
-    const breaks = new Map<number, 'system' | 'page'>();
-    coreDocument?.score.parts.forEach((part) => part.staves.forEach((staff) => staff.measures.forEach((measure) => {
-      if (measure.print?.newPage) breaks.set(measure.measureNumber, 'page');
-      else if (measure.print?.newSystem && !breaks.has(measure.measureNumber)) breaks.set(measure.measureNumber, 'system');
-    })));
-    return [...breaks].map(([measureNumber, kind]) => ({ measureNumber, kind }));
-  }, [coreDocument]);
+  const writtenBreaks = useMemo(() => writtenBreaksOf(coreDocument), [coreDocument]);
   const [findVisible, setFindVisible] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findStatus, setFindStatus] = useState<string | null>(null);
@@ -12378,7 +12388,7 @@ export default function ScoreEditor({
   // The layout mode opens the navigator and shows the whole width of the page, also when a panel
   // opens or the window changes. Leaving it puts both back. A zoom of one's own stays.
   const beforeLayoutRef = useRef<{ navigator: boolean; zoom: number; fitted: number | null } | null>(null);
-  const pageUnitsWide = pageWidthInUnits(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP);
+  const pageWidthAt100 = pageWidthInUnits(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP) * pixelsPerUnit(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP, 100);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!layoutMode || !viewport) return undefined;
@@ -12386,7 +12396,7 @@ export default function ScoreEditor({
     if (before.fitted == null && window.innerWidth >= 1100) setNavigatorVisible(true);
     const fit = () => {
       if (before.fitted != null && zoomPercentRef.current !== before.fitted) return;
-      const fitted = clamp(Math.min(before.zoom, Math.floor((viewport.clientWidth - 48) / pageUnitsWide * 100)), MIN_ZOOM, MAX_ZOOM);
+      const fitted = clamp(Math.min(before.zoom, Math.floor((viewport.clientWidth - 48) / pageWidthAt100 * 100)), MIN_ZOOM, MAX_ZOOM);
       if (fitted === before.fitted) return;
       before.fitted = fitted;
       zoomPercentRef.current = fitted;
@@ -12396,7 +12406,7 @@ export default function ScoreEditor({
     observer?.observe(viewport);
     return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutMode, pageUnitsWide, viewportShown]);
+  }, [layoutMode, pageWidthAt100, viewportShown]);
   useLayoutEffect(() => {
     const before = beforeLayoutRef.current;
     if (layoutMode || !before) return;
@@ -12610,8 +12620,8 @@ export default function ScoreEditor({
     containerRef.current.innerHTML = '';
     // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
     const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
-    const wide = viewMode === 'continuous-vertical' ? widerSheet(viewportRef.current?.clientWidth ?? 0, zoomPercent) : null;
-    if (setup) containerRef.current.style.width = `${pageWidthInUnits(setup) * zoomPercent / 100}px`;
+    const wide = viewMode === 'continuous-vertical' ? widerSheet(viewportRef.current?.clientWidth ?? 0, zoomPercent, unitPx) : null;
+    if (setup) containerRef.current.style.width = `${pageWidthInUnits(setup) * unitPx}px`;
     else if (wide) containerRef.current.style.width = `${wide}px`;
     else containerRef.current.style.removeProperty('width');
     const osmd = new OpenSheetMusicDisplay(containerRef.current, {
@@ -12619,7 +12629,7 @@ export default function ScoreEditor({
       ...resolveMusicXmlMetadataDrawOptions(candidateXml, coreDocument),
       ...(coreDocument?.viewOfPart ? { drawPartNames: false, drawPartAbbreviations: false, drawLyricist: true } : {}),
       drawingParameters: 'default',
-      zoom: zoomPercent / 100,
+      zoom: unitPx,
       pageFormat: 'Endless',
       renderSingleHorizontalStaffline: viewMode === 'continuous-horizontal',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12630,7 +12640,7 @@ export default function ScoreEditor({
     osmdRef.current = osmd;
     publishEngraver('screen', osmd, containerRef.current);
     return osmd;
-  }, [coreDocument, showDrawingUnscaled, viewMode, zoomPercent]);
+  }, [coreDocument, showDrawingUnscaled, unitPx, viewMode, zoomPercent]);
 
   const loadAndRenderOsmd = useCallback(async (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12655,7 +12665,7 @@ export default function ScoreEditor({
     recordInputMetric('osmd-load', performance.now() - loadStarted);
     // OSMD ignores `zoom` as a constructor option and load() resets its zoom to 1,
     // so the scale must be set after load and before render.
-    osmd.Zoom = zoomPercent / 100;
+    osmd.Zoom = unitPx;
     const renderStarted = performance.now();
     osmd.render();
     if (containerRef.current) touchUpPage(containerRef.current);
@@ -12664,7 +12674,7 @@ export default function ScoreEditor({
     recordInputMetric('osmd-render', performance.now() - renderStarted);
     if (containerRef.current) postProcessTabClefs(containerRef.current, musicXmlHasTabClef(candidateXml));
     return osmd;
-  }, [initializeOsmd, coreDocument, zoomPercent]);
+  }, [initializeOsmd, coreDocument, unitPx]);
 
   const processPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (pencilOnlyInput && e.pointerType === 'touch') return;
@@ -12702,7 +12712,7 @@ export default function ScoreEditor({
         // string (one per TAB line) and the fret follows from the tuning.
         const tabContext = geometryProxyRef.current.getDetailedContext(domPoint, {
           preferredStaffIndex: dragSession.note.staffIndex,
-          hysteresisPx: ghostStaffHysteresisPx(zoomPercent, true) * 2.5,
+          hysteresisPx: ghostStaffHysteresisPx(unitPx, true) * 2.5,
         });
         const measure = tabContext?.measure;
         if (!measure || (dragSession.note.coreMeasureId && measure.measureId !== dragSession.note.coreMeasureId)) return;
@@ -12748,12 +12758,12 @@ export default function ScoreEditor({
 
       const context = geometryProxyRef.current.getDetailedContext(domPoint, {
         preferredStaffIndex: dragSession.currentStaffIndex,
-        hysteresisPx: ghostStaffHysteresisPx(zoomPercent, true) * 2.5,
+        hysteresisPx: ghostStaffHysteresisPx(unitPx, true) * 2.5,
       });
       if (!context?.staff || context.staffStep == null) return;
 
       const nearestStaffDistance = computeNearestStaffDistance(context.measure.staffDetails, dragSession.currentStaffIndex, domPoint.y);
-      const isNearEscape = nearestStaffDistance < (ghostStaffHysteresisPx(zoomPercent, true) * 2.5 * 1.2);
+      const isNearEscape = nearestStaffDistance < (ghostStaffHysteresisPx(unitPx, true) * 2.5 * 1.2);
       const previousStaffIndex = dragSession.lastPreviewStaffIndex;
       const targetStaffIndex = context.staff.staffIndex;
       const deltaStaffSteps = dragSession.startStaffStep - context.staffStep;
@@ -12919,7 +12929,7 @@ export default function ScoreEditor({
         isDotted,
         pointerInputVoice,
         lastGhostStaffIndexRef.current,
-        ghostStaffHysteresisPx(zoomPercent, false),
+        ghostStaffHysteresisPx(unitPx, false),
         staffDetailsByMeasureRef.current,
         { allowLeadingProtectedArea: crossVoiceDirectNotehead },
       ),
@@ -13235,7 +13245,7 @@ export default function ScoreEditor({
     // A right press on a note of a larger selection leaves it alone: the menu that follows is about all of it.
     if (e.button === 2 && selectedNotes.length > 1 && containerRef.current) {
       const box = containerRef.current.getBoundingClientRect();
-      const reach = 9 * Math.max(zoomPercentRef.current / 100, 0.5);
+      const reach = 9 * Math.max(unitPxRef.current, 0.5);
       const ids = new Set(selectedNotes.map((note) => note.coreEntityId));
       if (renderedNotesRef.current.some((entry) => ids.has(entry.coreEntityId) && Math.hypot(entry.domCenter.x - (e.clientX - box.left), entry.domCenter.y - (e.clientY - box.top)) < reach)) return;
     }
@@ -13296,7 +13306,7 @@ export default function ScoreEditor({
       };
       const startContext = geometryProxyRef.current.getDetailedContext(startPoint, {
         preferredStaffIndex: directNote.staffIndex,
-        hysteresisPx: ghostStaffHysteresisPx(zoomPercent, true) * 2.5,
+        hysteresisPx: ghostStaffHysteresisPx(unitPx, true) * 2.5,
       });
       const tabDrag = Boolean(directNote.guitar) && isTabStaffSelectedNote(coreDocument, directNote);
       const pointerDownDomPoint = {
@@ -13377,7 +13387,7 @@ export default function ScoreEditor({
       domPoint,
       selectedVoice: pointerInputVoice,
       selectedPartId: selectedNote?.corePartId ?? null,
-      hitTolerancePx: e.pointerType === 'touch' ? 32 : 24,
+      hitTolerancePx: e.pointerType === 'touch' ? 32 : 24 * Math.min(unitPxRef.current, 1),
     });
     const renderedGlyphReport = {
       ...renderedGlyphHit.report,
@@ -13749,7 +13759,7 @@ export default function ScoreEditor({
           isDotted,
           pointerInputVoice,
           lastGhostStaffIndexRef.current,
-          ghostStaffHysteresisPx(zoomPercent, false),
+          ghostStaffHysteresisPx(unitPx, false),
           staffDetailsByMeasureRef.current,
           { allowLeadingProtectedArea: directCrossVoiceNotehead },
         ),
@@ -14128,7 +14138,7 @@ export default function ScoreEditor({
         domPoint,
         selectedVoice: pointerInputVoice,
         selectedPartId: selectedNote?.corePartId ?? null,
-        hitTolerancePx: e.pointerType === 'touch' ? 32 : 24,
+        hitTolerancePx: e.pointerType === 'touch' ? 32 : 24 * Math.min(unitPxRef.current, 1),
       });
       const renderedGlyphReport = {
         ...renderedGlyphHit.report,
@@ -14888,7 +14898,7 @@ export default function ScoreEditor({
       isDotted,
       pointerInputVoice,
       lastGhostStaffIndexRef.current,
-      ghostStaffHysteresisPx(zoomPercent, false),
+      ghostStaffHysteresisPx(unitPx, false),
       staffDetailsByMeasureRef.current,
     );
     const nextGhostCandidate = shouldStickToAdvancedAnchor({
@@ -17298,7 +17308,7 @@ export default function ScoreEditor({
       });
     }
     const source = container.querySelector<SVGSVGElement>('svg');
-    const margin = 24 * zoomPercent / 100;
+    const margin = 24 * unitPx;
     return source ? continuousStretches(drawnBars).map((part) => ({
       id: `bars-${part.fromBar}`, page: null, fromBar: part.fromBar, toBar: part.toBar, source,
       crop: { x: Math.max(0, part.box.x - margin), y: Math.max(0, part.box.y - margin), width: part.box.width + 2 * margin, height: part.box.height + 2 * margin },
@@ -17317,7 +17327,7 @@ export default function ScoreEditor({
     />
   );
   const pageSetup = coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP;
-  const millimetre = unitsPerMillimetre(pageSetup) * zoomPercent / 100;
+  const millimetre = unitsPerMillimetre(pageSetup) * unitPx;
   const pageGuides = layoutMode && viewMode === 'page' && (
     <>
       {showMargins && drawnPages.map((page, index) => (
