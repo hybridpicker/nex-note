@@ -25,7 +25,14 @@ import {
   missingToolPayload,
   type ExternalToolId,
 } from '@/lib/external-tools';
-import { formatMuseScoreConversionError, museScoreSpawnEnv, readMuseScoreCliVersion, resolveMuseScoreCli } from '@/lib/musescore-cli';
+import {
+  MuseScoreConversionError,
+  formatMuseScoreConversionError,
+  isCompleteMusicXml,
+  museScoreSpawnEnv,
+  readMuseScoreCliVersion,
+  resolveMuseScoreCli,
+} from '@/lib/musescore-cli';
 import {
   formatMsczVersionMismatchError,
   inspectMsczArchive,
@@ -197,7 +204,8 @@ export async function POST(req: NextRequest) {
       format: fmt,
       size: singleFile.size,
     });
-    return NextResponse.json({ error: message }, { status: 500 });
+    const reason = err instanceof MuseScoreConversionError ? { reason: err.reason } : {};
+    return NextResponse.json({ error: message, ...reason }, { status: 500 });
   } finally {
     // Cleanup temp files
     await unlink(inputPath).catch(() => {});
@@ -307,23 +315,46 @@ function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserv
   return new Promise((resolve, reject) => {
     const timeoutMs = 60000;
     const proc = spawn(resolveMuseScoreCli(), [inputPath, '-o', outputMxl], {
-      timeout: timeoutMs,
       env: museScoreSpawnEnv(),
       cwd: dirname(outputMxl),
     });
 
     let stderr = '';
+    let timedOut = false;
+    // An own timer instead of spawn's `timeout`, so a timeout is told apart from a crash signal.
+    const timer = setTimeout(() => {
+      timedOut = true;
+      proc.kill('SIGTERM');
+    }, timeoutMs);
     proc.stderr.on('data', (d) => { stderr += d.toString(); });
-    proc.on('error', (error) => reject(asMissingToolError(error, 'musescore')));
+    proc.on('error', (error) => {
+      clearTimeout(timer);
+      reject(asMissingToolError(error, 'musescore'));
+    });
 
     proc.on('close', async (code, signal) => {
+      clearTimeout(timer);
       if (code !== 0) {
+        // MuseScore 4.7 often aborts while it shuts down, after it has written the whole file (FB2).
+        const written = await readFile(outputMxl).then(extractXmlFromMxl).catch(() => null);
+        if (written && isCompleteMusicXml(written.xml)) {
+          console.warn('MuseScore ended abnormally after writing a complete score; using it', { code, signal, timedOut });
+          resolve(normalizeConvertedMusicXml(written.xml, options));
+          return;
+        }
         const cliVersion = await getServerMuseScoreVersion().catch(() => undefined);
         if (cliVersion && shouldRejectMsczForCliVersion(options.archive, cliVersion)) {
           reject(new Error(formatMsczVersionMismatchError({ archive: options.archive!, cliVersion })));
           return;
         }
-        reject(new Error(formatMuseScoreConversionError({ code, signal, stderr, timeoutMs })));
+        // 134 is an abort seen through a shell or an AppImage.
+        if (timedOut) {
+          reject(new MuseScoreConversionError(`MuseScore did not finish within ${timeoutMs / 1000} seconds.`, 'musescore-timeout'));
+        } else if (signal || (code ?? 0) >= 128) {
+          reject(new MuseScoreConversionError('MuseScore stopped before the score was converted.', 'musescore-stopped'));
+        } else {
+          reject(new Error(formatMuseScoreConversionError({ code, signal, stderr, timeoutMs })));
+        }
         return;
       }
       try {

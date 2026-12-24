@@ -81,6 +81,15 @@ contextBridge.exposeInMainWorld('nexNoteElectron', {
     ipcRenderer.send('nex-note:open-file-ready');
     return () => ipcRenderer.removeListener('nex-note:open-file', listener);
   },
+  /** `reading` as soon as a file is on its way, `unreadable` when the file could not be read. */
+  onOpenFileNotice(callback) {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, notice) => {
+      if (notice && typeof notice.name === 'string' && ['reading', 'unreadable'].includes(notice.state)) callback(notice);
+    };
+    ipcRenderer.on('nex-note:open-file-notice', listener);
+    return () => ipcRenderer.removeListener('nex-note:open-file-notice', listener);
+  },
   openFileDialog() {
     return ipcRenderer.invoke('nex-note:open-file-dialog');
   },

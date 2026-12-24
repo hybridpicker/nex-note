@@ -187,6 +187,7 @@ type NexNoteElectronApi = {
   isElectron: true;
   onMenuCommand: (callback: (commandId: string) => void) => () => void;
   onOpenFile: (callback: (payload: ElectronOpenPayload) => void) => () => void;
+  onOpenFileNotice?: (callback: (notice: { state: 'reading' | 'unreadable'; name: string }) => void) => () => void;
   openFileDialog: () => Promise<void>;
   listUserTemplates: () => Promise<ElectronUserTemplateFolderPayload[]>;
   readUserTemplateSample: (payload: {
@@ -2328,9 +2329,15 @@ export default function Home({ searchParams }: HomeProps) {
     const files = isMultiImageImport ? sortScoreImagePages(receivedFiles) : receivedFiles;
     const file = files[0];
     if (!file) return;
-    if (!(await mayLeaveScore())) return;
-
     const originalFilename = isMultiImageImport ? getBrowserImageBatchName(files) : file.name;
+    // Saving the open score and looking up the project folder come first: say at once that the file arrived.
+    setImportError('');
+    setImportStatus(t('start.opening', { name: originalFilename }));
+    if (!(await mayLeaveScore())) {
+      setImportStatus('');
+      return;
+    }
+
     const originalSize = totalFileSize(files);
     const originalType = isMultiImageImport ? 'image/page-set' : file.type;
 
@@ -2433,6 +2440,8 @@ export default function Home({ searchParams }: HomeProps) {
         if (missingTool) {
           throw new Error(t('import.missingTool', { tool: missingTool.toolName, url: missingTool.downloadUrl }));
         }
+        if (data.reason === 'musescore-stopped') throw new Error(t('import.converterStopped', { name: file.name }));
+        if (data.reason === 'musescore-timeout') throw new Error(t('import.converterTimeout', { name: file.name }));
         throw new Error(data.error ?? 'Upload failed');
       }
 
@@ -2566,12 +2575,52 @@ export default function Home({ searchParams }: HomeProps) {
     await handleSelectedFiles([file]);
   }, [handleSelectedFiles]);
 
+  // A file dropped anywhere opens, also over an open score: unhandled, the browser would leave the
+  // app for the file (FB2). The start screen has a drop area of its own.
+  const [fileOverWindow, setFileOverWindow] = useState(false);
+  useEffect(() => {
+    const over = (event: DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      const blocked = Boolean(document.querySelector('[aria-modal="true"]'));
+      event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+      setFileOverWindow(!blocked);
+    };
+    const leave = (event: DragEvent) => {
+      if (!event.relatedTarget) setFileOverWindow(false);
+    };
+    const drop = (event: DragEvent) => {
+      setFileOverWindow(false);
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      const files = Array.from(event.dataTransfer.files);
+      if (files.length > 0 && !document.querySelector('[aria-modal="true"]')) void handleSelectedFiles(files);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [handleSelectedFiles]);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const electronApi = getNexNoteElectronApi();
     if (electronApi) {
       let chain = Promise.resolve();
-      return electronApi.onOpenFile((payload) => {
+      const stopNotices = electronApi.onOpenFileNotice?.(({ state, name }) => {
+        if (state === 'reading') {
+          setImportError('');
+          setImportStatus(t('start.opening', { name }));
+        } else {
+          setImportStatus('');
+          setImportError(t('import.unreadable', { name }));
+        }
+      });
+      const stopFiles = electronApi.onOpenFile((payload) => {
         chain = chain.then(async () => {
           await handleSelectedFiles(filesFromElectronOpenPayload(payload));
         }).catch((error) => {
@@ -2579,6 +2628,10 @@ export default function Home({ searchParams }: HomeProps) {
           setScoreOpenStatus(`Could not open ${getElectronOpenPayloadName(payload)}: ${String(error)}`);
         });
       });
+      return () => {
+        stopNotices?.();
+        stopFiles();
+      };
     }
 
     const target = window as typeof window & {
@@ -2605,7 +2658,7 @@ export default function Home({ searchParams }: HomeProps) {
         delete target.__NEX_NOTE_OPEN_FILE__;
       }
     };
-  }, [handleSelectedFiles]);
+  }, [handleSelectedFiles, t]);
 
   const handleLibraryOpen = useCallback(async (score: LibraryScore) => {
     if (!(await mayLeaveScore())) return;
@@ -5742,6 +5795,7 @@ export default function Home({ searchParams }: HomeProps) {
         onClose={() => setBugReportDialogOpen(false)}
         onExport={handleExportBugReport}
       />
+      {fileOverWindow && <div className="start-drop" role="status">{t('start.drop')}</div>}
       {activeStatus && (
         <div
           className={`nex-workspace-status pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-lg border px-4 py-3 shadow-[0_18px_50px_-32px_rgba(15,23,42,0.85)] backdrop-blur ${

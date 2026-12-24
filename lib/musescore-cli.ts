@@ -92,6 +92,21 @@ export function museScoreSpawnEnv(env: NodeJS.ProcessEnv = process.env) {
   };
 }
 
+export type MuseScoreFailureReason = 'musescore-stopped' | 'musescore-timeout';
+
+/** MuseScore ended without a usable file. The app words the reason for the user; the message is the log's. */
+export class MuseScoreConversionError extends Error {
+  constructor(message: string, readonly reason: MuseScoreFailureReason) {
+    super(message);
+    this.name = 'MuseScoreConversionError';
+  }
+}
+
+/** Whether the text is a whole MusicXML score and not one cut off in the middle. */
+export function isCompleteMusicXml(xml: string) {
+  return /<\/score-(?:partwise|timewise)>\s*$/.test(xml);
+}
+
 export { cleanMuseScoreStderr };
 
 export function formatMuseScoreConversionError(input: {

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { scoreXml, TREBLE } from '../test/support/entry-fixtures';
+import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
 import { EntrySession } from './support/entry-session';
 
 /* FB1 to FB8 of docs/first-class-editor-ledger.md: what the test of the Mac app on 2026-12-24 found. */
@@ -49,4 +50,50 @@ test('FB1: the preview of a chord tone names the value of the chord it joins', a
   const written = await notes(session);
   expect(written).toHaveLength(2);
   expect(written.every((line) => line.startsWith('quarter'))).toBe(true);
+});
+
+test('FB2: opening a MuseScore file names it at once, and a stopped converter is explained', async ({ page }) => {
+  await page.goto('/nex-note-app?locale=en');
+  await expect(page.getByTestId('welcome-screen')).toBeVisible();
+  await page.route('**/api/convert-pdf', async (route) => {
+    await new Promise((done) => { setTimeout(done, 600); });
+    await route.fulfill({ status: 500, json: { error: 'libc++abi: mutex lock failed', reason: 'musescore-stopped' } });
+  });
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __seen: string[] }).__seen = seen;
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="embed-status"]')?.textContent?.trim();
+      if (text && seen.at(-1) !== text) seen.push(text);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.locator('input[type="file"]').first().setInputFiles({ name: 'invented.mscz', mimeType: 'application/zip', buffer: Buffer.from('PK') });
+  const problem = page.getByTestId('embed-error');
+  await expect(problem).toContainText('MuseScore stopped while it converted invented.mscz');
+  await expect(problem).not.toContainText(/libc|mutex/);
+  const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+  expect(seen[0]).toBe('Opening invented.mscz…');
+  expect(seen).toContain('Converting score file…');
+});
+
+test('FB2: a file dropped on an open score opens', async ({ page }) => {
+  await page.goto('/nex-note-app?locale=en');
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'first.musicxml', mimeType: 'application/xml', buffer: Buffer.from(createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['piano'], title: 'First' })),
+  });
+  await expect(page.locator('[data-testid="score-canvas"] .vf-stave').first()).toBeVisible();
+  const second = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['piano'], title: 'Second' });
+  const drag = (type: string) => page.evaluate(([name, music]) => {
+    const data = new DataTransfer();
+    data.items.add(new File([music], 'second.musicxml'));
+    return !document.querySelector('[data-testid="score-viewport"]')!
+      .dispatchEvent(new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer: data }));
+  }, [type, second]);
+  expect(await drag('dragover'), 'the app takes the file, not the browser').toBe(true);
+  await expect(page.locator('.start-drop')).toBeVisible();
+  expect(await drag('drop')).toBe(true);
+  await expect(page.locator('.start-drop')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (
+    (window as unknown as { __NEX_NOTE_E2E_STATE__?: { filename: string } }).__NEX_NOTE_E2E_STATE__?.filename
+  ))).toMatch(/^second\./);
 });

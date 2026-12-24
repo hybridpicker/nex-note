@@ -43,6 +43,10 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'start.opening': 'Opening {name}…',
+  'import.unreadable': '{name} could not be read. Check that the file is still there and that Nex Note may open its folder.',
+  'import.converterStopped': 'MuseScore stopped while it converted {name}. Open the file again. If this repeats, open it in MuseScore and export it as MusicXML.',
+  'import.converterTimeout': 'MuseScore did not finish converting {name} within a minute. Open the file in MuseScore, export it as MusicXML and open that file here.',
   'menu.save': 'Save',
   'menu.closeScore': 'Close score',
   'menu.score': 'Score menus',
@@ -1204,6 +1208,10 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'start.opening': '{name} wird geöffnet …',
+  'import.unreadable': '{name} konnte nicht gelesen werden. Prüfe, ob die Datei noch da ist und ob Nex Note den Ordner öffnen darf.',
+  'import.converterStopped': 'MuseScore wurde beim Konvertieren von {name} beendet. Öffne die Datei noch einmal. Passiert es wieder, öffne sie in MuseScore und exportiere sie als MusicXML.',
+  'import.converterTimeout': 'MuseScore ist mit {name} nicht innerhalb einer Minute fertig geworden. Öffne die Datei in MuseScore, exportiere sie als MusicXML und öffne diese Datei hier.',
   'menu.save': 'Speichern',
   'menu.closeScore': 'Partitur schließen',
   'menu.score': 'Partiturmenüs',
@@ -2349,6 +2357,10 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'start.opening': 'Ouverture de {name}…',
+  'import.unreadable': '{name} n\'a pas pu être lu. Vérifiez que le fichier existe toujours et que Nex Note peut ouvrir son dossier.',
+  'import.converterStopped': 'MuseScore s\'est arrêté pendant la conversion de {name}. Ouvrez à nouveau le fichier. Si cela se reproduit, ouvrez-le dans MuseScore et exportez-le en MusicXML.',
+  'import.converterTimeout': 'MuseScore n\'a pas fini de convertir {name} en une minute. Ouvrez le fichier dans MuseScore, exportez-le en MusicXML et ouvrez ce fichier ici.',
   'menu.save': 'Enregistrer',
   'menu.closeScore': 'Fermer la partition',
   'menu.score': 'Menus de la partition',
@@ -3494,6 +3506,10 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'start.opening': 'Abriendo {name}…',
+  'import.unreadable': 'No se pudo leer {name}. Comprueba que el archivo sigue ahí y que Nex Note puede abrir su carpeta.',
+  'import.converterStopped': 'MuseScore se cerró al convertir {name}. Abre el archivo de nuevo. Si se repite, ábrelo en MuseScore y expórtalo como MusicXML.',
+  'import.converterTimeout': 'MuseScore no terminó de convertir {name} en un minuto. Abre el archivo en MuseScore, expórtalo como MusicXML y abre ese archivo aquí.',
   'menu.save': 'Guardar',
   'menu.closeScore': 'Cerrar partitura',
   'menu.score': 'Menús de la partitura',
@@ -4639,6 +4655,10 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'start.opening': '正在打开 {name}…',
+  'import.unreadable': '无法读取 {name}。请检查文件是否仍然存在，以及 Nex Note 是否可以打开其文件夹。',
+  'import.converterStopped': '转换 {name} 时 MuseScore 已停止。请再次打开该文件。如果再次发生，请在 MuseScore 中打开并导出为 MusicXML。',
+  'import.converterTimeout': 'MuseScore 未能在一分钟内完成 {name} 的转换。请在 MuseScore 中打开该文件，导出为 MusicXML，然后在此打开。',
   'menu.save': '保存',
   'menu.closeScore': '关闭乐谱',
   'menu.score': '乐谱菜单',

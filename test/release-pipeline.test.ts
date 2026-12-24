@@ -185,6 +185,19 @@ test('devel sync runs fetch, then fast-forwards and reports the commit count', a
   assert.deepEqual(await developerSync.syncDeveloperCheckout('/repo', offline), { changed: false, reason: 'git-failed' });
 });
 
+test('FB2: the start waits only briefly for the network and does not forget a file opened meanwhile', async () => {
+  const limits: Array<number | undefined> = [];
+  const git = async (_root: string, args: string[], options?: { timeoutMs?: number }) => {
+    if (args[0] === 'fetch') limits.push(options?.timeoutMs);
+    if (args[0] === 'branch') return 'devel';
+    return args[0] === 'rev-list' ? '0\t0' : '';
+  };
+  await developerSync.syncDeveloperCheckout('/repo', git, { fetchTimeoutMs: developerSync.DEVELOPER_START_FETCH_TIMEOUT_MS });
+  await developerSync.syncDeveloperCheckout('/repo', git);
+  assert.deepEqual(limits, [2_500, undefined]);
+  assert.deepEqual(developerSync.relaunchArguments(['/app', '--flag', '/a.mscz'], ['/a.mscz', '/b.mscz']), ['--flag', '/a.mscz', '/b.mscz']);
+});
+
 test('stapling the DMG updates only its entry in latest-mac.yml', () => {
   const yaml = [
     'version: 0.1.0',

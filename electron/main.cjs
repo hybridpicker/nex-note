@@ -32,6 +32,8 @@ const { createLibraryRescue } = require('./library-rescue.cjs');
 const {
   DEVELOPER_SYNC_INTERVAL_MS,
   developerRefreshCommand,
+  DEVELOPER_START_FETCH_TIMEOUT_MS,
+  relaunchArguments,
   syncDeveloperCheckout,
 } = require('./developer-sync.cjs');
 
@@ -262,6 +264,23 @@ function queueCommandLineFiles(argv) {
   }
 }
 
+// Reading can take long (a file that iCloud still has to load): the window says at once that the
+// file is on its way, and says so too when it cannot be read.
+function sendOpenFileNotice(state, name) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('nex-note:open-file-notice', { state, name });
+}
+
+async function readFileWithNotice(filePath) {
+  const name = path.basename(filePath);
+  sendOpenFileNotice('reading', name);
+  try {
+    return await fs.readFile(filePath);
+  } catch (error) {
+    sendOpenFileNotice('unreadable', name);
+    throw error;
+  }
+}
+
 async function sendOpenFileToRenderer(filePath) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     queueOpenFile(filePath);
@@ -269,7 +288,7 @@ async function sendOpenFileToRenderer(filePath) {
   }
 
   const ext = path.extname(filePath).toLowerCase();
-  const data = await fs.readFile(filePath);
+  const data = await readFileWithNotice(filePath);
   const payload = {
     name: path.basename(filePath),
     type: MIME_BY_EXTENSION.get(ext) || 'application/octet-stream',
@@ -288,7 +307,7 @@ async function sendOpenFileBatchToRenderer(filePaths) {
 
   const files = await Promise.all(filePaths.map(async (filePath) => {
     const ext = path.extname(filePath).toLowerCase();
-    const data = await fs.readFile(filePath);
+    const data = await readFileWithNotice(filePath);
     return {
       name: path.basename(filePath),
       type: MIME_BY_EXTENSION.get(ext) || 'application/octet-stream',
@@ -380,7 +399,9 @@ async function openFilesWithNativeDialog() {
   if (result.canceled) return;
   const supportedPaths = result.filePaths.filter(isSupportedOpenPath);
   if (supportedPaths.length > 1 && supportedPaths.every(isSupportedImageOpenPath)) {
-    await sendOpenFileBatchToRenderer(supportedPaths);
+    await sendOpenFileBatchToRenderer(supportedPaths).catch((error) => {
+      console.error('Could not open the chosen images in Nex Note:', error?.code || 'unknown');
+    });
     return;
   }
 
@@ -687,7 +708,7 @@ async function ensurePackagedBuildMatchesLocalDevel() {
     const repoRoot = await findRepoRootForPackagedApp();
     if (!repoRoot) return false;
 
-    const sync = await syncDeveloperCheckout(repoRoot);
+    const sync = await syncDeveloperCheckout(repoRoot, undefined, { fetchTimeoutMs: DEVELOPER_START_FETCH_TIMEOUT_MS });
     if (sync.changed) console.log(`[electron] Fast-forwarded devel by ${sync.commits} commit(s) from origin.`);
     else if (sync.reason !== 'up-to-date') console.log(`[electron] devel sync skipped: ${sync.reason}.`);
 
@@ -748,7 +769,7 @@ async function ensurePackagedBuildMatchesLocalDevel() {
       updaterFinished = true;
       await logHandle.close();
       if (code === 0) {
-        app.relaunch();
+        app.relaunch({ args: relaunchArguments(process.argv, pendingOpenFilePaths) });
         app.exit(0);
         return;
       }
