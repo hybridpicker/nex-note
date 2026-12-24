@@ -152,8 +152,8 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       return part ? stripEnvelopeMeta({
         type: 'setPartTranspose',
         partId: command.partId,
-        chromatic: part.chromaticTranspose ?? 0,
-        diatonic: part.diatonicTranspose,
+        chromatic: part.playerPart?.chromatic ?? part.chromaticTranspose ?? 0,
+        diatonic: part.playerPart?.diatonic ?? part.diatonicTranspose,
       }) : null;
     }
     case 'setPartLayout':

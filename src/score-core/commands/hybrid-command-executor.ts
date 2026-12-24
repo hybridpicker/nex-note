@@ -61,6 +61,7 @@ const CORE_SAFE_WITH_UNSAFE_ROUNDTRIP_TAGS = new Set([
   'setTabTuning',
   'arrangeParts',
   'setPageSetup',
+  'setConcertPitch',
   'setPartLayout',
   'toggleNoteMark',
   'setBeam',

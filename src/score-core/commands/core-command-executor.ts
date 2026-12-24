@@ -1,4 +1,5 @@
 import { notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
+import { setConcertPitch } from '@/src/score-core/concert-pitch';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { readPartLayout } from '@/src/layout/part-layout';
 import { barlineKind } from '@/src/score-core/barlines';
@@ -44,6 +45,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setTabTuning',
   'arrangeParts',
   'setPageSetup',
+  'setConcertPitch',
   'setPartLayout',
   'fitRangeOctaves',
   'fitPartToInstrument',
@@ -4448,7 +4450,12 @@ export function executeCoreCommands(
       }
       case 'setPartTranspose': {
         const part = nextDocument.score.parts.find((entry) => entry.sourcePartId === command.partId);
-        if (part) {
+        if (part && nextDocument.concertPitch) {
+          // The notes stand as they sound; what changes is how the player will read them.
+          part.playerPart = command.chromatic
+            ? { ...part.playerPart, chromatic: command.chromatic, diatonic: command.diatonic ?? Math.round((command.chromatic * 7) / 12) }
+            : undefined;
+        } else if (part) {
           part.chromaticTranspose = command.chromatic;
           part.diatonicTranspose = command.diatonic;
         }
@@ -4464,12 +4471,16 @@ export function executeCoreCommands(
         nextDocument.partLayouts = Object.keys(layout).length > 0 ? { ...others, [command.partId]: layout } : others;
         break;
       }
+      case 'setConcertPitch':
+        setConcertPitch(nextDocument, command.enabled);
+        break;
       case 'setPageSetup':
         nextDocument.pageSetup = structuredClone(command.setup);
         break;
       case 'arrangeParts': {
         const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue });
         if (reason) diagnostics.push({ level: 'warning', code: 'parts_command_rejected', message: reason });
+        else if (nextDocument.concertPitch) setConcertPitch(nextDocument, true);
         break;
       }
       case 'setTabTuning': {
@@ -4546,6 +4557,7 @@ export function executeCoreCommands(
           part.chromaticTranspose = profile.chromaticTranspose;
           part.diatonicTranspose = profile.diatonicTranspose;
           part.transposeOctaveChange = undefined;
+          part.playerPart = undefined;
           // The music keeps its sound, so it is written anew for the instrument.
           const to = partTransposition(part);
           const semitones = from.chromatic - to.chromatic;
@@ -4584,6 +4596,7 @@ export function executeCoreCommands(
             });
           });
         });
+        if (nextDocument.concertPitch) setConcertPitch(nextDocument, true);
         break;
       }
       case 'insertMeasureAfter': {

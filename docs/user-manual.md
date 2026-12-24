@@ -187,6 +187,10 @@ Die Note Input Toolbar bietet schnelle Artikulationen fuer die aktive Note. Die 
 Hinweis: Einige visuelle Notationszeichen koennen je nach Playback-Engine nur visuell wirken und nicht hoerbar interpretiert werden.
 Richtungs-/Placement-Bearbeitung bleibt bewusst konservativ: Der Inspector bietet jetzt semantisches Placement fuer Staff Text, Expression Text, Dynamics, vorhandene Artikulationen/Fermaten, bereits vorhandene Tie-Starts und bereits vorhandene Slur-Spans, waehrend Direction-Placement fuer Wedges oder Ottavas im Core/Import/Export weiterhin roundtrip-sicher erhalten bleibt.
 
+## Klingende Notation
+
+Transponiert ein Instrument der Partitur, steht in der Statusleiste der Knopf **Klingende Notation**. Er schreibt alle Stimmen so, wie sie klingen, zum Lesen und zum Eingeben; ein zweiter Klick bringt die Notation der Spieler zurueck. Gedruckte Stimmen und Stimmendateien bleiben immer so, wie die Spieler sie lesen.
+
 ## Barlines, Repeats und Slashes
 
 Die Edit Palette setzt Barlines am Ende des ausgewaehlten Takts:

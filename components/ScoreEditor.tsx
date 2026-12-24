@@ -234,6 +234,8 @@ interface Props {
   partChoices?: Array<{ id: string; name: string }>;
   partChoiceLabel?: string;
   onPartChoice?: (id: string) => void;
+  /** Left out when no instrument transposes. */
+  concertPitch?: { on: boolean; label: string; title: string; onToggle: () => void };
   sessionZoomPercent?: number;
   onSessionViewModeChange?: (viewMode: ScoreViewMode) => void;
   onSessionZoomPercentChange?: (zoomPercent: number) => void;
@@ -11914,6 +11916,7 @@ export default function ScoreEditor({
   partChoices,
   partChoiceLabel = 'Part',
   onPartChoice,
+  concertPitch,
   sessionZoomPercent,
   onSessionViewModeChange,
   onSessionZoomPercentChange,
@@ -17858,6 +17861,18 @@ export default function ScoreEditor({
               >
                 {partChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
               </select>
+            )}
+            {concertPitch && (
+              <button
+                type="button"
+                aria-pressed={concertPitch.on}
+                title={concertPitch.title}
+                onClick={concertPitch.onToggle}
+                data-testid="concert-pitch-toggle"
+                className={`nex-bar-button shrink-0 whitespace-nowrap ${concertPitch.on ? 'nex-brand-active' : ''}`}
+              >
+                {concertPitch.label}
+              </button>
             )}
             <span className="nex-view-label font-medium text-slate-600">View</span>
             <select

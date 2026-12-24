@@ -2,6 +2,7 @@ import { exportCoreToMusicXml } from '@/src/musicxml-adapter/export/export-core-
 import type { PartLayout } from '@/src/layout/part-layout';
 import { instrumentNameOnPage } from '@/src/render-bridge/osmd/engraved-xml';
 import { buildEffectiveMeasureTimingsFromStaff } from './measure-timing';
+import { toWritten } from './concert-pitch';
 import { isForTheSystem } from './part-arrangement';
 import type { DirectionNode, MeasureNode, PartNode, ScoreDocumentModel } from './model/types';
 
@@ -43,12 +44,14 @@ function collectRests(document: ScoreDocumentModel, part: PartNode, layout: Part
 }
 
 /** The score with this one part, as it is to be read and printed on its own. */
-export function partViewOf(document: ScoreDocumentModel, xml: string, partId: string, options: { collectRests: boolean }): PartView | null {
+export function partViewOf(document: ScoreDocumentModel, xml: string, partId: string, options: { collectRests: boolean; forPlayer?: boolean }): PartView | null {
   const source = document.score.parts.find((part) => part.sourcePartId === partId);
   const top = document.score.parts[0];
   if (!source || !top) return null;
   const layout = document.partLayouts?.[partId] ?? {};
   const part = structuredClone(source);
+  // On paper a part is what its player reads, also when the score is in concert pitch.
+  if (options.forPlayer) toWritten(part);
 
   // Tempo, rehearsal marks and jumps stand over the top staff of the score and count for everyone.
   if (top !== source) {
@@ -80,6 +83,7 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
     pageSetup: layout.pageSetup ?? document.pageSetup,
     partLayouts: undefined,
     viewOfPart: partId,
+    concertPitch: document.concertPitch && !options.forPlayer ? true : undefined,
     layoutHints: [
       ...document.layoutHints.filter((hint) => hint.partId === partId && hint.kind !== 'newSystem' && hint.kind !== 'newPage'),
       ...(['newSystem', 'newPage'] as const).flatMap((kind) => ((kind === 'newSystem' ? layout.systemBreaks : layout.pageBreaks) ?? []).flatMap((measureNumber) => part.staves.map((staff) => (

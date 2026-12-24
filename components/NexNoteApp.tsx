@@ -2905,7 +2905,7 @@ export default function Home({ searchParams }: HomeProps) {
   const deferredCoreDocument = useDeferredValue(coreDocument);
   // Bars collected into one rest cannot be written into: note input shows them one by one.
   const partView = useMemo(() => (viewedPartId && deferredCoreDocument
-    ? partViewOf(deferredCoreDocument, deferredXml, viewedPartId, { collectRests: !noteInputMode || printView })
+    ? partViewOf(deferredCoreDocument, deferredXml, viewedPartId, { collectRests: !noteInputMode || printView, forPlayer: printView })
     : null), [deferredCoreDocument, deferredXml, noteInputMode, printView, viewedPartId]);
   const shownXml = partView?.xml ?? deferredXml;
   const shownDocument = partView?.document ?? deferredCoreDocument;
@@ -2915,7 +2915,7 @@ export default function Home({ searchParams }: HomeProps) {
   ], [coreDocument, t]);
   const allPartViews = useMemo(() => (printView && printAllParts && deferredCoreDocument
     ? deferredCoreDocument.score.parts.flatMap((part) => {
-      const view = partViewOf(deferredCoreDocument, deferredXml, part.sourcePartId, { collectRests: true });
+      const view = partViewOf(deferredCoreDocument, deferredXml, part.sourcePartId, { collectRests: true, forPlayer: true });
       return view ? [{ id: part.sourcePartId, xml: view.xml }] : [];
     })
     : []), [deferredCoreDocument, deferredXml, printAllParts, printView]);
@@ -3606,6 +3606,11 @@ export default function Home({ searchParams }: HomeProps) {
     });
     return result;
   }, [applyCommands, coreDocument, currentSelectionAnchor, viewedPartId]);
+  const transposes = Boolean(coreDocument?.score.parts.some((part) => part.chromaticTranspose || part.playerPart));
+  const toggleConcertPitch = useCallback(() => {
+    const enabled = !coreDocument?.concertPitch;
+    handleApplyCommands([{ type: 'setConcertPitch', enabled }], t(enabled ? 'concertPitch.on' : 'concertPitch.off'));
+  }, [coreDocument, handleApplyCommands, t]);
 
   const currentDocumentRef = useRef(coreDocument);
   currentDocumentRef.current = coreDocument;
@@ -4576,6 +4581,16 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => handlePartChoice(choice.id),
       })),
       {
+        id: 'concert-pitch',
+        title: t('concertPitch.label'),
+        description: t('concertPitch.description'),
+        group: t('command.group.layout'),
+        keywords: ['concert pitch transposed score sounding written transposing instruments klingend transponierend partitur'],
+        disabled: !transposes,
+        disabledReason: !hasScore ? scoreRequired : t('concertPitch.none'),
+        onRun: toggleConcertPitch,
+      },
+      {
         id: 'page-setup',
         title: t('pageSetup.menu'),
         description: t('pageSetup.changed'),
@@ -5400,6 +5415,7 @@ export default function Home({ searchParams }: HomeProps) {
       partChoices={viewOnly ? undefined : partChoices}
       partChoiceLabel={t('partView.label')}
       onPartChoice={handlePartChoice}
+      concertPitch={viewOnly || !transposes ? undefined : { on: Boolean(coreDocument?.concertPitch), label: t('concertPitch.label'), title: t('concertPitch.description'), onToggle: toggleConcertPitch }}
       diagnostics={diagnostics}
       editorError={editorError}
       noteInputAnchor={viewOnly ? null : noteInputAnchor}

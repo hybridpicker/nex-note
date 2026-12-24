@@ -180,7 +180,7 @@ The Edit Palette can set regular, double, final, start repeat, and end repeat ba
 
 ## Keys and Transposing Instruments
 
-A key signature is chosen as it sounds. Transposing parts get the key they read: with concert C major a clarinet in B flat shows two sharps, a horn in F one.
+A key signature is chosen as it sounds. Transposing parts get the key they read: with concert C major a clarinet in B flat shows two sharps, a horn in F one. **Concert pitch** in the status bar (only shown when an instrument transposes) writes all parts as they sound, for reading and entering; the same button brings the players' notation back. Printed parts and part files always stay as the players read them.
 
 Guitar and tenor are written under a treble clef with an 8 below, so they sound an octave below a plain treble clef. Double bass and electric bass sound an octave below their notes.
 

@@ -125,6 +125,8 @@ export type LegacyScoreOperation =
   | { type: 'setPartLayout'; partId: string; layout: PartLayout }
   /** Paper, margins and staff size of the score, in millimetres. */
   | { type: 'setPageSetup'; setup: PageSetup }
+  /** Writes every part as it sounds, or as its player reads it. */
+  | { type: 'setConcertPitch'; enabled: boolean }
   | { type: 'fitRangeOctaves'; minMidi: number; maxMidi: number; staffIndex?: number; voiceId?: number; startMeasureNumber?: number; endMeasureNumber?: number }
   | { type: 'fitPartToInstrument'; instrument: 'voice' | 'flute' | 'violin' | 'clarinet-bb' | 'trumpet-bb' | 'alto-sax-eb' | 'cello'; partId?: string }
   | { type: 'applyPracticeProfile'; profile: 'rehearsal' | 'roomy' | 'compact'; startMeasureNumber?: number; endMeasureNumber?: number }
@@ -411,7 +413,7 @@ function ensureMeasureSpan(record: Record<string, unknown>, issues: string[], op
 }
 
 function getCategory(type: string): ScoreCommandCategory {
-  if (['setKey', 'setTimeSignature', 'setClef', 'removeClefChange', 'setPartTranspose', 'setTabTuning'].includes(type)) return 'attributes';
+  if (['setKey', 'setTimeSignature', 'setClef', 'removeClefChange', 'setPartTranspose', 'setConcertPitch', 'setTabTuning'].includes(type)) return 'attributes';
   if (['setSystemBreak', 'setPageBreak', 'setMeasureLayoutHint', 'applyPracticeProfile'].includes(type)) return 'layoutHints';
   if (['insertMeasureAfter', 'insertMeasureBefore', 'deleteMeasure', 'addStartRepeat', 'addEndRepeat', 'addVolta2', 'setEnding', 'setMeasureRepeat'].includes(type)) return 'structure';
   if (['addSegno', 'addCoda', 'addDacapo', 'addDalsegno', 'addFine', 'addToCoda', 'addTempoText', 'setCueNote'].includes(type)) return 'notation';
@@ -912,6 +914,9 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'setRhythmSpelling':
       ensureLocator(command, issues);
       ensureBoolean(command, 'literal', issues);
+      break;
+    case 'setConcertPitch':
+      ensureBoolean(command, 'enabled', issues);
       break;
     case 'setAccidentalPolicy':
       if (!['none', 'barline', 'always'].includes(String(command.policy))) issues.push('Invalid accidental policy');

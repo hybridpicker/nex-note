@@ -422,9 +422,10 @@ function updatePageSetup(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   margins.setAttribute('type', 'both');
   for (const side of ['left', 'right', 'top', 'bottom'] as const) setOrCreateTextElement(doc, margins, `${side}-margin`, values.margins[side]);
   page.appendChild(margins);
-  // MusicXML order: scaling, then the page (after the unused concert-score).
-  const rest = defaults.firstChild;
-  defaults.insertBefore(scaling, rest);
+  // MusicXML order: scaling, concert-score, page.
+  const concert = getDirectChild(defaults, 'concert-score');
+  const rest = concert ? concert.nextSibling : defaults.firstChild;
+  defaults.insertBefore(scaling, defaults.firstChild);
   defaults.insertBefore(page, rest);
 }
 
@@ -541,9 +542,10 @@ function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     const firstMeasure = xmlPart && firstMeasureRef ? getMeasureForCoreMeasure(xmlPart as XmlEl, firstMeasureRef) : null;
     if (!firstMeasure) continue;
     const attributes = getOrCreateDirectChild(doc, firstMeasure as XmlEl, 'attributes');
+    writePlayerPart(doc, attributes, partNode);
     if (partNode.chromaticTranspose == null && partNode.diatonicTranspose == null && partNode.transposeOctaveChange == null) {
       // A part that no longer transposes must not say so any more.
-      const stale = partNode.instrumentId ? getDirectChild(attributes, 'transpose') : null;
+      const stale = partNode.instrumentId || partNode.playerPart ? getDirectChild(attributes, 'transpose') : null;
       if (stale) attributes.removeChild(stale);
       continue;
     }
@@ -568,6 +570,35 @@ function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     }
     others.forEach((child) => transpose.appendChild(child));
   }
+}
+
+/** The transposition and clef of the player's part, in the first bar of a part in concert pitch. */
+function writePlayerPart(doc: XmlDocument, attributes: XmlEl, { playerPart }: PartNode) {
+  removeDirectChildrenByTag(attributes, 'for-part');
+  if (!playerPart) return;
+  const forPart = getOrCreateAttributesChild(doc, attributes, 'for-part');
+  if (playerPart.clef) {
+    const clef = forPart.appendChild(doc.createElement('part-clef')) as XmlEl;
+    setOrCreateTextElement(doc, clef, 'sign', playerPart.clef.sign);
+    setOrCreateTextElement(doc, clef, 'line', String(playerPart.clef.line));
+  }
+  const transpose = forPart.appendChild(doc.createElement('part-transpose')) as XmlEl;
+  setOrCreateTextElement(doc, transpose, 'diatonic', String(playerPart.diatonic));
+  setOrCreateTextElement(doc, transpose, 'chromatic', String(playerPart.chromatic));
+  if (playerPart.octaveChange) setOrCreateTextElement(doc, transpose, 'octave-change', String(playerPart.octaveChange));
+}
+
+function updateConcertScore(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  const existing = doc.getElementsByTagName('concert-score')[0];
+  if (Boolean(existing) === Boolean(coreDocument.concertPitch) || !doc.documentElement) return;
+  if (existing) {
+    existing.parentNode?.removeChild(existing);
+    return;
+  }
+  const defaults = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'defaults');
+  // MusicXML order: scaling, concert-score, page-layout.
+  const scaling = getDirectChild(defaults, 'scaling');
+  defaults.insertBefore(doc.createElement('concert-score'), scaling ? scaling.nextSibling : defaults.firstChild);
 }
 
 /** The open strings of the tablature; what the file says already stays as it is. */
@@ -1857,6 +1888,7 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   writeMiscellaneousField(doc, 'nex-note:part-layouts', layouts);
 
   updatePageSetup(doc, coreDocument);
+  updateConcertScore(doc, coreDocument);
   updatePartList(doc, coreDocument);
   updateTranspose(doc, coreDocument);
   updateTabTunings(doc, coreDocument);

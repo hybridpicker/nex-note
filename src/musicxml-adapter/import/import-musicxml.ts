@@ -1210,6 +1210,24 @@ function readTransposition(transpose: XmlElement | undefined, names: string[]) {
   };
 }
 
+/** How the player of a part in a concert score reads it: `<for-part>` in its first bar. */
+function readPlayerPart(part: XmlElement): Pick<PartNode, 'playerPart'> {
+  const forPart = part.getElementsByTagName('for-part')[0];
+  const read = (parent: string, tag: string) => forPart?.getElementsByTagName(parent)[0]?.getElementsByTagName(tag)[0]?.textContent?.trim();
+  const chromatic = parseIntSafe(read('part-transpose', 'chromatic'), 0);
+  if (!chromatic || !isConcertScore(part.ownerDocument)) return {};
+  const octaveChange = parseIntSafe(read('part-transpose', 'octave-change'), 0);
+  const sign = read('part-clef', 'sign');
+  return { playerPart: {
+    chromatic,
+    diatonic: parseIntSafe(read('part-transpose', 'diatonic'), Math.round((chromatic * 7) / 12)),
+    ...(octaveChange ? { octaveChange } : {}),
+    ...(sign ? { clef: { sign, line: parseIntSafe(read('part-clef', 'line'), 2) } } : {}),
+  } };
+}
+
+const isConcertScore = (doc: XmlDocument | null) => Boolean(doc?.getElementsByTagName('concert-score').length);
+
 const STEP_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 /** The open strings each tablature staff begins with. */
@@ -1260,6 +1278,7 @@ function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[
       abbreviation: scorePart?.getElementsByTagName('part-abbreviation')[0]?.textContent ?? undefined,
       instrumentName: scorePart?.getElementsByTagName('instrument-name')[0]?.textContent ?? undefined,
       ...readTransposition(transpose, names),
+      ...readPlayerPart(part),
       ...readTabTunings(part),
       staves: buildStaffs(part, collectors, offsetsRepeatCursor),
     };
@@ -1314,6 +1333,7 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
     metadata,
     ...(pageSetup ? { pageSetup } : {}),
     ...(partLayouts ? { partLayouts } : {}),
+    ...(isConcertScore(doc) ? { concertPitch: true } : {}),
     index: { measureIds, voiceIds, eventIds },
     slurs: collectors.slurs,
     beams: collectors.beams,

@@ -35,6 +35,7 @@ function dress(part: PartNode, instrument: InstrumentDefinition, name?: string) 
   part.chromaticTranspose = instrument.chromaticTranspose;
   part.diatonicTranspose = instrument.diatonicTranspose;
   part.transposeOctaveChange = instrument.transposeOctaveChange;
+  part.playerPart = undefined;
   part.tabTunings = instrument.staffDetails?.map((details) => ({ staffIndex: details.staffIndex, strings: details.tuning.map(openString) }));
 }
 

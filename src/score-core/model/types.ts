@@ -23,6 +23,8 @@ export interface ScoreDocumentModel {
   glissandos: GlissandoLine[];
   arpeggios: ArpeggioMark[];
   fermataEventIds: Set<string>;
+  /** Every part is written as it sounds (MusicXML `<concert-score/>`); see `concert-pitch.ts`. */
+  concertPitch?: boolean;
   accidentalPolicy?: 'none' | 'barline' | 'always';
   swingRatio?: number; // e.g. 0.667 for triplet feel (first note's share of the swung pair)
   swingUnit?: 'eighth' | '16th';
@@ -66,6 +68,8 @@ export interface PartNode {
   diatonicTranspose?: number;
   /** MusicXML `<transpose><octave-change>`: whole octaves between written and sounding pitch. */
   transposeOctaveChange?: number;
+  /** How the player reads this part while the score is in concert pitch (MusicXML `<for-part>`). */
+  playerPart?: { chromatic: number; diatonic: number; octaveChange?: number; clef?: { sign: string; line: number } };
   /** Open strings of a tablature staff (`<staff-tuning>`) as MIDI keys, from the lowest line up. */
   tabTunings?: Array<{ staffIndex: number; strings: number[] }>;
   staves: StaffNode[];

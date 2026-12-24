@@ -437,8 +437,8 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
           name: part.name,
           abbreviation: part.abbreviation,
           instrumentName: part.instrumentName,
-          chromaticTranspose: part.chromaticTranspose,
-          diatonicTranspose: part.diatonicTranspose,
+          chromaticTranspose: part.playerPart?.chromatic ?? part.chromaticTranspose,
+          diatonicTranspose: part.playerPart?.diatonic ?? part.diatonicTranspose,
         })),
       };
     }

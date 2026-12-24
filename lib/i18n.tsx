@@ -44,6 +44,11 @@ export function getManualHref(locale: Locale) {
 
 const en = {
   'contextMenu.label': 'Actions for the selection',
+  'concertPitch.label': 'Concert pitch',
+  'concertPitch.description': 'Every part is written as it sounds. Printed and exported parts stay as the players read them.',
+  'concertPitch.on': 'All parts are written as they sound now.',
+  'concertPitch.off': 'The parts are written as the players read them again.',
+  'concertPitch.none': 'No instrument of this score transposes.',
   'partView.label': 'Score or part',
   'partView.score': 'Full score',
   'partView.show': 'Show part: {name}',
@@ -776,6 +781,11 @@ export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
   'contextMenu.label': 'Befehle für die Auswahl',
+  'concertPitch.label': 'Klingende Notation',
+  'concertPitch.description': 'Alle Stimmen stehen so, wie sie klingen. Gedruckte und exportierte Stimmen bleiben, wie die Spieler sie lesen.',
+  'concertPitch.on': 'Alle Stimmen stehen jetzt so, wie sie klingen.',
+  'concertPitch.off': 'Die Stimmen stehen wieder so, wie die Spieler sie lesen.',
+  'concertPitch.none': 'Kein Instrument dieser Partitur transponiert.',
   'partView.label': 'Partitur oder Stimme',
   'partView.score': 'Partitur',
   'partView.show': 'Stimme zeigen: {name}',
@@ -1242,6 +1252,11 @@ const de: Partial<Dictionary> = {
 
 const fr: Partial<Dictionary> = {
   'contextMenu.label': 'Actions pour la sélection',
+  'concertPitch.label': 'Tons réels',
+  'concertPitch.description': 'Toutes les parties sont écrites comme elles sonnent. Les parties imprimées et exportées restent telles que les musiciens les lisent.',
+  'concertPitch.on': 'Toutes les parties sont maintenant écrites comme elles sonnent.',
+  'concertPitch.off': 'Les parties sont de nouveau écrites comme les musiciens les lisent.',
+  'concertPitch.none': 'Aucun instrument de cette partition ne transpose.',
   'partView.label': 'Partition ou partie',
   'partView.score': 'Partition complète',
   'partView.show': 'Afficher la partie : {name}',
@@ -1654,6 +1669,11 @@ const fr: Partial<Dictionary> = {
 
 const es: Partial<Dictionary> = {
   'contextMenu.label': 'Acciones para la selección',
+  'concertPitch.label': 'Sonidos reales',
+  'concertPitch.description': 'Todas las partes se escriben como suenan. Las partes impresas y exportadas quedan como las leen los músicos.',
+  'concertPitch.on': 'Todas las partes se escriben ahora como suenan.',
+  'concertPitch.off': 'Las partes se escriben de nuevo como las leen los músicos.',
+  'concertPitch.none': 'Ningún instrumento de esta partitura transpone.',
   'partView.label': 'Partitura o parte',
   'partView.score': 'Partitura completa',
   'partView.show': 'Mostrar la parte: {name}',
@@ -2066,6 +2086,11 @@ const es: Partial<Dictionary> = {
 
 const zh: Partial<Dictionary> = {
   'contextMenu.label': '所选内容的操作',
+  'concertPitch.label': '实音记谱',
+  'concertPitch.description': '所有声部按实际音高记谱。打印和导出的分谱仍按演奏者的读谱方式。',
+  'concertPitch.on': '所有声部现在按实际音高记谱。',
+  'concertPitch.off': '各声部已恢复为演奏者的读谱方式。',
+  'concertPitch.none': '此乐谱中没有移调乐器。',
   'partView.label': '总谱或分谱',
   'partView.score': '总谱',
   'partView.show': '显示分谱：{name}',

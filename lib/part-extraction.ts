@@ -1,4 +1,7 @@
 import { DOMParser, XMLSerializer, type Element as XmlElement } from '@xmldom/xmldom';
+import { exportCoreToMusicXml } from '@/src/musicxml-adapter/export/export-core-to-musicxml';
+import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
+import { setConcertPitch } from '@/src/score-core/concert-pitch';
 
 function directChildrenByTag(parent: XmlElement, tag: string) {
   const matches: XmlElement[] = [];
@@ -11,7 +14,16 @@ function directChildrenByTag(parent: XmlElement, tag: string) {
   return matches;
 }
 
-export function extractPartMusicXml(xml: string, partId: string) {
+/** The score as the players read it; a file for one of them never is in concert pitch. */
+function transposedScore(xml: string) {
+  if (!/<concert-score[\s/>]/.test(xml)) return xml;
+  const document = importMusicXmlToCore(xml);
+  setConcertPitch(document, false);
+  return exportCoreToMusicXml(xml, document);
+}
+
+export function extractPartMusicXml(scoreXml: string, partId: string) {
+  const xml = transposedScore(scoreXml);
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'application/xml');
 
