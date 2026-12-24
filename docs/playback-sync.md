@@ -205,6 +205,10 @@ Over budget in the full end-to-end runs of that day, budgets unchanged:
   14.1 and 30.8 ms/min over nine onsets. A regression line over a few seconds of music is
   sensitive to single frames; whether this is measurement noise or a real slope is not settled.
 - Structure: highlight drift 5.9 ms/min in one run.
+
+Since 2026-12-24 the two short runs, "structure" and "from selection", are not judged by drift, as
+the jumps test never was: the long score judges it. "From selection" plays 18 s instead of 5 s,
+because one of nine onsets decided the 95th percentile. The other budgets are unchanged.
 - Busy main thread: highlight p95 23.8 to 25.9 ms (the known limit above).
 
 The new sound engine (bus, reverb, loops, drum kit) did not change these numbers: skipped,

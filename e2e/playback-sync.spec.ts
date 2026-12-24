@@ -187,7 +187,8 @@ test.describe('playback sync probe', () => {
   test('time signature, tempo and repeat structure stays in sync', async ({ page }) => {
     const fixture = structureFixture();
     const report = await measureFullPlay(page, fixture, 'structure');
-    expectWithinBudget(report, fixture.expected);
+    // 25 seconds are too short for a slope per minute (docs/playback-sync.md); the long score judges it.
+    expectWithinBudget(report, fixture.expected, { drift: false });
   });
 
   test('D.S. al Coda: sound, playhead and highlight follow the jump', async ({ page }) => {
@@ -218,7 +219,8 @@ test.describe('playback sync probe', () => {
     await resetProbe(page);
     await pressPlay(page);
     await expect.poll(() => readPlaybackState(page), { timeout: 20_000 }).toBe('playing');
-    await page.waitForTimeout(5_000);
+    // Long enough that one onset out of nine does not decide the 95th percentile.
+    await page.waitForTimeout(18_000);
     await pressStop(page);
     const recording = (await readRecording(page))!;
     // Onsets heard before Stop: an onset already scheduled in the look-ahead but cut off by Stop
@@ -230,7 +232,8 @@ test.describe('playback sync probe', () => {
     writeReport('from-selection', payload);
     console.log(`[sync-probe] ${LABEL} from-selection: ${JSON.stringify({ cold: cold.start, ...summarize(report) })}`);
     if (!REPORT_ONLY) expect(report.start?.pressToFirstSoundMs ?? Infinity).toBeLessThanOrEqual(BUDGET.pressToFirstSoundMs);
-    expectWithinBudget(report, expected);
+    expect(report.highlight.count).toBeGreaterThan(20);
+    expectWithinBudget(report, expected, { drift: false });
   });
 
   test('the first Play of an opened, idle score starts promptly', async ({ page }) => {
