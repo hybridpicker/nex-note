@@ -1,0 +1,75 @@
+import { expect, test, type Page } from '@playwright/test';
+import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
+import { TREBLE, scoreXml } from '../test/support/entry-fixtures';
+import { EntrySession } from './support/entry-session';
+
+/* FB16 and FB19 of docs/first-class-editor-ledger.md: the bar while a file opens, and deleting by a sentence. */
+
+const chord = (root: string) => `<harmony><root><root-step>${root}</root-step></root><kind>major</kind></harmony>`;
+const half = (step: string) => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>`;
+const CHORDS = scoreXml({
+  beats: 4, beatType: 4, measures: 8,
+  parts: [{ ...TREBLE, content: Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`${index + 1}:1`, `${chord('C')}${half('C')}${chord('G')}${half('E')}`])) }],
+});
+
+const say = async (page: Page, words: string) => {
+  const showPanel = page.getByTitle('Show panel');
+  if (await showPanel.isVisible()) await showPanel.click();
+  if (!(await page.locator('[data-chat-panel]').isVisible())) await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
+  await page.locator('#nex-note-ai-message').fill(words);
+  await page.keyboard.press('Enter');
+};
+const chordBars = async (session: EntrySession) => (await session.core()).score.parts[0].staves[0].measures
+  .flatMap((measure) => measure.directions.filter((direction) => direction.kind === 'harmony').map(() => measure.measureNumber));
+
+test('FB19: "lösche alle Akkorde" deletes them at once, one undo brings them back', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  await expect.poll(() => chordBars(session)).toHaveLength(16);
+  await say(page, 'lösche alle akkorde');
+  await expect(page.locator('[data-chat-panel]')).toContainText('16 Akkordsymbole gelöscht.');
+  await expect.poll(() => chordBars(session)).toHaveLength(0);
+  await expect(page.locator('[data-testid="score-canvas"] .osmd-chord-symbol')).toHaveCount(0);
+  await expect(page.getByTestId('chat-preview')).toHaveCount(0);
+  await say(page, 'undo');
+  await expect.poll(() => chordBars(session)).toHaveLength(16);
+  await say(page, 'delete the chords in bars 3 to 5');
+  await expect.poll(() => chordBars(session)).toEqual([1, 1, 2, 2, 6, 6, 7, 7, 8, 8]);
+  await say(page, 'delete the chords in bars 3 to 5');
+  await expect(page.locator('[data-chat-panel]')).toContainText('There are no chord symbols in bars 3 to 5');
+});
+
+test('FB19: a suggestion without effect offers nothing to apply and uses no words of the program', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: CHORDS });
+  await page.route('**/api/chat', (route) => route.fulfill({ json: {
+    xml: CHORDS, commands: [], operations: [], explanation: 'Prepared.', requiresConfirmation: false, noChange: true, affectedMeasures: [], provider: 'ollama', model: 'invented', latencyMs: 1,
+  } }));
+  await say(page, 'make it nicer');
+  const panel = page.locator('[data-chat-panel]');
+  await expect(panel).toContainText('This suggestion would not change the score');
+  await expect(panel).not.toContainText(/no-xml-change|addChords|Command batch/);
+  await expect(page.getByTestId('chat-preview')).toHaveCount(0);
+});
+
+/** Notes every value of the bar and every remaining time that was on the page. */
+const watchBar = (page: Page) => page.evaluate(() => {
+  const seen: Array<{ value: number; text: string; drawn: boolean }> = [];
+  (window as unknown as { __bar: typeof seen }).__bar = seen;
+  const look = () => {
+    const bar = document.querySelector('[role="progressbar"]');
+    if (bar) seen.push({ value: Number(bar.getAttribute('aria-valuenow')), text: bar.getAttribute('aria-valuetext') ?? '', drawn: Boolean(document.querySelector('[data-testid="score-canvas"] .vf-stave')) });
+    requestAnimationFrame(look);
+  };
+  look();
+});
+const barSeen = (page: Page) => page.evaluate(() => (window as unknown as { __bar: Array<{ value: number; text: string; drawn: boolean }> }).__bar);
+const openMscz = async (page: Page, answerAfter: number, answer: object, status = 200) => {
+  await page.goto('/nex-note-app?locale=en');
+  await expect(page.getByTestId('welcome-screen')).toBeVisible();
+  await page.route('**/api/convert-pdf', async (route) => {
+    await new Promise((done) => { setTimeout(done, answerAfter); });
+    await route.fulfill({ status, json: answer });
+  });
+  await watchBar(page);
+  await page.locator('input[type="file"]').first().setInputFiles({ name: 'invented.mscz', mimeType: 'application/zip', buffer: Buffer.from('PK') });
+};
+const MUSIC = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['piano'], title: 'Invented' });

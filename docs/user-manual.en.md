@@ -251,7 +251,7 @@ Score-changing arrangement, layout, and other risky batches stay preview-gated. 
 
 Provider setup is in **Settings → AI assistant**. Claude and Gemini need their API keys there; Ollama uses your local Ollama server and can use discovered models or a custom `model:tag`. The provider and model are named in assistant responses.
 
-With an Ollama key, requests go to ollama.com; without one, to the Ollama on this computer. If ollama.com rejects the key, the assistant says so. A plain order to transpose the whole score, such as "Transpose in Bb" or "transpose up a whole step", needs no provider at all: notes, chord symbols, key signatures and frets follow, and one undo takes it back.
+With an Ollama key, requests go to ollama.com; without one, to the Ollama on this computer. If ollama.com rejects the key, the assistant says so. A plain order to transpose the whole score, such as "Transpose in Bb" or "transpose up a whole step", needs no provider at all: notes, chord symbols, key signatures and frets follow, and one undo takes it back. The same holds for deleting chord symbols, dynamics or lyrics: "delete all chords", "remove the dynamics in bars 5 to 8".
 
 The same area shows AI readiness, also before you open a score. It reports whether local Ollama was detected, whether Claude or Gemini keys are saved, and whether local helper workflows are available. Add keys there, set an Ollama base URL, or adjust default models before starting an assistant task.
 

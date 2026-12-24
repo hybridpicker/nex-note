@@ -1,3 +1,4 @@
+import { asksToRemove } from '@/src/nex-note/intent/local-remove-intent';
 import { notationToTabPitch } from '@/src/score-core/guitar-octave';
 import { documentConcertKey } from '@/src/score-core/part-key';
 import type { EditorSelection } from '@/hooks/useNoteEditor';
@@ -970,6 +971,8 @@ function buildHarmonyResponse(message: string, documentState: DocumentState, app
   if (/\bchord(?:\s+symbols?)?\b/i.test(message) && /\bmeasures?\s+\d/i.test(message)) return null;
   const tokens = tokenizeIntentText(message);
   if (!isHarmonyEditLike(tokens)) return null;
+  // Whoever wants chords gone must not get new ones (FB19).
+  if (asksToRemove(message)) return null;
 
   const targetChord = extractExplicitChordTarget(message);
   const german = isLikelyGerman(message, appLocale);

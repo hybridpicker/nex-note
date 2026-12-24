@@ -154,7 +154,7 @@ Los arreglos, cambios de layout y otros lotes con riesgo quedan protegidos por p
 
 La configuracion de proveedores esta en **Ajustes → Asistente de IA**. Claude y Gemini necesitan sus API keys alli; Ollama usa tu servidor local de Ollama y puede usar modelos detectados o un `model:tag` personalizado. El proveedor y modelo elegidos aparecen en la cabecera y en las respuestas del asistente.
 
-Con una clave de Ollama las peticiones van a ollama.com; sin clave, al Ollama de este ordenador. Si ollama.com rechaza la clave, el asistente lo dice. Una orden sencilla para toda la partitura, como «transponer a re mayor», no necesita proveedor: notas, acordes, armaduras y trastes la siguen, y un solo deshacer lo revierte.
+Con una clave de Ollama las peticiones van a ollama.com; sin clave, al Ollama de este ordenador. Si ollama.com rechaza la clave, el asistente lo dice. Una orden sencilla para toda la partitura, como «transponer a re mayor», no necesita proveedor: notas, acordes, armaduras y trastes la siguen, y un solo deshacer lo revierte. Lo mismo vale para borrar acordes cifrados, dinamica o letra: "borra todos los acordes", "quita la dinamica de los compases 5 a 8".
 
 Si no hay proveedor configurado, si una llamada falla o si la solicitud coincide con un workflow local determinista, nex-note usa ayudas locales. Pueden analizar la partitura, sugerir versiones de practica, preparar previews de acordes o expresion, manejar arreglos simples y ejecutar limpieza de layout sin enviar la partitura a un proveedor cloud. Los fallbacks locales que cambian la partitura usan el mismo modelo preview/apply/cancel.
 

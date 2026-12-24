@@ -43,6 +43,10 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'chat.noEffect': 'This suggestion would not change the score, so there is nothing to apply. Try saying it differently.',
+  'chat.wouldDamage': 'This suggestion would have damaged the score, so it was not applied. The score is unchanged.',
+  'chat.replacesChord': 'Replaces 1 chord symbol that is already there.',
+  'chat.replacesChords': 'Replaces {count} chord symbols that are already there.',
   'note.placementValue': 'Change value',
   'note.placementSelect': 'Select',
   'command.delete.mark': 'Delete selected mark',
@@ -1216,6 +1220,10 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'chat.noEffect': 'Dieser Vorschlag würde an der Partitur nichts ändern, deshalb gibt es nichts zu übernehmen. Versuch es mit anderen Worten.',
+  'chat.wouldDamage': 'Dieser Vorschlag hätte die Partitur beschädigt und wurde nicht übernommen. Die Partitur ist unverändert.',
+  'chat.replacesChord': 'Ersetzt 1 vorhandenes Akkordsymbol.',
+  'chat.replacesChords': 'Ersetzt {count} vorhandene Akkordsymbole.',
   'note.placementValue': 'Wert ändern',
   'note.placementSelect': 'Auswählen',
   'command.delete.mark': 'Gewähltes Zeichen löschen',
@@ -2373,6 +2381,10 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'chat.noEffect': 'Cette proposition ne changerait rien à la partition : il n’y a rien à appliquer. Essayez une autre formulation.',
+  'chat.wouldDamage': 'Cette proposition aurait endommagé la partition et n’a pas été appliquée. La partition est inchangée.',
+  'chat.replacesChord': 'Remplace 1 symbole d’accord existant.',
+  'chat.replacesChords': 'Remplace {count} symboles d’accord existants.',
   'note.placementValue': 'Changer la valeur',
   'note.placementSelect': 'Sélectionner',
   'command.delete.mark': 'Supprimer le signe choisi',
@@ -3530,6 +3542,10 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'chat.noEffect': 'Esta propuesta no cambiaría nada en la partitura, así que no hay nada que aplicar. Prueba a decirlo de otro modo.',
+  'chat.wouldDamage': 'Esta propuesta habría dañado la partitura y no se ha aplicado. La partitura no ha cambiado.',
+  'chat.replacesChord': 'Sustituye 1 acorde cifrado existente.',
+  'chat.replacesChords': 'Sustituye {count} acordes cifrados existentes.',
   'note.placementValue': 'Cambiar valor',
   'note.placementSelect': 'Seleccionar',
   'command.delete.mark': 'Eliminar el signo elegido',
@@ -4687,6 +4703,10 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'chat.noEffect': '此建议不会改变乐谱，因此没有可应用的内容。请换一种说法。',
+  'chat.wouldDamage': '此建议会损坏乐谱，因此未应用。乐谱保持不变。',
+  'chat.replacesChord': '将替换 1 个已有的和弦符号。',
+  'chat.replacesChords': '将替换 {count} 个已有的和弦符号。',
   'note.placementValue': '更改时值',
   'note.placementSelect': '选择',
   'command.delete.mark': '删除所选记号',

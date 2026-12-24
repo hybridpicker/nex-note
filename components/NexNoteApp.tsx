@@ -851,7 +851,8 @@ export default function Home({ searchParams }: HomeProps) {
   const [bugReportDialogOpen, setBugReportDialogOpen] = useState(false);
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
   const [transposeMode, setTransposeMode] = useState<DragTransposeMode>('chromatic');
-  const [scoreSessionRevision, setScoreSessionRevision] = useState<number | null>(null);
+  /** The score as the server has it. Not its revision: that number comes again after an undo, with other notes. */
+  const [scoreSessionXml, setScoreSessionXml] = useState<string | null>(null);
   const [chatTranscript, setChatTranscript] = useState<BugReportChatMessage[]>([]);
   const [importLifecycle, setImportLifecycle] = useState<ImportLifecycleState>({
     phase: 'idle',
@@ -2974,7 +2975,7 @@ export default function Home({ searchParams }: HomeProps) {
   const activeStatus = saveError || importError || importStatus || embedStartup.message || scoreOpenStatus;
   const activeStatusIsError = Boolean(saveError || importError) || (!importStatus && embedStartup.phase === 'error');
   const activeStatusIsLoading = !activeStatusIsError;
-  const scoreSessionReady = Boolean(chatScoreKey && scoreSessionRevision === scoreRevision);
+  const scoreSessionReady = Boolean(chatScoreKey && xml && scoreSessionXml === xml);
   const doctorAutoReportSignatureRef = useRef('');
 
   const handleScoreRenderStart = useCallback(() => {
@@ -3311,7 +3312,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [saveState, benchmarkLoading, benchmarkResults.length, canRedo, canUndo, chatScoreKey, chordInputMode, clipboardCount, currentBeat, currentMeasure, currentScoreId, filename, hasMidi, historyMeta, lastCommands, lastOperations, metronomeEnabled, midiLoading, noteInputMode, ollamaModel, ollamaSuiteRows.length, ollamaSuiteRunning, playbackError, playbackState, printView, provider, scoreRevision, scoreStats, selectedDuration, selectedMeasureNumbers, selectedNote, selectedVoice, selection.selectionCount, sidebarCollapsed, suiteResults.length, suiteRunning, tempoOverride, totalBeats, workspaceTab]);
 
   useEffect(() => {
-    setScoreSessionRevision(null);
+    setScoreSessionXml(null);
   }, [chatScoreKey]);
 
   useEffect(() => {
@@ -3331,7 +3332,7 @@ export default function Home({ searchParams }: HomeProps) {
         .then((res) => res.ok ? res.json() : null)
         .then((data) => {
           if (cancelled || !data?.session) return;
-          setScoreSessionRevision(data.session.revision);
+          setScoreSessionXml(xml);
         })
         .catch(() => {});
     }, 350);

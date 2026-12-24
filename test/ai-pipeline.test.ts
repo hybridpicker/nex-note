@@ -659,7 +659,8 @@ test('runAiCommandPipeline routes cleanup requests through the cleanup helper wo
   let capturedPrompt = '';
   const result = await runAiCommandPipeline({
     message: '/cleanup remove dynamics and accents from the score',
-    xml: SAMPLE_XML,
+    // Something has to be there to clean up: a plan without effect offers no preview (FB19).
+    xml: SAMPLE_XML.replace('<note>', '<direction><direction-type><dynamics><p/></dynamics></direction-type></direction><note>'),
     provider: 'ollama',
     ask: async (prompt): Promise<AIResponse> => {
       capturedPrompt = prompt;

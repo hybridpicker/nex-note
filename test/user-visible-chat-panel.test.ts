@@ -403,7 +403,7 @@ test('ChatPanel discards a pending preview when a new request arrives and applie
 
   await sendMessage(root, 'set the title');
   assert.match(collectText(root), /Preview only\. Type "apply" to confirm or "cancel" to discard\./);
-  assert.match(collectText(root), /Prepared 1 score operation: setTitle\./);
+  assert.match(collectText(root), /Prepared 1 score operation\./);
   assert.match(collectText(root), /No score changes have been applied yet\./);
   assert.equal(getComposer(root).props.placeholder, 'Type apply to confirm or cancel to discard…');
 
@@ -462,7 +462,7 @@ test('ChatPanel reports failed preview apply instead of claiming a no-op changed
 
   const root = renderer!.root;
   await sendMessage(root, 'arrange other version');
-  assert.match(collectText(root), /Prepared 2 score operations: clearMeasureVoice, insertNoteAt\./);
+  assert.match(collectText(root), /Prepared 2 score operations\./);
   const applyButton = getButtonByText(root, 'Apply');
   assert.ok(applyButton);
 
@@ -471,10 +471,10 @@ test('ChatPanel reports failed preview apply instead of claiming a no-op changed
   });
 
   const text = collectText(root);
-  assert.match(text, /I could not apply that preview because the score did not change \(no-xml-change\)\./);
-  assert.match(text, /Command batch: clearMeasureVoice, insertNoteAt\./);
+  assert.match(text, /This suggestion would not change the score/);
+  assert.doesNotMatch(text, /no-xml-change|Command batch|clearMeasureVoice/);
   assert.doesNotMatch(text, /Arrangement assistant: Prepared alternate lick\. \(m\.1\)/);
-  assert.equal(getComposer(root).props.placeholder, 'Type apply to confirm or cancel to discard…');
+  assert.equal(getComposer(root).props.placeholder, 'Describe your edit…');
 
   await act(async () => {
     renderer?.unmount();

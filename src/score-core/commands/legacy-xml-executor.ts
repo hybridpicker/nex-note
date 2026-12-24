@@ -104,6 +104,7 @@ export function applyLegacyXmlScoreCommands(xml: string, commands: ScoreCommand[
       case 'removeLyricLine': removeLyricLine(doc, command); break;
       case 'addRehearsalMark': addRehearsalMark(doc, command.measureNumber, command.text); break;
       case 'addWords': addWords(doc, command.measureNumber, command.text, command.placement); break;
+      case 'removeDirections': removeDirections(doc, command); break;
       case 'removeDirection': removeDirection(doc, command.measureNumber, command.text, command.staffIndex, command.kind); break;
       case 'setSystemBreak': setPrintBreak(doc, command.measureNumber, 'new-system', command.value ?? true); break;
       case 'setPageBreak': setPrintBreak(doc, command.measureNumber, 'new-page', command.value ?? true); break;
@@ -622,6 +623,15 @@ function removeLyricLine(doc: XmlDocument, command: Extract<ScoreCommand, { type
     return verse === command.verseNumber;
   });
   if (matching?.parentNode) matching.parentNode.removeChild(matching);
+}
+
+function removeDirections(doc: XmlDocument, command: Extract<ScoreCommand, { type: 'removeDirections' }>) {
+  const tag = { harmony: 'harmony', dynamics: 'dynamics', wedge: 'wedge', words: 'words' }[command.kind];
+  Array.from(doc.getElementsByTagName(tag)).forEach((element) => {
+    const mark = (tag === 'harmony' ? element : element.parentNode?.parentNode) as XmlEl | null | undefined;
+    const measureNumber = parseInt((mark?.parentNode as XmlEl | null)?.getAttribute?.('number') ?? '', 10);
+    if (measureNumber >= (command.startMeasureNumber ?? 1) && measureNumber <= (command.endMeasureNumber ?? Infinity)) mark?.parentNode?.removeChild(mark);
+  });
 }
 
 function removeDirection(

@@ -1,4 +1,6 @@
 import { documentConcertKey } from '@/src/score-core/part-key';
+import { coreDocumentsDifferIgnoringRevision } from '@/src/score-core/document-difference';
+import { readLocalRemoveIntent } from '@/src/nex-note/intent/local-remove-intent';
 import { readLocalTransposeIntent } from '@/src/nex-note/intent/local-transpose-intent';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { askProvider, type AIResponse } from '@/lib/ai-providers';
@@ -59,6 +61,10 @@ export interface RunAiCommandPipelineSuccessResult {
   riskReasons: string[];
   validatorFindings: string[];
   requiresConfirmation: boolean;
+  /** The plan would have left the score as it is; there is nothing to apply. */
+  noChange?: boolean;
+  /** Chord symbols that stand where the plan writes new ones. */
+  replacedChords?: number;
   rawIntent: ParsedIntentJson;
   workflow: AiWorkflowKind;
   workflowLabel: string;
@@ -513,7 +519,30 @@ function buildNonJsonFallbackResult(params: {
   };
 }
 
+/**
+ * A preview is a promise that something will change (FB19): one that would leave the score as it is
+ * offers nothing to apply, and one that writes over chord symbols says how many.
+ */
+function checkPreview(xml: string, result: RunAiCommandPipelineResult): RunAiCommandPipelineResult {
+  if ('error' in result || result.commands.length === 0) return result;
+  const before = buildDocumentState(xml);
+  const after = applyDocumentCommands(before, result.commands);
+  if (!coreDocumentsDifferIgnoringRevision(before.coreDocument, after.coreDocument) && after.xml === before.xml) return { ...result, commands: [], operations: [], affectedMeasures: [], requiresConfirmation: false, noChange: true };
+  if (!result.requiresConfirmation) return result;
+  const bars = new Set(result.commands.flatMap((command) => (
+    command.type === 'addChords' ? command.chords.split(',').map((entry) => Number.parseInt(entry, 10)) : []
+  )));
+  const replacedChords = new Set((before.coreDocument?.score.parts ?? []).flatMap((part) => part.staves.flatMap((staff) => staff.measures
+    .filter((measure) => bars.has(measure.measureNumber))
+    .flatMap((measure) => measure.directions.filter((direction) => direction.kind === 'harmony').map((direction) => `${part.id}:${direction.id}`))))).size;
+  return replacedChords > 0 ? { ...result, replacedChords } : result;
+}
+
 export async function runAiCommandPipeline(params: RunAiCommandPipelineParams): Promise<RunAiCommandPipelineResult> {
+  return checkPreview(params.xml, await planAiCommands(params));
+}
+
+async function planAiCommands(params: RunAiCommandPipelineParams): Promise<RunAiCommandPipelineResult> {
   const { message, xml, provider, ollamaModel, selection, sessionContext, providerSettings } = params;
   const ask = params.ask ?? ((prompt, selectedProvider, selectedOllamaModel) => askProvider(
     prompt,
@@ -683,20 +712,23 @@ export async function runAiCommandPipeline(params: RunAiCommandPipelineParams): 
   const transposeIntent = workflow.kind === 'general' && (selection?.selectionCount ?? 0) <= 1
     ? readLocalTransposeIntent(workflow.cleanedMessage, documentState.coreDocument, sessionContext?.appLocale)
     : null;
-  if (transposeIntent) {
-    const execution = applyDocumentCommands(documentState, repairCommandBatch(transposeIntent.commands ?? []).validCommands);
+  const editIntent = transposeIntent ?? ((selection?.selectionCount ?? 0) <= 1
+    ? readLocalRemoveIntent(message, documentState.coreDocument, sessionContext?.appLocale)
+    : null);
+  if (editIntent) {
+    const execution = applyDocumentCommands(documentState, repairCommandBatch(editIntent.commands ?? []).validCommands);
     const rejected = execution.diagnostics.find((diagnostic) => diagnostic.code === 'transpose_command_rejected');
     const applied = rejected ? [] : execution.appliedCommands;
     return {
       xml: rejected ? xml : execution.xml,
       coreDocument: rejected ? documentState.coreDocument : execution.coreDocument,
       diagnostics: execution.diagnostics,
-      explanation: rejected?.message ?? transposeIntent.explanation,
+      explanation: rejected?.message ?? editIntent.explanation,
       context,
       commands: applied,
       operations: applied,
       provider: 'local-layout',
-      model: 'transpose-engine',
+      model: transposeIntent ? 'transpose-engine' : 'edit-engine',
       latencyMs: 0,
       confidence: 'high',
       ambiguities: [],
@@ -705,7 +737,7 @@ export async function runAiCommandPipeline(params: RunAiCommandPipelineParams): 
       riskReasons: [],
       validatorFindings: [],
       requiresConfirmation: false,
-      rawIntent: transposeIntent,
+      rawIntent: editIntent,
       workflow: workflow.kind,
       workflowLabel: workflow.label,
     };

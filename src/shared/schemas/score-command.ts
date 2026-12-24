@@ -8,6 +8,9 @@ import type { ScoreClipboardPayload, ClipboardTargetOffset } from '@/src/shared/
 import { CommandValidationError } from '@/src/shared/errors/command-errors';
 import { isWrittenAccidental, writtenAccidentalToAlter, type WrittenAccidental } from '@/src/shared/music/accidentals';
 
+export const REMOVABLE_DIRECTION_KINDS = ['harmony', 'dynamics', 'wedge', 'words'] as const;
+export type RemovableDirectionKind = typeof REMOVABLE_DIRECTION_KINDS[number];
+
 export type NoteLocatorLike = {
   coreEntityId?: string | null;
   coreMeasureId?: string | null;
@@ -106,6 +109,8 @@ export type LegacyScoreOperation =
       staffIndex?: number;
       placement?: 'above' | 'below';
     }
+  /** Every mark of one kind, in the whole score or in some bars or one part. */
+  | { type: 'removeDirections'; kind: RemovableDirectionKind; startMeasureNumber?: number; endMeasureNumber?: number; corePartId?: string | null }
   /** `directionId` names one of several equal marks in a bar; without it the first with this text goes. */
   | { type: 'removeDirection'; text: string; measureNumber: number; staffIndex?: number; kind?: string; corePartId?: string | null; directionId?: string }
   | { type: 'setSystemBreak'; measureNumber: number; value?: boolean }
@@ -421,7 +426,7 @@ function getCategory(type: string): ScoreCommandCategory {
   if (['setSwing'].includes(type)) return 'layoutHints';
   if (['setInstrumentChange', 'setMultiMeasureRest'].includes(type)) return 'structure';
   if (['addGuitarBend', 'addGuitarTap'].includes(type)) return 'notation';
-  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'setHarmonyAt', 'setNoteStyle', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
+  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'removeDirections', 'setHarmonyAt', 'setNoteStyle', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
   return 'content';
 }
 
@@ -820,6 +825,11 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       if (command.partName != null) ensureString(command, 'partName', issues);
       if (command.staffIndex != null) ensureNumber(command, 'staffIndex', issues, { min: 1 });
       if (command.placement != null && !['above', 'below'].includes(String(command.placement))) issues.push('placement must be above or below');
+      break;
+    case 'removeDirections':
+      if (!REMOVABLE_DIRECTION_KINDS.includes(command.kind as RemovableDirectionKind)) issues.push(`kind must be one of ${REMOVABLE_DIRECTION_KINDS.join(', ')}`);
+      if (command.startMeasureNumber != null) ensureNumber(command, 'startMeasureNumber', issues, { min: 1 });
+      if (command.endMeasureNumber != null) ensureNumber(command, 'endMeasureNumber', issues, { min: 1 });
       break;
     case 'removeDirection':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });

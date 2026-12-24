@@ -27,11 +27,12 @@ function requestKeys(settings: { apiKeys?: Partial<Record<ProviderName, string>>
 export async function POST(req: NextRequest) {
   let secrets: Array<string | undefined> = [];
   try {
-    const { message, xml, scoreKey, scoreRevision, provider = 'ollama', ollamaModel, selection, sessionContext, appLocale, aiSettings } = await req.json() as {
+    const { message, xml, scoreKey, scoreRevision, scoreFingerprint, provider = 'ollama', ollamaModel, selection, sessionContext, appLocale, aiSettings } = await req.json() as {
       message: string;
       xml?: string;
       scoreKey?: string;
       scoreRevision?: number;
+      scoreFingerprint?: string;
       provider: ProviderName;
       ollamaModel?: string;
       selection?: EditorSelection;
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
       ? { ...sessionContext, appLocale: appLocale ?? sessionContext?.appLocale ?? null }
       : undefined;
 
-    const effectiveXml = resolveChatScoreXml({ message, xml, scoreKey, scoreRevision });
+    const effectiveXml = resolveChatScoreXml({ message, xml, scoreKey, scoreRevision, scoreFingerprint });
 
     if (message && !effectiveXml && scoreKey && !xml?.trim()) {
       // The client relied on a previously synced score session, but the

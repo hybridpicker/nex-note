@@ -208,7 +208,7 @@ test('arrangement chat preview stays pending until typed apply', async ({ page }
 
   await expect(page.getByText('Prepared a critic-checked three-voice arrangement preview.')).toBeVisible();
   await page.getByText('Details', { exact: true }).last().click();
-  await expect(page.getByText(/Prepared 5 score operations: deleteRange, insertNoteAt x3, addChords\./)).toBeVisible();
+  await expect(page.getByText(/Prepared 5 score operations\./)).toBeVisible();
   await expect(page.getByText('No score changes have been applied yet.')).toBeVisible();
   await expect(page.getByPlaceholder('Type apply to confirm or cancel to discard…')).toBeVisible();
   expect(await readScorePitchState(page)).toEqual({ c4: false, e4: false, g3: false, chordC: false });
@@ -217,7 +217,7 @@ test('arrangement chat preview stays pending until typed apply', async ({ page }
   await page.getByRole('button', { name: 'Send' }).click();
 
   await page.getByText('Details', { exact: true }).last().click();
-  await expect(page.getByText(/Applied operations: deleteRange, insertNoteAt x3, addChords\./)).toBeVisible();
+  await expect(page.getByText(/Applied operations: 5/)).toBeVisible();
   await expect.poll(async () => readScorePitchState(page)).toEqual({ c4: true, e4: true, g3: true, chordC: true });
   expect(chatCallCount()).toBe(1);
 });

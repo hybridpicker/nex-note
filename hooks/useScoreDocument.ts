@@ -14,6 +14,7 @@ import { buildDocumentDoctorReport, doctorReportBlocksTransaction } from '@/src/
 import { readDoctorSettings } from '@/src/debug/doctor/flags';
 import { publishDoctorReport } from '@/src/debug/doctor/runtime';
 import { deriveInverseCommands, type InverseDerivationIssue } from '@/src/score-core/history/derive-inverse-commands';
+import { coreDocumentsDifferIgnoringRevision } from '@/src/score-core/document-difference';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import {
   DEFAULT_SCORE_DOCUMENT_SESSION,
@@ -86,16 +87,6 @@ function isHeavyStructuralCommand(command: ScoreCommand) {
 export function shouldForceSnapshot(commands: ScoreCommand[], currentHistoryLength: number) {
   if ((currentHistoryLength + 1) % SNAPSHOT_INTERVAL === 0) return true;
   return commands.some((command) => isHeavyStructuralCommand(command));
-}
-
-function coreDocumentsDifferIgnoringRevision(
-  current: ScoreDocumentModel | null,
-  next: ScoreDocumentModel | null,
-) {
-  if (current == null || next == null) return current !== next;
-  const { revision: _currentRevision, ...currentValue } = current;
-  const { revision: _nextRevision, ...nextValue } = next;
-  return JSON.stringify(currentValue) !== JSON.stringify(nextValue);
 }
 
 interface UseScoreDocumentOptions {

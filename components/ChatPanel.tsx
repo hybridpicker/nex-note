@@ -1,5 +1,6 @@
 'use client';
 
+import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
@@ -50,6 +51,8 @@ interface PendingConfirmation {
   plan: string[];
   riskReasons: string[];
   validatorFindings: string[];
+  /** Chord symbols that would be written over. */
+  replacedChords?: number;
   provider?: string;
   model?: string;
   latencyMs?: number;
@@ -109,9 +112,8 @@ function getConfirmationAction(message: string): 'confirm' | 'cancel' | null {
 }
 
 function buildPreviewDetail(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t']) {
-  const commandSummary = summarizeCommandTypes(preview.commands);
   return [
-    `${t(preview.commands.length === 1 ? 'chat.preparedOne' : 'chat.preparedMany', { count: preview.commands.length })}${commandSummary ? `: ${commandSummary}` : ''}.`,
+    `${t(preview.commands.length === 1 ? 'chat.preparedOne' : 'chat.preparedMany', { count: preview.commands.length })}.`,
     t('chat.nothingAppliedYet'),
     t('chat.previewOnly'),
     preview.affectedMeasures.length ? `${t('chat.affectedMeasures')}: ${preview.affectedMeasures.join(', ')}` : '',
@@ -131,22 +133,9 @@ function summarizeCommandTypes(commands: ScoreCommand[] | undefined) {
     .join(', ');
 }
 
-function buildApplyFailureText(preview: PendingConfirmation, result: ApplyCommandsResult | void, t: ReturnType<typeof useI18n>['t']) {
-  const reason = result && 'reason' in result && result.reason ? result.reason : 'unknown';
-  const commandSummary = summarizeCommandTypes(preview.commands);
-  const appliedCount = result && 'appliedCommandCount' in result && typeof result.appliedCommandCount === 'number'
-    ? ` Applied commands before rejection: ${result.appliedCommandCount}.`
-    : '';
-  const diagnosticCount = result && 'diagnosticCount' in result && typeof result.diagnosticCount === 'number'
-    ? ` Blocking diagnostics: ${result.diagnosticCount}.`
-    : '';
-  return [
-    `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}I could not apply that preview because the score did not change (${reason}).`,
-    commandSummary ? `Command batch: ${commandSummary}.` : '',
-    appliedCount.trim(),
-    diagnosticCount.trim(),
-    t('chat.previewOnly'),
-  ].filter(Boolean).join('\n');
+/** What went wrong, without the names the program uses for it (FB19). */
+function buildApplyFailureText(result: ApplyCommandsResult | void, t: ReturnType<typeof useI18n>['t']) {
+  return t(result && result.reason === 'doctor-blocked' ? 'chat.wouldDamage' : 'chat.noEffect');
 }
 
 function formatCommandDebug(commands: ScoreCommand[], maxCommands = 8) {
@@ -274,7 +263,6 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
 
   function applyPendingPreview(preview: PendingConfirmation) {
     const result = onApplyCommands(preview.commands, preview.requestLabel);
-    const commandSummary = summarizeCommandTypes(preview.commands);
     dbg.info('chat', 'assistant preview apply requested', {
       provider: preview.provider,
       model: preview.model,
@@ -286,11 +274,13 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
     if (result && result.applied === false) {
       setMessages((m) => [...m, {
         role: 'assistant',
-        text: buildApplyFailureText(preview, result, t),
+        text: buildApplyFailureText(result, t),
         provider: preview.provider,
         model: preview.model,
         latencyMs: preview.latencyMs,
       }]);
+      // Applying it again would end the same way.
+      setPendingConfirmation(null);
       return false;
     }
     if (preview.commands.length && onOperationsApplied) {
@@ -299,7 +289,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
     setMessages((m) => [...m, {
       role: 'assistant',
       text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewApplied')}${preview.affectedMeasures.length ? ` (m.${preview.affectedMeasures.join(', m.')})` : ''}`,
-      detail: commandSummary ? `${t('chat.appliedOperations')}: ${commandSummary}.` : undefined,
+      detail: `${t('chat.appliedOperations')}: ${preview.commands.length}`,
       provider: preview.provider,
       model: preview.model,
       latencyMs: preview.latencyMs,
@@ -405,6 +395,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         message: msg,
         scoreKey,
         scoreRevision,
+        scoreFingerprint: scoreFingerprint(xml),
         provider,
         ollamaModel,
         aiSettings,
@@ -444,26 +435,16 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       }
       const appliedCommands = (data.commands ?? data.operations) as ScoreCommand[] | undefined;
       const hasAppliedCommands = Array.isArray(appliedCommands) && appliedCommands.length > 0;
+      if (data.noChange) {
+        setMessages((m) => [...m, { role: 'assistant', text: t('chat.noEffect'), provider: data.provider, model: data.model, latencyMs: data.latencyMs }]);
+        return;
+      }
       if (isSafeWholeScoreTransposePreview(appliedCommands, data.riskReasons)) {
         const applyResult = onApplyCommands(appliedCommands, msg);
         if (applyResult && applyResult.applied === false) {
-          const failedPreview: PendingConfirmation = {
-            requestLabel: msg,
-            commands: appliedCommands,
-            explanation: data.explanation || t('chat.previewPrepared'),
-            workflowLabel: typeof data.workflowLabel === 'string' ? data.workflowLabel : undefined,
-            affectedMeasures: Array.isArray(data.affectedMeasures) ? data.affectedMeasures : [],
-            ambiguities: Array.isArray(data.ambiguities) ? data.ambiguities : [],
-            plan: Array.isArray(data.plan) ? data.plan : [],
-            riskReasons: Array.isArray(data.riskReasons) ? data.riskReasons : [],
-            validatorFindings: Array.isArray(data.validatorFindings) ? data.validatorFindings : [],
-            provider: data.provider,
-            model: data.model,
-            latencyMs: data.latencyMs,
-          };
           setMessages((m) => [...m, {
             role: 'assistant',
-            text: buildApplyFailureText(failedPreview, applyResult, t),
+            text: buildApplyFailureText(applyResult, t),
             provider: data.provider,
             model: data.model,
             latencyMs: data.latencyMs,
@@ -474,7 +455,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         setMessages((m) => [...m, {
           role: 'assistant',
           text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.join(', m.')})` : ''}`,
-          detail: `${t('chat.appliedOperations')}: ${summarizeCommandTypes(appliedCommands)}.`,
+          detail: `${t('chat.appliedOperations')}: ${appliedCommands.length}`,
           provider: data.provider,
           model: data.model,
           latencyMs: data.latencyMs,
@@ -499,6 +480,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
           plan: Array.isArray(data.plan) ? data.plan : [],
           riskReasons: Array.isArray(data.riskReasons) ? data.riskReasons : [],
           validatorFindings: Array.isArray(data.validatorFindings) ? data.validatorFindings : [],
+          replacedChords: typeof data.replacedChords === 'number' ? data.replacedChords : undefined,
           provider: data.provider,
           model: data.model,
           latencyMs: data.latencyMs,
@@ -523,10 +505,13 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         });
         return;
       }
-      onXmlUpdate(data.xml, {
-        label: msg,
-        commands: appliedCommands,
-      });
+      // An answer without an edit leaves the open score alone; only a new one starts from its score.
+      if (hasAppliedCommands || !xml.trim()) {
+        onXmlUpdate(data.xml, {
+          label: msg,
+          commands: appliedCommands,
+        });
+      }
       if (hasAppliedCommands && onOperationsApplied) {
         onOperationsApplied(appliedCommands);
       }
@@ -649,6 +634,11 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
                 {pendingConfirmation.affectedMeasures.length > 0 && ` · ${t('chat.affectedMeasures')}: ${pendingConfirmation.affectedMeasures.join(', ')}`}
               </p>
             )}
+            {pendingConfirmation.replacedChords ? (
+              <p className="mt-2 text-sm text-nex-ink" data-replaced-chords={pendingConfirmation.replacedChords}>
+                {t(pendingConfirmation.replacedChords === 1 ? 'chat.replacesChord' : 'chat.replacesChords', { count: pendingConfirmation.replacedChords })}
+              </p>
+            ) : null}
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="nex-panel-button" onClick={cancelPendingPreview} disabled={loading}>{t('chat.discard')}</button>
               <button type="button" className="nex-panel-primary" onClick={() => applyPendingPreview(pendingConfirmation)} disabled={loading}>{t('chat.apply')}</button>

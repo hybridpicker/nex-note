@@ -89,6 +89,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'addLyric',
   'removeLyricLine',
   'removeDirection',
+  'removeDirections',
   'removeArticulations',
   'setTempo',
   'addStartRepeat',
@@ -5725,38 +5726,55 @@ export function executeCoreCommands(
         });
         break;
       }
+      case 'removeDirections': {
+        const inRange = (measureNumber: number) => measureNumber >= (command.startMeasureNumber ?? 1) && measureNumber <= (command.endMeasureNumber ?? Number.POSITIVE_INFINITY);
+        nextDocument.score.parts.filter((part) => commandTargetsPart(part, command.corePartId)).forEach((part) => part.staves.forEach((staff) => (
+          staff.measures.filter((measure) => inRange(measure.measureNumber)).forEach((measure) => {
+            if (command.kind !== 'wedge') {
+              measure.directions = measure.directions.filter((direction) => direction.kind !== command.kind);
+              return;
+            }
+            // A hairpin belongs to the bar it starts in and goes with its end.
+            measure.directions.filter((direction) => direction.kind === 'wedge' && direction.value !== 'stop')
+              .forEach((direction) => removeDirectionById(nextDocument, direction.id, measure.measureNumber, part.id));
+          })
+        )));
+        break;
+      }
       case 'removeDirection': {
         if (command.directionId) removeDirectionById(nextDocument, command.directionId, command.measureNumber, command.corePartId);
         else removeDirection(nextDocument, command.measureNumber, command.text, command.staffIndex, command.kind, command.corePartId);
         break;
       }
       case 'addChords': {
-        const segments = command.chords.split(',').map((entry) => entry.trim()).filter(Boolean);
-        segments.forEach((segment, index) => {
+        // The symbols of the command replace those of their bars; several for one bar share it evenly.
+        const byMeasure = new Map<number, string[]>();
+        command.chords.split(',').map((entry) => entry.trim()).filter(Boolean).forEach((segment) => {
           const [measureToken, chordToken] = segment.split(':');
           const measureNumber = Number.parseInt(measureToken, 10);
           if (!Number.isFinite(measureNumber) || !chordToken?.trim()) return;
-          nextDocument.score.parts.forEach((part) => {
-            const hostStaff = part.staves.find((staff) => staff.measures.some((entry) => entry.measureNumber === measureNumber));
-            part.staves.forEach((staff) => {
-              const measure = staff.measures.find((entry) => entry.measureNumber === measureNumber);
-              if (!measure) return;
-              measure.directions = measure.directions.filter((direction) => direction.kind !== 'harmony');
-            });
-            const hostMeasure = hostStaff?.measures.find((entry) => entry.measureNumber === measureNumber);
-            if (hostStaff && hostMeasure) {
-              hostMeasure.directions.push({
-                id: `${hostMeasure.id}:harmony:${index}`,
-                kind: 'harmony',
-                value: chordToken.trim(),
-                measureNumber,
-                staffIndex: hostStaff.staffIndex,
-                timestampNum: 0,
-                timestampDen: Math.max((hostMeasure.attributes[0]?.divisions ?? 1) * 4, 1),
-              });
-            }
-          });
+          byMeasure.set(measureNumber, [...(byMeasure.get(measureNumber) ?? []), chordToken.trim()]);
         });
+        byMeasure.forEach((chords, measureNumber) => nextDocument.score.parts.forEach((part) => {
+          const hostStaff = part.staves.find((staff) => staff.measures.some((entry) => entry.measureNumber === measureNumber));
+          part.staves.forEach((staff) => {
+            const measure = staff.measures.find((entry) => entry.measureNumber === measureNumber);
+            if (measure) measure.directions = measure.directions.filter((direction) => direction.kind !== 'harmony');
+          });
+          const hostMeasure = hostStaff?.measures.find((entry) => entry.measureNumber === measureNumber);
+          if (!hostStaff || !hostMeasure) return;
+          const { beats, beatType } = getEffectiveMeasureTimingFromStaff(hostStaff, { measureNumber })?.timeSignature ?? { beats: 4, beatType: 4 };
+          // On a beat: 2 of 4, 2 of 3 (the third), 3 of 4.
+          chords.forEach((value, index) => hostMeasure.directions.push({
+            id: `${hostMeasure.id}:harmony:${index}`,
+            kind: 'harmony',
+            value,
+            measureNumber,
+            staffIndex: hostStaff.staffIndex,
+            timestampNum: chords.length <= beats ? Math.ceil((index * beats) / chords.length) : index * beats,
+            timestampDen: chords.length <= beats ? beatType : beatType * chords.length,
+          }));
+        }));
         break;
       }
       case 'setHarmonyAt': {
