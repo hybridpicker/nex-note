@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { applyCoreCommands } from '../src/score-core/commands/core-command-executor.ts';
-import { applyDocumentCommands } from '../src/score-core/commands/apply-document-commands.ts';
+import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { exportCoreToMusicXml } from '../src/musicxml-adapter/export/export-core-to-musicxml.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 import type { ScoreDocumentModel } from '../src/score-core/model/types.ts';
@@ -1560,4 +1560,16 @@ test('addGuitarTap adds tap technique to a TAB note', () => {
   const event = next.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events[0]!;
   assert.ok(event.kind === 'note' && event.guitar?.techniques?.includes('tap'));
   assert.ok(event.kind === 'note' && !event.guitar?.techniques?.includes('hammer-on'));
+});
+
+test('a dynamic takes the place of the one a file wrote at the start of the bar without beat and staff', () => {
+  const xml = (staves: number) => `<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Invented</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>${staves}</staves></attributes><direction placement="below"><direction-type><dynamics><mf/></dynamics></direction-type></direction>${Array.from({ length: staves }, (_, index) => `${index ? '<backup><duration>8</duration></backup>' : ''}<note><pitch><step>C</step><octave>${5 - index}</octave></pitch><duration>8</duration><voice>${index * 4 + 1}</voice><type>whole</type><staff>${index + 1}</staff></note>`).join('')}</measure></part></score-partwise>`;
+  const after = (staves: number, staffIndex: number) => {
+    const next = applyDocumentCommands(buildDocumentState(xml(staves)), [{ type: 'addDynamic', dynamic: 'pp', measureNumber: 1, staffIndex, voiceId: 1, timestampNum: 0, timestampDen: 4 } as never]).xml;
+    return [...next.matchAll(/<dynamics[^>]*>\s*<(\w+)/g)].map((match) => match[1]);
+  };
+  assert.deepEqual(after(1, 1), ['pp']);
+  assert.deepEqual(after(2, 1), ['pp']);
+  // The one without a staff stands under the upper staff; the lower staff gets its own beside it.
+  assert.deepEqual(after(2, 2).sort(), ['mf', 'pp']);
 });

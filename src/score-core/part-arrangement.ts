@@ -44,6 +44,9 @@ const clefOf = (instrument: InstrumentDefinition, staffIndex: number) => {
   return { staffIndex, sign: clef.sign, line: clef.line, ...(clef.octaveChange ? { octaveChange: clef.octaveChange } : {}) };
 };
 
+/** In a score every staff of a part states the clefs of all its staves, as `<attributes>` does in the file. */
+const clefsOf = (instrument: InstrumentDefinition) => Array.from({ length: instrument.staves }, (_, index) => clefOf(instrument, index + 1));
+
 /** A staff of whole-bar rests with the bars, meters, keys and barlines of another one. */
 function emptyStaff(source: StaffNode, sourcePart: PartNode, part: PartNode, instrument: InstrumentDefinition, staffIndex: number, helpers: ArrangementHelpers): StaffNode {
   const id = `staff:${part.sourcePartId}:${staffIndex}`;
@@ -63,7 +66,7 @@ function emptyStaff(source: StaffNode, sourcePart: PartNode, part: PartNode, ins
         if (attributes.length === 0) attributes.push({ id: `${measureId}:attr:0`, clefs: [] });
         attributes[0]!.divisions = divisions;
         attributes[0]!.keyFifths ??= writtenKey(0, part);
-        attributes[0]!.clefs = [clefOf(instrument, staffIndex)];
+        attributes[0]!.clefs = clefsOf(instrument);
       }
       const measure: MeasureNode = {
         id: measureId,
@@ -122,10 +125,10 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
         key = attribute.keyFifths;
       }
       // Later changes of clef were made for the range of the old instrument.
-      for (const attribute of measure.attributes) attribute.clefs = attribute.clefs.filter((clef) => clef.staffIndex !== staff.staffIndex);
+      for (const attribute of measure.attributes) attribute.clefs = [];
       if (index === 0) {
         if (measure.attributes.length === 0) measure.attributes.push({ id: `${measure.id}:attr:0`, clefs: [] });
-        measure.attributes[0]!.clefs.push(clefOf(instrument, staff.staffIndex));
+        measure.attributes[0]!.clefs = clefsOf(instrument);
       }
       if (!semitones && !steps) return;
       for (const direction of measure.directions) {

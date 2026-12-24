@@ -6,7 +6,7 @@ import { applyDocumentCommands, buildDocumentState } from '../src/score-core/com
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 import { familyGroups } from '../src/score-core/part-arrangement.ts';
 import { buildFallbackMidiFromMusicXml } from '../lib/midi-export.ts';
-import { INSTRUMENT_DEFINITIONS } from '../lib/new-score.ts';
+import { createDefaultNewScoreDraft, createNewScoreXml, INSTRUMENT_DEFINITIONS } from '../lib/new-score.ts';
 import type { ScoreCommand } from '../src/shared/schemas/score-command.ts';
 
 const corpus = (name: string) => buildDocumentState(readFileSync(new URL(`./fixtures/page-corpus/${name}.musicxml`, import.meta.url), 'utf8')).xml;
@@ -55,7 +55,7 @@ test('a new part has the bars, meters, sounding keys and barlines of the score',
   assert.deepEqual(names(next).slice(4), ['Alto Saxophone in Eb', 'Piano']);
   assert.deepEqual(outline(next, 'Alto Saxophone in Eb')[0]!.filter((bar) => /\|.+\|r/.test(bar)), ['1|3 4/4 G2|r192|', '9|5|r192|']);
   assert.equal(outline(next, 'Piano').length, 2);
-  assert.match(outline(next, 'Piano')[1]![0]!, /^1\|0 4\/4 F4\|r192/);
+  assert.match(outline(next, 'Piano')[1]![0]!, /^1\|0 4\/4 G2,F4\|r192/);
   assert.match(partXml(next, 'P6'), /<staves>2<\/staves>/);
   assert.match(partXml(next, 'P5'), /<chromatic>-9<\/chromatic>/);
   assert.match(outline(next, 'Piano')[0]!.at(-1)!, /\|final$/);
@@ -125,4 +125,18 @@ test('every instrument of the list can be added', () => {
     const part = importMusicXmlToCore(next.xml).score.parts[1]!;
     assert.deepEqual([part.name, part.staves.length], [name, staves], next.diagnostics.map((entry) => entry.message).join());
   }
+});
+
+test('a new instrument with two staves states the clefs of both, in the file and in every staff', () => {
+  const clefsOf = (xml: string) => [...xml.matchAll(/<clef number="(\d)">\s*<sign>(\w+)<\/sign>/g)].map((match) => `${match[1]}${match[2]}`);
+  const flute = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute'], title: 'Invented' });
+  const added = applyDocumentCommands(buildDocumentState(flute), [{ type: 'arrangeParts', parts: [{ partId: 'P1' }, { instrumentId: 'piano' }] } as never]);
+  assert.deepEqual(clefsOf(added.xml), ['1G', '1G', '2F']);
+  for (const staff of added.coreDocument!.score.parts[1]!.staves) assert.deepEqual(staff.measures[0]!.attributes[0]!.clefs.map((clef) => `${clef.staffIndex}${clef.sign}`), ['1G', '2F']);
+
+  // The same when another instrument takes over the two staves.
+  const piano = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['piano'], title: 'Invented' }).replace(/(<clef number="1">\s*<sign>)G(<\/sign>\s*<line>)2/, '$1F$24');
+  assert.deepEqual(clefsOf(piano).slice(0, 2), ['1F', '2F']);
+  const harp = applyDocumentCommands(buildDocumentState(piano), [{ type: 'arrangeParts', parts: [{ partId: 'P1', instrumentId: 'harp' }] } as never]);
+  assert.deepEqual(clefsOf(harp.xml), ['1G', '2F']);
 });

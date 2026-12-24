@@ -1816,9 +1816,10 @@ test('held space does not restart playback through key repeat', async ({ page })
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('playing');
   await expect.poll(async () => (await playbackStarts(page)).some((entry) => entry.note === 69)).toBe(true);
 
-  await resetPlaybackStarts(page);
   await page.keyboard.down('Space');
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('paused');
+  // Counted from the pause on: before it, a slow machine rightly plays the next note.
+  await resetPlaybackStarts(page);
   await page.keyboard.down('Space');
   await page.waitForTimeout(700);
   await page.keyboard.up('Space');

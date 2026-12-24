@@ -5560,12 +5560,17 @@ export function executeCoreCommands(
           const staff = part.staves.find((entry) => entry.staffIndex === command.staffIndex);
           const measure = staff?.measures.find((entry) => entry.measureNumber === command.measureNumber);
           if (!measure) continue;
-          measure.directions = measure.directions.filter((direction) => !(
-            direction.kind === 'dynamics'
-            && direction.staffIndex === command.staffIndex
-            && direction.timestampNum === command.timestampNum
-            && direction.timestampDen === command.timestampDen
-          ));
+          // A file may say neither beat nor staff: that is the start of the bar, under the upper staff.
+          const upper = part.staves[0]!.staffIndex;
+          for (const other of part.staves) {
+            const bar = other.measures.find((entry) => entry.measureNumber === command.measureNumber);
+            if (!bar) continue;
+            bar.directions = bar.directions.filter((direction) => !(
+              direction.kind === 'dynamics'
+              && (direction.staffIndex ?? upper) === command.staffIndex
+              && timestampsEqual(direction.timestampNum ?? 0, direction.timestampDen ?? 1, command.timestampNum, command.timestampDen)
+            ));
+          }
           measure.directions.push({
             id: `${measure.id}:dynamic:${command.dynamic}:${command.timestampNum}`,
             kind: 'dynamics',
