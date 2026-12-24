@@ -13,10 +13,10 @@ export const wordsOf = (text: string) => fold(text).split(/[^\p{L}\p{N}]+/u).fil
 
 /** Words that tell the languages of short requests apart. */
 const LANGUAGE_WORDS: Record<Exclude<RequestLanguage, 'zh'>, readonly string[]> = {
-  de: ['zweite', 'stimme', 'stimm', 'terz', 'terzen', 'drunter', 'druber', 'dur', 'moll', 'alles', 'ganze', 'takt', 'takte', 'takten', 'auf', 'das', 'der', 'die', 'den', 'dem', 'ein', 'eine', 'und', 'bitte', 'setz', 'setze', 'mach', 'mache', 'ab', 'bis', 'titel', 'komponist', 'komponistin', 'fur', 'nenn', 'am', 'ende', 'letzte', 'hoher', 'tiefer', 'oktave', 'studierzeichen', 'wiederholen', 'losche', 'losch', 'fermate', 'akzente', 'zum'],
-  en: ['second', 'voice', 'below', 'above', 'major', 'minor', 'whole', 'up', 'down', 'this', 'bar', 'bars', 'measure', 'measures', 'the', 'to', 'set', 'please', 'title', 'composer', 'change', 'from', 'on', 'last', 'note', 'end', 'add', 'insert', 'delete', 'repeat', 'for', 'octave', 'higher', 'lower', 'call', 'accents'],
-  fr: ['une', 'haut', 'octave', 'majeur', 'mineur', 'voix', 'deuxieme', 'stp', 'mesure', 'mesures', 'le', 'la', 'les', 'mets', 'met', 'titre', 'compositeur', 'compositrice', 'a', 'au', 'dans', 'derniere', 'plait', 'pour', 'ajoute', 'supprime'],
-  es: ['la', 'una', 'octava', 'arriba', 'abajo', 'sube', 'baja', 'flauta', 'violonchelo', 'compas', 'compases', 'el', 'los', 'pon', 'titulo', 'compositor', 'compositora', 'por', 'favor', 'ultima', 'en', 'anade', 'borra', 'para'],
+  de: ['gibt', 'gibts', 'ist', 'steht', 'wo', 'irgendwo', 'welche', 'spielt', 'zweite', 'stimme', 'stimm', 'terz', 'terzen', 'drunter', 'druber', 'dur', 'moll', 'alles', 'ganze', 'takt', 'takte', 'takten', 'auf', 'das', 'der', 'die', 'den', 'dem', 'ein', 'eine', 'und', 'bitte', 'setz', 'setze', 'mach', 'mache', 'ab', 'bis', 'titel', 'komponist', 'komponistin', 'fur', 'nenn', 'am', 'ende', 'letzte', 'hoher', 'tiefer', 'oktave', 'studierzeichen', 'wiederholen', 'losche', 'losch', 'fermate', 'akzente', 'zum'],
+  en: ['is', 'there', 'are', 'any', 'anywhere', 'what', 'where', 'which', 'second', 'voice', 'below', 'above', 'major', 'minor', 'whole', 'up', 'down', 'this', 'bar', 'bars', 'measure', 'measures', 'the', 'to', 'set', 'please', 'title', 'composer', 'change', 'from', 'on', 'last', 'note', 'end', 'add', 'insert', 'delete', 'repeat', 'for', 'octave', 'higher', 'lower', 'call', 'accents'],
+  fr: ['il', 'est', 'quelles', 'une', 'haut', 'octave', 'majeur', 'mineur', 'voix', 'deuxieme', 'stp', 'mesure', 'mesures', 'le', 'la', 'les', 'mets', 'met', 'titre', 'compositeur', 'compositrice', 'a', 'au', 'dans', 'derniere', 'plait', 'pour', 'ajoute', 'supprime'],
+  es: ['hay', 'que', 'toca', 'la', 'una', 'octava', 'arriba', 'abajo', 'sube', 'baja', 'flauta', 'violonchelo', 'compas', 'compases', 'el', 'los', 'pon', 'titulo', 'compositor', 'compositora', 'por', 'favor', 'ultima', 'en', 'anade', 'borra', 'para'],
 };
 export function languageOf(message: string, appLocale?: SupportedAppLocale): RequestLanguage {
   if (/\p{Script=Han}/u.test(message)) return 'zh';
@@ -35,6 +35,17 @@ const KEY_NAMES: Record<RequestLanguage, [names: string[], major: string, minor:
   es: [['do bemol', 'sol bemol', 're bemol', 'la bemol', 'mi bemol', 'si bemol', 'fa', 'do', 'sol', 're', 'la', 'mi', 'si', 'fa sostenido', 'do sostenido', 'sol sostenido', 're sostenido', 'la sostenido'], ' mayor', ' menor'],
   zh: [['降C', '降G', '降D', '降A', '降E', '降B', 'F', 'C', 'G', 'D', 'A', 'E', 'B', '升F', '升C', '升G', '升D', '升A'], ' 大调', ' 小调'],
 };
+const SYLLABLES: Record<string, string> = { C: 'do', D: 're', E: 'mi', F: 'fa', G: 'sol', A: 'la', B: 'si' };
+/** A pitch as players of a language call it: B natural is "H" in German, "si" in French and Spanish. */
+export function pitchNameIn(language: RequestLanguage, pitch: { step: string; alter: number; octave: number }) {
+  const sign = pitch.alter > 0 ? '♯'.repeat(pitch.alter) : '♭'.repeat(-pitch.alter);
+  if (language === 'fr' || language === 'es') return `${language === 'fr' && pitch.step === 'D' ? 'ré' : SYLLABLES[pitch.step] ?? pitch.step}${sign}${pitch.octave}`;
+  if (language !== 'de') return `${pitch.step}${sign}${pitch.octave}`;
+  if (pitch.step === 'B') return `${pitch.alter === -1 ? 'B' : pitch.alter === 0 ? 'H' : pitch.alter > 0 ? `H${'is'.repeat(pitch.alter)}` : 'Heses'}${pitch.octave}`;
+  const flat = pitch.step === 'E' || pitch.step === 'A' ? 's' : 'es';
+  return `${pitch.step}${pitch.alter > 0 ? 'is'.repeat(pitch.alter) : pitch.alter < 0 ? `${flat}${'es'.repeat(-pitch.alter - 1)}` : ''}${pitch.octave}`;
+}
+
 /** The key of a signature as players of a language call it: "fa majeur", "f-Moll". */
 export function keyNameIn(language: RequestLanguage, fifths: number, minor = false) {
   const [names, dur, moll] = KEY_NAMES[language];

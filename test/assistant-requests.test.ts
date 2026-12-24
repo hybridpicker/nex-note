@@ -9,6 +9,7 @@ import { readLocalScoreQuestion } from '../src/nex-note/intent/local-score-quest
 import { readLocalSelectionOrder } from '../src/nex-note/intent/local-selection-orders.ts';
 import { readLocalTransposeIntent } from '../src/nex-note/intent/local-transpose-intent.ts';
 import { runAiCommandPipeline } from '../src/nex-note/pipeline/run-ai-command-pipeline.ts';
+import { pitchNameIn } from '../src/nex-note/intent/request-words.ts';
 import { repairCommandBatch } from '../src/nex-note/repair/repair-command-batch.ts';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { summarizeScore } from './support/score-summary.ts';
@@ -227,6 +228,12 @@ test('broken chords stay inside the bar and leave the bass alone', async () => {
 
 test('questions about notes, length and marks are answered from the score', async () => {
   const rows: Array<[string, Piece, string]> = [
+    ['was spielt die Violine in Takt 1, welche Noten?', 'trio', 'Takt 1 – Violin: A4 (Halbe), C5 (Halbe).'],
+    ['what does the left hand play in bar 1?', 'piano', 'Bar 1 – left hand: G2 (quarter), B3+D4 (quarter), B3+D4 (quarter).'],
+    ['tiefster Ton in der linken Hand?', 'piano', 'Der tiefste Ton ist G2, zuerst in Takt 1.'],
+    ['welche Akkorde kommen in Takt 3 und 4 vor?', 'lead', 'In Takt 3 steht F; in Takt 4 steht Dm, G7.'],
+    ['is there a tempo marking anywhere', 'trio', 'Tempo: 80 beats a minute.'],
+    ['wo steht die erste Dynamik?', 'lead', 'Die erste Dynamik ist p in Takt 1.'],
     ['Höchster Ton in der Melodie?', 'lead', 'Der höchste Ton ist A5, zuerst in Takt 2.'],
     ['wie tief geht das Cello?', 'trio', 'Der tiefste Ton (Cello) ist F2, zuerst in Takt 4.'],
     ['Steht in Takt 5 schon eine Dynamik?', 'lead', 'In Takt 5 steht f.'],
@@ -243,9 +250,26 @@ test('questions about notes, length and marks are answered from the score', asyn
 test('complaints, doubts and conditions change nothing and get no ready-made analysis', async () => {
   for (const [message, piece] of [
     ['du hast schon wieder den falschen Takt gelöscht!!', 'lead'], ['my singers keep running out of breath', 'lead'], ['das ist viel zu schwer für meine Schüler', 'piano'],
-    ['Druck das für die Probe morgen', 'trio'], ['wenn ich Takt 5 lösche, stimmt dann der Text noch?', 'lead'], ['transponier nach D... ah nein, vergiss es', 'lead'],
+    ['Druck das für die Probe morgen', 'trio'], ['how do I play bar 3?', 'piano'], ['wie spielt man Takt 3 am besten?', 'piano'], ['what does the left hand do wrong in bar 1?', 'piano'], ['wenn ich Takt 5 lösche, stimmt dann der Text noch?', 'lead'], ['transponier nach D... ah nein, vergiss es', 'lead'],
     ['die Noten sollen NICHT gebunden werden', 'trio'], ['ohne crescendo wäre das besser gewesen', 'trio'], ['pon forte en el 5... digo, en el 6', 'lead'], ['mach alles forte außer den letzten zwei Takten', 'lead'],
     ['ich überleg grad, ob ich die Akkorde rausnehm', 'lead'], ['wie mach ich selber eine Fermate?', 'piano'], ['if there’s no tempo yet, make it 100', 'trio'], ['add a p at bar 3, sorry, pp', 'trio'],
     ['nur die Geige, nicht die Flöte: piano ab Takt 3', 'trio'], ['如果删掉最后两小节，结尾还完整吗', 'piano'], ['I’m not sure repeating bars 1-4 is a good idea', 'lead'],
   ] as Array<[string, Piece]>) assert.equal((await send(message, piece)).asked, true, message);
+});
+
+test('a pitch is called as players of the language call it: B natural is H in German', () => {
+  const names = (language: 'de' | 'en' | 'fr' | 'es') => ([['B', 0], ['B', -1], ['E', -1], ['A', -1], ['D', -1], ['F', 1], ['D', 0]] as const).map(([step, alter]) => pitchNameIn(language, { step, alter, octave: 4 })).join(' ');
+  assert.equal(names('de'), 'H4 B4 Es4 As4 Des4 Fis4 D4');
+  assert.equal(names('en'), 'B4 B♭4 E♭4 A♭4 D♭4 F♯4 D4');
+  assert.equal(names('fr'), 'si4 si♭4 mi♭4 la♭4 ré♭4 fa♯4 ré4');
+  assert.equal(names('es'), 'si4 si♭4 mi♭4 la♭4 re♭4 fa♯4 re4');
+});
+
+test('the notes of a bar are named with triplets and grace notes, and not at all where the words would be wrong', () => {
+  const note = (step: string, duration: number, type: string, more = '', grace = false) => `<note>${grace ? '<grace/>' : ''}<pitch><step>${step}</step><octave>5</octave></pitch>${grace ? '' : `<duration>${duration}</duration>`}<voice>1</voice><type>${type}</type>${more}</note>`;
+  const group = (actual: number, normal: number, steps: string[]) => steps.map((step, index) => note(step, (30 * normal) / actual, 'eighth',
+    `<time-modification><actual-notes>${actual}</actual-notes><normal-notes>${normal}</normal-notes></time-modification>${index === 0 ? '<notations><tuplet type="start" number="1"/></notations>' : index === steps.length - 1 ? '<notations><tuplet type="stop" number="1"/></notations>' : ''}`)).join('');
+  const { coreDocument } = buildDocumentState(`<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Invented</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>60</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${group(3, 2, ['C', 'D', 'E'])}${note('G', 0, 'eighth', '', true)}${note('F', 180, 'half', '<dot/>')}</measure><measure number="2">${group(5, 4, ['C', 'D', 'E', 'F', 'G'])}${note('F', 120, 'half')}</measure></part></score-partwise>`);
+  assert.equal(readLocalScoreQuestion('what notes are in bar 1?', coreDocument!)?.explanation, 'Bar 1 – C5 (eighth, triplet), D5 (eighth, triplet), E5 (eighth, triplet), G5 (grace note), F5 (dotted half).');
+  assert.equal(readLocalScoreQuestion('what notes are in bar 2?', coreDocument!), null);
 });

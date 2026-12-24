@@ -1779,12 +1779,25 @@ test('play control restarts running playback from the active selected note', asy
   )), { timeout: 8_000 }).toBeGreaterThanOrEqual(3);
 
   await resetPlaybackStarts(page);
+  // The page itself watches for bar 2: asked from outside, a slow machine answers when bar 4 plays.
+  await page.evaluate(() => {
+    const view = window as typeof window & {
+      __NEX_NOTE_E2E_STATE__?: { currentMeasure?: number };
+      __NEX_NOTE_E2E_PLAYBACK_SOUNDED__?: Array<{ note: string | number }>;
+      __BACK_IN_BAR_2__?: Array<string | number>;
+    };
+    const watch = window.setInterval(() => {
+      if (view.__NEX_NOTE_E2E_STATE__?.currentMeasure !== 2) return;
+      window.clearInterval(watch);
+      window.setTimeout(() => { view.__BACK_IN_BAR_2__ = (view.__NEX_NOTE_E2E_PLAYBACK_SOUNDED__ ?? []).map((entry) => entry.note); }, 450);
+    }, 20);
+  });
   await clickPlay(page);
 
   await expect.poll(async () => (await playbackStarts(page)).some((entry) => entry.note === 69)).toBe(true);
-  await expect.poll(async () => (await readE2EState(page))?.currentMeasure).toBe(2);
-  await page.waitForTimeout(450);
-  expect((await playbackSounded(page)).map((entry) => entry.note)).not.toEqual(expect.arrayContaining([74, 76, 77, 79, 81, 83, 84, 86]));
+  const sounded = () => page.evaluate(() => (window as typeof window & { __BACK_IN_BAR_2__?: Array<string | number> }).__BACK_IN_BAR_2__ ?? null);
+  await expect.poll(sounded).not.toBeNull();
+  expect(await sounded()).not.toEqual(expect.arrayContaining([74, 76, 77, 79, 81, 83, 84, 86]));
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('playing');
 });
 

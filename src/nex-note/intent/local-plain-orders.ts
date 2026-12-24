@@ -38,7 +38,7 @@ export function plainText(message: string): string[] | null {
 }
 const rest = (text: string) => wordsOf(text).filter((word) => !SMALL.has(word));
 
-const inHands = (text: string) => {
+export const inHands = (text: string) => {
   const hand = text.match(/(?<![\p{L}])(?:(?:in|mit|bei|für|for|with|à|de|en|con)\s+)?(?:(?:der|die|the|la)\s+)?(?:(linken?|left)|(rechten?|right))\s+hand(?![\p{L}])|(?<![\p{L}])(?:à\s+la\s+)?main\s+(?:(gauche)|(droite))|(?<![\p{L}])(?:con\s+la\s+|en\s+la\s+)?mano\s+(?:(izquierda)|(derecha))/iu);
   return hand ? { hand: hand[1] || hand[3] || hand[5] ? 2 : 1, text: text.replace(hand[0], ' ') } : { hand: null, text };
 };
