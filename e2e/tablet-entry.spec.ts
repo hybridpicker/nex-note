@@ -465,6 +465,42 @@ for (const pointerType of ['pen', 'touch'] as const) {
 
 test.describe('Pencil focus layout', () => {
   test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } });
+  for (const native of [true, false]) test(`the bar and both side columns ${native ? 'start below the status bar of the iPad app' : 'stay at the top in a browser'}`, async ({ page }) => {
+    // The clock of iPadOS covers the top of the page; Chromium has no such inset unless it is set.
+    await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: 32 } } as never);
+    await page.addInitScript(({ xml, native }) => {
+      localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'pencil-status-bar.musicxml' }));
+      if (native) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('nex-note-native', 'nex-note-ios'));
+    }, { xml: fixtureXml, native });
+    await page.goto('/nex-note-app/');
+    await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible();
+    if (!native) {
+      // Only an input device brings the bar up in a browser.
+      const probe = await page.evaluate(() => getComputedStyle(document.querySelector('.nex-app-shell')!).paddingTop);
+      expect(probe).toBe('0px');
+      await page.evaluate(() => document.querySelector('.nex-app-shell')!.setAttribute('data-pencil-focus', 'true'));
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.nex-app-shell')!).paddingTop)).toBe('0px');
+      return;
+    }
+    const top = (selector: string) => page.locator(selector).first().evaluate((element) => element.getBoundingClientRect().top);
+    const headerHeight = await page.getByTestId('app-header').evaluate((element) => element.getBoundingClientRect().height);
+    expect(headerHeight).toBe(56 + 32);
+    const barBelowHeader = await top('.nex-pencil-focus-bar');
+    expect(barBelowHeader).toBe(headerHeight);
+    await page.getByTestId('pencil-focus-toggle').click();
+    await expect(page.getByTestId('app-header')).toBeHidden();
+    for (const size of [{ width: 1366, height: 1024 }, { width: 1024, height: 1366 }]) {
+      await page.setViewportSize(size);
+      for (const selector of ['.nex-pencil-focus-bar', '[data-testid="pencil-tools"]', '[data-testid="workspace-collapsed-rail"]']) {
+        expect(await top(selector), `${selector} at ${size.width}`).toBeGreaterThanOrEqual(32);
+      }
+      expect(await top('.nex-pencil-focus-bar')).toBe(32);
+      expect(await page.locator('.nex-app-shell > :last-child').evaluate((element) => element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(size.height);
+    }
+    await page.getByTestId('finger-mode-toggle').click();
+    await expect(page.getByTestId('app-header')).toBeVisible();
+    expect(await top('.nex-pencil-focus-bar')).toBe(barBelowHeader);
+  });
   test('keeps panels closed, enlarges entry targets and reserves writing for Pencil', async ({ page }) => {
     await page.addInitScript(xml => {
       localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'pencil-layout.musicxml' }));

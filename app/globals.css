@@ -68,6 +68,11 @@ html.nex-note-native {
   padding-left: max(1.25rem, env(safe-area-inset-left));
 }
 
+/* While notes are written with the Pencil the header, which keeps clear of the iPad's clock, is hidden. */
+.nex-note-native .nex-app-shell[data-pencil-focus="true"] {
+  padding-top: env(safe-area-inset-top);
+}
+
 .nex-note-native .nex-brand-toolbar [role="menubar"],
 .nex-note-native .nex-brand-toolbar #nex-note-language + a,
 .nex-note-native .nex-brand-toolbar [data-testid="provider-selector"] span {
