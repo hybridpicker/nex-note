@@ -4,7 +4,7 @@ import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { AI_PROVIDER_ORDER, normalizeAiModelSettings, type AiModelSettings } from '@/lib/ai-model-settings';
 import type { ProviderName } from '@/lib/ai-provider-config';
 
-export type AiConnectionState = 'checking' | 'connected' | 'offline';
+export type AiConnectionState = 'checking' | 'connected' | 'offline' | 'rejected';
 
 export interface AiStatusProps {
   aiModelSettings: AiModelSettings;
@@ -27,6 +27,7 @@ function providerReadyLabel(provider: ProviderName, settings: AiModelSettings, o
   const config = settings.providers[provider];
   if (!config.enabled) return 'start.off';
   if (provider === 'ollama') {
+    if (ollamaConnectionState === 'rejected') return 'start.keyRejected';
     if (config.apiKey.trim()) return 'start.cloud';
     if (ollamaConnectionState === 'connected') return 'start.local';
     if (ollamaConnectionState === 'checking') return 'start.checking';
@@ -50,9 +51,12 @@ export default function AiStatus({ aiModelSettings, aiSettingsHydrated, aiProvid
 
   if (aiSettingsHydrated) {
     if (activeProvider === 'ollama') {
-      aiReady = Boolean(providerConfig.apiKey.trim()) || ollamaConnectionState === 'connected';
+      const rejected = ollamaConnectionState === 'rejected';
+      aiReady = !rejected && (Boolean(providerConfig.apiKey.trim()) || ollamaConnectionState === 'connected');
       aiStatusTitle = aiReady ? t('welcome.aiReadyTitle') : t('welcome.aiSetupTitle');
-      aiStatusDescription = providerConfig.apiKey.trim()
+      aiStatusDescription = rejected
+        ? t(providerConfig.apiKey.trim() ? 'chat.errorOllamaKey' : 'chat.errorOllamaEnvKey')
+        : providerConfig.apiKey.trim()
         ? t('welcome.aiOllamaCloudDescription', { model: providerConfig.selectedModel || ollamaModel })
         : aiReady
           ? t('welcome.aiOllamaLocalDescription', { model: providerConfig.selectedModel || ollamaModel })

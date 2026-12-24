@@ -43,6 +43,9 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'chat.errorOllamaKey': 'ollama.com rejects the stored key. Enter a valid key under Settings › AI assistant, or remove it: Nex Note then uses Ollama on this computer. Transposing the whole score works without AI.',
+  'chat.errorOllamaEnvKey': 'ollama.com rejects the key in the environment variable OLLAMA_API_KEY. Enter a valid key under Settings › AI assistant, or start Nex Note without the variable: it then uses Ollama on this computer. Transposing the whole score works without AI.',
+  'start.keyRejected': 'Key rejected',
   'start.opening': 'Opening {name}…',
   'import.unreadable': '{name} could not be read. Check that the file is still there and that Nex Note may open its folder.',
   'import.converterStopped': 'MuseScore stopped while it converted {name}. Open the file again. If this repeats, open it in MuseScore and export it as MusicXML.',
@@ -1206,6 +1209,9 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'chat.errorOllamaKey': 'ollama.com lehnt den hinterlegten Schlüssel ab. Trage unter Einstellungen › KI-Assistent einen gültigen ein oder entferne ihn: Dann nutzt Nex Note das Ollama auf diesem Computer. Die ganze Partitur transponieren geht auch ohne KI.',
+  'chat.errorOllamaEnvKey': 'ollama.com lehnt den Schlüssel aus der Umgebungsvariable OLLAMA_API_KEY ab. Trage unter Einstellungen › KI-Assistent einen gültigen ein oder starte Nex Note ohne die Variable: Dann nutzt es das Ollama auf diesem Computer. Die ganze Partitur transponieren geht auch ohne KI.',
+  'start.keyRejected': 'Schlüssel abgelehnt',
   'start.opening': '{name} wird geöffnet …',
   'import.unreadable': '{name} konnte nicht gelesen werden. Prüfe, ob die Datei noch da ist und ob Nex Note den Ordner öffnen darf.',
   'import.converterStopped': 'MuseScore wurde beim Konvertieren von {name} beendet. Öffne die Datei noch einmal. Passiert es wieder, öffne sie in MuseScore und exportiere sie als MusicXML.',
@@ -2353,6 +2359,9 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'chat.errorOllamaKey': 'ollama.com refuse la clé enregistrée. Saisissez une clé valide dans Réglages › Assistant IA ou supprimez-la : Nex Note utilise alors Ollama sur cet ordinateur. Transposer toute la partition fonctionne sans IA.',
+  'chat.errorOllamaEnvKey': 'ollama.com refuse la clé de la variable d\'environnement OLLAMA_API_KEY. Saisissez une clé valide dans Réglages › Assistant IA ou lancez Nex Note sans la variable : il utilise alors Ollama sur cet ordinateur. Transposer toute la partition fonctionne sans IA.',
+  'start.keyRejected': 'Clé refusée',
   'start.opening': 'Ouverture de {name}…',
   'import.unreadable': '{name} n\'a pas pu être lu. Vérifiez que le fichier existe toujours et que Nex Note peut ouvrir son dossier.',
   'import.converterStopped': 'MuseScore s\'est arrêté pendant la conversion de {name}. Ouvrez à nouveau le fichier. Si cela se reproduit, ouvrez-le dans MuseScore et exportez-le en MusicXML.',
@@ -3500,6 +3509,9 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'chat.errorOllamaKey': 'ollama.com rechaza la clave guardada. Introduce una válida en Ajustes › Asistente de IA o quítala: Nex Note usará entonces Ollama en este ordenador. Transponer toda la partitura funciona sin IA.',
+  'chat.errorOllamaEnvKey': 'ollama.com rechaza la clave de la variable de entorno OLLAMA_API_KEY. Introduce una válida en Ajustes › Asistente de IA o inicia Nex Note sin la variable: usará entonces Ollama en este ordenador. Transponer toda la partitura funciona sin IA.',
+  'start.keyRejected': 'Clave rechazada',
   'start.opening': 'Abriendo {name}…',
   'import.unreadable': 'No se pudo leer {name}. Comprueba que el archivo sigue ahí y que Nex Note puede abrir su carpeta.',
   'import.converterStopped': 'MuseScore se cerró al convertir {name}. Abre el archivo de nuevo. Si se repite, ábrelo en MuseScore y expórtalo como MusicXML.',
@@ -4647,6 +4659,9 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'chat.errorOllamaKey': 'ollama.com 拒绝了已保存的密钥。请在“设置 › AI 助手”中输入有效密钥，或将其删除：Nex Note 随后会使用本机的 Ollama。移调整份乐谱无需 AI。',
+  'chat.errorOllamaEnvKey': 'ollama.com 拒绝了环境变量 OLLAMA_API_KEY 中的密钥。请在“设置 › AI 助手”中输入有效密钥，或在不设置该变量的情况下启动 Nex Note：随后会使用本机的 Ollama。移调整份乐谱无需 AI。',
+  'start.keyRejected': '密钥被拒绝',
   'start.opening': '正在打开 {name}…',
   'import.unreadable': '无法读取 {name}。请检查文件是否仍然存在，以及 Nex Note 是否可以打开其文件夹。',
   'import.converterStopped': '转换 {name} 时 MuseScore 已停止。请再次打开该文件。如果再次发生，请在 MuseScore 中打开并导出为 MusicXML。',

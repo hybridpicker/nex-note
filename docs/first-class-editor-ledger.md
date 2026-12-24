@@ -18,6 +18,8 @@ Next, in this order: DS4 (two pages side by side, distance of the systems), WF21
 
 Not run in that night: anything on Linux (the machine was not reachable), the app on the iPad itself (synced only), latency at 4,096 notes, printing on paper. Known to fail at times: "dense score stays in sync while the main thread is busy" (WF12) and the drift per minute of the short structure score in `e2e/playback-sync.spec.ts`.
 
+Iteration 40 closed part A of the feedback of 2026-12-24 (FB1 to FB8). Open from it, for the owner to decide: the size of the staff against the page (FB3), and breaks from MIDI, Guitar Pro and PDF files.
+
 Not run for iteration 39: the app on the iPad itself (not reachable; synced only), latency above 32 bars, and the three stress suites that start from a score of the owner (`real-score`, `dunhill`, `transform`).
 
 ## Gates
@@ -221,6 +223,7 @@ MU, PG, WF, SW and SP rows. UI that those rows touch is built in the new look at
 | FB3 | A MuseScore file with guitar and TAB, piano and bass shows 13 bars in 13 lines | `test/musescore-breaks.test.ts`, `test/musescore-convert-route.test.ts` "FB3", `e2e/feedback-errors.spec.ts` "FB3" (route and browser test failed before); an invented 13-bar piece saved by MuseScore 4.7.3: 13 lines before, 2+3+3+3+2 bars now, the same as its MusicXML | fixed, two causes. After every import a layout cleanup removed the breaks of the file and wrote estimated ones and staff distances into the score: an import no longer changes the layout (`/layout-cleanup` stays a command). And MuseScore exports the automatic breaks of its own layout like breaks of the user: a `.mscz` or `.mscx` now keeps exactly the line, page and section breaks, frames and system locks that its file holds. Open: music in sixteenths takes one bar per line at 100 %, MuseScore two to three, because MuseScore draws the staff about 1.6 times smaller against the page; at 60 % the lines are the same. Breaks from MIDI, Guitar Pro and PDF still come from the converter |
 | FB4 | The blue bar of the playback covers the TAB | `e2e/concept-panels.spec.ts` "a selected fret number takes the colour" | fixed before as DS10 |
 | FB5 | Two fingers on the touchpad do not zoom in the Mac app | `test/zoom-anchor.test.ts`, `e2e/feedback-errors.spec.ts` "FB5" in the endless and the page view (failed before: a pinch to 150 % ended at 300 %) | fixed: the listener was missing (DS11), and every one of the many small events of a pinch counted as a whole step. A pinch now scales by what the fingers did, shows it at once and is drawn anew when they rest; a notch of a mouse wheel stays one step of 10 %. The bar under the pointer stays there. In the page view and the horizontal view that is exact as in MuseScore; the vertical endless view breaks its lines anew, so there the bar stays at the height of the pointer |
+| FB6 | "Transpose in Bb" gives only "Error: Error: Ollama HTTP 401" | `test/local-transpose-intent.test.ts`, `e2e/feedback-errors.spec.ts` "FB6", `test/command-preview.test.ts`, `test/user-visible-chat-panel.test.ts` "FB6", `test/user-visible-components.test.ts` "FB6"; reproduced through the running app with an invented score (502, HTTP 401) | fixed. Cause: any Ollama key, stored or in `OLLAMA_API_KEY`, sends every request to ollama.com, even when the Ollama on this computer runs; a rejected key gave the bare status code, and the status line said "ready" without having asked. The message now says which key is rejected and what to do, and the status follows. An order that says nothing but "transpose the score to a key or by an interval" is worked out without a provider; anything more goes to the assistant. Found on the way: transposing the whole score left the fret numbers of a tablature as they were (F3 on the open G string); they now follow, and an order that leads off the neck is refused as a whole |
 | FB7 | Staff lines run beyond the white sheet on the right | `test/zoom-anchor.test.ts`, `e2e/feedback-errors.spec.ts` "FB7" (failed before at 300 %) | fixed, two causes: with the listeners missing (DS11) the drawing kept its width when the navigator took a part of the window; and the endless view kept the sheet as narrow as the window at a large zoom, so that the notes were crushed and ran past the barline. The sheet now grows with the zoom |
 
 ### Taken over from other ledgers
@@ -365,6 +368,9 @@ One line per change the owner may want to revert.
 - The title of the first page starts at the top margin; it stood lower before (DS4).
 - A distance between the staves that every bar shares is drawn, 72 to 124 tenths; files that carry such a value in every bar look different (DS4).
 - On a Mac, menus write `⌘S` instead of `Cmd S`; tooltips keep the words.
+- A rejected Ollama key shows as "Key rejected" instead of "ready", and a plain order to transpose the whole score is worked out by Nex Note without a provider and applied at once (FB6).
+- Transposing a score with tablature moves the frets, and is refused as a whole when a note would leave the neck (FB6).
+- An import no longer runs the layout cleanup; the breaks and distances of the file stay (FB3).
 
 ## Assertion changes
 
@@ -397,6 +403,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/app.spec.ts` "start file menu…" became "the start screen offers the file actions that need no score…": same actions, same absence of Save, reached with Tab instead of arrow keys (DS9).
 - `e2e/app.spec.ts`, `e2e/notation-tools.spec.ts`, `e2e/note-entry-quality.spec.ts`, `e2e/score-view-chrome.spec.ts`, `e2e/page-setup.spec.ts`, `e2e/entry-popover.spec.ts`, `e2e/chat-arrangement.spec.ts`, `e2e/guitar-tab-sync.spec.ts`, `e2e/start-screen.spec.ts`: new names and places of the same controls (export entries, orientation buttons, settings, sections, TAB group). The start screen draws two previews at once on a desktop, not three.
 - `e2e/mouse-precision-stress.spec.ts`: the search for a pitch leaves a row whose ghost has another pitch; it asked 25 places per row before and ran out of time. The assertions are the same.
+- `test/ai-pipeline.test.ts` "…does not duplicate an explicit document transpose…": asks for "the melody" instead of nothing but the key, because the bare order no longer reaches the provider (FB6). The assertions are the same.
 
 ## Iteration log
 
@@ -441,3 +448,4 @@ Test, old assertion, new assertion, reason.
 | 37 | 2026-12-24 | part of WF21, DS2 compared | Note toolbar and edit palette in five languages, labels that overlapped | `test/user-visible-components.test.ts`, `test/i18n.test.ts`; the palette looked at in German; all browser suites on the Mac | this commit |
 | 38 | 2026-12-24 | DS2, part of DS3 | Header, toolbar row, palette and modes after the concept, panels on the right | all browser suites on Linux with the later fixes of iteration 39 | `76c81cd`, `2864ade` |
 | 39 | 2026-12-24 | DS5 to DS12, part of DS4 | Inspector, assistant, navigator, page setup, mixer with loop and meters, export, search, settings, start screen | 2,464 unit tests; the browser suites split between Linux (230 pass) and the Mac (122 pass); playback timing and the four desktop tests on the Mac; the nine pictures compared at 1586 × 992 in German | this commit |
+| 40 | 2026-12-24 | FB1 to FB8 | What the owner found in the Mac app, part A | 2,476 unit tests; `e2e/feedback-errors.spec.ts`, `e2e/feedback-errors-electron.spec.ts`; the rows above name each check | `8292315`, `216c284`, `e0a8b8d`, `4f54802`, `31da427`, this commit |

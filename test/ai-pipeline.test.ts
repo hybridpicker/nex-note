@@ -576,7 +576,7 @@ test('runAiCommandPipeline auto-applies transpose-to-key requests when staff det
 
 test('runAiCommandPipeline does not duplicate an explicit document transpose for transpose-to-key requests', async () => {
   const result = await runAiCommandPipeline({
-    message: 'Transponiere nach Ab-Dur',
+    message: 'Transponiere die Melodie nach Ab-Dur',
     xml: SAMPLE_XML,
     provider: 'ollama',
     ask: async (): Promise<AIResponse> => ({

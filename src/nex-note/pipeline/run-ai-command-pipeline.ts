@@ -1,4 +1,5 @@
 import { documentConcertKey } from '@/src/score-core/part-key';
+import { readLocalTransposeIntent } from '@/src/nex-note/intent/local-transpose-intent';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { askProvider, type AIResponse } from '@/lib/ai-providers';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
@@ -676,6 +677,38 @@ export async function runAiCommandPipeline(params: RunAiCommandPipelineParams): 
 
     const arrangementFallback = buildLocalArrangementFallback();
     if (arrangementFallback) return respondWithLocalMusicianIntent(arrangementFallback);
+  }
+
+  // One selected note is where the caret stands; more of them are a part of the score to work on.
+  const transposeIntent = workflow.kind === 'general' && (selection?.selectionCount ?? 0) <= 1
+    ? readLocalTransposeIntent(workflow.cleanedMessage, documentState.coreDocument, sessionContext?.appLocale)
+    : null;
+  if (transposeIntent) {
+    const execution = applyDocumentCommands(documentState, repairCommandBatch(transposeIntent.commands ?? []).validCommands);
+    const rejected = execution.diagnostics.find((diagnostic) => diagnostic.code === 'transpose_command_rejected');
+    const applied = rejected ? [] : execution.appliedCommands;
+    return {
+      xml: rejected ? xml : execution.xml,
+      coreDocument: rejected ? documentState.coreDocument : execution.coreDocument,
+      diagnostics: execution.diagnostics,
+      explanation: rejected?.message ?? transposeIntent.explanation,
+      context,
+      commands: applied,
+      operations: applied,
+      provider: 'local-layout',
+      model: 'transpose-engine',
+      latencyMs: 0,
+      confidence: 'high',
+      ambiguities: [],
+      affectedMeasures: collectAffectedMeasures(applied),
+      plan: [],
+      riskReasons: [],
+      validatorFindings: [],
+      requiresConfirmation: false,
+      rawIntent: transposeIntent,
+      workflow: workflow.kind,
+      workflowLabel: workflow.label,
+    };
   }
 
   // For arrangement requests, only the precise materialized local path may

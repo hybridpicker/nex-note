@@ -29,6 +29,8 @@ test('a preview without a score has no value before', () => {
 
 test('assistant errors name what to do and lose the repeated prefix', () => {
   assert.deepEqual(explainChatError('Error: Error: Ollama HTTP 401'), { key: 'chat.errorKey', detail: 'Ollama HTTP 401' });
+  assert.equal(explainChatError('Error: Ollama HTTP 401 from ollama.com with the stored key').key, 'chat.errorOllamaKey');
+  assert.equal(explainChatError('Error: Ollama HTTP 401 from ollama.com with the key in OLLAMA_API_KEY').key, 'chat.errorOllamaEnvKey');
   assert.equal(explainChatError(new TypeError('Failed to fetch')).key, 'chat.errorOffline');
   assert.equal(explainChatError('OpenAI HTTP 429').key, 'chat.errorLimit');
   assert.deepEqual(explainChatError('TypeError: odd'), { key: 'chat.error', detail: 'odd' });

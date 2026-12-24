@@ -81,6 +81,8 @@ interface Props {
   isBenchmark: boolean;
   onOperationsApplied?: (ops: unknown[]) => void;
   onTranscriptChange?: (messages: Message[]) => void;
+  /** ollama.com turned the key down: the status must not go on saying that the assistant is ready. */
+  onOllamaKeyRejected?: () => void;
 }
 
 const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
@@ -248,7 +250,7 @@ function isSafeWholeScoreTransposePreview(
   return hasTranspose && hasSetKey;
 }
 
-export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scoreKey, scoreRevision, scoreSessionReady = false, selection, onXmlUpdate, onApplyCommands, onUndo, onRedo, onBenchmark, isBenchmark, onOperationsApplied, onTranscriptChange }: Props) {
+export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scoreKey, scoreRevision, scoreSessionReady = false, selection, onXmlUpdate, onApplyCommands, onUndo, onRedo, onBenchmark, isBenchmark, onOperationsApplied, onTranscriptChange, onOllamaKeyRejected }: Props) {
   const { locale, t } = useI18n();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -435,6 +437,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       writeChatTaskState(scoreKey ?? nextTaskState.scoreKey, nextTaskState);
       if (!res.ok) {
         const problem = explainChatError(data.error);
+        if (problem.key === 'chat.errorOllamaKey' || problem.key === 'chat.errorOllamaEnvKey') onOllamaKeyRejected?.();
         setMessages((m) => [...m, { role: 'assistant', text: t(problem.key, { error: problem.detail }), detail: problem.key === 'chat.error' ? undefined : problem.detail }]);
         dbg.warn('chat', 'assistant error', data.error);
         return;

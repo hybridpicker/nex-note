@@ -374,6 +374,9 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       });
     }
     case 'transposeDocumentChromatic':
+      // Frets are looked up anew, and the way back can end on another string.
+      if (document.score.parts.some((part) => part.tabTunings?.length || part.staves.some((staff) => staff.measures.some((measure) => (
+        measure.voices.some((voice) => voice.events.some((event) => event.kind === 'note' && event.guitar))))))) return null;
       return stripEnvelopeMeta({ type: 'transposeDocumentChromatic', semitones: -command.semitones });
     case 'transposeChromatic':
       return stripEnvelopeMeta({

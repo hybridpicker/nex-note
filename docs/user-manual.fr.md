@@ -156,6 +156,8 @@ Les arrangements, changements de mise en page et autres lots a risque restent so
 
 La configuration des fournisseurs se trouve dans **Reglages → Assistant IA**. Claude et Gemini demandent leurs cles API; Ollama utilise votre serveur Ollama local et peut employer les modeles detectes ou un `model:tag` personnalise. Le fournisseur et le modele choisis sont visibles dans l'en-tete et dans les reponses de l'assistant.
 
+Avec une cle Ollama, les demandes vont a ollama.com ; sans cle, a Ollama sur cet ordinateur. Si ollama.com refuse la cle, l'assistant le dit. Un ordre simple pour toute la partition, comme « Transposer en si bémol majeur », ne demande aucun fournisseur : notes, accords, armures et cases suivent, et une seule annulation retablit tout.
+
 Si aucun fournisseur n'est configure, si l'appel echoue ou si la demande correspond a un workflow local deterministe, nex-note utilise des aides locales. Elles peuvent analyser la partition, proposer des versions de pratique, preparer des apercus d'accords ou d'expression, traiter des arrangements simples et lancer un nettoyage de mise en page sans envoyer la partition a un fournisseur cloud. Les fallbacks locaux qui modifient la partition utilisent le meme modele preview/apply/cancel.
 
 ## Fournisseurs AI et benchmarks

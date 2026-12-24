@@ -165,6 +165,29 @@ for (const view of ['continuous-vertical', 'page'] as const) {
   });
 }
 
+test('FB6: "Transpose in Bb" works without an AI provider, and Undo takes it back', async ({ page }, testInfo) => {
+  // An address where nothing answers: a request that needs the provider fails, whatever this computer has.
+  await page.route('**/api/chat', async (route) => {
+    const body = route.request().postDataJSON();
+    await route.continue({ postData: JSON.stringify({ ...body, provider: 'ollama', aiSettings: { ollamaBaseUrl: 'http://127.0.0.1:9' } }) });
+  });
+  const session = await EntrySession.boot(page, testInfo, { xml: EMPTY_EIGHT_BARS });
+  await session.keys('N 5 c d Escape');
+  const before = await notes(session);
+  expect(before).toHaveLength(2);
+  const showPanel = page.getByTitle('Show panel');
+  if (await showPanel.isVisible()) await showPanel.click();
+  await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
+  const input = page.locator('[data-chat-panel="true"] textarea');
+  await input.fill('Transpose in Bb');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('[data-chat-panel="true"]')).toContainText('from C major to Bb major: 2 semitones down');
+  await expect.poll(async () => (await notes(session)).map((line) => line.split(' ')[1][0])).toEqual(['B', 'C']);
+  await page.locator('[data-testid="score-viewport"]').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => notes(session)).toEqual(before);
+});
+
 test('FB7: staff lines and notes stay on the sheet at every zoom and beside the navigator', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await EntrySession.boot(page, testInfo, { xml: DENSE });

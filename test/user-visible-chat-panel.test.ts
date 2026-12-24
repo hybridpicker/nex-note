@@ -492,6 +492,19 @@ test('ChatPanel explains a rejected key once, without a doubled "Error:"', async
   await act(async () => renderer?.unmount());
 });
 
+test('FB6: ChatPanel says which key ollama.com turned down and reports it', async () => {
+  Object.assign(globalThis, { fetch: async () => createFetchResponse({ error: 'Error: Ollama HTTP 401 from ollama.com with the stored key' }, false) });
+  let reported = 0;
+  let renderer: Renderer | null = null;
+  await act(async () => { renderer = create(React.createElement(ChatPanel, buildChatPanelProps({ onOllamaKeyRejected: () => { reported += 1; } } as never))); });
+  await sendMessage(renderer!.root, 'write a bass line');
+  const text = collectText(renderer!.root);
+  assert.match(text, /ollama\.com rejects the stored key/);
+  assert.match(text, /uses Ollama on this computer/);
+  assert.equal(reported, 1);
+  await act(async () => renderer?.unmount());
+});
+
 test('ChatPanel sends the selection only while the scope is the selection', async () => {
   const bodies: Array<{ selection?: unknown }> = [];
   Object.assign(globalThis, { fetch: async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return createFetchResponse({ xml: SAMPLE_XML, explanation: 'ok' }); } });

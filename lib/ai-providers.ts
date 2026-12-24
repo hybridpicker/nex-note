@@ -77,6 +77,7 @@ function resolveOllamaConnection(settings?: AiProviderRequestSettings) {
   return {
     baseUrl: baseUrl.replace(/\/+$/, ''),
     apiKey,
+    keySource: settings?.apiKeys?.ollama?.trim() ? 'the stored key' : 'the key in OLLAMA_API_KEY',
     isCloud: Boolean(apiKey) && !settings?.ollamaBaseUrl,
     headers,
   };
@@ -104,6 +105,8 @@ export async function askOllama(
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
+      // Names where the key comes from, never the key: a key outranks the Ollama on this computer (FB6).
+      if (res.status === 401 || res.status === 403) throw new Error(`Ollama HTTP ${res.status} from ollama.com with ${connection.keySource}`);
       if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
       const data = await res.json();
       const text = data.message?.content ?? data.choices?.[0]?.message?.content ?? '';

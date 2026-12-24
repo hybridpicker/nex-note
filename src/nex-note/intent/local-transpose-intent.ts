@@ -1,0 +1,136 @@
+import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
+import type { SupportedAppLocale } from '@/src/nex-note/language/local-response-language';
+import { concertKey } from '@/src/score-core/part-key';
+import type { ScoreDocumentModel } from '@/src/score-core/model/types';
+import type { ScoreCommand } from '@/src/shared/schemas/score-command';
+
+/*
+ * "Transpose to B flat" is arithmetic: it needs no AI provider, no key and no network (FB6). Only an
+ * order that is understood word for word is answered here; everything else goes to the assistant.
+ */
+
+const VERBS = /\b(?:transpose|transposer|transposez|transponiere?|transponieren|transpone|transponer|transpón)(?![\p{L}])/iu;
+const POLITE = /\b(?:please|bitte|can you|could you|kannst du|por favor)(?![\p{L}])|s'il (?:vous|te) pla[iî]t/giu;
+const WHOLE_SCORE = /\b(?:(?:the|this|das|die|den|dieses|diese|le|la|el|toda|todo|tout|toute)\s+)?(?:(?:whole|entire|complete|ganze[ns]?|gesamte[ns]?)\s+)?(?:score|piece|song|music|everything|it|stück|partitur|lied|musik|alles|es(?=\s+(?:um|in|nach|eine[n]?|\d))|morceau|partition|pieza|partitura)(?![\p{L}])/giu;
+const UP = /\b(?:up(?:wards)?|higher|hoch|höher|hinauf|rauf|nach oben|aufwärts)(?![\p{L}])/iu;
+const DOWN = /\b(?:down(?:wards)?|lower|tiefer|hinunter|runter|nach unten|abwärts)(?![\p{L}])/iu;
+
+const NATURALS: Record<string, number> = { f: -1, c: 0, g: 1, d: 2, a: 3, e: 4, b: 5 };
+const SOLFEGE: Record<string, string> = { do: 'c', ré: 'd', re: 'd', mi: 'e', fa: 'f', sol: 'g', la: 'a', si: 'b' };
+const NUMBERS: Record<string, number> = {
+  a: 1, an: 1, one: 1, ein: 1, eine: 1, einen: 1, two: 2, zwei: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, six: 6, sechs: 6, seven: 7, sieben: 7,
+};
+const INTERVALS: Array<[RegExp, number]> = [
+  [/^(?:minor second|kleine sekunde)$/, 1], [/^(?:major second|große sekunde)$/, 2],
+  [/^(?:minor third|kleine terz)$/, 3], [/^(?:major third|große terz)$/, 4],
+  [/^(?:perfect )?fourth$|^(?:reine )?quarte$/, 5], [/^(?:perfect )?fifth$|^(?:reine )?quinte$/, 7],
+  [/^(?:minor sixth|kleine sexte)$/, 8], [/^(?:major sixth|große sexte)$/, 9],
+  [/^(?:minor seventh|kleine septime)$/, 10], [/^(?:major seventh|große septime)$/, 11],
+];
+
+const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
+const GERMAN_MAJOR_KEYS = ['Ces', 'Ges', 'Des', 'As', 'Es', 'B', 'F', 'C', 'G', 'D', 'A', 'E', 'H', 'Fis', 'Cis'];
+
+const wrapKey = (fifths: number) => {
+  let key = fifths;
+  while (key > 6) key -= 12;
+  while (key < -6) key += 12;
+  return key;
+};
+
+/** The key signature a key asks for, or null when the text names no key. */
+function readKey(text: string, german: boolean): number | null {
+  const match = text.match(/^(do|ré|re|mi|fa|sol|la|si|[a-h])\s*-?\s*(?:(♭|flat|bémol|bemol|es|s|b)|(♯|#|sharp|dièse|diese|sostenido|is))?\s*-?\s*(major|maj|dur|majeur|mayor|minor|min|moll|mineur|menor)?$/iu);
+  if (!match) return null;
+  const [, name, flat, sharp, mode] = match;
+  let letter = SOLFEGE[name.toLowerCase()] ?? name.toLowerCase();
+  let accidental = flat ? -1 : sharp ? 1 : 0;
+  if (flat?.toLowerCase() === 's' && letter !== 'a' && letter !== 'e') return null;
+  if (letter === 'h') letter = 'b';
+  else if (letter === 'b' && german && !flat && !sharp) accidental = -1;
+  const fifths = NATURALS[letter]! + accidental * 7 - (/^(?:min|moll|men)/i.test(mode ?? '') ? 3 : 0);
+  return wrapKey(fifths);
+}
+
+function readSemitones(text: string): number | null {
+  const amount = text.replace(/^(?:by|um)\s+/, '').trim();
+  const [, first, rest] = amount.match(/^(\d{1,2}|\p{L}+)\s+(.+)$/u) ?? [];
+  const count = first ? (/^\d+$/.test(first) ? Number(first) : NUMBERS[first]) : undefined;
+  const unit = count === undefined ? amount : rest!;
+  const times = count ?? 1;
+  if (/^(?:semitones?|half[ -]?(?:steps?|tones?)|halbt(?:on|öne|önen))$/.test(unit)) return times;
+  if (/^(?:whole[ -]?(?:steps?|tones?)|steps?|tones?|ganzt(?:on|öne|önen)|t(?:on|öne|önen))$/.test(unit)) return times * 2;
+  if (/^(?:octaves?|oktaven?)$/.test(unit)) return times * 12;
+  const interval = times === 1 ? INTERVALS.find(([pattern]) => pattern.test(unit)) : undefined;
+  return interval ? interval[1] : null;
+}
+
+/** Every bar with a key signature, as it sounds. */
+function keysOf(document: ScoreDocumentModel) {
+  const keys = new Map<number, number>();
+  for (const part of document.score.parts) {
+    for (const measure of part.staves[0]?.measures ?? []) {
+      const written = measure.attributes.find((attribute) => typeof attribute.keyFifths === 'number')?.keyFifths;
+      if (typeof written === 'number' && !keys.has(measure.measureNumber)) keys.set(measure.measureNumber, concertKey(written, part));
+    }
+  }
+  if (!keys.has(1)) keys.set(1, 0);
+  return [...keys].sort(([left], [right]) => left - right);
+}
+
+export function readLocalTransposeIntent(
+  message: string,
+  document: ScoreDocumentModel | null,
+  appLocale?: SupportedAppLocale,
+): ParsedIntentJson | null {
+  const verb = message.match(VERBS)?.[0];
+  if (!verb || !document || message.length > 120) return null;
+  const germanOrder = /^transponier/i.test(verb);
+  const german = germanOrder || (appLocale === 'de' && !/^transpose/i.test(verb));
+  let text = message.replace(VERBS, ' ').replace(POLITE, ' ').replace(/[.!?,]/g, ' ');
+  const direction = UP.test(text) ? 1 : DOWN.test(text) ? -1 : 0;
+  text = text.replace(UP, ' ').replace(DOWN, ' ').replace(WHOLE_SCORE, ' ').replace(/\s+/g, ' ').trim();
+
+  const keys = keysOf(document);
+  const home = keys[0]![1];
+  const target = text.match(/^(?:(?:in|to|into|nach|auf|en|vers|a|à)\s+)(?:the key of\s+|die tonart\s+)?(.+)$/iu)?.[1];
+  const targetKey = target ? readKey(target, germanOrder) : null;
+  let semitones: number;
+  if (targetKey !== null) {
+    const up = (((targetKey - home) * 7) % 12 + 12) % 12;
+    semitones = direction > 0 ? up || 12 : direction < 0 ? up - 12 : up > 6 ? up - 12 : up;
+  } else {
+    const steps = direction ? readSemitones(text.toLowerCase()) : null;
+    if (!steps || steps > 24) return null;
+    semitones = steps * direction;
+  }
+
+  const newHome = targetKey ?? wrapKey(home + semitones * 7);
+  const names = german ? GERMAN_MAJOR_KEYS : MAJOR_KEYS;
+  const keyName = (fifths: number) => `${names[fifths + 7]}${german ? '-Dur' : ' major'}`;
+  if (semitones === 0) {
+    return {
+      commands: [],
+      explanation: german ? `Die Partitur steht schon in ${keyName(home)}.` : `The score is in ${keyName(home)} already.`,
+      confidence: 'high', ambiguities: [], plan: [],
+    };
+  }
+  const shift = newHome - home;
+  const newKeys = keys.map(([measureNumber, fifths]) => [measureNumber, fifths === home ? newHome : wrapKey(fifths + shift)] as const);
+  // One batch spells its notes for one side of the circle of fifths.
+  if (new Set(newKeys.map(([, fifths]) => fifths < 0)).size > 1) return null;
+  const commands: ScoreCommand[] = [
+    ...newKeys.map(([measureNumber, fifths]): ScoreCommand => (measureNumber === 1 ? { type: 'setKey', fifths } : { type: 'setKey', fifths, measureNumber })).reverse(),
+    { type: 'transposeDocumentChromatic', semitones },
+  ];
+  const size = Math.abs(semitones);
+  return {
+    commands,
+    explanation: german
+      ? `Ganze Partitur von ${keyName(home)} nach ${keyName(newHome)} transponiert: ${size} ${size === 1 ? 'Halbton' : 'Halbtöne'} ${semitones > 0 ? 'nach oben' : 'nach unten'}.`
+      : `Transposed the whole score from ${keyName(home)} to ${keyName(newHome)}: ${size} ${size === 1 ? 'semitone' : 'semitones'} ${semitones > 0 ? 'up' : 'down'}.`,
+    confidence: 'high',
+    ambiguities: [],
+    plan: [],
+  };
+}

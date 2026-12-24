@@ -1116,6 +1116,41 @@ function fillMeasureWithSlashes(
   });
 }
 
+/**
+ * Strings and frets for the tablature after its tuning or its pitches change. Every note keeps its
+ * string where the pitch is on it; else the chord is fingered anew. `semitones` moves the notes that
+ * are looked up, not the notes themselves.
+ */
+function refingerTab(
+  tabStaves: PartNode['staves'],
+  tuning: Parameters<typeof chooseDistinctGuitarFingeringsForPitches>[1],
+  semitones = 0,
+): { unplayableBar: number } | { apply: () => void } {
+  const chords = tabStaves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => {
+    const byOnset = new Map<string, Array<Extract<TimedEvent, { kind: 'note' }>>>();
+    voice.events.forEach((event, index) => {
+      if (event.kind !== 'note' || !event.guitar) return;
+      const key = event.durationDivisions === 0 ? `grace ${index}` : String(event.timestampNum);
+      byOnset.set(key, [...(byOnset.get(key) ?? []), event]);
+    });
+    return [...byOnset.values()].map((notes) => ({ notes, measureNumber: measure.measureNumber }));
+  })));
+  const fingerings = chords.map(({ notes }) => {
+    const pitches = notes.map(({ pitch }) => (semitones ? transposePitch(pitch.step, pitch.alter, pitch.octave, semitones) : pitch));
+    const kept = notes.map((note, index) => ({ string: note.guitar!.string, fret: fretForMidiOnString(pitchMidiNumber(pitches[index]!), note.guitar!.string, tuning) }));
+    if (kept.every((entry) => entry.fret != null)) return kept as Array<{ string: CoreGuitarMetadata['string']; fret: number }>;
+    return chooseDistinctGuitarFingeringsForPitches(pitches, tuning, notes.map((note) => note.guitar!.string));
+  });
+  const unplayable = fingerings.findIndex((entry) => !entry);
+  if (unplayable >= 0) return { unplayableBar: chords[unplayable]!.measureNumber };
+  return {
+    apply: () => chords.forEach(({ notes }, index) => notes.forEach((note, member) => {
+      note.guitar = { ...note.guitar!, ...fingerings[index]![member]! };
+      delete note.guitar.tuning;
+    })),
+  };
+}
+
 function transposePitch(step: string, alter: number, octave: number, semitones: number, preferFlats = false) {
   const STEP_TO_SEMITONE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const SEMITONE_TO_STEP_ALTER_SHARPS: Array<{ step: string; alter: number }> = [
@@ -4335,6 +4370,17 @@ export function executeCoreCommands(
         });
         break;
       case 'transposeDocumentChromatic': {
+        // The frets move with the notes. Looked up first, so that nothing changes when one is off the neck.
+        const refingered = nextDocument.score.parts.flatMap((part) => {
+          const tabStaves = part.staves.filter((staff) => isTabStaff(part, staff.staffIndex));
+          return tabStaves.length > 0 ? [refingerTab(tabStaves, tuningForPart(part), command.semitones)] : [];
+        });
+        const offTheNeck = refingered.find((entry) => 'unplayableBar' in entry);
+        if (offTheNeck && 'unplayableBar' in offTheNeck) {
+          diagnostics.push({ level: 'warning', code: 'transpose_command_rejected', message: `Bar ${offTheNeck.unplayableBar} would hold a note the tablature cannot play. Nothing was changed. Transpose the other way, or change the tuning first.` });
+          break;
+        }
+        refingered.forEach((entry) => { if ('apply' in entry) entry.apply(); });
         nextDocument.score.parts.forEach((part) => {
           part.staves.forEach((staff) => {
             staff.measures.forEach((measure) => {
@@ -4531,31 +4577,13 @@ export function executeCoreCommands(
         }
         const tabTunings = tabStaves.map((staff) => ({ staffIndex: staff.staffIndex, strings: [...command.strings] }));
         const tuning = tuningOfPart({ tabTunings })!;
-        // Every note keeps its pitch and, where the pitch is on it, its string.
-        const chords = tabStaves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => {
-          const byOnset = new Map<string, Array<Extract<TimedEvent, { kind: 'note' }>>>();
-          voice.events.forEach((event, index) => {
-            if (event.kind !== 'note' || !event.guitar) return;
-            const key = event.durationDivisions === 0 ? `grace ${index}` : String(event.timestampNum);
-            byOnset.set(key, [...(byOnset.get(key) ?? []), event]);
-          });
-          return [...byOnset.values()].map((notes) => ({ notes, measureNumber: measure.measureNumber }));
-        })));
-        const fingerings = chords.map(({ notes }) => {
-          const kept = notes.map((note) => ({ string: note.guitar!.string, fret: fretForMidiOnString(pitchMidiNumber(note.pitch), note.guitar!.string, tuning) }));
-          if (kept.every((entry) => entry.fret != null)) return kept as Array<{ string: CoreGuitarMetadata['string']; fret: number }>;
-          return chooseDistinctGuitarFingeringsForPitches(notes.map((note) => note.pitch), tuning, notes.map((note) => note.guitar!.string));
-        });
-        const unplayable = fingerings.findIndex((entry) => !entry);
-        if (unplayable >= 0) {
-          diagnostics.push({ level: 'warning', code: 'tuning_command_rejected', message: `Bar ${chords[unplayable]!.measureNumber} holds a note this tuning cannot play. Nothing was changed.` });
+        const refingered = refingerTab(tabStaves, tuning);
+        if ('unplayableBar' in refingered) {
+          diagnostics.push({ level: 'warning', code: 'tuning_command_rejected', message: `Bar ${refingered.unplayableBar} holds a note this tuning cannot play. Nothing was changed.` });
           break;
         }
         part.tabTunings = tabTunings;
-        chords.forEach(({ notes }, index) => notes.forEach((note, member) => {
-          note.guitar = { ...note.guitar!, ...fingerings[index]![member]! };
-          delete note.guitar.tuning;
-        }));
+        refingered.apply();
         break;
       }
       case 'fitRangeOctaves': {

@@ -520,6 +520,18 @@ test('UploadZone advertises MIDI import support', () => {
   assert.ok(root.findAll((node) => node.children?.includes?.('NXN · PDF · image · MXL · XML · MSCZ · MIDI · GP · click to select')).length > 0);
 });
 
+test('FB6: after ollama.com turned the key down the status no longer says ready', () => {
+  let renderer: ReturnType<typeof create> | null = null;
+  const settings = structuredClone(DEFAULT_AI_MODEL_SETTINGS);
+  settings.providers.ollama.apiKey = 'synthetic';
+  act(() => {
+    renderer = create(React.createElement(AiStatus, { aiModelSettings: settings, aiSettingsHydrated: true, aiProvider: 'ollama', ollamaModel: 'invented', ollamaConnectionState: 'rejected' }));
+  });
+  assert.match(nodeText(renderer!.root), /AI setup needed/);
+  assert.match(nodeText(renderer!.root), /Key rejected/);
+  assert.match(nodeText(renderer!.root), /uses Ollama on this computer/);
+});
+
 test('the assistant settings say what is ready and list the models', () => {
   let renderer: ReturnType<typeof create> | null = null;
 

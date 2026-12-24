@@ -6299,6 +6299,7 @@ export default function Home({ searchParams }: HomeProps) {
                       isBenchmark={provider === 'benchmark'}
                       onOperationsApplied={setLastOperations}
                       onTranscriptChange={setChatTranscript}
+                      onOllamaKeyRejected={() => setOllamaConnectionState('rejected')}
                     />
                     <EditLibrary
                       xml={xml}
