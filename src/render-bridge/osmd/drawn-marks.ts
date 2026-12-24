@@ -6,13 +6,15 @@ import type {
 import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/types';
 
 /*
- * What a click on a mark of the page means (FB11, FB14 of
+ * What a click on a mark or a text of the page means (FB11, FB14, FB17 of
  * docs/first-class-editor-ledger.md). The engraver keeps the SVG node of every mark beside the bar,
  * staff and beat it was read from, so a drawn mark leads to its direction in the document without
  * comparing what is written there: the page shows `B♭7` where the document holds `Bb7`.
  */
 
 export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony';
+/** The lines of the heading that the document holds and the page draws. */
+export type HeadingField = 'title' | 'subtitle' | 'composer';
 
 /** One direction of the document, as the selection and the commands name it. */
 export interface ScoreMark {
@@ -161,4 +163,16 @@ export function scoreMarkOf(document: ScoreDocumentModel | null, drawn: DrawnMar
     }
   }
   return best?.mark ?? null;
+}
+
+const HEADINGS: Record<string, HeadingField> = { 'osmd-title': 'title', 'osmd-subtitle': 'subtitle', 'osmd-composer': 'composer' };
+
+/** The line of the heading a click landed on. */
+export function headingAt(path: Node[]): { field: HeadingField; element: SVGElement } | null {
+  for (const node of path) {
+    if (!(node instanceof SVGElement)) continue;
+    const field = Object.keys(HEADINGS).find((name) => node.classList.contains(name));
+    if (field) return { field: HEADINGS[field]!, element: node };
+  }
+  return null;
 }

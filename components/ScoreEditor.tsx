@@ -23,6 +23,7 @@ import { clearPendingEntries, getPendingEntries, getServerPendingEntries, pendin
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { VOICE_COLOURS } from '@/components/QuickNoteTools';
+import HeadingEditor from '@/components/HeadingEditor';
 import InlineEntryHost, { type InlineEntryFlowKind, type InlineEntryRequest } from '@/components/InlineEntryHost';
 import type { EntryPosition } from '@/src/score-input/inline-entry-navigation';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -45,7 +46,7 @@ import {
   resolveSemanticMeasureClickTarget as bridgeResolveSemanticMeasureClickTarget,
   selectedNoteEquals as bridgeSelectedNoteEquals,
 } from '@/src/render-bridge/osmd/note-selection';
-import { drawnMarkAt, drawnMarks, scoreMarkOf, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { drawnMarkAt, drawnMarks, headingAt, scoreMarkOf, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import {
   buildOsmdLayoutBridge,
   buildRenderedMeasureLayoutOverlays,
@@ -11986,6 +11987,9 @@ export default function ScoreEditor({
   const [findStatus, setFindStatus] = useState<string | null>(null);
   const [inlineEntryRequest, setInlineEntryRequest] = useState<InlineEntryRequest | null>(null);
   const inlineEntrySerialRef = useRef(0);
+  const [headingEditor, setHeadingEditor] = useState<{
+    field: HeadingField; align: 'center' | 'right'; left: number; top: number; width: number; height: number; value: string;
+  } | null>(null);
   const [inlineGuitarFretEditor, setInlineGuitarFretEditor] = useState<{
     left: number;
     top: number;
@@ -13209,6 +13213,23 @@ export default function ScoreEditor({
       at: { note, left: left + overlayLayerOffset.x, top: Math.max(4, rect.y - 6) + overlayLayerOffset.y, value: mark.text },
     }));
   }, [coreDocument, onSetChordSymbol, overlayLayerOffset]);
+
+  /** Opens the field over a line of the heading (FB17). */
+  const openHeadingEditor = useCallback((field: HeadingField, element: SVGElement) => {
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = clientRectToContainer(container, element.getBoundingClientRect());
+    const width = Math.max(rect.width + 80, 260);
+    const align = field === 'composer' ? 'right' as const : 'center' as const;
+    const wanted = align === 'right' ? rect.x + rect.width - width : rect.x + rect.width / 2 - width / 2;
+    const height = Math.max(28, rect.height + 10);
+    flushSync(() => setHeadingEditor({
+      field, align, width, height,
+      left: clamp(wanted, 4, Math.max(4, container.getBoundingClientRect().width - width - 4)) + overlayLayerOffset.x,
+      top: Math.max(4, rect.y + rect.height / 2 - height / 2) + overlayLayerOffset.y,
+      value: coreDocument?.metadata[field] ?? element.textContent?.trim() ?? '',
+    }));
+  }, [coreDocument, overlayLayerOffset]);
 
   const handlePointerDown = useCallback((e: PointerEvent) => {
     if (pencilOnlyInput && e.pointerType === 'touch') return;
@@ -14437,6 +14458,12 @@ export default function ScoreEditor({
     const container = containerRef.current;
     if (!container || !container.contains(event.target as Node)) return;
     const nodes = event.composedPath().filter((entry): entry is Node => entry instanceof Node);
+    const heading = onApplyInlineEntry && !noteInputMode ? headingAt(nodes) : null;
+    if (heading) {
+      event.preventDefault();
+      openHeadingEditor(heading.field, heading.element);
+      return;
+    }
     const markHit = noteInputMode ? null : drawnMarkAt(drawnMarks(osmdRef.current), nodes, event, 4);
     const mark = markHit?.mark.kind === 'harmony' ? scoreMarkOf(coreDocument, markHit.mark) : null;
     if (markHit && mark) {
@@ -14486,7 +14513,7 @@ export default function ScoreEditor({
       targetKey: selectedNoteKeyFor(guitarFretTextHit) ?? 'guitar-fret',
       targetNote: guitarFretTextHit,
     });
-  }, [applyMeasureSelection, coreDocument, noteInputMode, onNoteClick, onSetGuitarFret, openHarmonyEntry]);
+  }, [applyMeasureSelection, coreDocument, noteInputMode, onApplyInlineEntry, onNoteClick, onSetGuitarFret, openHarmonyEntry, openHeadingEditor]);
   handlePointerDownRef.current = handlePointerDown;
   handleDoubleClickRef.current = handleDoubleClick;
 
@@ -15063,6 +15090,10 @@ export default function ScoreEditor({
   const closeInlineEntry = useCallback((reason: 'key' | 'outside' = 'key') => {
     setInlineEntryRequest(null);
     // The next key is a note or a shortcut again, unless the press that closed the field went elsewhere.
+    if (reason === 'key') viewportRef.current?.focus();
+  }, []);
+  const closeHeadingEditor = useCallback((reason: 'key' | 'outside') => {
+    setHeadingEditor(null);
     if (reason === 'key') viewportRef.current?.focus();
   }, []);
 
@@ -17936,6 +17967,19 @@ export default function ScoreEditor({
                   onApplyInlineEntry={onApplyInlineEntry}
                   onClose={closeInlineEntry}
                 />
+                {headingEditor && (
+                  <HeadingEditor
+                    key={headingEditor.field}
+                    {...headingEditor}
+                    label={text(`insp.${headingEditor.field}`)}
+                    onCommit={(value) => onApplyInlineEntry?.([{
+                      title: { type: 'setTitle' as const, title: value },
+                      subtitle: { type: 'setSubtitle' as const, subtitle: value },
+                      composer: { type: 'setComposer' as const, composer: value },
+                    }[headingEditor.field]])}
+                    onClose={closeHeadingEditor}
+                  />
+                )}
                 {inlineGuitarFretEditor && (
                   <form
                     className="pointer-events-auto absolute z-30"

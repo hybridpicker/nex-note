@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { EntrySession } from './support/entry-session';
 
-/* FB11, FB14 and FB15 of docs/first-class-editor-ledger.md: marks and texts on the page, by mouse. */
+/* FB11, FB14, FB15 and FB17 of docs/first-class-editor-ledger.md: marks and texts on the page, by mouse. */
 
 const note = (step: string, octave: number, duration: number, type: string, options: { alter?: number; voice?: number; staff?: number } = {}) => (
   `<note><pitch><step>${step}</step>${options.alter ? `<alter>${options.alter}</alter>` : ''}<octave>${octave}</octave></pitch><duration>${duration}</duration>`
@@ -42,6 +42,11 @@ const CHORDS = score([[
   // The second symbol stands on beat 3, where no note begins.
   `${harmony('G', 'minor-seventh')}<harmony><root><root-step>C</root-step></root><kind>dominant</kind><offset>4</offset></harmony>${note('G', 4, 8, 'whole')}`,
 ]]);
+
+const TITLED = score(
+  [[`<attributes>${ATTRIBUTES}${TREBLE}</attributes>${quarters('EFGA')}`]],
+  '<work><work-title>Invented Tune</work-title></work><identification><creator type="composer">Nobody Atall</creator></identification>',
+);
 
 /** The marks of one kind in reading order, as `bar: values`. */
 async function marks(session: EntrySession, kind: string, partIndex = 0) {
@@ -205,3 +210,36 @@ test('FB15: a click elsewhere closes the field of a dynamic; a text that is none
   await expect(page.getByTestId('inline-entry-popover')).toHaveCount(0);
   expect(await marks(session, 'dynamics')).toEqual([]);
 });
+
+for (const view of ['continuous-vertical', 'page']) {
+  test(`FB17: a double click on the title and the composer changes them (${view})`, async ({ page }, testInfo) => {
+    const session = await EntrySession.boot(page, testInfo, { xml: TITLED });
+    await page.getByLabel('Score view mode').selectOption(view);
+    await session.settle();
+    const field = page.getByTestId('heading-editor');
+    let at = await center(page, '.osmd-title');
+    await page.mouse.dblclick(at.x, at.y);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Invented Tune');
+    await field.fill('Another Tune');
+    await page.keyboard.press('Escape');
+    await expect(field).toHaveCount(0);
+    expect(await session.xml()).toContain('Invented Tune');
+    await page.mouse.dblclick(at.x, at.y);
+    await field.fill('Another Tune');
+    await page.keyboard.press('Enter');
+    await session.settle();
+    expect((await session.core()).metadata.title).toBe('Another Tune');
+    await expect(page.locator('.osmd-title')).toContainText('Another Tune');
+    expect((await session.state()).historyDepth).toBe(1);
+    at = await center(page, '.osmd-composer');
+    await page.mouse.dblclick(at.x, at.y);
+    await expect(field).toHaveValue('Nobody Atall');
+    await field.fill('Somebody Else');
+    // A click elsewhere takes it over, as in the chord field.
+    const head = await session.noteheadCenter(0);
+    await session.click(head.x, head.y);
+    await expect(field).toHaveCount(0);
+    expect((await session.core()).metadata.composer).toBe('Somebody Else');
+  });
+}
