@@ -960,6 +960,8 @@ export default function Home({ searchParams }: HomeProps) {
 
   const [lastOperations, setLastOperations] = useState<unknown[]>([]);
   const [selectedMeasureNumbers, setSelectedMeasureNumbers] = useState<number[]>([]);
+  /** The bars a range of notes reaches over: what playback repeats when no bars are selected. */
+  const [rangeMeasureNumbers, setRangeMeasureNumbers] = useState<number[]>([]);
   // What the page shows as selected right now. The state follows a moment later, and a Backspace in
   // between cleared the bars of the selection before.
   const shownMeasureNumbersRef = useRef<number[]>([]);
@@ -1202,7 +1204,7 @@ export default function Home({ searchParams }: HomeProps) {
     playbackState, currentMeasure, currentBeat, totalBeats, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
     metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, transport: playbackTransport,
-  } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers, sampleBank: playbackSampleBank });
+  } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers, sampleBank: playbackSampleBank });
 
   const markMidiReady = useCallback((loadedXml: string) => {
     setImportLifecycle((current) => current.xml === loadedXml
@@ -1423,6 +1425,15 @@ export default function Home({ searchParams }: HomeProps) {
       return;
     }
   }, [selectedMeasureNumbers.length, xml]);
+
+  useEffect(() => {
+    const first = selectedNotes[0];
+    const isRange = selectedNotes.some((note) => (
+      note.measureNumber !== first?.measureNumber || !timestampsEqual(note.timestampNum, note.timestampDen, first.timestampNum, first.timestampDen)
+    ));
+    const bars = isRange ? [...new Set(selectedNotes.map((note) => note.measureNumber))].sort((left, right) => left - right) : [];
+    setRangeMeasureNumbers((current) => (current.join() === bars.join() ? current : bars));
+  }, [selectedNotes]);
 
   const clearSelectedMeasures = useCallback(() => {
     if (!coreDocument || shownMeasureNumbersRef.current.length === 0) return false;

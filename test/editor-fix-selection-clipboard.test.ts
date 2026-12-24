@@ -121,7 +121,7 @@ test('one note in each staff selected: ArrowUp moves exactly those two', () => {
   const upper = notes.filter((note) => note.staffIndex === 1);
   const lower = notes.filter((note) => note.staffIndex === 2);
   act(() => h.current.handleNoteClick(upper[0]!)); h.rerender();
-  act(() => h.current.handleNoteClick(lower[3]!, { range: true })); h.rerender();
+  act(() => h.current.handleNoteClick(lower[3]!, { additive: true })); h.rerender();
   h.press('ArrowUp');
   assert.deepEqual(pitchesOf(h.xml, 's1 '), ['C#5', 'D5', 'E5', 'F5']);
   assert.deepEqual(pitchesOf(h.xml, 's2 '), ['C3', 'D3', 'E3', 'F#3']);

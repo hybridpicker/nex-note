@@ -131,3 +131,48 @@ test('FB12: a drag moves only the tone that was grabbed', async ({ page }, testI
   for (const stays of ['A4', 'B4', 'C4', 'E4']) expect(moved).toContain(stays);
   expect(await count(session)).toBe(1);
 });
+
+for (const [from, to, size, left] of [
+  // The second voice of bar 2 takes no part: neither end stands in it.
+  ['B4', 'G5', 5, ['A4 C4 E4 G4', 'F4', 'A5 B5', 'C5']],
+  ['A5', 'F5', 3, ['A4 B4 C4 E4 G4', 'D5 E5 F4', 'B5', 'C5']],
+  ['E4', 'A4', 4, ['B4', 'D5 E5 F4', 'A5 B5 F5 G5', 'C5']],
+] as const) {
+  test(`FB13: Shift-click from ${from} to ${to} marks what lies between, not the bars`, async ({ page }, testInfo) => {
+    const session = await boot(page, testInfo);
+    await click(session, page, from);
+    await click(session, page, to, ['Shift']);
+    expect(await count(session)).toBe(size);
+    await expect(page.locator('[data-selected-measure="true"]')).toHaveCount(0);
+    await session.keys('Delete');
+    expect(await pitches(session)).toEqual(left);
+    await session.keys('Cmd+z');
+    expect(await pitches(session)).toEqual(ALL);
+  });
+}
+
+test('FB13: Shift beside a note goes on with the notes; Shift on empty bars still marks bars', async ({ page }, testInfo) => {
+  const session = await boot(page, testInfo);
+  await click(session, page, 'F5');
+  const bar = await session.measureBox(4);
+  await session.click(bar.x + bar.width * 0.85, bar.y + bar.height * 0.9, { modifiers: ['Shift'] });
+  expect(await count(session)).toBe(5);
+  await session.keys('Escape Escape');
+  const first = await session.measureBox(3);
+  await session.click(first.x + first.width - 4, first.y + first.height - 2);
+  await session.click(bar.x + bar.width * 0.85, bar.y + bar.height * 0.9, { modifiers: ['Shift'] });
+  await session.keys('Delete');
+  expect(await pitches(session)).toEqual(['A4 B4 C4 E4 G4', 'D5 E5 F4', '', '']);
+});
+
+/** The first bar as `value pitches`, a chord in one word. */
+async function firstBar(session: EntrySession) {
+  const events = (await session.core()).score.parts[0].staves[0].measures[0].voices[0].events;
+  const lines: string[] = [];
+  for (const event of events) {
+    const name = event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : 'rest';
+    if (event.kind === 'note' && event.isChord) lines[lines.length - 1] += `+${name}`;
+    else lines.push(`${event.durationType}${event.isDotted ? '.' : ''} ${name}`);
+  }
+  return lines;
+}

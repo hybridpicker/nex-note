@@ -2535,19 +2535,6 @@ export function getVisibleMeasureSelectionIds(
   return selectedMeasureIds;
 }
 
-function isSingleOnsetSelection(notes: SelectedNote[]) {
-  if (notes.length <= 1) return false;
-  const first = notes[0];
-  if (!first) return false;
-  return notes.every((note) => (
-    note.measureNumber === first.measureNumber
-    && note.staffIndex === first.staffIndex
-    && (!first.coreMeasureId || !note.coreMeasureId || note.coreMeasureId === first.coreMeasureId)
-    && (!first.corePartId || !note.corePartId || note.corePartId === first.corePartId)
-    && timestampsEqual(note.timestampNum, note.timestampDen, first.timestampNum, first.timestampDen)
-  ));
-}
-
 export function resolveGhostPreviewX(input: {
   snappedPointX?: number | null;
   intentAnchorX?: number | null;
@@ -14316,7 +14303,12 @@ export default function ScoreEditor({
             + `current=[${currentSelection.join(', ')}]`,
           );
 
-          if (rangeMeasureSelection && currentAnchor) {
+          // Shift goes on from the notes that are selected to the note next to the pointer (FB13); it
+          // marks bars only where bars are selected or nothing is.
+          const extendsNotes = rangeMeasureSelection && !additiveMeasureSelection && currentSelection.length === 0 && selectedNotes.length > 0;
+          if (extendsNotes) {
+            dbg.score('measure selection skipped → Shift extends the selected notes');
+          } else if (rangeMeasureSelection && currentAnchor) {
             const start = renderedMeasureIds.indexOf(currentAnchor);
             const end = renderedMeasureIds.indexOf(clickedMeasureId);
             dbg.score(`measure range indices → start=${start} end=${end}`);
@@ -14348,7 +14340,7 @@ export default function ScoreEditor({
             dbg.score(`measure single select → ${clickedMeasureId}`);
             applyMeasureSelection([clickedMeasureId], clickedMeasureId);
           }
-          measureSelectionApplied = true;
+          measureSelectionApplied = !extendsNotes;
 
           const noteheadRects = measureElement
             ? Array.from(measureElement.querySelectorAll<SVGGElement>('.vf-notehead')).map((notehead) => {
@@ -15831,33 +15823,12 @@ export default function ScoreEditor({
     return () => window.removeEventListener('nex-note:semantic-selection-navigation', clearVisualAndMeasureSelection);
   }, [applyMeasureSelection]);
 
-  // When multiple notes are selected (Shift+click range), derive the measure overlay
-  // from the coreMeasureIds of those notes. This is more reliable than computing
-  // the range by measureNumber in the pointer handler.
+  // Selected notes are marked themselves: the bars around them are not selected with them (FB13).
   useEffect(() => {
-    if (selectedNotes.length <= 1) return;
-    if (isSingleOnsetSelection(selectedNotes)) {
-      if (selectedMeasureIdsRef.current.length > 0) {
-        dbg.score('measure selection clear → simultaneous note selection suppresses measure overlay');
-        applyMeasureSelection([], null);
-      }
-      return;
-    }
-
-    const coreMeasureIds = new Set(
-      selectedNotes.map((n) => n.coreMeasureId).filter((id): id is string => id != null),
-    );
-    if (coreMeasureIds.size === 0) return;
-
-    const rangeIds = measureLayoutOverlays
-      .filter((o) => coreMeasureIds.has(o.measureId))
-      .map((o) => o.measureId);
-    if (rangeIds.length === 0) return;
-
-    const lastNote = selectedNotes[selectedNotes.length - 1];
-    const anchorId = lastNote.coreMeasureId ?? rangeIds[rangeIds.length - 1];
-    applyMeasureSelection(rangeIds, anchorId);
-  }, [applyMeasureSelection, measureLayoutOverlays, selectedNotes]);
+    if (selectedNotes.length <= 1 || selectedMeasureIdsRef.current.length === 0) return;
+    dbg.score('measure selection clear → a selection of notes suppresses the measure overlay');
+    applyMeasureSelection([], null);
+  }, [applyMeasureSelection, selectedNotes]);
 
   useEffect(() => {
     if (!selectedNote || selectedNotes.length > 1) return;

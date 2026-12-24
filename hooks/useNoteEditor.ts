@@ -483,6 +483,33 @@ function resolveRangeSelection(document: ScoreDocumentModel | null | undefined, 
 }
 
 /**
+ * What Shift-click marks (FB13 in docs/first-class-editor-ledger.md): everything that starts between
+ * the two notes, both included, in either direction. On one staff it stays in the voices that take
+ * part (those of the two notes and of `voices`); across staves it takes every staff between them.
+ */
+function resolveClickedRange(document: ScoreDocumentModel | null | undefined, anchor: SelectedNote, target: SelectedNote, voices: number[]): SelectedNote[] {
+  if (!document) return resolveRangeSelection(document, anchor, target);
+  const staves = document.score.parts.flatMap((part) => part.staves.map((staff) => `${part.id}/${staff.staffIndex}`));
+  const staffOf = (note: SelectedNote) => staves.findIndex((key) => (
+    note.corePartId ? key === `${note.corePartId}/${note.staffIndex}` : key.endsWith(`/${note.staffIndex}`)
+  ));
+  const before = (left: SelectedNote, right: SelectedNote) => (
+    left.measureNumber - right.measureNumber
+    || left.timestampNum * right.timestampDen - right.timestampNum * left.timestampDen
+  );
+  const [top, bottom] = [staffOf(anchor), staffOf(target)].sort((left, right) => left - right) as [number, number];
+  if (top < 0) return resolveRangeSelection(document, anchor, target);
+  const [from, to] = before(anchor, target) <= 0 ? [anchor, target] : [target, anchor];
+  const taken = new Set([anchor.voiceId, target.voiceId, ...voices]);
+  const range = getSemanticNoteOrder(document).filter((entry) => {
+    const staff = staffOf(entry);
+    return staff >= top && staff <= bottom && (top !== bottom || taken.has(entry.voiceId))
+      && before(entry, from) >= 0 && before(entry, to) <= 0;
+  });
+  return range.length > 0 ? range : [anchor, target].sort(compareSelectedNotes);
+}
+
+/**
  * Positional match that ignores entity ids. Generated events (e.g. padding
  * rests) get fresh timestamp-suffixed ids on every apply, so a selection can
  * legitimately carry a different id than the same logical event in the
@@ -1700,7 +1727,7 @@ export function useNoteEditor(
     }
     const current = selectedNotesRef.current;
     if (clickOptions?.range && lastSelectedRef.current) {
-      const rangeNotes = resolveRangeSelection(coreDocument, lastSelectedRef.current, note);
+      const rangeNotes = resolveClickedRange(coreDocument, lastSelectedRef.current, note, current.map((entry) => entry.voiceId));
       selectedNotesRef.current = rangeNotes;
       setSelectedNotes(rangeNotes);
       setSelectedNoteLive(note);
