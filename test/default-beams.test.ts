@@ -53,6 +53,30 @@ test('a file without beams gets the default groups, a file with beams keeps its 
   assert.deepEqual(sizes(score(bar(1, oneBeam, attributes))), [2]);
 });
 
+test('FB8: a beam over a rest comes only from the file, as in MuseScore', () => {
+  const rest = (beam = '') => `<note><rest/><duration>1</duration><voice>1</voice><type>eighth</type>${beam ? `<beam number="1">${beam}</beam>` : ''}</note>`;
+  /** The beamed notes of every group; `r` for a rest. */
+  const groups = (xml: string) => {
+    const { beams, score: { parts } } = importMusicXmlToCore(xml);
+    const events = parts[0]!.staves[0]!.measures[0]!.voices[0]!.events;
+    return beams.map((beam) => beam.eventIds.map((id) => events.find((event) => event.id === id)!).map((event) => (event.kind === 'note' ? event.pitch.step : 'r')).join(''));
+  };
+  const tail = [...'CDEF'].map((step) => note(step)).join('');
+  const plain = score(bar(1, note('C') + rest() + note('G') + note('A') + tail, attributes));
+  assert.deepEqual(groups(plain), ['GA', 'CDEF']);
+  // MuseScore writes the beam on the rest too; other programs leave it out.
+  for (const middle of ['', 'continue']) {
+    const beamed = score(bar(1, note('C', 'begin') + rest(middle) + note('G', 'end') + note('A') + tail, attributes));
+    const kept = applyDocumentCommands(buildDocumentState(beamed), [{ type: 'setTitle', title: 'Invented' }]).xml;
+    assert.deepEqual(groups(kept).map((group) => group.replace('r', '')), ['CG'], middle || 'rest without a beam');
+  }
+  // A beamed note that is deleted leaves a rest, and the beam ends there.
+  const deleted = applyDocumentCommands(buildDocumentState(score(bar(1, flags, attributes))), [
+    { type: 'deleteNote', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 1, timestampDen: 8 },
+  ]);
+  assert.deepEqual(groups(deleted.xml), ['EF', 'GABC']);
+});
+
 const barRest = (number: number, type = '') => bar(number, `<note><rest measure="yes"/><duration>8</duration><voice>1</voice>${type}</note>`);
 const restAt = (measureNumber: number, timestampNum: number) => ({
   type: 'insertRestAt', measureNumber, staffIndex: 1, voiceId: 1, timestampNum, timestampDen: 8, durationType: 'quarter', isDotted: false,
