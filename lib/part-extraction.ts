@@ -2,6 +2,8 @@ import { DOMParser, XMLSerializer, type Element as XmlElement } from '@xmldom/xm
 import { exportCoreToMusicXml } from '@/src/musicxml-adapter/export/export-core-to-musicxml';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { setConcertPitch } from '@/src/score-core/concert-pitch';
+import { isForTheSystem } from '@/src/score-core/part-arrangement';
+import { addSystemMarks } from '@/src/score-core/part-view';
 
 function directChildrenByTag(parent: XmlElement, tag: string) {
   const matches: XmlElement[] = [];
@@ -14,16 +16,20 @@ function directChildrenByTag(parent: XmlElement, tag: string) {
   return matches;
 }
 
-/** The score as the players read it; a file for one of them never is in concert pitch. */
-function transposedScore(xml: string) {
-  if (!/<concert-score[\s/>]/.test(xml)) return xml;
+/** The score as the player of one part reads it: never in concert pitch, with the tempo and the marks of the system. */
+function scoreForPlayer(xml: string, partId: string) {
   const document = importMusicXmlToCore(xml);
-  setConcertPitch(document, false);
+  const [top] = document.score.parts;
+  const part = document.score.parts.find((entry) => entry.sourcePartId === partId);
+  if (!top || !part) return xml;
+  if (document.concertPitch) setConcertPitch(document, false);
+  else if (top === part || !top.staves[0]?.measures.some((measure) => measure.directions.some(isForTheSystem))) return xml;
+  if (top !== part) addSystemMarks(top, part);
   return exportCoreToMusicXml(xml, document);
 }
 
 export function extractPartMusicXml(scoreXml: string, partId: string) {
-  const xml = transposedScore(scoreXml);
+  const xml = scoreForPlayer(scoreXml, partId);
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'application/xml');
 

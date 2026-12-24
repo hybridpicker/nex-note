@@ -231,14 +231,16 @@ const COMMAND_CENTER_TRANSPOSE_ACTIONS = [
 
 const COMMAND_CENTER_ARTICULATION_ACTIONS: Array<{
   id: string;
-  titleKey: 'command.articulation.staccato.title' | 'command.articulation.accent.title' | 'command.articulation.marcato.title' | 'command.articulation.tenuto.title';
+  titleKey: 'command.articulation.staccato.title' | 'command.articulation.accent.title' | 'command.articulation.marcato.title' | 'command.articulation.tenuto.title' | 'command.articulation.staccatissimo.title' | 'command.articulation.fermata.title';
   articulation: ArticulationKind;
-  shortcut: string;
+  shortcut?: string;
 }> = [
   { id: 'articulation-staccato', titleKey: 'command.articulation.staccato.title', articulation: 'staccato', shortcut: 'Shift S' },
   { id: 'articulation-accent', titleKey: 'command.articulation.accent.title', articulation: 'accent', shortcut: 'Shift V' },
   { id: 'articulation-marcato', titleKey: 'command.articulation.marcato.title', articulation: 'strong-accent', shortcut: 'Shift O' },
   { id: 'articulation-tenuto', titleKey: 'command.articulation.tenuto.title', articulation: 'tenuto', shortcut: 'Shift N' },
+  { id: 'articulation-staccatissimo', titleKey: 'command.articulation.staccatissimo.title', articulation: 'staccatissimo' },
+  { id: 'articulation-fermata', titleKey: 'command.articulation.fermata.title', articulation: 'fermata' },
 ];
 
 const COMMAND_CENTER_DYNAMIC_ACTIONS: Array<{

@@ -32,7 +32,7 @@ const SYNONYMS: Record<string, string> = {
   'transpose-*': 'interval utilities move notes transponieren verschieben transposer transportar 移调',
   'articulation-*': 'articulation tool keypad articulations artikulation artikulationszeichen articulation articulación 奏法',
   'note-mark-*': 'symbols articulation tool ornament verzierung ornement adorno 装饰音 tremolo arpeggio trill triller',
-  'beam-*': 'beam over barlines break beam balken ligature barra 符杠',
+  'beam-*': 'beam over barlines balken ligature barra 符杠',
   // Text and signs
   'inline-entry-dynamic': 'expression text expressions expression tool dynamik lautstärke nuances dinámica 力度',
   'dynamic-*': 'expression text expression tool dynamik lautstärke nuances dinámica 力度',

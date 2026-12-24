@@ -43,6 +43,22 @@ function collectRests(document: ScoreDocumentModel, part: PartNode, layout: Part
   }
 }
 
+/** Gives a part what stands over the top staff of the score for everyone. */
+export function addSystemMarks(top: PartNode, part: PartNode) {
+  top.staves[0]?.measures.forEach((measure, index) => {
+    const target = part.staves[0]?.measures[index];
+    const marks = measure.directions.filter(isForTheSystem);
+    if (!target || marks.length === 0) return;
+    const there = (mark: DirectionNode) => target.directions.some((direction) => direction.kind === mark.kind && direction.value === mark.value && (direction.timestampNum ?? 0) === (mark.timestampNum ?? 0));
+    const timing = { from: measureDivisions(top, index), to: measureDivisions(part, index) };
+    target.directions.unshift(...marks.filter((mark) => !there(mark)).map((mark) => ({
+      ...mark,
+      id: `${mark.id}:${top.sourcePartId}`,
+      ...(mark.timestampNum && timing.from !== timing.to ? { timestampNum: (mark.timestampNum * timing.to) / timing.from, timestampDen: ((mark.timestampDen ?? 1) * timing.to) / timing.from } : {}),
+    })));
+  });
+}
+
 /** The score with this one part, as it is to be read and printed on its own. */
 export function partViewOf(document: ScoreDocumentModel, xml: string, partId: string, options: { collectRests: boolean; forPlayer?: boolean }): PartView | null {
   const source = document.score.parts.find((part) => part.sourcePartId === partId);
@@ -54,20 +70,7 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
   if (options.forPlayer) toWritten(part);
 
   // Tempo, rehearsal marks and jumps stand over the top staff of the score and count for everyone.
-  if (top !== source) {
-    top.staves[0]?.measures.forEach((measure, index) => {
-      const target = part.staves[0]?.measures[index];
-      const marks = measure.directions.filter(isForTheSystem);
-      if (!target || marks.length === 0) return;
-      const there = (mark: DirectionNode) => target.directions.some((direction) => direction.kind === mark.kind && direction.value === mark.value && (direction.timestampNum ?? 0) === (mark.timestampNum ?? 0));
-      const timing = { from: measureDivisions(top, index), to: measureDivisions(part, index) };
-      target.directions.unshift(...marks.filter((mark) => !there(mark)).map((mark) => ({
-        ...mark,
-        id: `${mark.id}:${top.sourcePartId}`,
-        ...(mark.timestampNum && timing.from !== timing.to ? { timestampNum: (mark.timestampNum * timing.to) / timing.from, timestampDen: ((mark.timestampDen ?? 1) * timing.to) / timing.from } : {}),
-      })));
-    });
-  }
+  if (top !== source) addSystemMarks(top, part);
   // The breaks of the score are made for the score.
   for (const staff of part.staves) {
     for (const measure of staff.measures) {

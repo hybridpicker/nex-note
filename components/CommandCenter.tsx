@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { commandSynonyms, plainLetters } from '@/lib/command-synonyms';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
@@ -52,7 +52,7 @@ function restoreCommandCenterInertedElements(root?: ParentNode) {
 
 const normalize = plainLetters;
 
-function matchesQuery(action: CommandCenterAction, query: string) {
+function matchesQuery(action: CommandCenterAction, query: string, otherNames = true) {
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return true;
 
@@ -62,7 +62,7 @@ function matchesQuery(action: CommandCenterAction, query: string) {
     action.disabledReason ?? '',
     action.group,
     action.keywords?.join(' ') ?? '',
-    commandSynonyms(action.id),
+    otherNames ? commandSynonyms(action.id) : '',
     action.shortcut ?? '',
   ].join(' '));
 
@@ -134,7 +134,15 @@ function buildActionAssistiveLabel(action: CommandCenterAction, disabledLabel: s
   return parts.join(' - ');
 }
 
-export default function CommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnly = false }: Props) {
+/**
+ * Begins anew with every opening. An effect that empties the field afterwards would take away what
+ * somebody types at once, and Enter would run the wrong command.
+ */
+export default function CommandCenter(props: Props) {
+  return props.open ? <OpenCommandCenter {...props} /> : null;
+}
+
+function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnly = false }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -146,21 +154,28 @@ export default function CommandCenter({ open, actions, onClose, onSubmitQuery, s
     const visible = actions.filter((action) => (
       (!shortcutsOnly || action.shortcut) && matchesQuery(action, query)
     ));
-    // A command that begins with what was typed comes first, and its group with it: Enter runs the first one.
+    // A command that begins with what was typed comes first, then one that contains it, and its group with it:
+    // Enter runs the first one.
     const wanted = normalize(query);
     const named = (action: CommandCenterAction) => Boolean(wanted) && normalize(action.title).startsWith(wanted) && !action.disabled;
-    return keepGroupsContiguous([...visible.filter(named), ...visible.filter((action) => !named(action))]);
+    // What is found only under the name of another program comes last.
+    const rank = (action: CommandCenterAction) => {
+      if (named(action)) return 0;
+      if (wanted && normalize(action.title).includes(wanted) && !action.disabled) return 1;
+      return matchesQuery(action, query, false) ? 2 : 3;
+    };
+    return keepGroupsContiguous([0, 1, 2, 3].flatMap((place) => visible.filter((action) => rank(action) === place)));
   }, [actions, query, shortcutsOnly]);
 
-  useEffect(() => {
-    if (!open) return;
+  useLayoutEffect(() => {
     returnFocusRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    setQuery('');
-    setActiveIndex(0);
-    window.setTimeout(() => inputRef.current?.focus(), 0);
-  }, [open]);
+    inputRef.current?.focus?.();
+    // A menu that closes at the same time takes the focus back once more.
+    const timer = window.setTimeout(() => inputRef.current?.focus?.(), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     restoreCommandCenterInertedElements();

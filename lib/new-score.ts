@@ -441,6 +441,8 @@ export function createNewScoreXml(draft: NewScoreDraft) {
   }).join('');
 
   partOccurrenceMap.clear();
+  // One tempo for all, over the top part.
+  const tempo = { bpm: tempoBpm, beatUnit: draft.tempo.beatUnit, showMarking: draft.tempo.showMarking };
   const partsXml = instruments.map((instrument, index) => {
     const nextOccurrence = (partOccurrenceMap.get(instrument.id) ?? 0) + 1;
     partOccurrenceMap.set(instrument.id, nextOccurrence);
@@ -458,11 +460,7 @@ export function createNewScoreXml(draft: NewScoreDraft) {
         key,
         timeBeats,
         timeBeatType,
-        tempo: {
-          bpm: tempoBpm,
-          beatUnit: draft.tempo.beatUnit,
-          showMarking: draft.tempo.showMarking,
-        },
+        tempo: index === 0 ? tempo : undefined,
       }));
     }
 
@@ -477,13 +475,7 @@ export function createNewScoreXml(draft: NewScoreDraft) {
         key,
         timeBeats,
         timeBeatType,
-        tempo: !pickupEnabled && measureIndex === 0
-          ? {
-            bpm: tempoBpm,
-            beatUnit: draft.tempo.beatUnit,
-            showMarking: draft.tempo.showMarking,
-          }
-          : undefined,
+        tempo: !pickupEnabled && measureIndex === 0 && index === 0 ? tempo : undefined,
       }));
     }
 

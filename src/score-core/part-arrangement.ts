@@ -149,7 +149,9 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
 
 const SYSTEM_KINDS = new Set(['metronome', 'rehearsal', 'segno', 'coda']);
 const SYSTEM_WORDS = /^(d\.? ?[cs]\.?\b|da capo|dal segno|fine\b|to coda)/i;
-export const isForTheSystem = (direction: DirectionNode) => SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
+/** A tempo that is heard and not seen: `<sound tempo>` in a direction of its own. */
+export const isSilentTempo = (direction: DirectionNode) => direction.kind === 'direction' && /<sound\b[^>]*\btempo=/.test(direction.source?.xml ?? '');
+export const isForTheSystem = (direction: DirectionNode) => isSilentTempo(direction) || SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
 
 /** Tempo, rehearsal marks and jumps stand over the system: they stay at the top when another part gets there. */
 function keepSystemMarksOnTop(oldTop: PartNode, newTop: PartNode) {

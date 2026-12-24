@@ -3,7 +3,7 @@ import { setConcertPitch } from '@/src/score-core/concert-pitch';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { readPartLayout } from '@/src/layout/part-layout';
 import { barlineKind } from '@/src/score-core/barlines';
-import { arrangeParts } from '@/src/score-core/part-arrangement';
+import { arrangeParts, isSilentTempo } from '@/src/score-core/part-arrangement';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import type { NoteMark } from '@/lib/note-marks';
 import { eventIdsOfStaff, type EventIds } from '@/src/score-core/event-ids';
@@ -4330,11 +4330,13 @@ export function executeCoreCommands(
         break;
       }
       case 'setTempo': {
-        nextDocument.score.parts.forEach((part) => {
+        // One mark over the system. Files of earlier versions have one in every part.
+        nextDocument.score.parts.forEach((part, partIndex) => {
           part.staves.forEach((staff) => {
             const measure = staff.measures.find((entry) => entry.measureNumber === 1);
             if (!measure || staff.staffIndex !== 1) return;
-            measure.directions = measure.directions.filter((direction) => direction.kind !== 'metronome');
+            measure.directions = measure.directions.filter((direction) => direction.kind !== 'metronome' && !isSilentTempo(direction));
+            if (partIndex > 0) return;
             measure.directions.unshift({
               id: `${measure.id}:tempo`,
               kind: 'metronome',
@@ -5484,8 +5486,9 @@ export function executeCoreCommands(
         break;
       }
       case 'addRehearsalMark': {
-        nextDocument.score.parts.forEach((part) => {
-          part.staves.forEach((staff) => {
+        // It counts for everyone and stands once, over the system; a part gets it when it is taken out.
+        nextDocument.score.parts.slice(0, 1).forEach((part) => {
+          part.staves.slice(0, 1).forEach((staff) => {
             const measure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber);
             if (!measure) return;
             measure.directions.push({
@@ -5503,8 +5506,8 @@ export function executeCoreCommands(
         break;
       }
       case 'addRehearsalMarksEvery': {
-        nextDocument.score.parts.forEach((part) => {
-          part.staves.forEach((staff) => {
+        nextDocument.score.parts.forEach((part, partIndex) => {
+          part.staves.forEach((staff, staffPlace) => {
             const measures = staff.measures
               .filter((measure) => measure.measureNumber >= (command.startMeasureNumber ?? 1))
               .filter((measure) => measure.measureNumber <= (command.endMeasureNumber ?? Number.POSITIVE_INFINITY))
@@ -5513,6 +5516,7 @@ export function executeCoreCommands(
               if (index % command.interval !== 0) return;
               const label = rehearsalLabel(Math.floor(index / command.interval), command.style);
               measure.directions = measure.directions.filter((direction) => direction.kind !== 'rehearsal');
+              if (partIndex > 0 || staffPlace > 0) return;
               measure.directions.unshift({
                 id: `${measure.id}:rehearsal:${label}`,
                 kind: 'rehearsal',
@@ -7090,6 +7094,13 @@ export function executeCoreCommands(
             d.kind !== 'metronome' || (d.staffIndex ?? 1) !== (command.staffIndex ?? 1)
             || !timestampsEqual(d.timestampNum ?? 0, d.timestampDen ?? 1, at.timestampNum, at.timestampDen)
           ));
+          if (command.bpm != null) {
+            for (const other of nextDocument.score.parts) for (const staff of other.staves) for (const bar of staff.measures) {
+              if (bar.measureNumber === command.measureNumber) {
+                bar.directions = bar.directions.filter((d) => !isSilentTempo(d) || !timestampsEqual(d.timestampNum ?? 0, d.timestampDen ?? 1, at.timestampNum, at.timestampDen));
+              }
+            }
+          }
           const dir: any = {
             id: `tempo:${command.measureNumber}${at.timestampNum ? `:${at.timestampNum}/${at.timestampDen}` : ''}`,
             kind: 'metronome',
