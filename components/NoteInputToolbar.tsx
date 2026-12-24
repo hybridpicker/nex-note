@@ -199,6 +199,7 @@ interface Props {
   onInsertStepInputPitch: (step: string, octave: number, alter: number) => void;
   onSetChordSymbol: (value: string) => void;
   onDeleteNote: () => void;
+  canDelete?: boolean;
   onCopySelection: () => void;
   onCutSelection: () => void;
   onPasteClipboard: () => void;
@@ -326,7 +327,7 @@ export default function NoteInputToolbar({
   entryMode, selectedNote, selectedBarlineMeasureNumber = null, onChangeActivePitch, onChangeActiveOctave,
   onToggleEntryMode, onToggleChordInputMode, onToggleStepInputKeyboardMode, onToggleInputByDurationMode, onToggleMidiInput, onToggleInputAudition, onToggleLeadsheetMode, onToggleGuitarInputMode, onInsertGuitarFret, onGuitarTuningChange, onToggleGuitarTechnique,
   onDurationChange, onAccidentalChange, onToggleDotted,
-  onVoiceChange, onInsertRest, onInsertSlash, onFillSlashMeasure, onInsertStepInputPitch, onSetChordSymbol, onDeleteNote,
+  onVoiceChange, onInsertRest, onInsertSlash, onFillSlashMeasure, onInsertStepInputPitch, onSetChordSymbol, onDeleteNote, canDelete = Boolean(selectedNote),
   onCopySelection, onCutSelection, onPasteClipboard, clipboardCount,
   onToggleArticulation, onAddDynamic, onSetBarline, onToggleSlur, onAddGraceNote, onAddTuplet, onAddInterval,
 }: Props) {
@@ -973,9 +974,9 @@ export default function NoteInputToolbar({
       </TBtn>
       <TBtn
         onClick={onDeleteNote}
-        disabled={!selectedNote}
+        disabled={!canDelete}
         title={t('note.delete')}
-        disabledReason={!selectedNote ? noteRequiredReason : undefined}
+        disabledReason={canDelete ? undefined : noteRequiredReason}
       >
         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M10 7V5a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13" />
@@ -1047,7 +1048,7 @@ export default function NoteInputToolbar({
         <Group>
           <TBtn title={t('note.inputAudition')} active={inputAuditionEnabled} onClick={onToggleInputAudition}>♪</TBtn>
           <TBtn title={t('tool.insertRest')} disabled={!selectedNote} onClick={() => onInsertRest()}><RestGlyph className="h-6 w-6" /></TBtn>
-          <TBtn title={t('tool.deleteNote')} disabled={!selectedNote} onClick={onDeleteNote}>⌫</TBtn>
+          <TBtn title={t('tool.deleteNote')} disabled={!canDelete} onClick={onDeleteNote}>⌫</TBtn>
           <TBtn title={t('tool.chordInput')} active={chordInputMode} onClick={onToggleChordInputMode}>{t('note.chordShort')}</TBtn>
         </Group>
         {guitarInputMode && guitarTools}

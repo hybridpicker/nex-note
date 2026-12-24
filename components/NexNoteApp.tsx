@@ -20,6 +20,7 @@ import { readMissingToolPayload } from '@/lib/external-tools';
 import type { BenchmarkResult, SuiteResult, OllamaSuiteRow } from '@/components/BenchmarkPanel';
 import type { DialogTab } from '@/components/NewScoreDialog';
 import type { EditPaletteSectionId } from '@/components/EditPalette';
+import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import LeftNotationSidebar from '@/components/LeftNotationSidebar';
 import IpadSelectionActions from '@/components/IpadSelectionActions';
 import NoteInputToolbar from '@/components/NoteInputToolbar';
@@ -1216,7 +1217,7 @@ export default function Home({ searchParams }: HomeProps) {
     isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental,
-    toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
+    toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
     changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
     transposeSemitones, commitDraggedPitch, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, placeNoteAt,
   } = useNoteEditor(
@@ -1457,6 +1458,9 @@ export default function Home({ searchParams }: HomeProps) {
     if (!selectedNote && selectedNotes.length === 0 && clearSelectedMeasures()) return;
     deleteSelectedNote();
   }, [clearSelectedMeasures, deleteSelectedNote, selectedNote, selectedNotes.length]);
+
+  const canDelete = Boolean(selectedNote) || canDeleteMark || selectedMeasureNumbers.length > 0;
+  const deleteTitle = canDeleteMark ? t('command.delete.mark') : selectedMeasureNumbers.length ? t('command.delete.measures') : t('command.delete.note');
 
   const selectedBarlineMeasureNumber = selectedMeasureNumbers[selectedMeasureNumbers.length - 1] ?? null;
   const setBarlineAtSelection = useCallback((barline: BarlineKind) => {
@@ -3556,11 +3560,12 @@ export default function Home({ searchParams }: HomeProps) {
       hasCoreDocument: Boolean(coreDocument),
       canUndo,
       canRedo,
-      hasSelection: Boolean(selectedNote || selectedNotes.length > 0 || selection.selectionCount > 0 || selectedMeasureNumbers.length > 0),
+      hasSelection: Boolean(selectedNote || selectedNotes.length > 0 || selection.selectionCount > 0 || selectedMeasureNumbers.length > 0 || canDeleteMark),
       activeViewMode: session.viewMode ?? 'continuous-vertical',
       printView,
     });
   }, [
+    canDeleteMark,
     canRedo,
     canUndo,
     coreDocument,
@@ -3758,6 +3763,7 @@ export default function Home({ searchParams }: HomeProps) {
     visualMeasureNumber?: number | null;
     visualStaffIndex?: number | null;
     visualPartId?: string | null;
+    visualMark?: ScoreMark | null;
   }) => {
     const simultaneousNotes = !options?.additive && !options?.range && !options?.singleSelectionOnly && !options?.visualOnly
       ? (options?.selectionNotes && options.selectionNotes.length > 0
@@ -4871,16 +4877,16 @@ export default function Home({ searchParams }: HomeProps) {
       },
       {
         id: 'delete-selection',
-        title: selectedMeasureNumbers.length ? t('command.delete.measures') : t('command.delete.note'),
+        title: deleteTitle,
         description: selectedMeasureNumbers.length
           ? `${selectedMeasureNumbers.length} selected ${selectedMeasureNumbers.length === 1 ? 'measure' : 'measures'}`
           : t('command.delete.description'),
         group: t('command.group.notation'),
         shortcut: 'Del',
-        disabled: !selectedNote && selectedMeasureNumbers.length === 0,
+        disabled: !canDelete,
         disabledReason: !hasScore
           ? scoreRequired
-          : !selectedNote && selectedMeasureNumbers.length === 0
+          : !canDelete
             ? selectionRequired
             : undefined,
         onRun: handleDeleteSelection,
@@ -5325,12 +5331,12 @@ export default function Home({ searchParams }: HomeProps) {
       },
       {
         id: 'delete',
-        label: selectedMeasureNumbers.length ? t('command.delete.measures') : t('command.delete.note'),
+        label: deleteTitle,
         shortcut: 'Del',
-        disabled: !selectedNote && selectedMeasureNumbers.length === 0,
+        disabled: !canDelete,
         disabledReason: !hasScore
           ? scoreRequired
-          : !selectedNote && selectedMeasureNumbers.length === 0
+          : !canDelete
             ? selectionRequired
             : undefined,
         onRun: handleDeleteSelection,
@@ -5496,6 +5502,7 @@ export default function Home({ searchParams }: HomeProps) {
       noteInputAnchor={viewOnly ? null : noteInputAnchor}
       selectedNote={viewOnly ? null : selectedNote}
       selectedNotes={viewOnly ? [] : selectedNotes}
+      selectedMark={viewOnly ? null : selectedMark}
       noteInputMode={viewOnly ? false : noteInputMode}
       inputByDurationMode={viewOnly ? false : inputByDurationMode}
       preparedDurationActivePitch={viewOnly ? null : preparedDurationActivePitch}
@@ -6040,6 +6047,7 @@ export default function Home({ searchParams }: HomeProps) {
                     )}
                     onSetChordSymbol={setHarmonyAtSelection}
                     onDeleteNote={handleDeleteSelection}
+                    canDelete={canDelete}
                     onCopySelection={copySelection}
                     onCutSelection={cutSelection}
                     onPasteClipboard={pasteClipboard}
@@ -6134,6 +6142,7 @@ export default function Home({ searchParams }: HomeProps) {
                         clipboardCount={clipboardCount}
                         onDuplicateSelection={duplicateSelection}
                         onDeleteSelection={handleDeleteSelection}
+                        canDelete={canDelete}
                         onClearSelection={clearSelection}
                           />
                         )}
@@ -6193,6 +6202,7 @@ export default function Home({ searchParams }: HomeProps) {
                         )}
                         onSetChordSymbol={setHarmonyAtSelection}
                         onDeleteNote={handleDeleteSelection}
+                        canDelete={canDelete}
                         onCopySelection={copySelection}
                         onCutSelection={cutSelection}
                         onPasteClipboard={pasteClipboard}
@@ -6216,6 +6226,7 @@ export default function Home({ searchParams }: HomeProps) {
                     </div>
                     <IpadSelectionActions
                       selectedNote={selectedNote}
+                      selectedMark={selectedMarkText}
                       onDeleteNote={handleDeleteSelection}
                     />
                   </div>

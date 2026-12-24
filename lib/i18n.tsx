@@ -43,6 +43,8 @@ export function getManualHref(locale: Locale) {
 }
 
 const en = {
+  'command.delete.mark': 'Delete selected mark',
+  'ipad.selectedMark': 'Selected: {name}',
   'layout.removeBreaks': 'Remove all breaks',
   'layout.removeBreaks.description': 'Takes every line and page break out of the score, so that the bars fill the lines. One undo brings them back.',
   'layout.removeBreaks.none': 'The score has no breaks of its own',
@@ -1212,6 +1214,8 @@ type Dictionary = Record<TranslationKey, string>;
 export const TRANSLATION_KEYS = Object.keys(en) as TranslationKey[];
 
 const de: Partial<Dictionary> = {
+  'command.delete.mark': 'Gewähltes Zeichen löschen',
+  'ipad.selectedMark': 'Ausgewählt: {name}',
   'layout.removeBreaks': 'Alle Umbrüche entfernen',
   'layout.removeBreaks.description': 'Nimmt alle Zeilen- und Seitenumbrüche aus der Partitur, sodass die Takte die Zeilen füllen. Ein Undo holt sie zurück.',
   'layout.removeBreaks.none': 'Die Partitur hat keine eigenen Umbrüche',
@@ -2365,6 +2369,8 @@ const de: Partial<Dictionary> = {
 };
 
 const fr: Partial<Dictionary> = {
+  'command.delete.mark': 'Supprimer le signe choisi',
+  'ipad.selectedMark': 'Sélection : {name}',
   'layout.removeBreaks': 'Supprimer tous les sauts',
   'layout.removeBreaks.description': 'Retire tous les sauts de ligne et de page de la partition : les mesures remplissent les lignes. Une annulation les rétablit.',
   'layout.removeBreaks.none': 'La partition ne contient aucun saut',
@@ -3518,6 +3524,8 @@ const fr: Partial<Dictionary> = {
 };
 
 const es: Partial<Dictionary> = {
+  'command.delete.mark': 'Eliminar el signo elegido',
+  'ipad.selectedMark': 'Selección: {name}',
   'layout.removeBreaks': 'Quitar todos los saltos',
   'layout.removeBreaks.description': 'Quita todos los saltos de línea y de página de la partitura: los compases llenan las líneas. Un solo deshacer los recupera.',
   'layout.removeBreaks.none': 'La partitura no tiene saltos propios',
@@ -4671,6 +4679,8 @@ const es: Partial<Dictionary> = {
 };
 
 const zh: Partial<Dictionary> = {
+  'command.delete.mark': '删除所选记号',
+  'ipad.selectedMark': '已选择：{name}',
   'layout.removeBreaks': '移除所有换行和换页',
   'layout.removeBreaks.description': '移除乐谱中的所有换行和换页，让小节填满每一行。撤销一次即可恢复。',
   'layout.removeBreaks.none': '乐谱中没有自设的换行或换页',

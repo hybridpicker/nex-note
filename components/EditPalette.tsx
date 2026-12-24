@@ -29,6 +29,8 @@ interface Props {
   onSetBarline: (b: BarlineKind) => void;
   onDuplicateSelection: () => void;
   onDeleteSelection: () => void;
+  /** Something that Delete takes away is selected: a note, a mark or bars. */
+  canDelete?: boolean;
   onClearSelection: () => void;
   onCopySelection: () => void;
   onCutSelection: () => void;
@@ -169,6 +171,7 @@ function PanelSectionContent({
   onPasteClipboard,
   onDuplicateSelection,
   onDeleteSelection,
+  canDelete = !disabled,
   onClearSelection,
   onTransposeSemitones,
   onToggleArticulation,
@@ -195,6 +198,8 @@ function PanelSectionContent({
   onPasteClipboard: () => void;
   onDuplicateSelection: () => void;
   onDeleteSelection: () => void;
+  /** Something that Delete takes away is selected: a note, a mark or bars. */
+  canDelete?: boolean;
   onClearSelection: () => void;
   onTransposeSemitones: (n: number) => void;
   onToggleArticulation: (a: ArticulationKind) => void;
@@ -233,7 +238,7 @@ function PanelSectionContent({
           <PaletteButton title={withShortcut(t('command.cut.title'), PALETTE_SHORTCUTS.cut)} disabled={disabled} disabledReason={disabled ? noteRequiredReason : undefined} onClick={onCutSelection}>{t('palette.cut')}</PaletteButton>
           <PaletteButton title={withShortcut(t('command.paste.title'), PALETTE_SHORTCUTS.paste)} disabled={disabled || clipboardCount === 0} disabledReason={pasteDisabledReason} onClick={onPasteClipboard}>{t('palette.paste')}</PaletteButton>
           <PaletteButton title={withShortcut(t('palette.duplicate'), PALETTE_SHORTCUTS.duplicate)} disabled={disabled} disabledReason={disabled ? noteRequiredReason : undefined} onClick={onDuplicateSelection}>{t('palette.duplicate')}</PaletteButton>
-          <PaletteButton title={withShortcut(t('palette.delete'), PALETTE_SHORTCUTS.delete)} disabled={disabled} disabledReason={disabled ? noteRequiredReason : undefined} onClick={onDeleteSelection}>{t('palette.delete')}</PaletteButton>
+          <PaletteButton title={withShortcut(t('palette.delete'), PALETTE_SHORTCUTS.delete)} disabled={!canDelete} disabledReason={canDelete ? undefined : noteRequiredReason} onClick={onDeleteSelection}>{t('palette.delete')}</PaletteButton>
         </div>
         <button
           disabled={disabled}

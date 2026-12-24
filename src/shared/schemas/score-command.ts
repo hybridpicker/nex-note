@@ -106,7 +106,8 @@ export type LegacyScoreOperation =
       staffIndex?: number;
       placement?: 'above' | 'below';
     }
-  | { type: 'removeDirection'; text: string; measureNumber: number; staffIndex?: number; kind?: string; corePartId?: string | null }
+  /** `directionId` names one of several equal marks in a bar; without it the first with this text goes. */
+  | { type: 'removeDirection'; text: string; measureNumber: number; staffIndex?: number; kind?: string; corePartId?: string | null; directionId?: string }
   | { type: 'setSystemBreak'; measureNumber: number; value?: boolean }
   | { type: 'setPageBreak'; measureNumber: number; value?: boolean }
   | { type: 'setMeasureLayoutHint'; measureNumber: number; hint: 'newSystem' | 'newPage' | 'staffSpacing' | 'collisionPolicy'; value: boolean | number | string; staffIndex?: number; partId?: string }
@@ -825,6 +826,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureString(command, 'text', issues);
       if (command.staffIndex != null) ensureNumber(command, 'staffIndex', issues, { min: 1 });
       if (command.kind != null) ensureString(command, 'kind', issues);
+      if (command.directionId != null) ensureString(command, 'directionId', issues);
       break;
     case 'setSystemBreak':
     case 'setPageBreak':

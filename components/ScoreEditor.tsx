@@ -45,6 +45,7 @@ import {
   resolveSemanticMeasureClickTarget as bridgeResolveSemanticMeasureClickTarget,
   selectedNoteEquals as bridgeSelectedNoteEquals,
 } from '@/src/render-bridge/osmd/note-selection';
+import { drawnMarkAt, drawnMarks, scoreMarkOf, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import {
   buildOsmdLayoutBridge,
   buildRenderedMeasureLayoutOverlays,
@@ -205,6 +206,8 @@ interface Props {
   /** Live playback clock; the score draws the playhead and highlight from it every frame. */
   playbackTransport?: PlaybackTransport | null;
   followPlayback?: boolean;
+  /** The mark of the page that is selected instead of a note. */
+  selectedMark?: ScoreMark | null;
   onNoteClick: (note: SelectedNote | null, options?: {
     additive?: boolean;
     range?: boolean;
@@ -215,6 +218,7 @@ interface Props {
     visualMeasureNumber?: number | null;
     visualStaffIndex?: number | null;
     visualPartId?: string | null;
+    visualMark?: ScoreMark | null;
   }) => void;
   onPlaceNoteAt: (target: ResolvedEditTarget, options?: { audition?: boolean }) => void;
   /**
@@ -11932,6 +11936,7 @@ export default function ScoreEditor({
   playbackPlayhead,
   playbackTransport = null,
   followPlayback = true,
+  selectedMark = null,
   onNoteClick,
   onPlaceNoteAt,
   latestDocumentRevision,
@@ -13379,6 +13384,30 @@ export default function ScoreEditor({
         at: { note: harmonyEditTarget.note, left, top, value: harmonyEditTarget.value },
       });
       return;
+    }
+    // A mark: the engraver knows which one was drawn there (FB11). Close to one counts as on it,
+    // unless the pointer is on a note. While notes are entered every place is one for a note.
+    if (!noteInputMode && e.isPrimary !== false && !e.shiftKey && !(e.metaKey || e.ctrlKey)) {
+      const hit = drawnMarkAt(drawnMarks(osmd), eventPathNodes, e, e.pointerType === 'touch' ? 12 : 4);
+      const onNote = targetElement?.closest('.vf-stavenote, .vf-tabnote') != null;
+      const mark = hit && (hit.exact || !onNote) ? scoreMarkOf(coreDocument, hit.mark) : null;
+      if (hit && mark) {
+        e.preventDefault();
+        activeVisualTargetsRef.current.forEach((element) => tintSvgElement(element, null));
+        activeVisualTargetsRef.current = hit.mark.elements;
+        setActiveVisualTargets(hit.mark.elements);
+        applyMeasureSelection([], null);
+        setVisualSelectionOnly(true);
+        onNoteClick(null, {
+          visualOnly: true,
+          visualText: mark.text,
+          visualMeasureNumber: mark.measureNumber,
+          visualStaffIndex: mark.staffIndex,
+          visualPartId: mark.corePartId,
+          visualMark: mark,
+        });
+        return;
+      }
     }
     const renderedGlyphHit = resolveRenderedGlyphHit({
       renderedNotes: renderedNotesRef.current,
@@ -15089,6 +15118,21 @@ export default function ScoreEditor({
     // The next key is a note or a shortcut again.
     viewportRef.current?.focus();
   }, []);
+
+  // The selected mark keeps its colour over a redraw, and loses it with the selection.
+  const markIsShownRef = useRef(false);
+  useEffect(() => {
+    if (!selectedMark) {
+      if (!markIsShownRef.current) return;
+      markIsShownRef.current = false;
+      setActiveVisualTargets([]);
+      setVisualSelectionOnly(false);
+      return;
+    }
+    markIsShownRef.current = true;
+    const elements = drawnMarks(osmdRef.current).find((entry) => scoreMarkOf(coreDocument, entry)?.directionId === selectedMark.directionId)?.elements ?? [];
+    setActiveVisualTargets((current) => (current.length === elements.length && current.every((element, index) => element === elements[index]) ? current : elements));
+  }, [coreDocument, measureLayoutOverlays, selectedMark]);
 
   /** Where the popover stands for a position: at its onset, above the staff or below it. */
   const placeInlineEntry = useCallback((position: EntryPosition, below: boolean) => {

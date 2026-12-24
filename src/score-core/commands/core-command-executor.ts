@@ -1522,6 +1522,34 @@ function removeDirection(
   });
 }
 
+/** Removes one direction; the start of a hairpin takes its end along. */
+function removeDirectionById(document: ScoreDocumentModel, directionId: string, measureNumber: number, corePartId?: string | null) {
+  for (const part of document.score.parts) {
+    if (corePartId && part.id !== corePartId) continue;
+    for (const staff of part.staves) {
+      const from = staff.measures.findIndex((entry) => entry.measureNumber === measureNumber && entry.directions.some((direction) => direction.id === directionId));
+      if (from < 0) continue;
+      const first = staff.measures[from]!;
+      const removed = first.directions.find((direction) => direction.id === directionId)!;
+      const onset = (direction: { timestampNum?: number; timestampDen?: number }) => (direction.timestampNum ?? 0) / Math.max(direction.timestampDen ?? 1, 1);
+      const behind = first.directions.slice(first.directions.indexOf(removed) + 1);
+      first.directions = first.directions.filter((direction) => direction !== removed);
+      if (removed.kind !== 'wedge' || removed.value === 'stop') continue;
+      for (let index = from; index < staff.measures.length; index += 1) {
+        const measure = staff.measures[index]!;
+        const next = measure.directions.find((direction) => (
+          direction.kind === 'wedge' && (direction.number ?? 1) === (removed.number ?? 1) 
+          // The end of the hairpin before may stand at the same onset, in front of the start.
+          && (index > from || onset(direction) > onset(removed) || (onset(direction) === onset(removed) && behind.includes(direction)))
+        ));
+        if (!next) continue;
+        if (next.value === 'stop') measure.directions = measure.directions.filter((direction) => direction !== next);
+        break;
+      }
+    }
+  }
+}
+
 function addVisibleTextDirection(input: {
   document: ScoreDocumentModel;
   measureNumber: number;
@@ -5698,7 +5726,8 @@ export function executeCoreCommands(
         break;
       }
       case 'removeDirection': {
-        removeDirection(nextDocument, command.measureNumber, command.text, command.staffIndex, command.kind, command.corePartId);
+        if (command.directionId) removeDirectionById(nextDocument, command.directionId, command.measureNumber, command.corePartId);
+        else removeDirection(nextDocument, command.measureNumber, command.text, command.staffIndex, command.kind, command.corePartId);
         break;
       }
       case 'addChords': {

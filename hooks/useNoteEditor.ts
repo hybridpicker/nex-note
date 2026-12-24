@@ -41,6 +41,7 @@ import { inspectResolvedEditTarget } from '@/src/score-input/note-entry-validato
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 import type { ScoreDocumentSelectedDuration, ScoreDocumentSelectionAnchor } from '@/src/score-session/types';
 import type { ScoreClipboardPayload } from '@/src/shared/schemas/clipboard';
+import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import { beatOfOnset, formatBeat } from '@/src/score-input/position-label';
 import { timestampsEqual } from '@/src/shared/music/timestamp-match';
 import { resolveNextEnharmonicPitch, writtenAccidentalToAlter, type AccidentalEnclosure, type WrittenAccidental } from '@/src/shared/music/accidentals';
@@ -199,6 +200,8 @@ interface NoteClickOptions {
   visualStaffIndex?: number | null;
   /** The part the clicked text belongs to, so a text direction is removed from that part only. */
   visualPartId?: string | null;
+  /** The mark of the page that was clicked (FB11). */
+  visualMark?: ScoreMark | null;
   /** Keyboard navigation along a staff: the cursor moves, the chosen input voice stays (K17). */
   keepInputVoice?: boolean;
 }
@@ -209,6 +212,7 @@ interface VisualSelection {
   measureNumber: number | null;
   staffIndex: number | null;
   partId?: string | null;
+  mark?: ScoreMark | null;
 }
 
 interface UseNoteEditorOptions {
@@ -1672,6 +1676,7 @@ export function useNoteEditor(
           measureNumber: clickOptions.visualMeasureNumber ?? null,
           staffIndex: clickOptions.visualStaffIndex ?? null,
           partId: clickOptions.visualPartId ?? null,
+          mark: clickOptions.visualMark ?? null,
         });
         lastSelectedRef.current = null;
         return;
@@ -1772,6 +1777,12 @@ export function useNoteEditor(
   }, [clearSelection, coreDocument, options, paintNote, setSelectedNoteLive, setSelectedVisualLive, setSelectedVoiceLive]);
 
   const findSelectedVisualDeleteCommand = useCallback((): VisualDeleteCommand | null => {
+    // The key may come before the click before it has been rendered.
+    const selectedVisual = selectedVisualRef.current;
+    if (selectedVisual?.mark) {
+      const { directionId, text, kind, corePartId, measureNumber, staffIndex } = selectedVisual.mark;
+      return { type: 'removeDirection', directionId, text: text || kind, kind, corePartId, measureNumber, staffIndex };
+    }
     if (!selectedVisual?.visualOnly || !selectedVisual.text) return null;
     const selectedText = selectedVisual.text.trim();
     if (!selectedText) return null;
@@ -1823,7 +1834,10 @@ export function useNoteEditor(
       };
     }
     return null;
+    // `selectedVisual` is read from its ref; it stays here so that the callers follow the selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coreDocument, selectedNote, selectedVisual]);
+  const canDeleteMark = useMemo(() => !selectedNote && findSelectedVisualDeleteCommand() != null, [findSelectedVisualDeleteCommand, selectedNote]);
 
   const deleteSelectedNote = useCallback((behaviour?: unknown) => {
     // Buttons pass their click event here; only the cut asks for the collapsed selection.
@@ -5752,7 +5766,8 @@ export function useNoteEditor(
       shiftKey: e.shiftKey,
       metaKey: e.metaKey,
       ctrlKey: e.ctrlKey,
-      hasSelection: Boolean(selectedNote || selectedNotes.length > 0),
+      hasSelection: Boolean(selectedNote || selectedNotes.length > 0)
+        || (!e.shiftKey && !metaKey && findSelectedVisualDeleteCommand() != null),
       noteInputMode,
     });
     if (deleteAction === 'deleteBars') {
@@ -6265,6 +6280,9 @@ export function useNoteEditor(
     },
     setVoice: (v: 1 | 2 | 3 | 4) => setSelectedVoiceLive(v),
     deleteSelectedNote,
+    canDeleteMark,
+    selectedMark: selectedNote ? null : selectedVisual?.mark ?? null,
+    selectedMarkText: canDeleteMark ? selectedVisual?.mark?.text ?? selectedVisual?.text ?? '' : null,
     rippleDelete,
     duplicateSelection,
     copySelectedRange,

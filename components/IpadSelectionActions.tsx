@@ -1,9 +1,12 @@
 'use client';
 
 import type { SelectedNote } from '@/hooks/useNoteEditor';
+import { useI18n } from '@/lib/i18n';
 
 type Props = {
   selectedNote: SelectedNote | null;
+  /** What a selected mark says ("mf"), empty for a sign without text, null when no mark is selected. */
+  selectedMark?: string | null;
   onDeleteNote: () => void;
 };
 
@@ -20,10 +23,12 @@ export function formatIpadSelectedNote(selectedNote: SelectedNote) {
   return `${selectedNote.step}${accidentalSymbol(selectedNote.alter)}${selectedNote.octave}`;
 }
 
-export default function IpadSelectionActions({ selectedNote, onDeleteNote }: Props) {
-  if (!selectedNote) return null;
+export default function IpadSelectionActions({ selectedNote, selectedMark = null, onDeleteNote }: Props) {
+  const { t } = useI18n();
+  if (!selectedNote && selectedMark == null) return null;
 
-  const noteLabel = formatIpadSelectedNote(selectedNote);
+  const noteLabel = selectedNote ? formatIpadSelectedNote(selectedNote) : selectedMark ?? '';
+  const deleteLabel = selectedNote ? 'Delete note' : t('palette.delete');
 
   return (
     <div
@@ -33,21 +38,21 @@ export default function IpadSelectionActions({ selectedNote, onDeleteNote }: Pro
       aria-label="Selected note actions"
     >
       <span className="nex-ipad-selection-label" aria-live="polite">
-        Selected: {noteLabel}
+        {selectedNote ? `Selected: ${noteLabel}` : t('ipad.selectedMark', { name: noteLabel })}
       </span>
       <button
         type="button"
         className="nex-ipad-delete-note"
         data-testid="ipad-delete-note"
         onClick={onDeleteNote}
-        aria-label={`Delete selected ${selectedNote.isRest ? 'rest' : 'note'} ${noteLabel}`}
-        title="Delete selected note"
+        aria-label={selectedNote ? `Delete selected ${selectedNote.isRest ? 'rest' : 'note'} ${noteLabel}` : `${t('command.delete.mark')} ${noteLabel}`.trim()}
+        title={selectedNote ? 'Delete selected note' : t('command.delete.mark')}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M10 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13" />
           <path strokeLinecap="round" d="M10 11v7M14 11v7" />
         </svg>
-        <span>Delete note</span>
+        <span>{deleteLabel}</span>
       </button>
     </div>
   );
