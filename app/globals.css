@@ -253,6 +253,16 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
   min-width: 2rem;
 }
 
+/* Words need their own width: in cells for one sign they ran into each other. */
+.nex-note-input-tools--sidebar .nex-note-tool-group:has(> button[data-wide]) {
+  display: flex;
+}
+
+.nex-note-input-tools--sidebar .nex-note-tool-group:has(> button[data-wide]) > button {
+  width: auto;
+  white-space: nowrap;
+}
+
 .nex-note-input-tools--sidebar .nex-note-tool-group > button:disabled,
 .nex-note-input-tools--sidebar form > button:disabled {
   background: #eef2f7;

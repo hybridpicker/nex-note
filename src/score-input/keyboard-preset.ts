@@ -290,7 +290,7 @@ const PRESET_LABELS: Record<KeyboardPresetId, Record<string, string>> = {
   },
   'sibelius-laptop': { ...SIBELIUS_LABELS, '=': '7', '+': '8', '-': '9', ...range(2, 7, (digit) => [String(digit), String(digit - 1)]) },
   finale: {
-    '=': 'N', N: 'Shift+N', X: 'L', J: '\\', '/': 'Alt/Option+G', 'Cmd+3': '9', 'Alt+Shift+C': 'Alt/Option+C', 'Alt+Shift+M': 'Alt/Option+T', 'Alt+Shift+K': 'Alt/Option+K', 'Alt+Shift+D': 'X',
+    '=': 'N', N: 'Shift+N', 'Shift+N': 'Shift+-', X: 'L', J: '\\', '/': 'Alt/Option+G', 'Cmd+3': '9', 'Alt+Shift+C': 'Alt/Option+C', 'Alt+Shift+M': 'Alt/Option+T', 'Alt+Shift+K': 'Alt/Option+K', 'Alt+Shift+D': 'X',
     'Alt+1–9': '1–8', ...range(1, 8, (digit) => [`Alt+${digit}`, String(digit)]), ...range(1, 8, (digit) => [`Alt+Shift+${digit}`, `Shift+${digit}`]),
     ...range(1, 8, (digit) => [String(digit), `Keypad ${digit}`]), ...range(1, 4, (digit) => [`Cmd+Alt+${digit}`, `Shift+Alt/Option+${digit}`]),
   },

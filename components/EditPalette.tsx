@@ -52,13 +52,13 @@ const DEFAULT_OPEN: Record<SectionId, boolean> = {
   barlines: false,
 };
 
-const ARTICULATIONS: { kind: ArticulationKind; label: string; title: string }[] = [
-  { kind: 'staccato',      label: '·',  title: 'Staccato' },
-  { kind: 'staccatissimo', label: '▾',  title: 'Staccatissimo' },
-  { kind: 'accent',        label: '>',  title: 'Accent' },
-  { kind: 'strong-accent', label: '^',  title: 'Marcato' },
-  { kind: 'tenuto',        label: '‒',  title: 'Tenuto' },
-  { kind: 'fermata',       label: '𝄐',  title: 'Fermata' },
+const ARTICULATIONS: { kind: ArticulationKind; label: string; titleKey: TranslationKey }[] = [
+  { kind: 'staccato',      label: '·',  titleKey: 'tool.staccato' },
+  { kind: 'staccatissimo', label: '▾',  titleKey: 'tool.staccatissimo' },
+  { kind: 'accent',        label: '>',  titleKey: 'tool.accent' },
+  { kind: 'strong-accent', label: '^',  titleKey: 'tool.marcatoPlain' },
+  { kind: 'tenuto',        label: '‒',  titleKey: 'tool.tenuto' },
+  { kind: 'fermata',       label: '𝄐',  titleKey: 'tool.fermata' },
 ];
 
 const DYNAMICS: { kind: DynamicKind; label: string }[] = [
@@ -72,12 +72,12 @@ const DYNAMICS: { kind: DynamicKind; label: string }[] = [
   { kind: 'sfz', label: 'sfz' },
 ];
 
-const BARLINES: { kind: BarlineKind; label: React.ReactNode; title: string }[] = [
-  { kind: 'regular',      label: <BarlineGlyph barline="regular" />,      title: 'Regular barline' },
-  { kind: 'double',       label: <BarlineGlyph barline="double" />,       title: 'Double barline' },
-  { kind: 'final',        label: <BarlineGlyph barline="final" />,        title: 'Final barline' },
-  { kind: 'repeat-start', label: <BarlineGlyph barline="repeat-start" />, title: 'Start repeat' },
-  { kind: 'repeat-end',   label: <BarlineGlyph barline="repeat-end" />,   title: 'End repeat' },
+const BARLINES: { kind: BarlineKind; label: React.ReactNode; titleKey: TranslationKey }[] = [
+  { kind: 'regular',      label: <BarlineGlyph barline="regular" />,      titleKey: 'tool.barRegular' },
+  { kind: 'double',       label: <BarlineGlyph barline="double" />,       titleKey: 'tool.barDouble' },
+  { kind: 'final',        label: <BarlineGlyph barline="final" />,        titleKey: 'tool.barFinal' },
+  { kind: 'repeat-start', label: <BarlineGlyph barline="repeat-start" />, titleKey: 'tool.barRepeatStart' },
+  { kind: 'repeat-end',   label: <BarlineGlyph barline="repeat-end" />,   titleKey: 'tool.barRepeatEnd' },
 ];
 
 // Icons for each section in the rail
@@ -533,7 +533,7 @@ export default function EditPalette({
         <PaletteSection id="articulations" title={t('palette.articulations')} open={openSections.articulations} onToggle={toggleSection}>
           <div className="grid grid-cols-3 gap-1">
             {ARTICULATIONS.map(a => (
-              <PaletteButton key={a.kind} title={a.title} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleArticulation(a.kind)}>
+              <PaletteButton key={a.kind} title={t(a.titleKey)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleArticulation(a.kind)}>
                 <span className="text-base leading-none">{a.label}</span>
               </PaletteButton>
             ))}
@@ -571,10 +571,10 @@ export default function EditPalette({
 
         <PaletteSection id="ties" title={t('palette.ties')} open={openSections.ties} onToggle={toggleSection}>
           <div className="grid grid-cols-2 gap-1">
-            <PaletteButton title={withShortcut(noteInputMode ? 'Add tied note or chord' : 'Toggle tie start', PALETTE_SHORTCUTS.tie)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleTie}>
+            <PaletteButton title={withShortcut(noteInputMode ? t('tool.addTied') : t('command.tie.title'), PALETTE_SHORTCUTS.tie)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleTie}>
               <span className="tracking-tight">⌣ {t('palette.tie')}</span>
             </PaletteButton>
-            <PaletteButton title={withShortcut('Toggle slur', PALETTE_SHORTCUTS.slur)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleSlur}>
+            <PaletteButton title={withShortcut(t('command.slur.title'), PALETTE_SHORTCUTS.slur)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleSlur}>
               <span className="tracking-tight">︵ {t('palette.slur')}</span>
             </PaletteButton>
           </div>
@@ -596,7 +596,7 @@ export default function EditPalette({
         <PaletteSection id="barlines" title={t('palette.barlines')} open={openSections.barlines} onToggle={toggleSection}>
           <div className="grid grid-cols-5 gap-1">
             {BARLINES.map(b => (
-              <PaletteButton key={b.kind} title={b.title} disabled={barlineDisabled} disabledReason={barlineDisabled ? noteRequiredReason : undefined} onClick={() => onSetBarline(b.kind)}>
+              <PaletteButton key={b.kind} title={t(b.titleKey)} disabled={barlineDisabled} disabledReason={barlineDisabled ? noteRequiredReason : undefined} onClick={() => onSetBarline(b.kind)}>
                 {b.label}
               </PaletteButton>
             ))}
@@ -733,7 +733,7 @@ function PanelSectionContent({
       <div>
         <div className="grid grid-cols-3 gap-1">
           {ARTICULATIONS.map(a => (
-            <PaletteButton key={a.kind} title={a.title} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleArticulation(a.kind)}>
+            <PaletteButton key={a.kind} title={t(a.titleKey)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleArticulation(a.kind)}>
               <span className="text-base leading-none">{a.label}</span>
             </PaletteButton>
           ))}
@@ -779,7 +779,7 @@ function PanelSectionContent({
     return (
       <div>
         <div className="grid grid-cols-2 gap-1">
-          <PaletteButton title={withShortcut(noteInputMode ? 'Add tied note or chord' : t('command.tie.title'), PALETTE_SHORTCUTS.tie)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleTie}>
+          <PaletteButton title={withShortcut(noteInputMode ? t('tool.addTied') : t('command.tie.title'), PALETTE_SHORTCUTS.tie)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleTie}>
             <span className="tracking-tight">⌣ {t('palette.tie')}</span>
           </PaletteButton>
           <PaletteButton title={withShortcut(t('command.slur.title'), PALETTE_SHORTCUTS.slur)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={onToggleSlur}>
@@ -810,7 +810,7 @@ function PanelSectionContent({
       <div>
         <div className="grid grid-cols-5 gap-1">
           {BARLINES.map(b => (
-            <PaletteButton key={b.kind} title={b.title} disabled={barlineDisabled} disabledReason={barlineDisabled ? noteRequiredReason : undefined} onClick={() => onSetBarline(b.kind)}>
+            <PaletteButton key={b.kind} title={t(b.titleKey)} disabled={barlineDisabled} disabledReason={barlineDisabled ? noteRequiredReason : undefined} onClick={() => onSetBarline(b.kind)}>
               {b.label}
             </PaletteButton>
           ))}
@@ -830,6 +830,7 @@ function AccidentalDisplayControls({
   selectedNote: SelectedNote | null;
   onSetAccidentalDisplay: (cautionary: boolean, enclosure: AccidentalEnclosure) => void;
 }) {
+  const { t } = useI18n();
   const hasWrittenAccidental = Boolean(selectedNote && !selectedNote.isRest && selectedNote.writtenAccidental);
   const cautionary = Boolean(selectedNote?.accidentalCautionary);
   const enclosure: AccidentalEnclosure = selectedNote?.accidentalEnclosure ?? 'none';
@@ -840,19 +841,19 @@ function AccidentalDisplayControls({
   return (
     <div data-testid="accidental-display-controls">
       <PaletteButton
-        title="Courtesy / cautionary accidental"
+        title={t('tool.courtesy')}
         disabled={!hasWrittenAccidental}
         disabledReason={disabledReason}
         pressed={cautionary}
         onClick={() => onSetAccidentalDisplay(!cautionary, enclosure)}
       >
-        <span>Courtesy</span>
+        <span>{t('tool.courtesyShort')}</span>
       </PaletteButton>
-      <div className="mt-1 grid grid-cols-3 gap-1" role="group" aria-label="Accidental enclosure">
+      <div className="mt-1 grid grid-cols-3 gap-1" role="group" aria-label={t('tool.enclosure')}>
         {([
-          ['none', '♯', 'No enclosure'],
-          ['round', '(♯)', 'Round parentheses'],
-          ['square', '[♯]', 'Square brackets'],
+          ['none', '♯', t('tool.enclosureNone')],
+          ['round', '(♯)', t('tool.enclosureRound')],
+          ['square', '[♯]', t('tool.enclosureSquare')],
         ] as const).map(([value, label, title]) => (
           <PaletteButton
             key={value}

@@ -54,13 +54,13 @@ const DURATION_SHORTCUTS: Record<NoteDuration, string> = {
 const ACCIDENTALS: {
   value: Exclude<AccidentalChoice, null>;
   icon: React.ReactNode;
-  title: string;
+  titleKey: TranslationKey;
 }[] = [
-  { value: 'double-flat',  icon: <AccidentalGlyph accidental="double-flat" className="h-[18px] w-[18px]" />, title: 'Double flat' },
-  { value: 'flat',         icon: <AccidentalGlyph accidental="flat" className="h-[18px] w-[18px]" />,        title: 'Flat'        },
-  { value: 'natural',      icon: <AccidentalGlyph accidental="natural" className="h-[18px] w-[18px]" />,     title: 'Natural'     },
-  { value: 'sharp',        icon: <AccidentalGlyph accidental="sharp" className="h-[18px] w-[18px]" />,       title: 'Sharp'       },
-  { value: 'double-sharp', icon: <AccidentalGlyph accidental="double-sharp" className="h-4 w-4" />,              title: 'Double sharp' },
+  { value: 'double-flat',  icon: <AccidentalGlyph accidental="double-flat" className="h-[18px] w-[18px]" />, titleKey: 'tool.doubleFlat' },
+  { value: 'flat',         icon: <AccidentalGlyph accidental="flat" className="h-[18px] w-[18px]" />,        titleKey: 'tool.flat'        },
+  { value: 'natural',      icon: <AccidentalGlyph accidental="natural" className="h-[18px] w-[18px]" />,     titleKey: 'tool.natural'     },
+  { value: 'sharp',        icon: <AccidentalGlyph accidental="sharp" className="h-[18px] w-[18px]" />,       titleKey: 'tool.sharp'       },
+  { value: 'double-sharp', icon: <AccidentalGlyph accidental="double-sharp" className="h-4 w-4" />,              titleKey: 'tool.doubleSharp' },
 ];
 
 // ─── Articulation glyphs ──────────────────────────────────────────────────────
@@ -115,24 +115,24 @@ function FermataIcon() {
   );
 }
 
-const ARTICULATIONS_QUICK: { kind: ArticulationKind; icon: React.ReactNode; title: string }[] = [
-  { kind: 'strong-accent', icon: <MarcatoIcon />,  title: 'Marcato (Shift+O)' },
-  { kind: 'accent',        icon: <AccentIcon />,   title: 'Accent (Shift+V)' },
-  { kind: 'tenuto',        icon: <TenutoIcon />,   title: 'Tenuto (Shift+N)' },
-  { kind: 'staccato',      icon: <StaccatoIcon />, title: 'Staccato (Shift+S)' },
-  { kind: 'staccatissimo', icon: <StaccatissimoIcon />, title: 'Staccatissimo' },
-  { kind: 'fermata',       icon: <FermataIcon />, title: 'Fermata' },
+const ARTICULATIONS_QUICK: { kind: ArticulationKind; icon: React.ReactNode; titleKey: TranslationKey }[] = [
+  { kind: 'strong-accent', icon: <MarcatoIcon />,  titleKey: 'tool.marcato' },
+  { kind: 'accent',        icon: <AccentIcon />,   titleKey: 'tool.accentKey' },
+  { kind: 'tenuto',        icon: <TenutoIcon />,   titleKey: 'tool.tenutoKey' },
+  { kind: 'staccato',      icon: <StaccatoIcon />, titleKey: 'tool.staccatoKey' },
+  { kind: 'staccatissimo', icon: <StaccatissimoIcon />, titleKey: 'tool.staccatissimo' },
+  { kind: 'fermata',       icon: <FermataIcon />, titleKey: 'tool.fermata' },
 ];
 
-const TUPLETS_QUICK: { actual: TupletNumber; normal: number; title: string }[] = [
-  { actual: 2, normal: 3, title: 'Duplet 2:3 from selection (Cmd/Ctrl+2)' },
-  { actual: 3, normal: 2, title: 'Triplet from selection (Cmd/Ctrl+3)' },
-  { actual: 4, normal: 3, title: 'Quadruplet 4:3 from selection (Cmd/Ctrl+4)' },
-  { actual: 5, normal: 4, title: 'Quintuplet from selection (Cmd/Ctrl+5)' },
-  { actual: 6, normal: 4, title: 'Sextuplet 6:4 from selection (Cmd/Ctrl+6)' },
-  { actual: 7, normal: 4, title: 'Septuplet 7:4 from selection (Cmd/Ctrl+7)' },
-  { actual: 8, normal: 6, title: 'Octuplet 8:6 from selection (Cmd/Ctrl+8)' },
-  { actual: 9, normal: 8, title: 'Nonuplet 9:8 from selection (Cmd/Ctrl+9)' },
+const TUPLETS_QUICK: { actual: TupletNumber; normal: number; titleKey: TranslationKey }[] = [
+  { actual: 2, normal: 3, titleKey: 'tool.duplet' },
+  { actual: 3, normal: 2, titleKey: 'tool.triplet' },
+  { actual: 4, normal: 3, titleKey: 'tool.quadruplet' },
+  { actual: 5, normal: 4, titleKey: 'tool.quintuplet' },
+  { actual: 6, normal: 4, titleKey: 'tool.sextuplet' },
+  { actual: 7, normal: 4, titleKey: 'tool.septuplet' },
+  { actual: 8, normal: 6, titleKey: 'tool.octuplet' },
+  { actual: 9, normal: 8, titleKey: 'tool.nonuplet' },
 ];
 
 const INTERVALS_QUICK: Array<{ interval: DiatonicIntervalNumber; label: string }> = [
@@ -147,18 +147,18 @@ const INTERVALS_QUICK: Array<{ interval: DiatonicIntervalNumber; label: string }
   { interval: 9, label: 'Ninth' },
 ];
 
-const GUITAR_TECHNIQUES: Array<{ kind: GuitarTechniqueKind; label: string; title: string }> = [
-  { kind: 'hammer-on', label: 'H', title: 'Hammer-on' },
-  { kind: 'pull-off', label: 'P', title: 'Pull-off' },
-  { kind: 'slide', label: 'SL', title: 'Slide' },
-  { kind: 'bend', label: 'B', title: 'Bend' },
-  { kind: 'vibrato', label: 'V', title: 'Vibrato' },
-  { kind: 'palm-mute', label: 'PM', title: 'Palm mute' },
-  { kind: 'let-ring', label: 'LR', title: 'Let ring' },
-  { kind: 'dead-note', label: 'X', title: 'Dead note' },
-  { kind: 'harmonic', label: 'Harm', title: 'Harmonic' },
-  { kind: 'pick-up', label: 'Up', title: 'Pick upstroke' },
-  { kind: 'pick-down', label: 'Dn', title: 'Pick downstroke' },
+const GUITAR_TECHNIQUES: Array<{ kind: GuitarTechniqueKind; label: string; titleKey: TranslationKey }> = [
+  { kind: 'hammer-on', label: 'H', titleKey: 'tool.hammerOn' },
+  { kind: 'pull-off', label: 'P', titleKey: 'tool.pullOff' },
+  { kind: 'slide', label: 'SL', titleKey: 'tool.slide' },
+  { kind: 'bend', label: 'B', titleKey: 'tool.bend' },
+  { kind: 'vibrato', label: 'V', titleKey: 'tool.vibrato' },
+  { kind: 'palm-mute', label: 'PM', titleKey: 'tool.palmMute' },
+  { kind: 'let-ring', label: 'LR', titleKey: 'tool.letRing' },
+  { kind: 'dead-note', label: 'X', titleKey: 'tool.deadNote' },
+  { kind: 'harmonic', label: 'Harm', titleKey: 'tool.harmonic' },
+  { kind: 'pick-up', label: 'Up', titleKey: 'tool.pickUp' },
+  { kind: 'pick-down', label: 'Dn', titleKey: 'tool.pickDown' },
 ];
 
 const DYNAMICS_QUICK: { kind: DynamicKind; label: string; title: string }[] = [
@@ -172,12 +172,12 @@ const DYNAMICS_QUICK: { kind: DynamicKind; label: string; title: string }[] = [
   { kind: 'sfz', label: 'sfz', title: 'Sforzando' },
 ];
 
-const BARLINES_QUICK: { kind: BarlineKind & NotationBarline; title: string }[] = [
-  { kind: 'regular', title: 'Regular barline' },
-  { kind: 'double', title: 'Double barline' },
-  { kind: 'final', title: 'Final barline' },
-  { kind: 'repeat-start', title: 'Start repeat' },
-  { kind: 'repeat-end', title: 'End repeat' },
+const BARLINES_QUICK: { kind: BarlineKind & NotationBarline; titleKey: TranslationKey }[] = [
+  { kind: 'regular', titleKey: 'tool.barRegular' },
+  { kind: 'double', titleKey: 'tool.barDouble' },
+  { kind: 'final', titleKey: 'tool.barFinal' },
+  { kind: 'repeat-start', titleKey: 'tool.barRepeatStart' },
+  { kind: 'repeat-end', titleKey: 'tool.barRepeatEnd' },
 ];
 
 const ACCIDENTAL_SHORTCUTS: Record<Exclude<AccidentalChoice, null>, string> = {
@@ -306,6 +306,7 @@ function TBtn({
   const resolvedTitle = disabled && disabledReason ? `${title} - ${disabledReason}` : title;
   return (
     <button
+      data-wide={wide || undefined}
       onClick={onClick}
       disabled={disabled}
       title={resolvedTitle}
@@ -480,13 +481,13 @@ export default function NoteInputToolbar({
   const barlineDisabledReason = hasBarlineTarget ? undefined : noteRequiredReason;
   const selectedDurationTitleKey = DURATIONS.find((duration) => duration.key === selectedDuration)?.titleKey ?? 'note.duration.4';
   const selectedAccidentalLabel = selectedAccidental
-    ? ACCIDENTALS.find((accidental) => accidental.value === selectedAccidental)?.title ?? ''
+    ? t(ACCIDENTALS.find((accidental) => accidental.value === selectedAccidental)?.titleKey ?? 'tool.natural')
     : t('note.natural');
   const primaryInputState = [
-    noteInputMode ? 'Note Input' : 'Navigation',
+    t(noteInputMode ? 'tool.stateInput' : 'tool.stateNavigation'),
     `${t('note.voice')} ${selectedVoice}`,
-    entryMode === 'overwrite' ? 'Replace' : 'Standard',
-    chordInputMode ? 'Chord' : 'Single note',
+    t(entryMode === 'overwrite' ? 'noteInputBar.modeReplace' : 'noteInputBar.modeStandard'),
+    t(chordInputMode ? 'tool.stateChord' : 'tool.stateSingle'),
   ];
   const activeModes = [
     ...primaryInputState,
@@ -521,7 +522,7 @@ export default function NoteInputToolbar({
       `${stripShortcutSuffix(t(duration.titleKey))}: ${formatShortcutHint(DURATION_SHORTCUTS[duration.key])}`
     ));
     const accidentalLines = ACCIDENTALS.map((accidental) => (
-      `${accidental.title}: ${formatShortcutHint(ACCIDENTAL_SHORTCUTS[accidental.value])}`
+      `${t(accidental.titleKey)}: ${formatShortcutHint(ACCIDENTAL_SHORTCUTS[accidental.value])}`
     ));
 
     return [
@@ -634,7 +635,7 @@ export default function NoteInputToolbar({
         <TBtn
           key={a.value}
           onClick={() => onAccidentalChange(selectedAccidental === a.value ? null : a.value)}
-          title={withShortcut(a.title, ACCIDENTAL_SHORTCUTS[a.value])}
+          title={withShortcut(t(a.titleKey), ACCIDENTAL_SHORTCUTS[a.value])}
           active={selectedAccidental === a.value}
         >
           {a.icon}
@@ -676,7 +677,7 @@ export default function NoteInputToolbar({
           key={a.kind}
           onClick={() => onToggleArticulation(a.kind)}
           disabled={!selectedNote || isRest}
-          title={a.title}
+          title={formatShortcutHint(t(a.titleKey))}
           disabledReason={pitchedSelectionDisabledReason}
         >
           {a.icon}
@@ -700,7 +701,7 @@ export default function NoteInputToolbar({
           key={tuplet.actual}
           onClick={() => onAddTuplet(tuplet.actual)}
           disabled={!selectedNote}
-          title={formatShortcutHint(tuplet.title)}
+          title={formatShortcutHint(t(tuplet.titleKey))}
           disabledReason={!selectedNote ? noteRequiredReason : undefined}
           wide
         >
@@ -734,7 +735,7 @@ export default function NoteInputToolbar({
           key={barline.kind}
           onClick={() => onSetBarline(barline.kind)}
           disabled={!hasBarlineTarget}
-          title={barline.title}
+          title={t(barline.titleKey)}
           disabledReason={barlineDisabledReason}
         >
           <BarlineGlyph barline={barline.kind} className="h-6 w-6" />
@@ -1029,10 +1030,10 @@ export default function NoteInputToolbar({
             onClick={() => onToggleGuitarTechnique(technique.kind)}
             disabled={!selectedNote || isRest}
             title={selectedNote && isRest
-              ? `${technique.title} - ${pitchedNoteRequiredReason}`
+              ? `${t(technique.titleKey)} - ${pitchedNoteRequiredReason}`
               : !selectedNote
-                ? selectionRequiredTitle(technique.title)
-                : technique.title}
+                ? selectionRequiredTitle(t(technique.titleKey))
+                : t(technique.titleKey)}
             className={`h-7 min-w-7 rounded px-1 text-[11px] font-semibold transition-colors ${
               selectedTechniqueSet.has(technique.kind)
                 ? 'nex-brand-active'
@@ -1150,17 +1151,17 @@ export default function NoteInputToolbar({
     return (
       <div className={`${rootClassName} nex-pencil-tools`} data-testid="pencil-tools" aria-label="Pencil entry tools">
         {inputStateSummary}
-        <p className="text-xs font-semibold text-slate-500">Note values</p>
+        <p className="text-xs font-semibold text-slate-500">{t('tool.noteValues')}</p>
         {durationTools}
-        <p className="text-xs font-semibold text-slate-500">Accidentals</p>
+        <p className="text-xs font-semibold text-slate-500">{t('tool.accidentals')}</p>
         {accidentalTools}
-        <p className="text-xs font-semibold text-slate-500">Voice</p>
-        <Group>{[1, 2, 3, 4].map(v => <TBtn key={v} title={`Voice ${v}`} active={selectedVoice === v} onClick={() => onVoiceChange(v)}>{v}</TBtn>)}</Group>
+        <p className="text-xs font-semibold text-slate-500">{t('note.voice')}</p>
+        <Group>{[1, 2, 3, 4].map(v => <TBtn key={v} title={`${t('note.voice')} ${v}`} active={selectedVoice === v} onClick={() => onVoiceChange(v)}>{v}</TBtn>)}</Group>
         <Group>
           <TBtn title={t('note.inputAudition')} active={inputAuditionEnabled} onClick={onToggleInputAudition}>♪</TBtn>
-          <TBtn title="Insert rest" disabled={!selectedNote} onClick={onInsertRest}><RestGlyph className="h-6 w-6" /></TBtn>
-          <TBtn title="Delete selected note" disabled={!selectedNote} onClick={onDeleteNote}>⌫</TBtn>
-          <TBtn title="Chord input" active={chordInputMode} onClick={onToggleChordInputMode}>{t('note.chordShort')}</TBtn>
+          <TBtn title={t('tool.insertRest')} disabled={!selectedNote} onClick={onInsertRest}><RestGlyph className="h-6 w-6" /></TBtn>
+          <TBtn title={t('tool.deleteNote')} disabled={!selectedNote} onClick={onDeleteNote}>⌫</TBtn>
+          <TBtn title={t('tool.chordInput')} active={chordInputMode} onClick={onToggleChordInputMode}>{t('note.chordShort')}</TBtn>
         </Group>
         {guitarInputMode && guitarTools}
       </div>
@@ -1190,9 +1191,9 @@ export default function NoteInputToolbar({
           {entryTools}
         </SidebarSection>
         <SidebarSection
-          title="Intervals"
+          title={t('tool.intervals')}
           summary="1 · 3 · 5 · 8"
-          hoverTitle={formatShortcutHint("Add interval above: Alt/Option+1–9")}
+          hoverTitle={formatShortcutHint(t('tool.addInterval'))}
           open={sidebarSections.intervals}
           onToggle={() => toggleSidebarSection('intervals')}
         >
