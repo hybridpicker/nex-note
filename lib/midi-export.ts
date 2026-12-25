@@ -1008,7 +1008,8 @@ export function buildFallbackMidiFromMusicXml(xml: string) {
         track.channel = lane.percussion ? 9 : nextMidiChannel(channelIndex++);
         track.instrument.number = musicXmlProgramToToneProgram(lane.program);
         for (const entries of lane.voices) {
-          for (const note of renderVoiceEntries(entries, { keyOf: lane.keyOf, timeline, tremolos })) {
+          // A staff of silent notes keeps its track, as in MuseScore.
+          for (const note of renderVoiceEntries(entries.filter(({ event }) => !event.silent), { keyOf: lane.keyOf, timeline, tremolos })) {
             track.addNote({ ...note, velocity: toneVelocity(note.velocity) });
             noteCount++;
           }
@@ -1158,6 +1159,15 @@ function removeDuplicateTabPlaybackParts(doc: XmlDocument) {
   return removed;
 }
 
+/** MuseScore ignores `dynamics="0"` on a note but leaves cue notes out of its MIDI. */
+function writeSilentNotesAsCues(doc: XmlDocument) {
+  for (const note of Array.from(doc.getElementsByTagName('note')) as XmlEl[]) {
+    if (!note.hasAttribute('dynamics') || Number(note.getAttribute('dynamics')) !== 0 || directChildrenByTag(note, 'cue').length > 0) continue;
+    const grace = directChildrenByTag(note, 'grace')[0];
+    note.insertBefore(doc.createElement('cue'), grace ? grace.nextSibling : note.firstChild);
+  }
+}
+
 export function sanitizeXmlForMidiExport(xml: string) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'application/xml');
@@ -1166,6 +1176,7 @@ export function sanitizeXmlForMidiExport(xml: string) {
   const wroteOutJumps = writeOutJumps(doc, xml);
   const tempoSteps = writeOutTempoChanges(doc, xml);
   const removedMalformedTieStarts = stripMalformedTieStarts(doc);
+  writeSilentNotesAsCues(doc);
   // Read the source's <instrument-sound> and <midi-program> before they are stripped.
   const partInfos = readScorePartsPlaybackInfo(doc);
   const percussionPartIds = new Set([...partInfos.values()].filter((info) => info.percussion).map((info) => info.id));

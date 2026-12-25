@@ -10,6 +10,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- The assistant can mute rhythm slashes: "Die Slashes ab Takt 3 sind lautlos" keeps them written and leaves them out of playback, and "make the slashes audible again" brings the sound back. It answered that the suggestion would not change the score, because a note could not be silent at all. The setting is kept in the file (`dynamics="0"` on the note).
 - Scores are stored completely and without a limit. Before, the music of a score of 96 KB or more was not kept in the library, a full browser storage emptied every stored score, and the 31st score removed the oldest one. The music now lives in IndexedDB, existing entries move there on the first start, and "Saved" appears only after the write has finished. Opening a file no longer replaces an edited score of the same name.
 - The iPad app exports, prints and opens `.mxl` without a server. Nothing happened on any export before, without a message; now the share sheet of the iPad opens with the file, and the print dialog with the paper of the score. Files that need a converter say so.
 - The assistant carries out plain orders on the iPad and names what needs an AI provider. It answered every request with "Network error". It no longer asks there for a key that cannot be used.

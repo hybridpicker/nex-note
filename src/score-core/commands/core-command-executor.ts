@@ -70,6 +70,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'insertRest',
   'insertRestAt',
   'setNoteStyle',
+  'setNotesSilent',
   'toggleStemDirection',
   'setGuitarFret',
   'toggleGuitarTechnique',
@@ -5119,10 +5120,30 @@ export function executeCoreCommands(
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
         const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
         if (event) {
+          // A slash that becomes a note again is heard again.
+          if (event.notehead === 'slash' && command.notehead !== 'slash') event.silent = undefined;
           event.notehead = command.notehead;
           event.stem = command.stem;
           // Visibility changes only when the command names it (MusicXML `print-object="no"`).
           if (typeof command.hidden === 'boolean') event.hidden = command.hidden ? true : undefined;
+        }
+        break;
+      }
+      case 'setNotesSilent': {
+        const [first, last] = [command.startMeasureNumber ?? 1, command.endMeasureNumber ?? Number.POSITIVE_INFINITY];
+        for (const part of nextDocument.score.parts) {
+          if (!commandTargetsPart(part, command.corePartId)) continue;
+          for (const staff of part.staves) {
+            if (command.staffIndex != null && staff.staffIndex !== command.staffIndex) continue;
+            for (const measure of staff.measures) {
+              if (measure.measureNumber < first || measure.measureNumber > last) continue;
+              for (const event of measure.voices.flatMap((voice) => voice.events)) {
+                if (event.kind === 'rest' && !event.unpitched) continue;
+                if (command.notehead && event.notehead !== command.notehead) continue;
+                event.silent = command.silent ? true : undefined;
+              }
+            }
+          }
         }
         break;
       }

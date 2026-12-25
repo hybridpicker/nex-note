@@ -937,6 +937,7 @@ function buildVoices(
         : {}),
       isChord,
       hidden: note.getAttribute('print-object') === 'no' || undefined,
+      silent: note.hasAttribute('dynamics') && Number(note.getAttribute('dynamics')) === 0 || undefined,
       notehead: noteheadText === 'slash' ? 'slash' : undefined,
       stem: modeledStem,
       articulations: articulationInfo.articulations,

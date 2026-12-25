@@ -213,6 +213,41 @@ const readMark: Reader = (text, document) => {
   return { commands, says: withPlace(name, where, part) };
 };
 
+const SLASHES = ['slash', 'slashes', 'slashs', 'slashnote', 'slashnoten', 'rhythmusslashes', 'schragstrich', 'schragstriche', 'schragstrichen'];
+const SOUND = ['ton', 'klang', 'sound', 'wiedergabe', 'playback', 'audio', 'son', 'sonido'];
+const MUTE = ['lautlos', 'lautlose', 'lautlosen', 'stumm', 'stumme', 'stummen', 'stummschalten', 'tonlos', 'tonlose', 'tonlosen', 'mute', 'muted', 'silent', 'silence', 'inaudible', 'muet', 'muets', 'muette', 'muettes', 'silencieux', 'silencieuses', 'mudo', 'mudos', 'muda', 'mudas', 'silencia', 'silenciar'];
+const SOUND_OFF = ['deaktivier', 'deaktiviere', 'deaktivieren', 'aus', 'ausschalten', 'abschalten', 'abstellen', 'abdrehen', 'ohne', 'kein', 'keinen', 'disable', 'off', 'without', 'no', 'sans', 'sin', 'desactive', 'desactiver', 'desactiva', 'desactivar', 'coupe', 'couper'];
+const UNMUTE = ['horbar', 'horbare', 'horbaren', 'audible', 'audibles', 'unmute', 'unmuted'];
+const SOUND_ON = ['aktivier', 'aktiviere', 'aktivieren', 'einschalten', 'anschalten', 'enable', 'active', 'activer', 'activa', 'activar'];
+/** Words beside them that change nothing: "sind", "sidn" typed fast. */
+const SOUND_SMALL = ['sind', 'sidn', 'sein', 'ist', 'schalt', 'schalte', 'schalten', 'stell', 'stelle', 'turn', 'switch', 'are', 'is', 'be', 'sont', 'soient', 'son', 'alle', 'all', 'wieder', 'again', 'jetzt', 'now', 'noten', 'notes'];
+/** "Die Slashes ab Takt 3 sind lautlos": they stay written and playback leaves them out. */
+const readSlashSound: Reader = (text, document) => {
+  const { from, to, last, words, part, hand } = readPlace(text.replace(/(?<![\p{L}])(?:nicht\s+(?:(?:ab|mit)?spielen|(?:ab|mit)?gespielt|(?:er)?klingen|hörbar)|(?:don['’]?t|do\s+not)\s+(?:play|sound))(?![\p{L}])/iu, ' lautlos '), document);
+  const has = (list: string[]) => words.some((word) => list.includes(word));
+  const sound = has(SOUND);
+  const off = has(MUTE) || (sound && has([...SOUND_OFF, ...DELETE]));
+  const on = has(UNMUTE) || (sound && has(SOUND_ON));
+  if (!words.some((word) => isOneOf(word, SLASHES)) || off === on || (from ?? 0) > last || (to ?? 0) > last) return null;
+  const known = [...SOUND, ...SOUND_SMALL, ...(off ? [...MUTE, ...(sound ? [...SOUND_OFF, ...DELETE] : [])] : [...UNMUTE, ...SOUND_ON])];
+  if (!words.every((word) => known.includes(word) || isOneOf(word, SLASHES))) return null;
+  const staves = stavesFor(document, part, hand);
+  const slashes = staves.flatMap(({ staff }) => staff.measures.filter((measure) => from == null || (measure.measureNumber >= from && measure.measureNumber <= to!))
+    .flatMap((measure) => measure.voices.flatMap((voice) => voice.events.filter((event) => event.notehead === 'slash' && (isNote(event) || event.unpitched)))));
+  const everywhere = say('in der Partitur', 'in the score', 'dans la partition', 'en la partitura', '乐谱中');
+  const where = from == null || to == null ? everywhere : places(from, to);
+  if (slashes.length === 0) return { commands: [], says: withPlace(say('Keine Slashes', 'No slashes', 'Pas de barres rythmiques', 'No hay barras rítmicas', '没有斜线'), where, part) };
+  if (slashes.every((event) => Boolean(event.silent) === off)) {
+    return { commands: [], says: withPlace(off ? say('Schon stumm: Slashes', 'Already silent: slashes', 'Déjà muettes : barres rythmiques', 'Ya en silencio: barras rítmicas', '斜线已静音') : say('Schon hörbar: Slashes', 'Already audible: slashes', 'Déjà audibles : barres rythmiques', 'Ya audibles: barras rítmicas', '斜线已有声音'), where, part) };
+  }
+  const span = from == null || to == null ? {} : { startMeasureNumber: from, endMeasureNumber: to };
+  const targets = part || hand != null ? staves.map(({ entry, staff }) => ({ corePartId: entry.id, staffIndex: staff.staffIndex })) : [{}];
+  return {
+    commands: targets.map((target): ScoreCommand => ({ type: 'setNotesSilent', silent: off, notehead: 'slash', ...span, ...target })),
+    says: withPlace(off ? say('Slashes stumm geschaltet', 'Muted the slashes', 'Barres rythmiques rendues muettes', 'Barras rítmicas silenciadas', '斜线已静音') : say('Slashes wieder hörbar', 'The slashes sound again', 'Barres rythmiques de nouveau audibles', 'Barras rítmicas audibles de nuevo', '斜线恢复声音'), where, part),
+  };
+};
+
 const LAST = ['letzte', 'letzten', 'letzter', 'schlusston', 'schlussnote', 'schlussakkord', 'schluss', 'last', 'final', 'derniere', 'dernier', 'ultima', 'ultimo'];
 const readFermata: Reader = (text, document) => {
   const { from, to, last, words, part, hand } = readPlace(text.replace(/point d['’]orgue/iu, 'fermata'), document);
@@ -338,7 +373,7 @@ const readOctave: Reader = (text, document) => {
   return commands.length > 0 ? { commands, says: withPlace(what, places(from, to), part) } : null;
 };
 
-const READERS: Reader[] = [readTempo, readText, readRehearsalMark, readRepeat, readBarsInOut, readOctave, readFermata, readDynamic, readHairpin, readMark, readTerm];
+const READERS: Reader[] = [readTempo, readText, readRehearsalMark, readRepeat, readBarsInOut, readOctave, readFermata, readDynamic, readHairpin, readMark, readTerm, readSlashSound];
 const readOrder = (text: string, document: ScoreDocumentModel) => {
   for (const reader of READERS) { const order = reader(text, document); if (order) return order; }
   return null;

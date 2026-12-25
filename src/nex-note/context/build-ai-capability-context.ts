@@ -36,6 +36,7 @@ const CORE_BACKED_COMMANDS = [
   'removeLyricLine',
   'removeDirection',
   'removeDirections',
+  'setNotesSilent',
   'transposeRangeChromatic',
   'clearRangeArticulations',
   'duplicateNote',

@@ -92,6 +92,7 @@ Commands:
 - {"type":"removeLyricLine","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4,"verseNumber":2}
 - {"type":"removeDirection","measureNumber":2,"text":"dolce","kind":"words"}
 - {"type":"removeDirections","kind":"harmony"} — deletes every chord symbol; kind is "harmony", "dynamics", "wedge" or "words"; optional "startMeasureNumber" and "endMeasureNumber" limit it to these bars. To delete chords never use addChords.
+- {"type":"setNotesSilent","silent":true,"notehead":"slash","startMeasureNumber":3} — notes stay written but playback leaves them out; "silent":false plays them again. "notehead":"slash" limits it to rhythm slashes, without it all notes are meant; optional "startMeasureNumber", "endMeasureNumber", "staffIndex" and "corePartId". Use this for muting slashes or notes, never delete them.
 - {"type":"addDynamic","dynamic":"mf","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — pp, p, mp, mf, f, ff, sfz …
 - {"type":"toggleArticulation","articulation":"staccato","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — one command for every note that gets it: staccato, accent, tenuto, marcato; the same again takes it away
 - {"type":"addFermata","measureNumber":8,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4}

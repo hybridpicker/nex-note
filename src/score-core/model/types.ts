@@ -150,6 +150,8 @@ export interface BaseTimedEvent {
   notehead?: 'slash';
   stem?: 'none' | 'up' | 'down';
   hidden?: boolean;
+  /** Written but not played, as rhythm slashes often are (MusicXML `dynamics="0"` on the note). */
+  silent?: boolean;
   articulations?: string[];
   articulationPlacements?: Record<string, 'above' | 'below'>;
   tieStart?: boolean;

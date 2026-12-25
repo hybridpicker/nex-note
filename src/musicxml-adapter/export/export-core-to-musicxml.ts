@@ -911,6 +911,7 @@ function buildEventElement(
 ) {
   const note = doc.createElement('note');
   if (event.hidden) note.setAttribute('print-object', 'no');
+  if (event.silent) note.setAttribute('dynamics', '0');
   const grace = coreDocument.graceNotes.find((entry) => entry.eventId === event.id);
   if (grace) {
     const graceEl = doc.createElement('grace');

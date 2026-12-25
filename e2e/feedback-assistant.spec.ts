@@ -134,3 +134,23 @@ test('FB16: the bar goes when opening fails, and short work shows none', async (
   await expect(page.getByTestId('embed-status')).toHaveCount(0);
   expect((await barSeen(page)).filter((entry) => entry.value < 100)).toEqual([]);
 });
+
+test('muted rhythm slashes stay drawn, and the chat says what it did instead of "would not change the score"', async ({ page }, testInfo) => {
+  const slash = '<note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><stem>none</stem><notehead>slash</notehead></note>';
+  const xml = scoreXml({
+    beats: 4, beatType: 4, measures: 6,
+    parts: [{ ...TREBLE, content: Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`${index + 1}:1`, index < 2 ? `${half('C')}${half('E')}` : slash.repeat(4)])) }],
+  });
+  const session = await EntrySession.boot(page, testInfo, { xml });
+  const heads = page.locator('[data-testid="score-canvas"] .vf-notehead');
+  await expect.poll(() => heads.count()).toBeGreaterThan(0);
+  const drawn = await heads.count();
+  await say(page, 'Die Slashes ab takt 3 sidn lautlose slashes deaktiviere den ton');
+  await expect(page.locator('[data-chat-panel]')).toContainText('Slashes stumm geschaltet in Takt 3 bis 6.');
+  const silent = async () => (await session.core()).score.parts[0].staves[0].measures
+    .map((measure) => measure.voices.flatMap((voice) => voice.events).filter((event) => event.silent).length);
+  await expect.poll(silent).toEqual([0, 0, 4, 4, 4, 4]);
+  await expect.poll(() => heads.count()).toBe(drawn);
+  await say(page, 'undo');
+  await expect.poll(silent).toEqual([0, 0, 0, 0, 0, 0]);
+});

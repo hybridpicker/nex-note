@@ -191,6 +191,7 @@ function collectAffectedMeasures(commands: ReturnType<typeof repairCommandBatch>
     addMeasure(command.target.measureNumber);
     addMeasure(command.target.locator?.measureNumber);
     if (command.type === 'addChords') addChordMeasures(command.chords);
+    if (command.type === 'setNotesSilent') addMeasureSpan(command.startMeasureNumber, command.endMeasureNumber);
     if (command.type === 'addRehearsalMarksEvery') {
       addMeasure(command.startMeasureNumber);
       addMeasure(command.endMeasureNumber);
