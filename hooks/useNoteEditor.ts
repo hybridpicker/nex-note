@@ -30,7 +30,7 @@ import { endOfEvent } from '@/src/score-input/inline-entry-navigation';
 import { atOneOnset } from '@/src/score-input/selection-onset';
 import { publishPendingEntry } from '@/src/score-input/pending-entry';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import { buildDurationCandidates, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
+import { buildDurationCandidates, decomposeDurationDivisions, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
 import type { NoteMark } from '@/lib/note-marks';
@@ -142,8 +142,105 @@ function formatRejectedEditMessage(context: string, details: Record<string, unkn
   ));
   if (firstDiagnostic) return firstDiagnostic.message;
   if (typeof details.message === 'string') return details.message;
+  if (details.rejectionReason === 'overflow-rejected') return 'This note value is longer than the rest of the bar.';
+  if (String(details.rejectionReason ?? '').startsWith('blocking-event:')) return 'This note value does not fit over the music that follows here.';
   if (typeof details.rejectionReason === 'string') return `${context}: ${details.rejectionReason}`;
   return `${context}: edit rejected`;
+}
+
+interface EnteredPitch {
+  step: string;
+  octave: number;
+  alter: number;
+  writtenAccidental?: WrittenAccidental;
+}
+
+/**
+ * A value longer than the rest of the bar, as MuseScore writes it: notes that fill this bar, tied to
+ * the remainder in the next one. Letters, the touch piano and MIDI keys share it. `lastSlot` is the
+ * last note written. Null when there is no next bar or the target is a tuplet unit.
+ */
+function buildBarlineSplit(
+  coreDocument: ScoreDocumentModel | null,
+  target: ResolvedEditTarget,
+  durationType: string,
+  dotted: boolean,
+  pitches: EnteredPitch[],
+) {
+  const slotReference = findEventReference(coreDocument, {
+    coreMeasureId: target.measureId ?? null,
+    corePartId: target.corePartId ?? null,
+    measureNumber: target.measureNumber,
+    staffIndex: target.staffIndex,
+    voiceId: target.voiceId,
+    timestampNum: target.timestampNum,
+    timestampDen: target.timestampDen,
+  });
+  // A cursor from another voice may sit inside a rest of this one, with no event at its onset.
+  const exactSlot = slotReference?.event.voiceId === target.voiceId
+    && timestampsEqual(slotReference.event.timestampNum, slotReference.event.timestampDen, target.timestampNum, target.timestampDen)
+    ? slotReference.event
+    : null;
+  const reference = slotReference ?? (() => {
+    const part = coreDocument?.score.parts.find((entry) => entry.id === target.corePartId);
+    const staff = part?.staves.find((entry) => entry.staffIndex === target.staffIndex);
+    const measure = staff?.measures.find((entry) => entry.measureNumber === target.measureNumber);
+    return part && staff && measure ? { part, staff, measure } : null;
+  })();
+  if (!reference) return null;
+  const timing = getEffectiveMeasureTimingFromStaff(reference.staff, { measureId: reference.measure.id, measureNumber: reference.measure.measureNumber });
+  const nextMeasure = reference.staff.measures.find((entry) => entry.measureNumber === reference.measure.measureNumber + 1) ?? null;
+  const slotInTuplet = Boolean(exactSlot && coreDocument?.tuplets.some((tuplet) => tuplet.eventIds.includes(exactSlot.id)));
+  // A voice with no event in the next bar yet (voice 2 started in this bar) is created by the
+  // insert. A replace-mode slot keeps requiring the event it overwrites.
+  if (!timing || !nextMeasure || slotInTuplet || (!exactSlot && target.mode === 'replace')) return null;
+
+  const { divisions } = timing;
+  const requested = buildDurationCandidates(divisions).find((candidate) => candidate.type === durationType && candidate.dotted === dotted)?.value ?? 0;
+  const slotStart = Math.round((target.timestampNum / Math.max(target.timestampDen, 1)) * divisions * 4);
+  const firstPart = timing.durationDivisions - slotStart;
+  const secondPart = requested - firstPart;
+  if (firstPart <= 0 || secondPart <= 0) return null;
+
+  const nextVoiceStart = nextMeasure.voices
+    .find((voice) => voice.voiceId === target.voiceId)
+    ?.events.find((event) => event.timestampNum === 0 && !event.isChord) ?? null;
+  const lane = { corePartId: reference.part.id, staffIndex: reference.staff.staffIndex, voiceId: target.voiceId };
+  // One note where a single value fills the part of the bar, else several on the beats: a whole note
+  // from beat 2.25 is a dotted eighth and a half before the barline.
+  const slotsOf = (span: number, start: number, measure: { id: string; measureNumber: number }, first: { timestampNum: number; timestampDen: number; event: TimedEvent | null }) => {
+    let offset = start;
+    return (isRepresentableDuration(span, divisions) ? [span] : decomposeDurationDivisions(span, divisions, 0, start)).map((value, index) => {
+      const place = {
+        ...lane,
+        coreMeasureId: measure.id,
+        measureNumber: measure.measureNumber,
+        timestampNum: index === 0 ? first.timestampNum : offset,
+        timestampDen: index === 0 ? first.timestampDen : divisions * 4,
+      };
+      offset += value;
+      return { value, place, overwrites: Boolean(first.event), eventId: index === 0 ? first.event?.id ?? null : null };
+    });
+  };
+  const slots = [
+    ...slotsOf(firstPart, slotStart, reference.measure, { timestampNum: target.timestampNum, timestampDen: target.timestampDen, event: exactSlot }),
+    ...slotsOf(secondPart, 0, nextMeasure, { timestampNum: 0, timestampDen: nextVoiceStart?.timestampDen ?? Math.max(divisions * 4, 1), event: nextVoiceStart }),
+  ];
+  if (slots.some((slot) => !isRepresentableDuration(slot.value, divisions))) return null;
+
+  const commands: ScoreCommand[] = slots.flatMap(({ value, place, overwrites, eventId }): ScoreCommand[] => {
+    const { type, dotted: isDotted } = describeDuration(value, divisions);
+    return [
+      ...(overwrites ? [{ type: 'replaceWithRest' as const, coreEntityId: eventId, ...place, durationType: type, isDotted }] : []),
+      ...pitches.map((pitch, index) => ({
+        type: 'insertNoteAt' as const, ...place, ...pitch, durationType: type, isDotted, asChord: index > 0, preserveOverflow: false,
+      })),
+    ];
+  });
+  for (const { place } of slots.slice(0, -1)) {
+    for (const { step, octave, alter } of pitches) commands.push({ type: 'toggleTie', coreEntityId: null, ...place, step, octave, alter });
+  }
+  return { commands, lastSlot: slots.at(-1)!.place };
 }
 
 export interface SelectedNote {
@@ -3206,95 +3303,26 @@ export function useNoteEditor(
         && target.source === 'keyboard'
         && !input.guitar
       ) {
-        const slotReference = findEventReference(coreDocument, {
-          coreMeasureId: target.measureId ?? null,
-          corePartId: target.corePartId ?? null,
-          measureNumber: target.measureNumber,
-          staffIndex: target.staffIndex,
-          voiceId: target.voiceId,
-          timestampNum: target.timestampNum,
-          timestampDen: target.timestampDen,
-        });
-        // A cursor from another voice may sit inside a rest of this one, with no event at its onset.
-        const exactSlot = slotReference?.event.voiceId === target.voiceId
-          && timestampsEqual(slotReference.event.timestampNum, slotReference.event.timestampDen, target.timestampNum, target.timestampDen)
-          ? slotReference.event
-          : null;
-        const reference = slotReference ?? (() => {
-          const part = coreDocument?.score.parts.find((entry) => entry.id === target.corePartId);
-          const staff = part?.staves.find((entry) => entry.staffIndex === target.staffIndex);
-          const measure = staff?.measures.find((entry) => entry.measureNumber === target.measureNumber);
-          return part && staff && measure ? { part, staff, measure } : null;
-        })();
-        const timing = reference
-          ? getEffectiveMeasureTimingFromStaff(reference.staff, { measureId: reference.measure.id, measureNumber: reference.measure.measureNumber })
-          : null;
-        const nextMeasure = reference?.staff.measures.find((entry) => entry.measureNumber === reference.measure.measureNumber + 1) ?? null;
-        const nextVoiceStart = nextMeasure?.voices
-          .find((voice) => voice.voiceId === target.voiceId)
-          ?.events.find((event) => event.timestampNum === 0 && !event.isChord) ?? null;
-        const slotInTuplet = Boolean(exactSlot && coreDocument?.tuplets.some((tuplet) => tuplet.eventIds.includes(exactSlot.id)));
-        // A voice with no event in the next bar yet (voice 2 started in this bar) is created by the
-        // insert. A replace-mode slot keeps requiring the event it overwrites.
-        if (reference && timing && nextMeasure && (exactSlot || target.mode !== 'replace') && !slotInTuplet) {
-          const divisions = timing.divisions;
-          const requested = buildDurationCandidates(divisions).find((candidate) => candidate.type === durationType && candidate.dotted === dotted)?.value ?? 0;
-          const slotStart = Math.round((target.timestampNum / Math.max(target.timestampDen, 1)) * divisions * 4);
-          const firstPart = timing.durationDivisions - slotStart;
-          const secondPart = requested - firstPart;
-          if (
-            firstPart > 0
-            && secondPart > 0
-            && isRepresentableDuration(firstPart, divisions)
-            && isRepresentableDuration(secondPart, divisions)
-          ) {
-            const first = describeDuration(firstPart, divisions);
-            const second = describeDuration(secondPart, divisions);
-            const pitchFields = {
+        const split = buildBarlineSplit(coreDocument, target, durationType, dotted, [{
+          step: target.step,
+          octave: target.octave,
+          alter: target.alter,
+          ...(input.writtenAccidental ? { writtenAccidental: input.writtenAccidental } : {}),
+        }]);
+        if (split) {
+          const splitNext = applyEditorCommands(split.commands);
+          if (splitNext.xml !== xml && !splitNext.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) {
+            commitNoteInputUpdate(split.commands, splitNext.coreDocument, split.lastSlot, advanceFrom, {
+              isRest: false,
               step: target.step,
               octave: target.octave,
               alter: target.alter,
-              ...(input.writtenAccidental ? { writtenAccidental: input.writtenAccidental } : {}),
-            };
-            const thisBar = {
-              coreMeasureId: reference.measure.id,
-              corePartId: reference.part.id,
-              measureNumber: reference.measure.measureNumber,
-              staffIndex: reference.staff.staffIndex,
-              voiceId: target.voiceId,
-              timestampNum: target.timestampNum,
-              timestampDen: target.timestampDen,
-            };
-            const nextBar = {
-              coreMeasureId: nextMeasure.id,
-              corePartId: reference.part.id,
-              measureNumber: nextMeasure.measureNumber,
-              staffIndex: reference.staff.staffIndex,
-              voiceId: target.voiceId,
-              timestampNum: 0,
-              timestampDen: nextVoiceStart?.timestampDen ?? Math.max(divisions * 4, 1),
-            };
-            const splitCommands: ScoreCommand[] = [
-              ...(exactSlot ? [{ type: 'replaceWithRest' as const, coreEntityId: exactSlot.id, ...thisBar, durationType: first.type, isDotted: first.dotted }] : []),
-              { type: 'insertNoteAt', ...thisBar, ...pitchFields, durationType: first.type, isDotted: first.dotted, asChord: false, preserveOverflow: false },
-              ...(nextVoiceStart ? [{ type: 'replaceWithRest' as const, coreEntityId: nextVoiceStart.id, ...nextBar, durationType: second.type, isDotted: second.dotted }] : []),
-              { type: 'insertNoteAt', ...nextBar, ...pitchFields, durationType: second.type, isDotted: second.dotted, asChord: false, preserveOverflow: false },
-              { type: 'toggleTie', coreEntityId: null, ...thisBar, step: target.step, octave: target.octave, alter: target.alter },
-            ];
-            const splitNext = applyEditorCommands(splitCommands);
-            if (splitNext.xml !== xml && !splitNext.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) {
-              commitNoteInputUpdate(splitCommands, splitNext.coreDocument, nextBar, advanceFrom, {
-                isRest: false,
-                step: target.step,
-                octave: target.octave,
-                alter: target.alter,
-              }, {
-                audition: input.audition,
-                advanceCursor: true,
-              });
-              if (input.writtenAccidental) setSelectedAccidentalLive(null);
-              return true;
-            }
+            }, {
+              audition: input.audition,
+              advanceCursor: true,
+            });
+            if (input.writtenAccidental) setSelectedAccidentalLive(null);
+            return true;
           }
         }
       }
@@ -3775,6 +3803,51 @@ export function useNoteEditor(
       durationType,
       isDotted: dotted,
     });
+    // The keys of the touch piano and a MIDI keyboard write what the letters write: a value longer
+    // than the rest of the bar goes on in the next one, and one longer than the note at the cursor
+    // overwrites the music that follows.
+    const reason = String(inspected.rejectionReason ?? '');
+    const fitted = !inspected.target && inputOptions?.advanceCursor !== false && (() => {
+      if (reason === 'overflow-rejected' && (firstTarget.mode === 'replace' || firstTarget.diagnostics.includes('keyboard-cross-voice-cursor'))) {
+        return buildBarlineSplit(coreDocument, firstTarget, durationType, dotted, pitches.map((pitch) => ({
+          step: pitch.step, octave: pitch.octave, alter: pitch.alter,
+          ...((pitch as PreparedDurationPitch).writtenAccidental ? { writtenAccidental: (pitch as PreparedDurationPitch).writtenAccidental } : {}),
+        })));
+      }
+      if (!reason.startsWith('blocking-event:') || firstTarget.mode !== 'replace' || !existingAtTarget
+        || existingAtTarget.voiceId !== firstTarget.voiceId
+        || !timestampsEqual(existingAtTarget.timestampNum, existingAtTarget.timestampDen, firstTarget.timestampNum, firstTarget.timestampDen)) return null;
+      const lastSlot = {
+        coreMeasureId: firstTarget.measureId ?? null,
+        corePartId: firstTarget.corePartId ?? null,
+        measureNumber: firstTarget.measureNumber,
+        staffIndex: firstTarget.staffIndex,
+        voiceId: firstTarget.voiceId,
+        timestampNum: firstTarget.timestampNum,
+        timestampDen: firstTarget.timestampDen,
+      };
+      const commands: ScoreCommand[] = [
+        { type: 'replaceWithRest', coreEntityId: existingAtTarget.id, ...lastSlot, durationType, isDotted: dotted },
+        ...pitches.map((pitch, index) => ({
+          type: 'insertNoteAt' as const, ...lastSlot, step: pitch.step, octave: pitch.octave, alter: pitch.alter,
+          ...((pitch as PreparedDurationPitch).writtenAccidental ? { writtenAccidental: (pitch as PreparedDurationPitch).writtenAccidental } : {}),
+          durationType, isDotted: dotted, asChord: index > 0, preserveOverflow: false,
+        })),
+      ];
+      return { commands, lastSlot };
+    })();
+    if (fitted) {
+      const fittedNext = applyEditorCommands(fitted.commands);
+      if (fittedNext.xml !== xml && !fittedNext.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) {
+        return commitNoteInputUpdate(fitted.commands, fittedNext.coreDocument, fitted.lastSlot, targetNote, {
+          isRest: false, step: firstPitch.step, octave: firstPitch.octave, alter: firstPitch.alter,
+        }, {
+          advanceCursor: true,
+          useAdvancedSelectionAsInputAnchor: !inputOptions?.anchorOnEntered,
+          enteredValue: { duration, dotted },
+        });
+      }
+    }
     if (!inspected.target) {
       warnRejectedEdit('insertMidiChord', {
         rejectionReason: inspected.rejectionReason,

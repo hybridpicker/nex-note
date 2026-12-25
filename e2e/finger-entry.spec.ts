@@ -250,6 +250,30 @@ test('a tap writes nothing and moves the cursor, where the next key writes', asy
   await expect.poll(() => music(page)).toMatch(/^C5 A4 E5 F5 \|/);
 });
 
+test('a tap on a rest in a bar of rests means that rest, and a whole note fills the bar (FB24)', async ({ page }) => {
+  const restOf = (duration: number, type: string) => `<note><rest/><duration>${duration}</duration><voice>1</voice><type>${type}</type><staff>1</staff></note>`;
+  const rests = restOf(1, '16th').repeat(6) + restOf(2, 'eighth') + restOf(8, 'half');
+  await boot(page, score(3, rests).replace('<divisions>1<', '<divisions>4<').replaceAll('<duration>4</duration>', '<duration>16</duration>'));
+  const drawnRests = () => page.evaluate(() => Array.from(document.querySelector('[data-testid="score-canvas"] .vf-measure')!.querySelectorAll('.vf-stavenote')).map((element) => {
+    const box = element.getBoundingClientRect();
+    const blue = Array.from(element.querySelectorAll('path')).some((path) => /26, 86, 219/.test(getComputedStyle(path).fill));
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2, blue };
+  }).sort((left, right) => left.x - right.x));
+  const caret = page.getByTestId('note-input-caret');
+  const beats = ['0/16', '1/16', '2/16', '3/16', '4/16', '5/16', '6/16', '8/16'];
+  for (const index of [7, 5, 2, 0]) {
+    const place = (await drawnRests())[index]!;
+    await page.touchscreen.tap(place.x, place.y);
+    await expect(caret).toHaveAttribute('data-caret-timestamp', beats[index]!);
+    // The blue rest is the tapped one, and the caret stands beside it.
+    await expect.poll(async () => (await drawnRests()).findIndex((entry) => entry.blue)).toBe(index);
+    expect(Math.abs((await caret.boundingBox())!.x - place.x)).toBeLessThan(20);
+  }
+  await tool(page, 'value-1').tap();
+  await play(page, 60);
+  await expect.poll(() => music(page)).toMatch(/^C4w \| r \| r/);
+});
+
 test('a swipe over the staff scrolls and writes nothing', async ({ page }) => {
   await boot(page, score(120));
   const fingers = await Fingers.on(page);

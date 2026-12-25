@@ -2413,6 +2413,27 @@ function buildSemanticLane(coreDocument: ScoreDocumentModel | null, target: Sele
   return notes.sort(compareLaneNotes);
 }
 
+/**
+ * The place of a rest as it is drawn, for the caret. The snap grid spreads a bar of rests evenly over
+ * time, which beside several drawn rests points at another one. A rest that is alone in its bar has
+ * the beats of the grid.
+ */
+export function drawnRestX(
+  renderedNotes: RenderedNote[],
+  position: Pick<SelectedNote, 'coreMeasureId' | 'corePartId' | 'staffIndex' | 'voiceId' | 'timestampNum' | 'timestampDen'>,
+): number | null {
+  const voice = renderedNotes.filter(({ note }) => (
+    note.coreMeasureId === position.coreMeasureId
+    && (!position.corePartId || !note.corePartId || note.corePartId === position.corePartId)
+    && note.staffIndex === position.staffIndex
+    && note.voiceId === position.voiceId
+  ));
+  if (voice.length < 2) return null;
+  return voice.find(({ note }) => (
+    note.isRest && timestampsEqual(note.timestampNum, note.timestampDen, position.timestampNum, position.timestampDen)
+  ))?.domCenter.x ?? null;
+}
+
 export function findRenderedSelectionTarget(
   target: SelectedNote,
   renderedNotes: RenderedNote[],
@@ -9122,6 +9143,28 @@ function repairIndexedRenderedNoteVisualOrder(index: GhostNoteSpatialIndex, core
         .filter((entry) => !entry.semantic.isRest)
         .sort((left, right) => left.rendered.domCenter.x - right.rendered.domCenter.x);
       const usedRestIds = new Set<string>();
+      const nameRest = (restEntry: IndexedRenderedNote, event: TimedEvent) => {
+        const semantic = selectedNoteFromTimedEvent(
+          event,
+          voiceContext!.voiceId,
+          voiceContext!.measureId,
+          voiceContext!.partId,
+          restEntry.semantic.graphicalNote,
+        );
+        restEntry.semantic = semantic;
+        restEntry.rendered.note = semantic;
+        restEntry.rendered.id = semantic.coreEntityId ?? restEntry.rendered.id;
+        restEntry.rendered.coreEntityId = semantic.coreEntityId ?? restEntry.rendered.coreEntityId;
+      };
+
+      // Every rest of the voice is drawn: the rests stand on the page in the order of time. The
+      // estimate below knows a rest only by the notes on both sides of it, so rests at the start or
+      // the end of a bar, or a bar of rests only, were given each other's beats.
+      if (restEntries.length === restCandidates.length) {
+        const inTime = [...restCandidates].sort((left, right) => left.start - right.start);
+        restEntries.forEach((restEntry, order) => nameRest(restEntry, inTime[order]!.event));
+        continue;
+      }
 
       for (const restEntry of restEntries) {
         const restX = restEntry.rendered.domCenter.x;
@@ -9154,17 +9197,7 @@ function repairIndexedRenderedNoteVisualOrder(index: GhostNoteSpatialIndex, core
         const best = ranked[0]?.candidate ?? null;
         if (!best) continue;
         usedRestIds.add(best.event.id);
-        const semantic = selectedNoteFromTimedEvent(
-          best.event,
-          voiceContext.voiceId,
-          voiceContext.measureId,
-          voiceContext.partId,
-          restEntry.semantic.graphicalNote,
-        );
-        restEntry.semantic = semantic;
-        restEntry.rendered.note = semantic;
-        restEntry.rendered.id = semantic.coreEntityId ?? restEntry.rendered.id;
-        restEntry.rendered.coreEntityId = semantic.coreEntityId ?? restEntry.rendered.coreEntityId;
+        nameRest(restEntry, best.event);
       }
     }
   }
@@ -12053,6 +12086,7 @@ export default function ScoreEditor({
     grid: RenderedGhostGrid;
     staffDetails: Map<number, StaffDetail[]>;
     overlays: RenderedMeasureLayoutOverlay[];
+    notes: RenderedNote[];
     layoutKey: string;
   } | null>(null);
   const tintedRenderedNoteElementsRef = useRef<SVGElement[]>([]);
@@ -14732,6 +14766,7 @@ export default function ScoreEditor({
             grid: renderedGhostGridRef.current,
             staffDetails: staffDetailsByMeasureRef.current,
             overlays: refinedMeasureOverlays,
+            notes: renderedNotesRef.current,
             layoutKey,
           };
           renderedRevisionRef.current = coreDocument?.revision ?? 0;
@@ -16168,15 +16203,15 @@ export default function ScoreEditor({
   const inputGeometry = () => {
     const last = lastRenderGeometryRef.current;
     if (renderedRevisionRef.current !== -1 || !last) {
-      return { grid: renderedGhostGridRef.current, staffDetails: staffDetailsByMeasureRef.current, overlays: measureLayoutOverlays };
+      return { grid: renderedGhostGridRef.current, staffDetails: staffDetailsByMeasureRef.current, overlays: measureLayoutOverlays, notes: renderedNotesRef.current };
     }
-    return { grid: last.grid, staffDetails: last.staffDetails, overlays: last.overlays };
+    return { grid: last.grid, staffDetails: last.staffDetails, overlays: last.overlays, notes: last.notes };
   };
   type InputPosition = Pick<SelectedNote, 'coreMeasureId' | 'corePartId' | 'measureNumber' | 'staffIndex' | 'voiceId' | 'timestampNum' | 'timestampDen' | 'isRest'>;
   const resolveInputPlace = (position: InputPosition) => {
     if (!position.coreMeasureId) return null;
-    const { grid, staffDetails, overlays } = inputGeometry();
-    let domX = findRenderedGhostPointForAnchor(grid, position)?.domX ?? null;
+    const { grid, staffDetails, overlays, notes } = inputGeometry();
+    let domX = drawnRestX(notes, position) ?? findRenderedGhostPointForAnchor(grid, position)?.domX ?? null;
     if (domX == null) {
       // A position inside a longer rest has no rendered event of its own: place it between its
       // neighbours on the staff, by time.

@@ -154,7 +154,7 @@ const SCENARIOS: Scenario[] = [
     batches: 3,
   },
   {
-    name: 'an overlong value whose remainder is not a single value is rejected without changes',
+    name: 'an overlong value whose remainder is not a single value goes on in several tied notes',
     xml: FOUR_FOUR,
     script: 'N 3 c d e f g a b c d e f g a b c 6 . d',
     expect: [{
@@ -163,11 +163,11 @@ const SCENARIOS: Scenario[] = [
         'm1@0 C5 16th', 'm1@0.25 D5 16th', 'm1@0.5 E5 16th', 'm1@0.75 F5 16th',
         'm1@1 G5 16th', 'm1@1.25 A5 16th', 'm1@1.5 B5 16th', 'm1@1.75 C6 16th',
         'm1@2 D6 16th', 'm1@2.25 E6 16th', 'm1@2.5 F6 16th', 'm1@2.75 G6 16th',
-        'm1@3 A6 16th', 'm1@3.25 B6 16th', 'm1@3.5 C7 16th', 'm1@3.75 r 16th',
-        'm2@0 r whole',
+        'm1@3 A6 16th', 'm1@3.25 B6 16th', 'm1@3.5 C7 16th', 'm1@3.75 D7 16th~',
+        'm2@0 D7 half~', 'm2@2 D7 eighth.', 'm2@2.75 r 16th', 'm2@3 r quarter',
       ],
     }],
-    batches: 15,
+    batches: 16,
   },
   {
     name: 'eighths continue across the barline in 3/4',
