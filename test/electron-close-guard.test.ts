@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createCloseGuard } = require('../electron/close-guard.cjs');
+const { createAppTexts } = require('../electron/app-texts.cjs');
 const { createScoreFiles, safeBaseName } = require('../electron/score-files.cjs');
 
 function desktop(dialogResponse = 0) {
@@ -24,7 +25,7 @@ function desktop(dialogResponse = 0) {
   });
   const asked: string[] = [];
   const dialog = { showMessageBox: async (_window: unknown, options: { message: string }) => { asked.push(options.message); return { response: dialogResponse }; } };
-  createCloseGuard({ app, dialog, ipcMain, seenTimeoutMs: 10 }).attach(window);
+  createCloseGuard({ app, dialog, ipcMain, text: createAppTexts({ userDataPath: '/nowhere' }).text, seenTimeoutMs: 10 }).attach(window);
   const close = () => {
     let prevented = false;
     window.emit('close', { preventDefault: () => { prevented = true; } });
@@ -68,6 +69,7 @@ test('score files are written whole, only where the user chose, and found again 
   const root = mkdtempSync(join(tmpdir(), 'nex-note-files-'));
   try {
     const create = (filePath: string) => createScoreFiles({
+      text: createAppTexts({ userDataPath: '/nowhere' }).text,
       dialog: { showSaveDialog: async () => ({ canceled: false, filePath }) },
       getWindow: () => ({}), userDataPath: root, documentsPath: root,
     });

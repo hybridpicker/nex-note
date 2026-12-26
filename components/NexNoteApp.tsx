@@ -231,6 +231,7 @@ type NexNoteElectronApi = {
     hasSelection: boolean;
     activeViewMode: ScoreViewModeCommand;
     printView: boolean;
+    locale: string;
   }) => void;
 };
 
@@ -3724,12 +3725,14 @@ export default function Home({ searchParams }: HomeProps) {
       hasSelection: Boolean(selectedNote || selectedNotes.length > 0 || selection.selectionCount > 0 || selectedMeasureNumbers.length > 0 || canDeleteMark),
       activeViewMode: session.viewMode ?? 'continuous-vertical',
       printView,
+      locale,
     });
   }, [
     canDeleteMark,
     canRedo,
     canUndo,
     coreDocument,
+    locale,
     printView,
     selectedMeasureNumbers.length,
     selectedNote,

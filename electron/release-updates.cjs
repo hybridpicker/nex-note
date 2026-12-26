@@ -8,6 +8,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { normalizeLanguage } = require('./app-texts.cjs');
 
 const PREFERENCES_FILE = 'update-preferences.json';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -15,6 +16,7 @@ const FIRST_CHECK_DELAY_MS = 15 * 1000;
 
 const STRINGS = {
   en: {
+    menuCheck: 'Check for Updates…', menuAutomatic: 'Check for Updates Automatically',
     consentTitle: 'Check for updates automatically?',
     consentDetail:
       'Nex Note can look for new versions on GitHub when it starts. Only the usual request data (IP address, app version) reaches GitHub. No usage data is sent. You can change this later in the Nex Note menu.',
@@ -36,6 +38,7 @@ const STRINGS = {
     ok: 'OK',
   },
   de: {
+    menuCheck: 'Nach Updates suchen…', menuAutomatic: 'Automatisch nach Updates suchen',
     consentTitle: 'Automatisch nach Updates suchen?',
     consentDetail:
       'Nex Note kann beim Start auf GitHub nach neuen Versionen suchen. Dabei erreichen GitHub nur die üblichen Anfragedaten (IP-Adresse, App-Version). Es werden keine Nutzungsdaten gesendet. Du kannst das später im Nex-Note-Menü ändern.',
@@ -56,10 +59,76 @@ const STRINGS = {
     packageManagedDetail: 'Diese Nex-Note-Installation stammt aus einem Paketmanager. Aktualisiere sie mit yay oder pacman.',
     ok: 'OK',
   },
+  fr: {
+    menuCheck: 'Rechercher les mises à jour…', menuAutomatic: 'Rechercher automatiquement les mises à jour',
+    consentTitle: 'Rechercher automatiquement les mises à jour ?',
+    consentDetail:
+      'Nex Note peut rechercher de nouvelles versions sur GitHub au démarrage. GitHub ne reçoit que les données habituelles d’une requête (adresse IP, version de l’app). Aucune donnée d’utilisation n’est envoyée. Vous pourrez modifier ce choix dans le menu Nex Note.',
+    consentYes: 'Rechercher automatiquement',
+    consentNo: 'Pas maintenant',
+    availableTitle: (version) => `Nex Note ${version} est disponible`,
+    availableDetail: (current) => `Vous avez la version ${current}. Télécharger et installer la mise à jour maintenant ?`,
+    download: 'Télécharger',
+    later: 'Plus tard',
+    readyTitle: (version) => `Nex Note ${version} est prêt à être installé`,
+    readyDetail: 'Redémarrez Nex Note pour terminer la mise à jour. Le travail non enregistré est signalé comme d’habitude.',
+    restart: 'Redémarrer maintenant',
+    upToDateTitle: 'Nex Note est à jour',
+    upToDateDetail: (current) => `La version ${current} est la plus récente.`,
+    errorTitle: 'La recherche de mises à jour a échoué',
+    errorDetail: 'Nex Note n’a pas pu joindre le serveur de mises à jour. Réessayez plus tard.',
+    packageManagedTitle: 'Les mises à jour viennent de votre gestionnaire de paquets',
+    packageManagedDetail: 'Cette copie de Nex Note a été installée par un gestionnaire de paquets. Mettez-la à jour avec yay ou pacman.',
+    ok: 'OK',
+  },
+  es: {
+    menuCheck: 'Buscar actualizaciones…', menuAutomatic: 'Buscar actualizaciones automáticamente',
+    consentTitle: '¿Buscar actualizaciones automáticamente?',
+    consentDetail:
+      'Nex Note puede buscar versiones nuevas en GitHub al iniciarse. GitHub solo recibe los datos habituales de una petición (dirección IP, versión de la app). No se envían datos de uso. Puedes cambiarlo más tarde en el menú de Nex Note.',
+    consentYes: 'Buscar automáticamente',
+    consentNo: 'Ahora no',
+    availableTitle: (version) => `Nex Note ${version} está disponible`,
+    availableDetail: (current) => `Tienes la versión ${current}. ¿Descargar e instalar la actualización ahora?`,
+    download: 'Descargar',
+    later: 'Más tarde',
+    readyTitle: (version) => `Nex Note ${version} está listo para instalarse`,
+    readyDetail: 'Reinicia Nex Note para terminar la actualización. Se avisa del trabajo sin guardar como siempre.',
+    restart: 'Reiniciar ahora',
+    upToDateTitle: 'Nex Note está actualizado',
+    upToDateDetail: (current) => `La versión ${current} es la más reciente.`,
+    errorTitle: 'No se pudieron buscar actualizaciones',
+    errorDetail: 'Nex Note no pudo conectar con el servidor de actualizaciones. Inténtalo más tarde.',
+    packageManagedTitle: 'Las actualizaciones vienen de tu gestor de paquetes',
+    packageManagedDetail: 'Esta copia de Nex Note se instaló con un gestor de paquetes. Actualízala con yay o pacman.',
+    ok: 'OK',
+  },
+  zh: {
+    menuCheck: '检查更新…', menuAutomatic: '自动检查更新',
+    consentTitle: '自动检查更新？',
+    consentDetail:
+      'Nex Note 可以在启动时到 GitHub 查找新版本。GitHub 只会收到通常的请求数据（IP 地址、应用版本），不会发送任何使用数据。您以后可以在 Nex Note 菜单中更改。',
+    consentYes: '自动检查',
+    consentNo: '暂不',
+    availableTitle: (version) => `Nex Note ${version} 可供下载`,
+    availableDetail: (current) => `当前版本为 ${current}。现在下载并安装更新吗？`,
+    download: '下载',
+    later: '稍后',
+    readyTitle: (version) => `Nex Note ${version} 已可安装`,
+    readyDetail: '重新启动 Nex Note 以完成更新。未保存的工作会照常提示。',
+    restart: '立即重新启动',
+    upToDateTitle: 'Nex Note 已是最新版本',
+    upToDateDetail: (current) => `版本 ${current} 是最新的正式版本。`,
+    errorTitle: '检查更新失败',
+    errorDetail: 'Nex Note 无法连接更新服务器。请稍后再试。',
+    packageManagedTitle: '更新由您的软件包管理器提供',
+    packageManagedDetail: '此 Nex Note 由软件包管理器安装。请使用 yay 或 pacman 更新。',
+    ok: '好',
+  },
 };
 
 function stringsForLocale(locale) {
-  return String(locale || '').toLowerCase().startsWith('de') ? STRINGS.de : STRINGS.en;
+  return STRINGS[normalizeLanguage(locale) ?? 'en'];
 }
 
 // Where in-app updates are possible at all. macOS Releases update through Squirrel (signed app);
@@ -91,8 +160,8 @@ async function writePreferences(userDataPath, preferences, fileSystem = fs) {
   );
 }
 
-function createReleaseUpdateController({ app, dialog, getWindow, loadUpdater, platform = process.platform, env = process.env }) {
-  const strings = () => stringsForLocale(app.getLocale());
+function createReleaseUpdateController({ app, dialog, getWindow, loadUpdater, getLanguage = () => app.getLocale(), platform = process.platform, env = process.env }) {
+  const strings = () => stringsForLocale(getLanguage());
   const support = resolveUpdateSupport({ platform, env });
   let updater = null;
   let preferences = normalizePreferences(null);
@@ -228,10 +297,8 @@ function createReleaseUpdateController({ app, dialog, getWindow, loadUpdater, pl
     checkNow: () => check({ manual: true }),
     setAutomaticChecks,
     menuLabels() {
-      const text = stringsForLocale(app.getLocale());
-      return text === STRINGS.de
-        ? { check: 'Nach Updates suchen…', automatic: 'Automatisch nach Updates suchen' }
-        : { check: 'Check for Updates…', automatic: 'Check for Updates Automatically' };
+      const text = strings();
+      return { check: text.menuCheck, automatic: text.menuAutomatic };
     },
   };
 }

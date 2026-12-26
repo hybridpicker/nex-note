@@ -28,6 +28,7 @@ const { registerSecureKeyIpc } = require('./secure-keys.cjs');
 const { appPort, waitForFreePort } = require('./app-origin.cjs');
 const { createCloseGuard } = require('./close-guard.cjs');
 const { createScoreFiles } = require('./score-files.cjs');
+const { createAppTexts } = require('./app-texts.cjs');
 const { createLibraryRescue } = require('./library-rescue.cjs');
 const {
   DEVELOPER_SYNC_INTERVAL_MS,
@@ -79,6 +80,7 @@ let packagedServerUrl = null;
 let packagedServerRestartTimer = null;
 let quitting = false;
 const pendingOpenFilePaths = [];
+const appTexts = createAppTexts({ userDataPath: app.getPath('userData') });
 const menuState = {
   hasScore: false,
   hasCoreDocument: false,
@@ -384,15 +386,15 @@ async function openFilesWithNativeDialog() {
   if (!hasLiveMainWindow()) return;
 
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Open Score',
+    title: appTexts.text('openTitle'),
     properties: ['openFile', 'multiSelections'],
     filters: [
-      { name: 'Supported score and project files', extensions: [...SUPPORTED_OPEN_EXTENSIONS].map((ext) => ext.slice(1)) },
-      { name: 'Nex Note projects', extensions: ['nxn'] },
+      { name: appTexts.text('musicFiles'), extensions: [...SUPPORTED_OPEN_EXTENSIONS].map((ext) => ext.slice(1)) },
+      { name: appTexts.text('projectFiles'), extensions: ['nxn'] },
       { name: 'MusicXML', extensions: ['mxl', 'xml', 'musicxml'] },
-      { name: 'Images and PDFs', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'webp', 'bmp', 'heic', 'heif'] },
-      { name: 'MIDI and notation imports', extensions: ['mscz', 'mscx', 'mid', 'midi', 'kar', 'gp', 'gp3', 'gp4', 'gp5', 'gp6', 'gpx', 'gtp', 'ptb', 'cap', 'capx', 'mei', 'ove', 'scw', 'bww'] },
-      { name: 'All files', extensions: ['*'] },
+      { name: appTexts.text('imageFiles'), extensions: ['pdf', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'webp', 'bmp', 'heic', 'heif'] },
+      { name: appTexts.text('importFiles'), extensions: ['mscz', 'mscx', 'mid', 'midi', 'kar', 'gp', 'gp3', 'gp4', 'gp5', 'gp6', 'gpx', 'gtp', 'ptb', 'cap', 'capx', 'mei', 'ove', 'scw', 'bww'] },
+      { name: appTexts.text('allFiles'), extensions: ['*'] },
     ],
   });
 
@@ -450,98 +452,99 @@ function buildApplicationMenuTemplate() {
   const redoAccelerator = isMac ? 'Shift+CommandOrControl+Z' : 'CommandOrControl+Y';
   const activeViewMode = menuState.activeViewMode || 'continuous-vertical';
 
+  const say = appTexts.text;
   const fileMenu = {
-    label: 'File',
+    label: say('file'),
     submenu: [
-      menuCommand('file:new', { label: 'New Score', accelerator: 'CommandOrControl+N' }),
-      menuCommand('file:open', { label: 'Open...', accelerator: 'CommandOrControl+O' }),
+      menuCommand('file:new', { label: say('new'), accelerator: 'CommandOrControl+N' }),
+      menuCommand('file:open', { label: say('open'), accelerator: 'CommandOrControl+O' }),
       { type: 'separator' },
-      scoreMenuCommand('file:save', { label: 'Save', accelerator: 'CommandOrControl+S' }),
-      scoreMenuCommand('file:saveAs', { label: 'Save As...', accelerator: 'Shift+CommandOrControl+S' }),
-      coreScoreMenuCommand('file:saveProject', { label: 'Save Project (.nxn)' }),
-      menuCommand('file:projectFolder', { label: 'Project Folder...' }),
+      scoreMenuCommand('file:save', { label: say('save'), accelerator: 'CommandOrControl+S' }),
+      scoreMenuCommand('file:saveAs', { label: say('saveAs'), accelerator: 'Shift+CommandOrControl+S' }),
+      coreScoreMenuCommand('file:saveProject', { label: say('saveProject') }),
+      menuCommand('file:projectFolder', { label: say('projectFolder') }),
       { type: 'separator' },
-      scoreMenuCommand('file:exportMxl', { label: 'Export MusicXML / .mxl' }),
-      scoreMenuCommand('file:exportAbc', { label: 'Export ABC' }),
-      scoreMenuCommand('file:exportParts', { label: 'Export All Parts (ZIP)' }),
-      scoreMenuCommand('file:printAllParts', { label: 'Export All Parts as PDF…' }),
-      scoreMenuCommand('file:pageSetup', { label: 'Page Setup…' }),
-      scoreMenuCommand('file:exportPdf', { label: 'Export PDF...', accelerator: 'Shift+CommandOrControl+E' }),
-      scoreMenuCommand('file:exportPracticePack', { label: 'Export Practice Pack' }),
+      scoreMenuCommand('file:exportMxl', { label: say('exportMxl') }),
+      scoreMenuCommand('file:exportAbc', { label: say('exportAbc') }),
+      scoreMenuCommand('file:exportParts', { label: say('exportParts') }),
+      scoreMenuCommand('file:printAllParts', { label: say('printAllParts') }),
+      scoreMenuCommand('file:pageSetup', { label: say('pageSetup') }),
+      scoreMenuCommand('file:exportPdf', { label: say('exportPdf'), accelerator: 'Shift+CommandOrControl+E' }),
+      scoreMenuCommand('file:exportPracticePack', { label: say('exportPracticePack') }),
       { type: 'separator' },
-      scoreMenuCommand('file:closeScore', { label: 'Close Score' }),
-      { role: 'close', label: 'Close Window' },
+      scoreMenuCommand('file:closeScore', { label: say('closeScore') }),
+      { role: 'close', label: say('closeWindow') },
       ...(isMac ? [] : [{ type: 'separator' }, {
         role: 'quit',
-        label: 'Quit',
+        label: say('quit'),
         accelerator: 'CommandOrControl+Q',
       }]),
     ],
   };
 
   const editMenu = {
-    label: 'Edit',
+    label: say('edit'),
     submenu: [
       // Native text history can exist even when score history is empty.
       // The renderer routes these commands using the current focus.
-      menuCommand('edit:undo', { label: 'Undo', accelerator: 'CommandOrControl+Z', enabled: true }),
-      menuCommand('edit:redo', { label: 'Redo', accelerator: redoAccelerator, enabled: true }),
+      menuCommand('edit:undo', { label: say('undo'), accelerator: 'CommandOrControl+Z', enabled: true }),
+      menuCommand('edit:redo', { label: say('redo'), accelerator: redoAccelerator, enabled: true }),
       { type: 'separator' },
-      menuCommand('edit:cut', { label: 'Cut', accelerator: 'CommandOrControl+X', enabled: menuState.hasSelection }),
-      menuCommand('edit:copy', { label: 'Copy', accelerator: 'CommandOrControl+C', enabled: menuState.hasSelection }),
-      menuCommand('edit:paste', { label: 'Paste', accelerator: 'CommandOrControl+V', enabled: menuState.hasScore }),
-      menuCommand('edit:duplicateSelection', { label: 'Duplicate Selection', accelerator: 'CommandOrControl+D', enabled: menuState.hasSelection }),
-      menuCommand('edit:deleteSelectedNote', { label: 'Delete Selected Note', accelerator: 'Delete', enabled: menuState.hasSelection }),
+      menuCommand('edit:cut', { label: say('cut'), accelerator: 'CommandOrControl+X', enabled: menuState.hasSelection }),
+      menuCommand('edit:copy', { label: say('copy'), accelerator: 'CommandOrControl+C', enabled: menuState.hasSelection }),
+      menuCommand('edit:paste', { label: say('paste'), accelerator: 'CommandOrControl+V', enabled: menuState.hasScore }),
+      menuCommand('edit:duplicateSelection', { label: say('duplicate'), accelerator: 'CommandOrControl+D', enabled: menuState.hasSelection }),
+      menuCommand('edit:deleteSelectedNote', { label: say('deleteNote'), accelerator: 'Delete', enabled: menuState.hasSelection }),
       { type: 'separator' },
-      { role: 'selectAll', label: 'Select All', accelerator: 'CommandOrControl+A' },
-      scoreMenuCommand('edit:instruments', { label: 'Instruments…' }),
-      scoreMenuCommand('edit:find', { label: 'Find / Go To', accelerator: 'CommandOrControl+F' }),
+      { role: 'selectAll', label: say('selectAll'), accelerator: 'CommandOrControl+A' },
+      scoreMenuCommand('edit:instruments', { label: say('instruments') }),
+      scoreMenuCommand('edit:find', { label: say('find'), accelerator: 'CommandOrControl+F' }),
     ],
   };
 
   const viewMenu = {
-    label: 'View',
+    label: say('view'),
     submenu: [
-      scoreMenuCommand('view:toggleNavigator', { label: 'Toggle Navigator' }),
-      scoreMenuCommand('view:toggleInspector', { label: 'Toggle Inspector' }),
-      scoreMenuCommand('view:toggleAssistant', { label: 'Toggle Assistant' }),
+      scoreMenuCommand('view:toggleNavigator', { label: say('navigator') }),
+      scoreMenuCommand('view:toggleInspector', { label: say('inspector') }),
+      scoreMenuCommand('view:toggleAssistant', { label: say('assistant') }),
       { type: 'separator' },
-      scoreMenuCommand('view:zoomIn', { label: 'Zoom In', accelerator: 'CommandOrControl+Plus' }),
-      scoreMenuCommand('view:zoomOut', { label: 'Zoom Out', accelerator: 'CommandOrControl+-' }),
-      scoreMenuCommand('view:resetZoom', { label: 'Reset Zoom', accelerator: 'CommandOrControl+0' }),
+      scoreMenuCommand('view:zoomIn', { label: say('zoomIn'), accelerator: 'CommandOrControl+Plus' }),
+      scoreMenuCommand('view:zoomOut', { label: say('zoomOut'), accelerator: 'CommandOrControl+-' }),
+      scoreMenuCommand('view:resetZoom', { label: say('resetZoom'), accelerator: 'CommandOrControl+0' }),
       { type: 'separator' },
-      scoreMenuCommand('view:page', { label: 'Page View', type: 'checkbox', checked: activeViewMode === 'page' }),
-      scoreMenuCommand('view:continuousVertical', { label: 'Continuous Vertical View', type: 'checkbox', checked: activeViewMode === 'continuous-vertical' }),
-      scoreMenuCommand('view:continuousHorizontal', { label: 'Continuous Horizontal View', type: 'checkbox', checked: activeViewMode === 'continuous-horizontal' }),
-      scoreMenuCommand('view:togglePrintView', { label: menuState.printView ? 'Edit View' : 'Print View' }),
+      scoreMenuCommand('view:page', { label: say('page'), type: 'checkbox', checked: activeViewMode === 'page' }),
+      scoreMenuCommand('view:continuousVertical', { label: say('continuousVertical'), type: 'checkbox', checked: activeViewMode === 'continuous-vertical' }),
+      scoreMenuCommand('view:continuousHorizontal', { label: say('continuousHorizontal'), type: 'checkbox', checked: activeViewMode === 'continuous-horizontal' }),
+      scoreMenuCommand('view:togglePrintView', { label: say(menuState.printView ? 'editView' : 'printView') }),
       {
-        label: 'Notation Font',
+        label: say('notationFont'),
         submenu: [
-          { label: 'Bravura (default)', value: 'bravura' },
-          { label: 'Petaluma (handwritten)', value: 'petaluma' },
+          { label: say('bravura'), value: 'bravura' },
+          { label: say('petaluma'), value: 'petaluma' },
           { label: 'Gonville', value: 'gonville' },
         ].map(({ label, value }) => ({ label, click: () => { void setNotationFont(value); } })),
       },
       ...(isDev
         ? [
             { type: 'separator' },
-            { role: 'reload', label: 'Reload' },
-            { role: 'forceReload', label: 'Force Reload' },
-            { role: 'toggleDevTools', label: 'Toggle Developer Tools' },
+            { role: 'reload', label: say('reload') },
+            { role: 'forceReload', label: say('forceReload') },
+            { role: 'toggleDevTools', label: say('devTools') },
           ]
         : []),
       { type: 'separator' },
-      { role: 'togglefullscreen', label: 'Toggle Full Screen' },
+      { role: 'togglefullscreen', label: say('fullScreen') },
     ],
   };
 
   const windowMenu = {
-    label: 'Window',
+    label: say('window'),
     submenu: [
-      { role: 'minimize', label: 'Minimize' },
-      { role: 'zoom', label: 'Zoom' },
-      { role: 'close', label: 'Close' },
-      ...(isMac ? [{ type: 'separator' }, { role: 'front', label: 'Bring All to Front' }] : []),
+      { role: 'minimize', label: say('minimize') },
+      { role: 'zoom', label: say('zoom') },
+      { role: 'close', label: say('close') },
+      ...(isMac ? [{ type: 'separator' }, { role: 'front', label: say('front') }] : []),
     ],
   };
 
@@ -561,10 +564,10 @@ function buildApplicationMenuTemplate() {
     : [];
 
   const helpMenu = {
-    label: 'Help',
+    label: say('help'),
     submenu: [
-      menuCommand('help:commandCenter', { label: 'Search Commands', accelerator: 'CommandOrControl+K' }),
-      ...(isMac ? [] : [{ type: 'separator' }, ...updateMenuItems, { role: 'about', label: `About ${APP_NAME}` }]),
+      menuCommand('help:commandCenter', { label: say('searchCommands'), accelerator: 'CommandOrControl+K' }),
+      ...(isMac ? [] : [{ type: 'separator' }, ...updateMenuItems, { role: 'about', label: say('about', { app: APP_NAME }) }]),
     ],
   };
 
@@ -573,18 +576,18 @@ function buildApplicationMenuTemplate() {
       ? [{
           label: APP_NAME,
           submenu: [
-            { role: 'about', label: `About ${APP_NAME}` },
+            { role: 'about', label: say('about', { app: APP_NAME }) },
             ...updateMenuItems,
             { type: 'separator' },
-            { role: 'services', label: 'Services' },
+            { role: 'services', label: say('services') },
             { type: 'separator' },
-            { role: 'hide', label: `Hide ${APP_NAME}` },
-            { role: 'hideOthers', label: 'Hide Others' },
-            { role: 'unhide', label: 'Show All' },
+            { role: 'hide', label: say('hide', { app: APP_NAME }) },
+            { role: 'hideOthers', label: say('hideOthers') },
+            { role: 'unhide', label: say('showAll') },
             { type: 'separator' },
             {
               role: 'quit',
-              label: `Quit ${APP_NAME}`,
+              label: say('quitApp', { app: APP_NAME }),
               accelerator: 'CommandOrControl+Q',
             },
           ],
@@ -963,10 +966,9 @@ async function startPackagedServer() {
     // Never another port: the app would open with an empty library.
     const { response } = await dialog.showMessageBox({
       type: 'warning',
-      message: `${APP_NAME} cannot start yet`,
-      detail: `Another program uses port ${port} on this computer. ${APP_NAME} needs it to open your library. `
-        + 'Quit that program, or wait a moment, and try again. Your scores are not affected.',
-      buttons: ['Try Again', 'Quit'],
+      message: appTexts.text('portTaken', { app: APP_NAME }),
+      detail: appTexts.text('portTakenDetail', { app: APP_NAME, port }),
+      buttons: [appTexts.text('tryAgain'), appTexts.text('quit')],
       defaultId: 0,
       cancelId: 1,
     });
@@ -1013,10 +1015,7 @@ function resolveRendererUrl(serverUrl) {
     url.pathname = '/nex-note-app';
   }
 
-  if (url.pathname === '/nex-note-app' && !url.searchParams.has('locale')) {
-    url.searchParams.set('locale', 'en');
-  }
-
+  // No language in the address: it would win over the one the user chose, at every start.
   return url.toString();
 }
 
@@ -1028,8 +1027,8 @@ async function setNotationFont(value) {
   );
   await dialog.showMessageBox(mainWindow, {
     type: 'info',
-    message: 'Notation font saved',
-    detail: 'Restart Nex Note to apply the new notation font. Unsaved scores are not affected until then.',
+    message: appTexts.text('fontSaved'),
+    detail: appTexts.text('fontSavedDetail'),
   });
 }
 
@@ -1048,6 +1047,7 @@ function updateApplicationMenuState(nextState) {
     activeViewMode: typeof nextState?.activeViewMode === 'string' ? nextState.activeViewMode : menuState.activeViewMode,
     printView: Boolean(nextState?.printView),
   });
+  appTexts.setLanguage(nextState?.locale);
   createApplicationMenu();
 }
 
@@ -1139,13 +1139,14 @@ ipcMain.on('nex-note:open-file-ready', (event) => {
 // Saved AI provider keys live in the OS keychain (safeStorage), never in localStorage.
 registerSecureKeyIpc(ipcMain, { app, safeStorage });
 
-const closeGuard = createCloseGuard({ app, dialog, ipcMain });
+const closeGuard = createCloseGuard({ app, dialog, ipcMain, text: appTexts.text });
 
 const scoreFiles = createScoreFiles({
   dialog,
   getWindow: () => (hasLiveMainWindow() ? mainWindow : null),
   userDataPath: app.getPath('userData'),
   documentsPath: app.getPath('documents'),
+  text: appTexts.text,
 });
 ipcMain.handle('nex-note:choose-score-file', (_event, payload) => scoreFiles.choose(payload));
 ipcMain.handle('nex-note:write-score-file', (_event, payload) => scoreFiles.write(payload));
@@ -1167,7 +1168,7 @@ ipcMain.handle('nex-note:export-pdf', async (_event, payload) => {
   const rawName = typeof payload?.suggestedName === 'string' ? payload.suggestedName : 'score';
   const safeName = path.basename(rawName).replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N} _.-]+/gu, '_').slice(0, 120) || 'score';
   const result = await dialog.showSaveDialog(mainWindow, {
-    title: 'Export PDF',
+    title: appTexts.text('exportPdfTitle'),
     defaultPath: path.join(app.getPath('documents'), `${safeName}.pdf`),
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
   });
@@ -1239,6 +1240,7 @@ if (!singleInstanceLock) {
         app,
         dialog,
         getWindow: () => mainWindow,
+        getLanguage: () => appTexts.language(),
         loadUpdater: () => require('./vendor/electron-updater.cjs'),
       });
       releaseUpdates.onPreferencesChanged(() => createApplicationMenu());

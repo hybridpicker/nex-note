@@ -3,7 +3,7 @@
 
 const CHANNEL = 'nex-note:close-request';
 
-function createCloseGuard({ app, dialog, ipcMain, seenTimeoutMs = 8000 }) {
+function createCloseGuard({ app, dialog, ipcMain, text, seenTimeoutMs = 8000 }) {
   let quitting = false;
   let sequence = 0;
   let open = null;
@@ -39,9 +39,9 @@ function createCloseGuard({ app, dialog, ipcMain, seenTimeoutMs = 8000 }) {
       if (request.window.isDestroyed()) return;
       const { response } = await dialog.showMessageBox(request.window, {
         type: 'warning',
-        message: 'Nex Note is still working',
-        detail: 'Your last changes may not be stored yet.',
-        buttons: ['Wait', 'Close Anyway'],
+        message: text('busy'),
+        detail: text('busyDetail'),
+        buttons: [text('wait'), text('closeAnyway')],
         defaultId: 0,
         cancelId: 0,
       });

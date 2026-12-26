@@ -23,7 +23,7 @@ function portFor(offset: number) {
 async function launch(userData: string, port: number): Promise<Desktop> {
   const env = { ...process.env, NEX_NOTE_ELECTRON_STANDALONE: '1', NEX_NOTE_APP_PORT: String(port) } as Record<string, string>;
   delete env.NEX_NOTE_ELECTRON_DEV;
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], env });
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`, ...(process.env.NEX_E2E_ELECTRON_ARGS?.split(' ') ?? [])], env });
   const page = await app.firstWindow();
   await expect(page.locator('input[type="file"]').first()).toBeAttached({ timeout: 60_000 });
   return { app, page };
@@ -125,7 +125,7 @@ test('Save As writes a file, Save writes it again, and quitting asks about what 
 
     await openScore(page, 'draft.musicxml');
     const opened = pitches((await published(page))!.xml);
-    await menu('Save As...');
+    await menu('Save As…');
     await expect.poll(() => (fs.existsSync(target) ? pitches(fs.readFileSync(target, 'utf8')) : '')).toBe(opened);
     await expect.poll(async () => (await published(page))?.filename).toBe('My Song.musicxml');
 

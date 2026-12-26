@@ -146,6 +146,7 @@ contextBridge.exposeInMainWorld('nexNoteElectron', {
       hasSelection: Boolean(state.hasSelection),
       activeViewMode: typeof state.activeViewMode === 'string' ? state.activeViewMode : undefined,
       printView: Boolean(state.printView),
+      locale: typeof state.locale === 'string' ? state.locale : undefined,
     });
   },
 });

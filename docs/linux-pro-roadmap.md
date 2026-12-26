@@ -17,7 +17,7 @@ layout projection, print view.
 - Removed a stale machine-specific MuseScore path; Linux-friendly UI font fallbacks.
 
 ## Done in the second pass (unit-tested; not yet verified by eye in the running app)
-- **Vector PDF export**: File > Export PDF... (Ctrl+Shift+E) uses Chromium `printToPDF` from the print view
+- **Vector PDF export**: File > Export PDF… (Ctrl+Shift+E) uses Chromium `printToPDF` from the print view
   (fonts embedded, tagged PDF). Falls back to `window.print()` outside Electron.
 - **Notation font**: Bravura (SMuFL) is already the OSMD/VexFlow default; View > Notation Font adds
   Petaluma and Gonville, applied at next start.

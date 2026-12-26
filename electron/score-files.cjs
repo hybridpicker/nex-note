@@ -6,11 +6,11 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 const FORMATS = ['musicxml', 'mxl', 'nxn'];
-const FILTERS = {
+const filters = (text) => ({
   musicxml: { name: 'MusicXML', extensions: ['musicxml', 'xml'] },
-  mxl: { name: 'Compressed MusicXML', extensions: ['mxl'] },
-  nxn: { name: 'Nex Note project', extensions: ['nxn'] },
-};
+  mxl: { name: text('packedFiles'), extensions: ['mxl'] },
+  nxn: { name: text('projectFiles'), extensions: ['nxn'] },
+});
 
 function formatOf(filePath) {
   const extension = path.extname(filePath).slice(1).toLowerCase();
@@ -35,7 +35,7 @@ async function writeWhole(filePath, data) {
   }
 }
 
-function createScoreFiles({ dialog, getWindow, userDataPath, documentsPath }) {
+function createScoreFiles({ dialog, getWindow, userDataPath, documentsPath, text }) {
   const registry = path.join(userDataPath, 'score-files.json');
   let files = null;
 
@@ -57,9 +57,9 @@ function createScoreFiles({ dialog, getWindow, userDataPath, documentsPath }) {
       const preferred = FORMATS.includes(payload?.format) ? payload.format : 'musicxml';
       const previous = known.get(payload?.fileId);
       const result = await dialog.showSaveDialog(window, {
-        title: 'Save As',
+        title: text('saveAsTitle'),
         defaultPath: path.join(previous ? path.dirname(previous) : documentsPath, `${safeBaseName(payload?.suggestedName)}.${preferred}`),
-        filters: [FILTERS[preferred], ...FORMATS.filter((format) => format !== preferred).map((format) => FILTERS[format])],
+        filters: [preferred, ...FORMATS.filter((format) => format !== preferred)].map((format) => filters(text)[format]),
       });
       if (result.canceled || !result.filePath) return { ok: false, reason: 'canceled' };
       const filePath = formatOf(result.filePath) ? result.filePath : `${result.filePath}.${preferred}`;

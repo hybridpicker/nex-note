@@ -137,7 +137,8 @@ test('update preferences start undecided and round-trip', async () => {
   assert.deepEqual(JSON.parse(readFileSync(join(dir, updates.PREFERENCES_FILE), 'utf8')), { automaticChecks: false });
   assert.deepEqual(await updates.readPreferences(dir), { automaticChecks: false });
   assert.equal(updates.stringsForLocale('de-AT').consentYes, 'Automatisch suchen');
-  assert.equal(updates.stringsForLocale('fr').consentYes, 'Check automatically');
+  assert.equal(updates.stringsForLocale('fr').consentYes, 'Rechercher automatiquement');
+  assert.equal(updates.stringsForLocale('it').consentYes, 'Check automatically');
 });
 
 test('the Update Check asks once, then remembers the answer', async () => {

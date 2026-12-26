@@ -16,9 +16,9 @@ Iteration 37 closed DS2 and translated the inspector. Iteration 38 rebuilt heade
 
 Iterations 46 to 57 (2026-12-25 and 26) closed FB24, WF29, PG25, SP2, SP3, SP5, WF12, WF14, PG34, WF21, DS3, DS4 and MU25.
 
-From iteration 58 on the work follows [first-class-editor-finish-prompt.md](./first-class-editor-finish-prompt.md), which answers the questions that waited for the owner (E1 to E5). Iteration 58 closed DS14.
+From iteration 58 on the work follows [first-class-editor-finish-prompt.md](./first-class-editor-finish-prompt.md), which answers the questions that waited for the owner (E1 to E5). Iteration 58 closed DS14, iteration 59 WF30 and WF32.
 
-Open: SP6, WF30, WF31, DS13, SW1 (phase A), then the jobs by mouse and by keyboard, SW9, SW8, SP1 at 4,096 notes, and what the gates ask for in their table.
+Open: SP6, WF31, WF33, DS13, SW1 (phase A), then the jobs by mouse and by keyboard, SW9, SW8, SP1 at 4,096 notes, and what the gates ask for in their table.
 
 Not run in that night: anything on Linux (the machine was not reachable), the app on the iPad itself (synced only), latency at 4,096 notes, printing on paper. Known to fail most times: "dense score stays in sync while the main thread is busy" (WF12) in `e2e/playback-sync.spec.ts`; in iteration 41 five of six, with the values WF12 names.
 
@@ -179,7 +179,9 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF27 | Edit and save at once: "Saved …" stands for some 36 ms, because the drawing of the edit takes every message away when it is finished. The score itself was saved | `e2e/work-is-safe.spec.ts` "the message after a save stays when the drawing…" (failed before); it showed as a test that failed in two of five runs on Linux | fixed: the end of a drawing clears only the messages of opening a score |
 | WF28 | `Ctrl+S` can end without any message: when the autosave hands over a later change while the save still waits for an earlier one, `ScoreAutosave.flush` said "not written". The score itself was written | `test/score-autosave.test.ts` "a flush also waits…" (failed before). | fixed: the flush waits until nothing is on its way |
 | WF29 | `e2e/work-is-safe.spec.ts` (20 or 100 KB) did not see "Saved ... to the library" in three runs on 2026-12-26, once after WF28 was fixed; the desktop tests ran before or beside it each time. In the run looked at, the header showed the score as saved. Not settled: message missed by the test, or `Ctrl+S` without a message | not reproduced in 64 measured runs of these cases: the message came every time. The measuring takes time before the key press and may hide it. Next: write key press and message to a log inside the app's test hook, then run the whole suite **Reproduced 2026-12-26:** the app logs the key press, the write and every message (`lib/e2e-log.ts`, `window.__NEX_NOTE_E2E_LOG__`). The message always came, but its clock of 1.2 s also ran while "Drawing the score…" stood in its place: 944 and 989 ms were left, and the test looked once a second. **Cause:** the app, which shortened the message; on a slow drawing nobody would have seen it. **Fixed:** the clock counts only while nothing covers the message. `test/timed-status.test.ts`, `e2e/work-is-safe.spec.ts` "…has its whole time…" (failed before with 944 ms, then 16 of 16). The whole safety suite with the desktop tests beside it: 16 of 16 at a load of 50 | fixed |
-| WF30 | The menu bar of the desktop app is English in every language (`electron/main.cjs`) | WF21 | code. The window would have to send its language to the main process | open |
+| WF30 | The menu bar of the desktop app is English in every language (`electron/main.cjs`) | WF21 | code. The window would have to send its language to the main process. **Reproduced and fixed:** the window reports its language with the state of the menus, and the menu bar, the file dialogs, the question before closing and the update questions speak it (`electron/app-texts.cjs`). `e2e/desktop-language-electron.spec.ts` on macOS and Linux (failed before), `test/electron-app-texts.test.ts` | fixed |
+| WF32 | The desktop app forgets the language at every start: its address asked for English, and that wins over the stored choice (`resolveRendererUrl` in `electron/main.cjs`) | WF30 | code, app. **Fixed:** the address names no language, and the menu bar remembers the last one in the profile. Same test, which restarts the app | fixed |
+| WF33 | Some French and Spanish texts have no accents ("Zoom arriere", "Cambiar a vista de pagina") | WF30 | app | open |
 | WF31 | The parts of a new score get English names ("Violin", "Drum Set") in every language; MuseScore writes them in the language of the app. The name also decides which instrument a part is taken for, so both have to change together | WF21 | app in German | open |
 
 ### SP: speed
@@ -431,6 +433,8 @@ What the first day taught, so that it need not be found out again:
   two endings; a 12-bar quartet of flute, B♭ clarinet, horn in F and cello; an 8-bar choir on two
   staves. The page corpus replaces them.
 
+- **Desktop tests on Linux without a screen**: `NEX_E2E_ELECTRON_ARGS="--ozone-platform=headless --no-sandbox"` in front of the two `*-electron.spec.ts` suites that take it.
+- **The commit hook** runs its tests side by side with `NEX_E2E_WORKERS=3`, and against a running production build with `NEX_E2E_REUSE=1`: two minutes instead of five. The build must be the one of the staged code.
 - Playback on another machine: `public/soundfonts` is not in the repository. Without it `e2e/playback-sync.spec.ts` times a download: the first Play took 2,665 ms on the Linux machine, and 37 to 104 ms with the files. `next start` lists `public/` once, so restart it after copying them.
 
 ## Decisions
@@ -495,6 +499,9 @@ One line per change the owner may want to revert.
 ## Assertion changes
 
 Test, old assertion, new assertion, reason.
+
+- `test/release-pipeline.test.ts` on the update question: French got the English text; now French, and Italian gets the English one (WF30).
+- `e2e/work-is-safe-electron.spec.ts` finds the entry "Save As…" under its new spelling. The assertions are the same (WF30).
 
 - `test/user-visible-storage.test.ts` "library stores native .nxn metadata without putting the project payload in localStorage" and "library read migration strips legacy native project payloads and xml bodies": both asserted that the music of such entries is dropped (`xml === ''` with no other copy). Replaced by "the store keeps the complete music, the list in localStorage holds none" and "entries of older versions move into the store with their music": the pinned behaviour was the loss itself.
 - `test/user-visible-components.test.ts` "ScoreLibrary filters…": "Clear all" now asks first; the test answers. `e2e/app.spec.ts` "file lifecycle…": Save As is a dialog of the app, not `window.prompt`.
@@ -600,3 +607,4 @@ Test, old assertion, new assertion, reason.
 | 56 | 2026-12-26 | Gates | Gates measured again; the test of the instruments no longer depends on how fast the server is | `e2e/app.spec.ts` "multi-instrument…" 12 of 12 under the load that turned it red before; the gates table | this commit |
 | 57 | 2026-12-26 | SP1, SP2, SP5 | Only the changed bars are written, the page before the panels, untouched systems stay in the page; a slow double click on a fret opens its field | `test/changed-bars-export.test.ts` (4, two fail without it), `test/copy-document.test.ts` (2), `e2e/system-splice.spec.ts` (32; two fail without it); fuzzer 600 fresh sequences over three runs; page triptych 0 findings; all browser suites on the Mac at a load of 45: 512 passed, 5 red, and those 5 pass alone; unit tests | this commit |
 | 58 | 2026-12-26 | DS14 | The name of the score gives way in the header, and the left side takes the free width | `e2e/score-view-chrome.spec.ts` on the Mac and on Linux; start screen, settings, panel and tablet suites 53 of 53 on Linux; pictures of 5 languages at 4 widths; unit tests 2,865 of 2,866 at a load of 80, the red one is SP6 | this commit |
+| 59 | 2026-12-26 | WF30, WF32 | The desktop shell speaks the language of the app and keeps it over a restart | `e2e/desktop-language-electron.spec.ts` and the four safety tests of the desktop app on macOS and on Linux; `test/electron-app-texts.test.ts` (3); unit tests 2,869 of 2,869 | this commit |

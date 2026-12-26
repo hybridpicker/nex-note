@@ -13,8 +13,9 @@ const executablePath = process.env.NEX_E2E_CHROME
 export default defineConfig({
   testDir: './e2e',
   timeout: 45_000,
-  fullyParallel: false,
-  workers: 1,
+  fullyParallel: process.env.NEX_E2E_WORKERS !== undefined,
+  // One by one unless asked: several tests side by side need a machine with room for them.
+  workers: Number(process.env.NEX_E2E_WORKERS ?? 1),
   retries: 0,
   reporter: 'list',
   outputDir: 'test-results/playwright',
