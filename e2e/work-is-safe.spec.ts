@@ -90,6 +90,24 @@ async function reload(page: Page) {
   await openApp(page);
 }
 
+interface LogEntry { at: number; event: string; text?: string }
+
+/**
+ * The message was on screen after the last Ctrl+S, for as long as it takes to read it. Read from the
+ * log of the app: the message stands 1.2 s, and a look from outside once a second can miss it (WF29).
+ */
+async function expectSavedMessage(page: Page, text: string) {
+  await expect.poll(async () => {
+    const log = await page.evaluate(() => (window as typeof window & { __NEX_NOTE_E2E_LOG__?: LogEntry[] }).__NEX_NOTE_E2E_LOG__ ?? []);
+    const sinceKey = log.slice(log.findLastIndex((entry) => entry.event === 'save-key'));
+    const shown = sinceKey.findIndex((entry) => entry.event === 'status' && entry.text === text);
+    const gone = sinceKey.slice(shown + 1).find((entry) => entry.event === 'status');
+    if (shown < 0 || !gone) return JSON.stringify(sinceKey);
+    const visibleMs = gone.at - sinceKey[shown]!.at;
+    return visibleMs >= 1_150 ? 'shown long enough' : `shown for ${Math.round(visibleMs)} ms only: ${JSON.stringify(sinceKey)}`;
+  }, { timeout: 30_000 }).toBe('shown long enough');
+}
+
 // The cases share nothing (each has its own browser storage), so `--workers=3` runs them side by side.
 test.describe.configure({ mode: 'parallel' });
 
@@ -106,7 +124,7 @@ for (const [label, bytes] of [['20 KB', 20 * KB], ['100 KB', 100 * KB], ['2 MB',
     await selectFirstNote(page);
     await editOnce(page);
     await page.keyboard.press('Control+s');
-    await expect(page.getByText(`Saved ${name} to the library.`)).toBeVisible({ timeout: 30_000 });
+    await expectSavedMessage(page, `Saved ${name} to the library.`);
     const expected = await editOnce(page);
     await page.waitForTimeout(4_000);
     await reload(page);
@@ -114,6 +132,24 @@ for (const [label, bytes] of [['20 KB', 20 * KB], ['100 KB', 100 * KB], ['2 MB',
     await expectMusic(page, expected);
   });
 }
+
+test('the message after a save has its whole time when "Drawing the score…" covers it first', async ({ page }) => {
+  await openApp(page);
+  // Saves as soon as the first note stands. A drawing of more than two seconds, as of a large score or
+  // on a slow machine, leaves its full bar on screen for a moment, in the place of "Saved …".
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-testid="score-canvas"] .vf-notehead')) return;
+      observer.disconnect();
+      const until = performance.now() + 2_200;
+      while (performance.now() < until) { /* what drawing a large score does to the page */ }
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await openFile(page, 'covered.musicxml', pianoScoreOfSize(100 * KB));
+  await expectSavedMessage(page, 'Saved covered.musicxml to the library.');
+});
 
 test('the message after a save stays when the drawing of the last edit is finished', async ({ page }) => {
   await openApp(page);

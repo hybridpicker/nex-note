@@ -171,7 +171,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF18 | The New Score dialog had no focus of its own and knew neither Enter nor Escape, and "Find/Go to" scrolled to a bar without selecting anything there | J1 | job J1 | fixed: the search field has the focus, Enter adds the first instrument found, `Cmd/Ctrl+Enter` creates the score, Escape closes; going to a bar selects its first note or rest, as in MuseScore |
 | WF27 | Edit and save at once: "Saved …" stands for some 36 ms, because the drawing of the edit takes every message away when it is finished. The score itself was saved | `e2e/work-is-safe.spec.ts` "the message after a save stays when the drawing…" (failed before); it showed as a test that failed in two of five runs on Linux | fixed: the end of a drawing clears only the messages of opening a score |
 | WF28 | `Ctrl+S` can end without any message: when the autosave hands over a later change while the save still waits for an earlier one, `ScoreAutosave.flush` said "not written". The score itself was written | `test/score-autosave.test.ts` "a flush also waits…" (failed before). | fixed: the flush waits until nothing is on its way |
-| WF29 | `e2e/work-is-safe.spec.ts` (20 or 100 KB) did not see "Saved ... to the library" in three runs on 2026-12-26, once after WF28 was fixed; the desktop tests ran before or beside it each time. In the run looked at, the header showed the score as saved. Not settled: message missed by the test, or `Ctrl+S` without a message | not reproduced in 64 measured runs of these cases: the message came every time. The measuring takes time before the key press and may hide it. Next: write key press and message to a log inside the app's test hook, then run the whole suite | open |
+| WF29 | `e2e/work-is-safe.spec.ts` (20 or 100 KB) did not see "Saved ... to the library" in three runs on 2026-12-26, once after WF28 was fixed; the desktop tests ran before or beside it each time. In the run looked at, the header showed the score as saved. Not settled: message missed by the test, or `Ctrl+S` without a message | not reproduced in 64 measured runs of these cases: the message came every time. The measuring takes time before the key press and may hide it. Next: write key press and message to a log inside the app's test hook, then run the whole suite **Reproduced 2026-12-26:** the app logs the key press, the write and every message (`lib/e2e-log.ts`, `window.__NEX_NOTE_E2E_LOG__`). The message always came, but its clock of 1.2 s also ran while "Drawing the score…" stood in its place: 944 and 989 ms were left, and the test looked once a second. **Cause:** the app, which shortened the message; on a slow drawing nobody would have seen it. **Fixed:** the clock counts only while nothing covers the message. `test/timed-status.test.ts`, `e2e/work-is-safe.spec.ts` "…has its whole time…" (failed before with 944 ms, then 16 of 16). The whole safety suite with the desktop tests beside it: 16 of 16 at a load of 50 | fixed |
 
 ### SP: speed
 
@@ -300,6 +300,11 @@ Built:
   temporary folder). Needs `npm run build`; `--workers=3`, about 35 seconds.
 - **Unit tests in shards**: `npx tsx --test --test-shard=1/4 test/**/*.test.ts` to `4/4` side by side
   take about one minute together.
+- **Log of the app for tests** `lib/e2e-log.ts`: key press, write and message of a save with their times, in
+  `window.__NEX_NOTE_E2E_LOG__`. For a message that stands about a second, read the log; polling from outside
+  can miss it.
+- **Playwright can stay after its last test**, with an idle worker and no browser left (seen twice on 2026-12-26,
+  Node 24). All results are in the log by then; end that run by its own process id.
 
 Known to fail only on an overloaded machine (load far above the number of cores), each passes alone:
 `test/playback-scheduler.test.ts` "starting from a note keeps the AudioContext…" (reads a running
@@ -443,6 +448,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/feedback-errors.spec.ts` "FB5": the pointer rests on the note it follows, in a score with room to scroll. The bounds are the same.
 - `e2e/feedback-errors-electron.spec.ts`: the first message after opening a file is written down when it appears; the test looked for it and missed it in 3 of 11 runs. It must now be the first one (FB2).
 - `e2e/playback-sync.spec.ts` "…repeat structure…" and "start from a selected note…": no drift from a short run, as in the jumps test; the second plays 18 s instead of 5 s and must see more than 20 onsets. All other budgets are the same.
+- `e2e/work-is-safe.spec.ts` "a score of … keeps an edit before and an edit after a save": waited with `toBeVisible` for a message that stands 1.2 s, and looked once a second. It now reads in the log of the app that the message came after the key press and stood at least 1,150 ms, which asks for more than before (WF29).
 
 ## Iteration log
 
@@ -494,3 +500,4 @@ Test, old assertion, new assertion, reason.
 | 44 | 2026-12-24 | FB20, round 4 | The assistant names the notes of a bar and pitches in the language of the question | `test/assistant-requests.test.ts`; the three sets again | `e622565` |
 | 45 | 2026-12-24 | FB23 | The note input of the iPad starts below the status bar | `e2e/tablet-entry.spec.ts`; simulator | this commit |
 | 46 | 2026-12-25 | FB24 | Rests stand for their own beats; long values from the piano and MIDI go over the barline | `test/entry-long-values.test.ts`, `e2e/finger-entry.spec.ts` | this commit |
+| 47 | 2026-12-26 | WF29 | "Saved …" keeps its whole time when the drawing message covers it first | `test/timed-status.test.ts`, `e2e/work-is-safe.spec.ts`; safety suite and desktop tests 16 of 16, unit tests 2,843 of 2,843 | this commit |

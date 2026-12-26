@@ -129,6 +129,7 @@ import { BEAM_MODES } from './BeamGlyph';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
+import { logForE2E } from '@/lib/e2e-log';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
 import { getImportSourceFormat, type ImportSourceFormat } from '@/lib/import-source-format';
@@ -840,6 +841,8 @@ export default function Home({ searchParams }: HomeProps) {
   const cancelStatusClearRef = useRef<() => void>(() => {});
   /** The message on screen has a clock of its own, such as "Saved …". */
   const statusIsBriefRef = useRef(false);
+  /** Another message, such as "Drawing the score…", stands where this one would be. */
+  const statusIsCoveredRef = useRef(false);
   const setScoreOpenStatus = useCallback((text: string) => {
     // The clock of an earlier message must not end this one.
     cancelStatusClearRef.current();
@@ -849,7 +852,7 @@ export default function Home({ searchParams }: HomeProps) {
   const showScoreStatusBriefly = useCallback((text: string) => {
     setScoreOpenStatus(text);
     statusIsBriefRef.current = true;
-    cancelStatusClearRef.current = clearAfterReading(() => setOpenStatusText(''), 1_200);
+    cancelStatusClearRef.current = clearAfterReading(() => setOpenStatusText(''), 1_200, { isCovered: () => statusIsCoveredRef.current });
   }, [setScoreOpenStatus]);
   const [embedStartup, setEmbedStartup] = useState<EmbedStartupState>({ phase: 'idle', message: '' });
   const [nativeProjectCacheEnabled, setNativeProjectCacheEnabled] = useState(false);
@@ -2850,6 +2853,7 @@ export default function Home({ searchParams }: HomeProps) {
     setCurrentScoreId(id);
     scoreAutosave.offer({ id, name, xml });
     const written = await scoreAutosave.flush();
+    logForE2E(written ? 'save-written' : 'save-not-written');
     recordBugReportEvent('library', written ? 'save' : 'save-failed', { filename: name, scoreId: id });
     if (!written) return;
     setImportError('');
@@ -2987,6 +2991,7 @@ export default function Home({ searchParams }: HomeProps) {
         if (event.shiftKey) {
           void handleSaveAs();
         } else {
+          logForE2E('save-key');
           void handleSave();
         }
         return;
@@ -3083,6 +3088,9 @@ export default function Home({ searchParams }: HomeProps) {
   const activeStatus = saveError || importError || importStatus || embedStartup.message || scoreOpenStatus;
   const activeStatusIsError = Boolean(saveError || importError) || (!importStatus && embedStartup.phase === 'error');
   const activeStatusIsLoading = !activeStatusIsError;
+  useLayoutEffect(() => { logForE2E('status', activeStatus); }, [activeStatus]);
+  // An error may stay for long; "Saved …" must not turn up when it goes.
+  statusIsCoveredRef.current = !activeStatusIsError && activeStatus !== scoreOpenStatus;
   const scoreSessionReady = Boolean(chatScoreKey && xml && scoreSessionXml === xml);
   const doctorAutoReportSignatureRef = useRef('');
 
