@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import {
   diatonicPitchIndex,
-  formatPitchLabel,
   keyFifthsAlterForStep,
   pitchFromDiatonicIndex,
   resolvePitchNameEntry,
@@ -70,15 +69,6 @@ test('resolveStaffStepPitch: negative staffStep goes above the staff', () => {
   const g5 = resolveStaffStepPitch(-1, { sign: 'G', line: 2 });
   assert.equal(g5.step, 'G');
   assert.equal(g5.octave, 5);
-});
-
-test('formatPitchLabel uses engraved accidentals and includes the octave', () => {
-  assert.equal(formatPitchLabel('F', -2, 4), 'F𝄫4');
-  assert.equal(formatPitchLabel('F', -1, 4), 'F♭4');
-  assert.equal(formatPitchLabel('F', 0, 4), 'F4');
-  assert.equal(formatPitchLabel('F', 0, 4, { showNatural: true }), 'F♮4');
-  assert.equal(formatPitchLabel('F', 1, 4), 'F♯4');
-  assert.equal(formatPitchLabel('F', 2, 4), 'F𝄪4');
 });
 
 test('canonical staff geometry gives identical pitch regardless of measure contents', () => {

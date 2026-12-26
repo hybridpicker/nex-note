@@ -681,7 +681,7 @@ test('N duration-first mouse controls prepare chords and rests before an atomic 
   const chordXml = await readCurrentXml(page);
 
   await page.locator('button[title="Insert rest (R or 0)"]:visible').first().click();
-  await expect(page.locator('button[title^="Input by duration (M)"]:visible').first()).toContainText('Pitch first REST');
+  await expect(page.locator('button[title^="Input by duration (M)"]:visible').first()).toContainText('Pitch first Rest');
   expect(await readCurrentXml(page)).toBe(chordXml);
 
   await page.locator('button[title="Eighth note (4)"]:visible').first().click();

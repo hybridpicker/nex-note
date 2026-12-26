@@ -8,6 +8,7 @@ import NotationToolbar from '../components/NotationToolbar.tsx';
 import NoteInputToolbar from '../components/NoteInputToolbar.tsx';
 import LeftNotationSidebar from '../components/LeftNotationSidebar.tsx';
 import IpadSelectionActions, { formatIpadSelectedNote } from '../components/IpadSelectionActions.tsx';
+import { pitchLabel } from '../lib/pitch-names.ts';
 import CommandCenter from '../components/CommandCenter.tsx';
 import FileMenu from '../components/FileMenu.tsx';
 import { ScoreInputOverlay } from '../components/ScoreInputOverlay.tsx';
@@ -286,7 +287,7 @@ test('iPad selection actions expose a direct, touch-sized note deletion control'
     }));
   });
 
-  assert.equal(formatIpadSelectedNote(selectedNote, 'Rest'), 'C4');
+  assert.equal(formatIpadSelectedNote(selectedNote, 'Rest', (pitch) => pitchLabel('en', pitch)), 'C4');
   assert.equal(nodeText(renderer!.root.findByProps({ 'data-testid': 'ipad-selection-actions' })), 'Selected: C4Delete note');
   const deleteButton = renderer!.root.findByProps({ 'data-testid': 'ipad-delete-note' });
   assert.equal(deleteButton.props['aria-label'], 'Delete selected note C4');

@@ -19,6 +19,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- Pitches have the names of the language of the app wherever one is shown: "H4", "Fis5" and "Es4" in German, "Si4" and "Fa♯5" in French. The keys A to G, chord symbols and files stay as they are. The buttons for key signatures name their keys too, "B-Dur / g-Moll" instead of "B♭ · Gm".
 - The French and Spanish texts of the command search and the zoom buttons have their accents.
 - The parts of a new score, and parts added later, are named in the language of the app: "Klarinette in B" in German. A part named in any of the five languages is recognised as its instrument, so sound and transposition are right.
 - The menu bar and the dialogs of the desktop app speak the language chosen in the settings, on macOS and Linux. The app no longer goes back to English when it starts.

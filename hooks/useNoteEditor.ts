@@ -34,6 +34,7 @@ import { nextSpanPlace, spanPlaces, type SpanEnd, type SpanPlace } from '@/src/s
 import { buildBarlineSplit, buildTupletValue, OVERWRITES_FOLLOWING, SPLITS_AT_BARLINE } from '@/src/score-input/long-values';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import type { MidiPitch } from '@/src/score-input/midi-input';
+import type { Locale } from '@/lib/locales';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
 import type { NoteMark } from '@/lib/note-marks';
 import type { BeamMode } from '@/src/score-core/beaming';
@@ -226,6 +227,8 @@ interface VisualSelection {
 }
 
 interface UseNoteEditorOptions {
+  /** The language that names the prepared pitches. */
+  locale?: Locale;
   onNoteInputActivated?: () => void;
   onActiveNotePreview?: (note: SelectedNote | null) => void;
   onActiveNotesPreview?: (notes: SelectedNote[]) => void;
@@ -6584,7 +6587,7 @@ export function useNoteEditor(
     chordInputMode,
     stepInputKeyboardMode,
     inputByDurationMode,
-    preparedDurationPitchLabel: preparedDurationRest ? 'REST' : formatPreparedDurationPitches(preparedDurationPitches),
+    preparedDurationPitchLabel: preparedDurationRest ? 'REST' : formatPreparedDurationPitches(preparedDurationPitches, options?.locale),
     preparedDurationActivePitch: preparedDurationRest
       ? null
       : preparedDurationPitches[preparedDurationPitches.length - 1] ?? null,

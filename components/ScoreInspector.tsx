@@ -315,7 +315,7 @@ const propertyName = 'flex min-h-9 items-center text-slate-600';
 
 export default function ScoreInspector({ xml, coreDocument, selection, selectedNote, selectedNotes, currentMeasure, onApplyCommands, onOpenExtractedPart, noteEntry = null,
 }: Props) {
-  const { t } = useI18n();
+  const { t, pitch: pitchText } = useI18n();
   // Properties of the one selected note or rest (O3 in docs/note-entry-mastery-ledger.md).
   const noteProperties = useMemo(() => {
     if (!coreDocument || !selectedNote || (selectedNotes.length > 1 && !atOneOnset(selectedNotes))) return null;
@@ -335,11 +335,9 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     const position = describePosition(coreDocument, selectedNote);
     const valueKey = durationLabelKey(event.durationType);
     const valueName = valueKey ? t(`note.duration.${valueKey}` as TranslationKey).replace(/\s*\([^)]*\)\s*$/, '') : (event.durationType ?? '');
-    const alter = event.kind === 'note' ? event.pitch.alter : 0;
-    const accidental = alter === 2 ? '𝄪' : alter === 1 ? '♯' : alter === -1 ? '♭' : alter === -2 ? '𝄫' : '';
     return {
       isRest: event.kind === 'rest',
-      pitch: event.kind === 'note' && event.unpitched ? drumName(drumKeyOfNote(coreDocument, selectedNote) ?? 38, t) : event.kind === 'note' ? `${event.pitch.step}${accidental}${event.pitch.octave}` : t('status.rest'),
+      pitch: event.kind === 'note' && event.unpitched ? drumName(drumKeyOfNote(coreDocument, selectedNote) ?? 38, t) : event.kind === 'note' ? pitchText(event.pitch) : t('status.rest'),
       value: event.isDotted ? `${valueName}, ${t('status.dotted')}` : valueName,
       position: t('inspector.where', position),
       voice: String(inputVoiceOf(event.voiceId)),

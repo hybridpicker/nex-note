@@ -14,7 +14,8 @@ import {
   writeChatTaskState,
   type PersistedChatTaskState,
 } from '@/lib/chat-task-state';
-import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { useI18n, type Locale, type TranslationKey } from '@/lib/i18n';
+import { pitchName } from '@/lib/pitch-names';
 import { describeCommandChanges, type CommandChange } from '@/lib/command-preview';
 import SparkleIcon from '@/components/SparkleIcon';
 import { explainChatError } from '@/lib/chat-error';
@@ -92,13 +93,10 @@ interface Props {
   providerReachable?: boolean;
 }
 
-const MAJOR_KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
-function keyName(fifths: number, locale: string) {
-  const name = MAJOR_KEYS[fifths + 7] ?? String(fifths);
-  if (locale === 'de') return name === 'B' ? 'H' : name === 'B♭' ? 'B' : name;
-  if (locale !== 'fr' && locale !== 'es') return name;
-  const syllable: Record<string, string> = { C: 'Do', D: locale === 'fr' ? 'Ré' : 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
-  return `${syllable[name[0]!]}${name.slice(1)}`;
+const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
+function keyName(fifths: number, locale: Locale) {
+  const name = MAJOR_KEYS[fifths + 7];
+  return name ? pitchName(locale, { step: name[0]!, alter: name[1] === '#' ? 1 : name[1] === 'b' ? -1 : 0 }) : String(fifths);
 }
 
 function buildPreviewDetail(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t']) {

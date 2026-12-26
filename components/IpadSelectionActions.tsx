@@ -1,7 +1,7 @@
 'use client';
 
 import type { SelectedNote } from '@/hooks/useNoteEditor';
-import { useI18n } from '@/lib/i18n';
+import { useI18n, type PitchText } from '@/lib/i18n';
 
 type Props = {
   selectedNote: SelectedNote | null;
@@ -10,24 +10,16 @@ type Props = {
   onDeleteNote: () => void;
 };
 
-function accidentalSymbol(alter: number) {
-  if (alter === 2) return '𝄪';
-  if (alter === 1) return '♯';
-  if (alter === -1) return '♭';
-  if (alter === -2) return '𝄫';
-  return '';
-}
-
-export function formatIpadSelectedNote(selectedNote: SelectedNote, restName: string) {
+export function formatIpadSelectedNote(selectedNote: SelectedNote, restName: string, pitchText: PitchText) {
   if (selectedNote.isRest) return restName;
-  return `${selectedNote.step}${accidentalSymbol(selectedNote.alter)}${selectedNote.octave}`;
+  return pitchText(selectedNote);
 }
 
 export default function IpadSelectionActions({ selectedNote, selectedMark = null, onDeleteNote }: Props) {
-  const { t } = useI18n();
+  const { t, pitch } = useI18n();
   if (!selectedNote && selectedMark == null) return null;
 
-  const noteLabel = selectedNote ? formatIpadSelectedNote(selectedNote, t('note.rest')) : selectedMark ?? '';
+  const noteLabel = selectedNote ? formatIpadSelectedNote(selectedNote, t('note.rest'), pitch) : selectedMark ?? '';
   const deleteLabel = selectedNote ? t('ipad.deleteNote') : t('palette.delete');
 
   return (

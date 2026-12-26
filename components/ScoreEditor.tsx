@@ -113,7 +113,6 @@ import { resolveDragTransposePitch, type DragTransposeMode } from '@/src/score-i
 import { captureZoomAnchor, readZoomWheel, resolveZoomScroll, widerSheet, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 import {
-  formatPitchLabel,
   clefChangesInMeasure,
   resolveClefAtMeasure,
   resolveStaffStepPitch,
@@ -12051,7 +12050,7 @@ export default function ScoreEditor({
   semanticGridReady = true,
   onOsmdReady,
 }: Props) {
-  const { t: text, say } = useI18n();
+  const { t: text, say, pitch: pitchText } = useI18n();
   const viewportRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17700,7 +17699,7 @@ export default function ScoreEditor({
     const clef = resolveClefAtMeasure(coreDocument, target.measureNumber, target.staffIndex, { ...scope, timestampNum: target.timestampNum, timestampDen: target.timestampDen });
     return {
       finger: holdingFinger,
-      pitch: formatPitchLabel(target.step, target.alter, target.octave, { showNatural: selectedAccidental === 'natural' && target.alter === 0 }),
+      pitch: pitchText(target, { showNatural: selectedAccidental === 'natural' && target.alter === 0 }),
       where: text('status.position', describePosition(coreDocument, {
         measureNumber: target.measureNumber, staffIndex: target.staffIndex, coreMeasureId: target.measureId, corePartId: target.corePartId,
         timestampNum: target.timestampNum, timestampDen: target.timestampDen,

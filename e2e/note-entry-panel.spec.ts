@@ -102,3 +102,32 @@ test('the MIDI line says whether a keyboard is connected and leads to its settin
   });
   await expect(line).toHaveAttribute('data-midi-status', 'waiting');
 });
+
+for (const [locale, natural, sharp, black, piano] of [['de', 'H4', 'Gis4', 'Cis4', 'Klaviatur'], ['fr', 'Si4', 'Sol♯4', 'Do♯4', 'Clavier']] as const) {
+  test(`DS13: pitches have ${locale} names in the panel, the status line, the inspector and on the keys`, async ({ page }, testInfo) => {
+    const session = await EntrySession.boot(page, testInfo, { xml: PIANO, url: `/nex-note-app/?locale=${locale}` });
+    const status = page.getByTestId('selection-status');
+    await session.clickNotehead(2);
+    await expect(status).toContainText(` ${natural} `);
+    await expect(page.getByTestId('inspector-note-properties').locator('[data-property="pitch"]')).toHaveText(natural);
+    await session.clickNotehead(0);
+    await page.keyboard.press('n');
+    await choice(page, 'pitch-up').click();
+    await expect(panel(page).locator('[data-entry-pitch]')).toHaveText(sharp);
+    await expect(status).toContainText(` ${sharp} `);
+    await page.locator('.nex-bottom-bar').getByRole('button', { name: piano }).click();
+    await expect(key(page, 61)).toHaveAttribute('aria-label', black);
+    await expect(key(page, 71)).toHaveAttribute('aria-label', natural);
+
+    // The preview under the pointer speaks the language too, and a click still writes what it shows.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('n');
+    const head = await session.noteheadCenter(2);
+    await session.move(head.x, head.y);
+    await expect(page.getByTestId('pitch-chip')).toContainText(natural);
+    await expect(page.getByTestId('ghost-note-preview')).toHaveAttribute('data-ghost-pitch', 'B4');
+    // Keys and file stay: H and B write the same note, whatever it is called.
+    expect(await session.xml()).toContain('<step>B</step>');
+    if (process.env.NEX_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEX_E2E_PICTURES}/pitch-${locale}.png` });
+  });
+}

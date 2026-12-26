@@ -1,5 +1,6 @@
 'use client';
 
+import { pitchLabel } from '@/lib/pitch-names';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { SUPPORTED_LOCALES, isSupportedLocale, type Locale } from '@/lib/locales';
 import { translateMessage } from '@/lib/message-texts';
@@ -2993,7 +2994,7 @@ const de: Partial<Dictionary> = {
   'library.toggleFavorite': 'Favorit umschalten',
   'manual.languageName': 'Deutsch',
   'instrumentRecord.profile.label': 'Eingangsprofil',
-  'instrumentRecord.profile.title': 'Gitarrenverstärker · USB: Line-Signal ohne automatische Pegelregelung, Gitarrennotation (notiert +8va), hört bis hinunter zu B1. Ein Spark wird automatisch gewählt; jeder andere Verstärker wird einmal in der Eingangsliste gewählt und gemerkt.',
+  'instrumentRecord.profile.title': 'Gitarrenverstärker · USB: Line-Signal ohne automatische Pegelregelung, Gitarrennotation (notiert +8va), hört bis hinunter zu H1. Ein Spark wird automatisch gewählt; jeder andere Verstärker wird einmal in der Eingangsliste gewählt und gemerkt.',
   'instrumentRecord.profile.microphone': 'Mikrofon',
   'instrumentRecord.profile.guitarAmp': 'Gitarrenverstärker · USB',
   'instrumentRecord.amp.autoSelected': 'Verstärker gefunden: {name}',
@@ -4587,7 +4588,7 @@ const fr: Partial<Dictionary> = {
   'library.toggleFavorite': 'Basculer le favori',
   'manual.languageName': 'français',
   'instrumentRecord.profile.label': 'Profil d\'entrée',
-  'instrumentRecord.profile.title': 'Ampli guitare · USB : signal ligne sans contrôle automatique du gain, notation guitare (écrite +8va), entendu jusqu\'au si1 (B1). Un Spark est choisi automatiquement ; tout autre ampli se choisit une fois dans la liste des entrées et reste mémorisé.',
+  'instrumentRecord.profile.title': 'Ampli guitare · USB : signal ligne sans contrôle automatique du gain, notation guitare (écrite +8va), entendu jusqu\'au si1 (Si1). Un Spark est choisi automatiquement ; tout autre ampli se choisit une fois dans la liste des entrées et reste mémorisé.',
   'instrumentRecord.profile.microphone': 'Microphone',
   'instrumentRecord.profile.guitarAmp': 'Ampli guitare · USB',
   'instrumentRecord.amp.autoSelected': 'Ampli trouvé : {name}',
@@ -6156,7 +6157,7 @@ const es: Partial<Dictionary> = {
   'library.toggleFavorite': 'Alternar favorito',
   'manual.languageName': 'español',
   'instrumentRecord.profile.label': 'Perfil de entrada',
-  'instrumentRecord.profile.title': 'Amplificador de guitarra · USB: señal de línea sin control automático de ganancia, notación de guitarra (escrita +8va), detecta hasta si1 (B1). Un Spark se elige automáticamente; cualquier otro amplificador se elige una vez en la lista de entradas y se recuerda.',
+  'instrumentRecord.profile.title': 'Amplificador de guitarra · USB: señal de línea sin control automático de ganancia, notación de guitarra (escrita +8va), detecta hasta si1 (Si1). Un Spark se elige automáticamente; cualquier otro amplificador se elige una vez en la lista de entradas y se recuerda.',
   'instrumentRecord.profile.microphone': 'Micrófono',
   'instrumentRecord.profile.guitarAmp': 'Amplificador de guitarra · USB',
   'instrumentRecord.amp.autoSelected': 'Amplificador encontrado: {name}',
@@ -7926,12 +7927,16 @@ export function translate(locale: Locale, key: TranslationKey, values?: Record<s
   )));
 }
 
+export type PitchText = (pitch: { step: string; alter: number; octave: number }, options?: { showNatural?: boolean }) => string;
+
 type I18nContextValue = {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: TranslationKey, values?: Record<string, string | number>) => string;
   /** A message that was made in English outside the components (lib/message-texts.ts). */
   say: (message: string) => string;
+  /** A pitch with its octave as the language calls it: "F♯5", "Fis5", "Fa♯5". */
+  pitch: PitchText;
   manualHref: string;
 };
 
@@ -7967,6 +7972,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     setLocale: setLocaleState,
     t: (key, values) => translate(locale, key, values),
     say: (message) => translateMessage(locale, message),
+    pitch: (pitch, options) => pitchLabel(locale, pitch, options),
     manualHref: getManualHref(locale),
   }), [locale]);
 
@@ -7981,6 +7987,7 @@ export function useI18n() {
     setLocale() {},
     t: (key: TranslationKey, values?: Record<string, string | number>) => translate(DEFAULT_LOCALE, key, values),
     say: (message: string) => message,
+    pitch: ((pitch, options) => pitchLabel(DEFAULT_LOCALE, pitch, options)) as PitchText,
     manualHref: getManualHref(DEFAULT_LOCALE),
   }
 }

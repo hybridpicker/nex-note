@@ -1,6 +1,7 @@
 'use client';
 import type { MidiInputStatus } from '@/hooks/useMidiInput';
 import { useI18n } from '@/lib/i18n';
+import { pitchName } from '@/lib/pitch-names';
 import { useState, type ReactNode } from 'react';
 import { PanelHeader, PanelSection } from '@/components/PanelSection';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
@@ -25,7 +26,7 @@ interface Props {
   midi: { enabled: boolean; status: MidiInputStatus; toggle: () => void; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
 }
 export function AdvancedNoteInput({ view, onClose, microphone, xml, document, selected, selection, apply, midi, recording }: Props) {
-  const { t: text, say } = useI18n();
+  const { t: text, say, locale, pitch: pitchText } = useI18n();
   const valueName = (value: '1' | '2' | '4' | '8' | '16' | '32' | '64' | '128') => text(`note.duration.${value}`).replace(/\s*\([^)]*\)\s*$/, '');
   const [actual, setActual] = useState(3);
   const [normal, setNormal] = useState(2);
@@ -106,7 +107,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
       </div>
       {inTuplet && <div className="space-y-2">
         <div className="flex gap-2">
-          <select aria-label={text('adv.unitPitch')} className={field} value={unitPitch} onChange={e => setUnitPitch(e.target.value)}>{'CDEFGAB'.split('').map(n => <option key={n}>{n}</option>)}</select>
+          <select aria-label={text('adv.unitPitch')} className={field} value={unitPitch} onChange={e => setUnitPitch(e.target.value)}>{'CDEFGAB'.split('').map(n => <option key={n} value={n}>{pitchName(locale, { step: n, alter: 0 })}</option>)}</select>
           <select aria-label={text('adv.unitAccidental')} className={field} value={unitAlter} onChange={e => setUnitAlter(Number(e.target.value))}>{([[-1,'noteInputBar.flat'],[0,'noteInputBar.natural'],[1,'noteInputBar.sharp']] as const).map(([n,label]) => <option key={n} value={n}>{text(label)}</option>)}</select>
           <input aria-label={text('adv.unitOctave')} className={`${field} w-16`} type="number" min="0" max="8" value={unitOctave} onChange={e => setUnitOctave(Number(e.target.value))}/>
         </div>
@@ -130,9 +131,9 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     </fieldset>)}
     {section('grace', text('adv.grace'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
       <div className="flex gap-2"><button type="button" className={button} onClick={() => run([{ type: 'addGraceNote', ...locator(), slash: true }])}>{text('adv.addGrace')}</button>
-        <select aria-label={text('adv.graceNote')} className={`${field} min-w-0 flex-1`} value={activeGrace ?? ''} onChange={e => setActiveGrace(e.target.value)}><option value="">{text('adv.selectGrace')}</option>{graceNotes.map((e,i) => <option key={e.id} value={e.id}>{i+1}: {e.kind === 'note' ? `${e.pitch.step}${e.pitch.alter ? `(${e.pitch.alter})` : ''}${e.pitch.octave}` : text('note.rest')}</option>)}</select></div>
+        <select aria-label={text('adv.graceNote')} className={`${field} min-w-0 flex-1`} value={activeGrace ?? ''} onChange={e => setActiveGrace(e.target.value)}><option value="">{text('adv.selectGrace')}</option>{graceNotes.map((e,i) => <option key={e.id} value={e.id}>{i+1}: {e.kind === 'note' ? pitchText(e.pitch) : text('note.rest')}</option>)}</select></div>
       {grace?.kind === 'note' && <>
-        <div className="flex gap-2"><select aria-label={text('adv.gracePitch')} className={field} value={grace.pitch.step} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, step: e.target.value }])}>{'CDEFGAB'.split('').map(n => <option key={n}>{n}</option>)}</select>
+        <div className="flex gap-2"><select aria-label={text('adv.gracePitch')} className={field} value={grace.pitch.step} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, step: e.target.value }])}>{'CDEFGAB'.split('').map(n => <option key={n} value={n}>{pitchName(locale, { step: n, alter: 0 })}</option>)}</select>
           <input aria-label={text('adv.graceOctave')} className={`${field} w-16`} type="number" min="0" max="8" value={grace.pitch.octave} onChange={e => run([{ type: 'changeNotePitch', ...locator(grace), ...grace.pitch, octave: Number(e.target.value) }])}/></div>
         <div className="flex flex-wrap gap-2">{(['earlier', 'later'] as const).map(direction => <button type="button" className={button} key={direction} onClick={() => run([{ type: 'moveGraceNote', ...locator(grace), direction }])}>{text(`adv.${direction}`)}</button>)}<button type="button" className={button} onClick={() => run([{ type: 'removeGraceNote', ...locator(grace) }])}>{text('adv.deleteGrace')}</button></div>
       </>}

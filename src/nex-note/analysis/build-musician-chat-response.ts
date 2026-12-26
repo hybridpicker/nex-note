@@ -10,6 +10,7 @@ import type { DocumentState } from '@/src/score-core/commands/apply-document-com
 import type { MeasureNode, NoteEvent } from '@/src/score-core/model/types';
 import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
 import type { AiWorkflowKind } from '@/src/nex-note/workflows/ai-workflows';
+import { pitchNameIn } from '@/src/nex-note/intent/request-words';
 import { isLocalResponseGerman, type SupportedAppLocale } from '@/src/nex-note/language/local-response-language';
 import {
   findPairedTabSourceNote,
@@ -50,9 +51,8 @@ function writtenPitchToMidi(pitch: { step: string; alter: number; octave: number
   return (stepToSemitone[pitch.step] ?? 0) + pitch.alter + (pitch.octave + 1) * 12;
 }
 
-function noteLabel(note: NoteEvent) {
-  const accidental = note.pitch.alter === 1 ? '#' : note.pitch.alter === -1 ? 'b' : '';
-  return `${note.pitch.step}${accidental}${note.pitch.octave}`;
+function noteLabel(note: NoteEvent, german: boolean) {
+  return pitchNameIn(german ? 'de' : 'en', note.pitch);
 }
 
 interface ScopedNoteInfo {
@@ -1155,14 +1155,14 @@ function buildAnalysisSummary(
   const explanation = german
     ? [
         `Analyse: Tonart ${keyName}; Taktart ${time ? `${time.beats}/${time.beatType}` : 'nicht eindeutig'}; Form/Phrasen: ${phraseShape}.`,
-        `Melodie: ${notes.length} Noten, Umfang ${noteLabel(lowest)} bis ${noteLabel(highest)} (${span} Halbtöne), mittlere Sprungweite ${averageLeap.toFixed(1)} Halbtöne. ${tessituraSummary}`,
+        `Melodie: ${notes.length} Noten, Umfang ${noteLabel(lowest, german)} bis ${noteLabel(highest, german)} (${span} Halbtöne), mittlere Sprungweite ${averageLeap.toFixed(1)} Halbtöne. ${tessituraSummary}`,
         `Harmonie: ${chordPlan ? `naheliegende Akkorde ${chordPlan}` : 'aus der Linie nur vorsichtig ableitbar'}. Rhythmus: vor allem ${rhythmTypes || 'gleichmäßige Werte'}; Spannungsbogen entsteht durch Register und Zielnoten.`,
         `${hotspotSummary}${warnings.length ? ` ${warnings.join(' ')}` : ''}${suggestionSummary}`,
         'Feedback: Der melodische Kern ist klar, sollte aber durch eine bewusstere Kadenz, leichte dynamische Kurve und eine einfache Bass- oder Akkordstütze präzisiert werden. Nächste Schritte: 1. schlichte Kadenzbegleitung, 2. melodische Variation in T.5-8, 3. kontrastierender Mittelteil mit neuer Lage.',
       ].filter((entry) => entry.trim().length > 0).join(' ')
     : [
         `Analysis: key ${keyName}; meter ${time ? `${time.beats}/${time.beatType}` : 'unclear'}; form/phrasing: ${phraseShape}.`,
-        `Melody: ${notes.length} notes, range ${noteLabel(lowest)} to ${noteLabel(highest)} (${span} semitones), average leap ${averageLeap.toFixed(1)} semitones. ${tessituraSummary}`,
+        `Melody: ${notes.length} notes, range ${noteLabel(lowest, german)} to ${noteLabel(highest, german)} (${span} semitones), average leap ${averageLeap.toFixed(1)} semitones. ${tessituraSummary}`,
         `Harmony: ${chordPlan ? `likely chords ${chordPlan}` : 'only cautiously inferable from the line'}. Rhythm: mainly ${rhythmTypes || 'even values'}; the tension curve comes from register and goal notes.`,
         `${hotspotSummary}${warnings.length ? ` ${warnings.join(' ')}` : ''}${suggestionSummary}`,
         'Feedback: The melodic core is clear, but it needs a more intentional cadence, a light dynamic shape, and a simple bass or chord support. Next steps: 1. plain cadential accompaniment, 2. melodic variation in the second phrase, 3. contrasting middle section in a new register.',
@@ -1250,7 +1250,7 @@ function buildScoreReadingSummary(
       byLane.set(key, bucket);
     });
     const laneText = [...byLane.entries()].map(([lane, entries]) => {
-      const noteText = entries.map(({ note }) => `${noteLabel(note)}/${durationLabel(note)}`).join(' ');
+      const noteText = entries.map(({ note }) => `${noteLabel(note, german)}/${durationLabel(note)}`).join(' ');
       return `${lane}: ${noteText}`;
     }).join('; ');
     lines.push(german ? `T.${measureNumber}: ${laneText}` : `m.${measureNumber}: ${laneText}`);

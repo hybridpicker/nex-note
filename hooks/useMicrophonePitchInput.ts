@@ -25,6 +25,8 @@ import {
   type InstrumentNotationMode,
   simultaneousNoteOns,
 } from '@/src/score-input/sounding-note';
+import { pitchLabel } from '@/lib/pitch-names';
+import type { Locale } from '@/lib/locales';
 import { createSampleTap, type SampleTap } from '@/lib/audio-sample-tap';
 
 export { notationMidisForInstrument };
@@ -77,17 +79,16 @@ interface UseMicrophonePitchInputOptions {
   /** The notes go to a staff whose clef has an 8 below. */
   octaveClef?: boolean;
   analysisIntervalMs?: number;
+  /** The language that names the pitches. */
+  locale?: Locale;
 }
 
 type AudioWindow = Window & typeof globalThis & {
   webkitAudioContext?: typeof AudioContext;
 };
 
-function formatPitchLabel(pitches: MidiPitch[]) {
-  return pitches.map((pitch) => {
-    const accidental = pitch.alter === 1 ? '♯' : pitch.alter === -1 ? '♭' : '';
-    return `${pitch.step}${accidental}${pitch.octave}`;
-  }).join('+');
+function formatPitches(pitches: MidiPitch[], locale: Locale) {
+  return pitches.map((pitch) => pitchLabel(locale, pitch)).join('+');
 }
 
 export function useMicrophonePitchInput({
@@ -95,8 +96,11 @@ export function useMicrophonePitchInput({
   preferFlats = false,
   octaveClef = false,
   analysisIntervalMs = 46,
+  locale = 'en',
 }: UseMicrophonePitchInputOptions) {
   const [enabled, setEnabled] = useState(false);
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [status, setStatus] = useState<MicrophoneInputStatus>('idle');
   const [detectedPitchLabel, setDetectedPitchLabel] = useState('');
   const [detectedSoundingPitchLabel, setDetectedSoundingPitchLabel] = useState('');
@@ -197,8 +201,8 @@ export function useMicrophonePitchInput({
     const displaySignature = `${instrumentModeRef.current}:${writtenMidis.join(',')}`;
     if (displaySignature === lastDisplaySignatureRef.current) return;
     lastDisplaySignatureRef.current = displaySignature;
-    setDetectedSoundingPitchLabel(formatPitchLabel(normalizeMidiChord(soundingMidis, preferFlatsRef.current)));
-    setDetectedPitchLabel(formatPitchLabel(normalizeMidiChord(writtenMidis, preferFlatsRef.current)));
+    setDetectedSoundingPitchLabel(formatPitches(normalizeMidiChord(soundingMidis, preferFlatsRef.current), localeRef.current));
+    setDetectedPitchLabel(formatPitches(normalizeMidiChord(writtenMidis, preferFlatsRef.current), localeRef.current));
   }, []);
 
   const enable = useCallback(async (requestedDeviceId?: string) => {

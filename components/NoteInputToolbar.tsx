@@ -11,6 +11,7 @@ import { ARTICULATION_GLYPHS, RestValueGlyph, AccidentalGlyph, BarlineGlyph, Not
 import { describePosition } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { keySignatureName } from '@/lib/key-names';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import { GUITAR_TUNINGS, resolveGuitarFretPitch, resolveGuitarTuning, type GuitarTuningId, type GuitarTuningPreset } from '@/src/score-input/guitar-fretboard';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
@@ -303,10 +304,7 @@ const SIDEBAR_SECTION_DEFAULTS: Partial<Record<SidebarSectionId, boolean>> = { k
 
 const CLEFS = [['treble', 'palette.clefTreble'], ['bass', 'palette.clefBass'], ['alto', 'palette.clefAlto'], ['tenor', 'palette.clefTenor']] as const;
 /** Sharps up, flats down, each with its major and its minor key. */
-const KEYS = [
-  [0, 'C', 'Am'], [1, 'G', 'Em'], [2, 'D', 'Bm'], [3, 'A', 'F♯m'], [4, 'E', 'C♯m'], [5, 'B', 'G♯m'], [6, 'F♯', 'D♯m'], [7, 'C♯', 'A♯m'],
-  [-1, 'F', 'Dm'], [-2, 'B♭', 'Gm'], [-3, 'E♭', 'Cm'], [-4, 'A♭', 'Fm'], [-5, 'D♭', 'B♭m'], [-6, 'G♭', 'E♭m'], [-7, 'C♭', 'A♭m'],
-] as const;
+const KEYS = [0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3, -4, -5, -6, -7];
 const TIMES = ['2/4', '3/4', '4/4', '5/4', '3/8', '6/8', '9/8', '12/8', '2/2', 'c', 'c|'];
 /** As the engraved signs look, close enough for a button. */
 const TIME_SIGNS: Record<string, string> = { c: 'C', 'c|': '¢' };
@@ -337,7 +335,7 @@ export default function NoteInputToolbar({
   onCopySelection, onCutSelection, onPasteClipboard, clipboardCount,
   onToggleArticulation, onAddDynamic, onSetBarline, onToggleSlur, onAddGraceNote, onAddTuplet, onAddInterval,
 }: Props) {
-  const { t } = useI18n();
+  const { t, locale, pitch: pitchText } = useI18n();
   const [chordDraft, setChordDraft] = useState('');
   const [sidebarSections, setSidebarSections] = useState(SIDEBAR_SECTION_DEFAULTS);
   const [query, setQuery] = useState('');
@@ -367,12 +365,7 @@ export default function NoteInputToolbar({
   const selectedNoteLabel = selectedNote
     ? selectedNote.isRest
       ? t('note.rest')
-      : `${selectedNote.step}${
-          selectedNote.alter === 2  ? '𝄪' :
-          selectedNote.alter === 1  ? '♯' :
-          selectedNote.alter === -1 ? '♭' :
-          selectedNote.alter === -2 ? '𝄫' : ''
-        }${selectedNote.octave}`
+      : pitchText(selectedNote)
     : '—';
   const selectedNoteContext = selectedNote
     ? [
@@ -775,7 +768,7 @@ export default function NoteInputToolbar({
           <div key={rowIndex === 0 ? 'upper' : 'lower'} className="flex items-center gap-0.5">
             {row.map((entry) => {
               const isSharp = entry.alter !== 0;
-              const noteLabel = `${entry.step}${isSharp ? '#' : ''}${entry.octave}`;
+              const noteLabel = pitchText(entry);
               return (
                 <button
                   key={`${entry.key}:${noteLabel}`}
@@ -861,7 +854,7 @@ export default function NoteInputToolbar({
             type="button"
             onClick={() => onInsertGuitarFret(string.string, selectedGuitarFret, selectedGuitarTuning)}
             disabled={!selectedNote}
-            title={selectionRequiredTitle(t('guitar.string', { string: string.string, pitch: string.label }))}
+            title={selectionRequiredTitle(t('guitar.string', { string: string.string, pitch: pitchText(resolveGuitarFretPitch(string.string, 0, activeTuning)) }))}
             className={`h-7 min-w-7 rounded px-1 text-[11px] font-semibold tabular-nums transition-colors ${
               selectedGuitarString === string.string
                 ? 'nex-brand-active'
@@ -882,7 +875,7 @@ export default function NoteInputToolbar({
               type="button"
               onClick={() => onInsertGuitarFret(selectedGuitarString, fret, selectedGuitarTuning)}
               disabled={!selectedNote}
-              title={selectionRequiredTitle(t('guitar.fret', { fret, pitch: pitch.label }))}
+              title={selectionRequiredTitle(t('guitar.fret', { fret, pitch: pitchText(pitch) }))}
               className={`h-7 min-w-7 rounded px-1 text-[11px] font-semibold tabular-nums transition-colors ${
                 selectedGuitarFret === fret
                   ? 'nex-brand-active'
@@ -895,7 +888,7 @@ export default function NoteInputToolbar({
         })}
       </div>
       <span className="pl-1 text-[11px] font-semibold tabular-nums text-slate-500">
-        {selectedGuitarString}/{guitarFretBuffer || selectedGuitarFret} {activeGuitarPitch.label}
+        {selectedGuitarString}/{guitarFretBuffer || selectedGuitarFret} {pitchText(activeGuitarPitch)}
       </span>
       <div className="h-5 w-px bg-nex-border" aria-hidden />
       <div className="grid w-28 grid-cols-[16px_repeat(4,1fr)] gap-x-1 gap-y-0.5 text-[11px] tabular-nums text-slate-500" data-testid="guitar-tab-mini-grid">
@@ -1091,7 +1084,7 @@ export default function NoteInputToolbar({
               aria-label={t('palette.search')}
             />
           </label>
-          {guitarTools && group('guitar', t('note.section.guitar'), guitarTools, `${selectedGuitarString}/${guitarFretBuffer || selectedGuitarFret} ${activeGuitarPitch.label}`)}
+          {guitarTools && group('guitar', t('note.section.guitar'), guitarTools, `${selectedGuitarString}/${guitarFretBuffer || selectedGuitarFret} ${pitchText(activeGuitarPitch)}`)}
           {stepKeyboardTools && group('keyboard', t('note.section.keyboard'), stepKeyboardTools)}
           {group('notes', t('note.section.notes'), <>{durationTools}{accidentalTools}</>, `${t(selectedDurationTitleKey)} · ${isDotted ? t('note.dotted') : selectedAccidentalLabel}`)}
           {group('rests', t('palette.rests'), (
@@ -1109,7 +1102,7 @@ export default function NoteInputToolbar({
           {group('clefs', t('palette.clefs'), <Group>{CLEFS.map(([clef, title]) => entryButton('clef', clef, t(title), <EngravedClefGlyph clef={clef === 'tenor' ? 'alto' : clef} />))}</Group>)}
           {group('keys', t('palette.keys'), (
             <div className="nex-palette-keys">
-              {KEYS.map(([fifths, major, minor]) => entryButton('key', `${Math.abs(fifths)}${fifths < 0 ? 'b' : '#'}`, `${major} · ${minor}`, (
+              {KEYS.map((fifths) => entryButton('key', `${Math.abs(fifths)}${fifths < 0 ? 'b' : '#'}`, keySignatureName(fifths, locale), (
                 <span className="text-xs font-medium">{fifths === 0 ? 'C' : `${Math.abs(fifths)} ${fifths < 0 ? '♭' : '♯'}`}</span>
               ), true))}
             </div>

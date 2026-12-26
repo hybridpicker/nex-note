@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/locales';
+import { pitchLabel } from '@/lib/pitch-names';
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import type { WrittenAccidental } from '@/src/shared/music/accidentals';
 
@@ -42,19 +44,6 @@ export function updatePreparedDurationPitches(
     .sort((left, right) => left.midi - right.midi);
 }
 
-export function formatPreparedDurationPitches(pitches: PreparedDurationPitch[]): string {
-  return pitches
-    .map((pitch) => {
-      const accidental = pitch.alter === 2
-        ? '𝄪'
-        : pitch.alter === 1
-          ? '♯'
-          : pitch.alter === -1
-            ? '♭'
-            : pitch.alter === -2
-              ? '𝄫'
-              : '';
-      return `${pitch.step}${accidental}${pitch.octave}`;
-    })
-    .join('+');
+export function formatPreparedDurationPitches(pitches: PreparedDurationPitch[], locale: Locale = 'en'): string {
+  return pitches.map((pitch) => pitchLabel(locale, pitch)).join('+');
 }

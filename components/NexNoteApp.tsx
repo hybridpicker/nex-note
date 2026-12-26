@@ -1279,7 +1279,7 @@ export default function Home({ searchParams }: HomeProps) {
   // Note editor
   const {
     selection, noteInputAnchor, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
-    isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
+    isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel: preparedLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
@@ -1295,6 +1295,7 @@ export default function Home({ searchParams }: HomeProps) {
       prepared: meta?.prepared,
     }),
     {
+      locale,
       onNoteInputActivated: () => {
         // Initialize audio in the mode-activation gesture, before a note click
         // needs to commit and paint. Prewarming never starts a note.
@@ -1431,7 +1432,9 @@ export default function Home({ searchParams }: HomeProps) {
     onChord: handleMicrophonePitches,
     octaveClef: microphoneOctaveClef,
     preferFlats: preferFlatsForMidiInput,
+    locale,
   });
+  const preparedDurationPitchLabel = preparedLabel === 'REST' ? t('note.rest') : preparedLabel;
 
   // Note input that Instrument Record switched on ends with it: left on, it
   // keeps digits arming the next value and blocks measure selection after

@@ -12,7 +12,7 @@ import { formatShortcutHint } from '@/lib/shortcut-hints';
 import NoteInputToolbar from '@/components/NoteInputToolbar';
 import QuickNoteTools from '@/components/QuickNoteTools';
 import type { WorkspaceMode } from '@/components/WorkspaceModeSwitch';
-import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { useI18n, type PitchText, type TranslationKey } from '@/lib/i18n';
 import { describePosition, durationLabelKey } from '@/src/score-input/position-label';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import type { PlaybackState, PlaybackTransport } from '@/hooks/usePlayback';
@@ -274,14 +274,6 @@ function Group({ children }: { children: React.ReactNode }) {
   return <div className="flex items-center gap-0.5 shrink-0">{children}</div>;
 }
 
-function accidentalSuffix(alter: number) {
-  if (alter === 2) return '𝄪';
-  if (alter === 1) return '♯';
-  if (alter === -1) return '♭';
-  if (alter === -2) return '𝄫';
-  return '';
-}
-
 function partLabelForSelection(coreDocument: ScoreDocumentModel | null, selectedNote: SelectedNote) {
   const part = coreDocument?.score.parts.find((candidate) => (
     (selectedNote.corePartId && candidate.id === selectedNote.corePartId)
@@ -313,13 +305,13 @@ function selectedEventValue(coreDocument: ScoreDocumentModel | null, selectedNot
  * The selection in a musician's words: bar and beat, pitch, value, then part, staff and voice (O4 in
  * docs/note-entry-mastery-ledger.md; it used to end in a raw onset fraction such as `0/16`).
  */
-export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null, selectedNote: SelectedNote | null, t: Translate) {
+export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null, selectedNote: SelectedNote | null, t: Translate, pitchText: PitchText) {
   if (!selectedNote) return null;
   const position = describePosition(coreDocument, selectedNote);
   const drum = selectedNote.isRest ? null : drumKeyOfNote(coreDocument, selectedNote);
   const pitch = selectedNote.isRest
     ? t('status.rest')
-    : drum != null ? drumName(drum, t) : `${selectedNote.step}${accidentalSuffix(selectedNote.alter)}${selectedNote.octave}`;
+    : drum != null ? drumName(drum, t) : pitchText(selectedNote);
   const value = selectedEventValue(coreDocument, selectedNote);
   const valueKey = durationLabelKey(value.durationType);
   const valueName = valueKey ? t(`note.duration.${valueKey}` as TranslationKey).replace(/\s*\([^)]*\)\s*$/, '') : null;
@@ -396,7 +388,7 @@ export default function NotationToolbar({
   onToggleArticulation, onAddDynamic, onSetBarline, onToggleSlur, onAddGraceNote, onAddTuplet, onAddInterval,
   onLayoutCleanup, layoutCleanupLoading, coreDocument, showNoteInputTools = true,
 }: Props) {
-  const { t, say } = useI18n();
+  const { t, say, pitch: pitchText } = useI18n();
   const isPlaying = playbackState === 'playing';
   const isPaused  = playbackState === 'paused';
   const isStopped = playbackState === 'stopped';
@@ -451,7 +443,7 @@ export default function NotationToolbar({
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
   }, [followsTransport, playbackTransport, totalBeats]);
-  const selectionDescription = describeSelectionStatus(coreDocument, selectedNote, t);
+  const selectionDescription = describeSelectionStatus(coreDocument, selectedNote, t, pitchText);
   const selectionStatus = selectionDescription?.text ?? null;
   const toolbarStatus = (isPlaying || isPaused)
     ? `${t('toolbar.measure')} ${currentMeasure}`

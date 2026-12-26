@@ -9,7 +9,7 @@ import { EngravedNoteGlyph } from '@/components/EngravedNoteGlyph';
 import type { GhostPlacementMode } from '@/src/score-input/smart-ghost-note';
 import type { DragTransposeMode } from '@/src/score-input/transpose-logic';
 import type { TabletEntryPhase, TabletEntryPoint } from '@/src/score-input/tablet-entry-session';
-import { formatPitchLabel } from '@/src/score-input/staff-pitch';
+import { pitchLabel } from '@/lib/pitch-names';
 import { useI18n } from '@/lib/i18n';
 
 /**
@@ -210,7 +210,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
     contactPoint = null,
     viewportBounds = null,
   } = props;
-  const { t } = useI18n();
+  const { t, pitch: pitchText } = useI18n();
   if (!enabled || !target) return null;
   if (
     leadingGuardRightX != null
@@ -221,9 +221,10 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
   }
 
   const alter = clampAlter(target.alter);
-  const pitch = formatPitchLabel(target.step, target.alter, target.octave, {
-    showNatural: showNaturalAccidental && target.alter === 0,
-  });
+  const natural = { showNatural: showNaturalAccidental && target.alter === 0 };
+  const pitch = pitchText(target, natural);
+  // Read back by the editor and by tests, so not in the language of the app.
+  const pitchData = pitchLabel('en', target, natural);
   const palette = transposePreviewPalette(target.transposeMode, target.voiceId);
   const midi = midiNumber(target.step, target.alter, target.octave);
   const pianoRollLanes = Array.from({ length: 13 }, (_, index) => midi + 6 - index);
@@ -273,7 +274,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
       data-ghost-core-part-id={target.corePartId ?? ''}
       data-ghost-measure={target.measureNumber}
       data-ghost-timestamp={`${target.timestampNum}/${target.timestampDen}`}
-      data-ghost-pitch={pitch}
+      data-ghost-pitch={pitchData}
       data-ghost-staff={target.staffIndex}
       data-ghost-stem={target.stemDirection}
       data-ghost-mode={target.placementMode ?? 'insert'}
@@ -298,7 +299,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
       data-ghost-tab-string={target.tabString ?? ''}
       data-tablet-entry-phase={tabletEntryPhase}
       data-preview-pointer-type={previewPointerType ?? ''}
-      data-preview-stable-pitch={pitch}
+      data-preview-stable-pitch={pitchData}
       data-preview-stable-staff={target.staffIndex}
       data-preview-stable-timestamp={`${target.timestampNum}/${target.timestampDen}`}
       data-preview-voice={target.voiceId}

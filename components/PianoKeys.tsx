@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useI18n } from '@/lib/i18n';
-import { formatPitchLabel } from '@/src/score-input/staff-pitch';
 import {
   highestStartOctave, keyPitch, LOWEST_OCTAVE, octaveInView, pianoKeys, whiteKeyCount, type KeySize,
 } from '@/src/score-input/touch-keyboard';
@@ -22,7 +21,7 @@ export default function PianoKeys({ homeOctave, preferFlats, size, chosen, onPre
   chosen?: ReadonlySet<number>;
   onPress: (midi: number, at: number) => void;
 }) {
-  const { t } = useI18n();
+  const { t, pitch: pitchText } = useI18n();
   const pianoRef = useRef<HTMLDivElement | null>(null);
   const [whites, setWhites] = useState(15);
   const [octave, setOctave] = useState(homeOctave);
@@ -76,7 +75,7 @@ export default function PianoKeys({ homeOctave, preferFlats, size, chosen, onPre
       <div ref={pianoRef} data-testid="touch-piano" data-lowest-octave={octave} className="relative min-w-0 flex-1 select-none">
         {keys.map((key) => {
           const pitch = keyPitch(key.midi, null, preferFlats);
-          const label = formatPitchLabel(pitch.step, pitch.alter, pitch.octave);
+          const label = pitchText(pitch);
           const held = pressed.has(key.midi);
           const picked = Boolean(chosen?.has(key.midi));
           return (
