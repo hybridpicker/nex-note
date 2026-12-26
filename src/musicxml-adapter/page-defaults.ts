@@ -1,4 +1,4 @@
-import { isLandscape, pageSetupProblem, paperOf, unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
+import { isLandscape, pageSetupProblem, paperOf, systemDistanceFits, unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
 
 interface XmlTag { tagName: string; nodeType: number; textContent: string | null; childNodes: ArrayLike<unknown>; getAttribute(name: string): string | null }
 
@@ -15,6 +15,16 @@ function readBarNumbers(root: XmlTag | null): PageSetup['barNumbers'] {
   return (Object.keys(BAR_NUMBERS) as Array<keyof typeof BAR_NUMBERS>).find((key) => BAR_NUMBERS[key] === written);
 }
 export const barNumbersInFile = (setup: PageSetup) => (setup.barNumbers ? BAR_NUMBERS[setup.barNumbers] : 'system');
+
+/** The distance of the systems for the whole score, which MuseScore reads as well. */
+function readSystemDistance(defaults: XmlTag | undefined, perTenth: number): number | undefined {
+  const layout = tags(defaults, 'system-layout')[0];
+  const tenths = number(layout, 'system-distance');
+  // This app writes the pair 120 and 95 into every Guitar Pro import and has never drawn it.
+  if (tenths === 120 && number(layout, 'top-system-distance') === 95) return undefined;
+  const distance = round(tenths * perTenth);
+  return systemDistanceFits(distance) ? distance : undefined;
+}
 
 /** Paper, margins and staff size of a file, or undefined when it does not state them all. */
 export function readPageSetup(doc: { documentElement: unknown }): PageSetup | undefined {
@@ -35,14 +45,16 @@ export function readPageSetup(doc: { documentElement: unknown }): PageSetup | un
   const paper = paperOf(setup);
   if (paper) Object.assign(setup, isLandscape(setup) ? { width: paper.height, height: paper.width } : { width: paper.width, height: paper.height });
   const barNumbers = readBarNumbers(doc.documentElement as XmlTag | null);
-  return barNumbers ? { ...setup, barNumbers } : setup;
+  const systemDistance = readSystemDistance(defaults, perTenth);
+  return { ...setup, ...(barNumbers ? { barNumbers } : {}), ...(systemDistance != null ? { systemDistance } : {}) };
 }
 
-export interface PageDefaults { millimeters: string; tenths: string; width: string; height: string; margins: Record<'left' | 'right' | 'top' | 'bottom', string> }
+export interface PageDefaults { systemDistance: string | null; millimeters: string; tenths: string; width: string; height: string; margins: Record<'left' | 'right' | 'top' | 'bottom', string> }
 
 export function pageDefaults(setup: PageSetup): PageDefaults {
   const tenths = (mm: number) => String(Math.round(mm * unitsPerMillimetre(setup) * 100) / 100);
   return {
+    systemDistance: setup.systemDistance != null ? tenths(setup.systemDistance) : null,
     millimeters: String(setup.staffSize), tenths: '40', width: tenths(setup.width), height: tenths(setup.height),
     margins: { left: tenths(setup.margins.left), right: tenths(setup.margins.right), top: tenths(setup.margins.top), bottom: tenths(setup.margins.bottom) },
   };

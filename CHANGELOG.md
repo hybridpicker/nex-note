@@ -10,6 +10,8 @@ All notable changes to nex-note are documented here.
 - The rest of the app speaks German, French, Spanish and Chinese: the messages of the editor, the names of instruments and templates, the fields for frets, MIDI and microphone, the bug report, and the previews while typing at a note.
 - A **Note Input** panel at the top of the inspector while note input is on: voice, pitch, value, articulation and trill of the note at the cursor, and whether a MIDI keyboard is connected.
 - **Keyboard** at the foot of the window shows piano keys below the score. The keys of the selected notes are coloured, and a click writes a note.
+- **Two pages side by side** in the mode Layout.
+- **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
 
 ### Fixed
 

@@ -1618,6 +1618,10 @@ const en = {
   'noteEntry.up': 'Semitone up',
   'noteEntry.down': 'Semitone down',
   'noteEntry.midi': 'MIDI keyboard and recording',
+  'layout.spread': 'Two pages side by side',
+  'pageSetup.systemDistance': 'Distance between systems',
+  'pageSetup.systemDistanceAuto': 'Automatic',
+  'pageSetup.systemDistanceHint': 'From the last line of a system to the first line of the next one. Signs between them can ask for more.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -3187,6 +3191,10 @@ const de: Partial<Dictionary> = {
   'noteEntry.up': 'Halbton höher',
   'noteEntry.down': 'Halbton tiefer',
   'noteEntry.midi': 'MIDI-Tastatur und Aufnahme',
+  'layout.spread': 'Zwei Seiten nebeneinander',
+  'pageSetup.systemDistance': 'Systemabstand',
+  'pageSetup.systemDistanceAuto': 'Automatisch',
+  'pageSetup.systemDistanceHint': 'Von der letzten Linie eines Systems bis zur ersten Linie des nächsten. Zeichen dazwischen können mehr Platz brauchen.',
 };
 
 const fr: Partial<Dictionary> = {
@@ -4752,6 +4760,10 @@ const fr: Partial<Dictionary> = {
   'noteEntry.up': 'Un demi-ton plus haut',
   'noteEntry.down': 'Un demi-ton plus bas',
   'noteEntry.midi': 'Clavier MIDI et enregistrement',
+  'layout.spread': 'Deux pages côte à côte',
+  'pageSetup.systemDistance': 'Distance entre les systèmes',
+  'pageSetup.systemDistanceAuto': 'Automatique',
+  'pageSetup.systemDistanceHint': 'De la dernière ligne d’un système à la première ligne du suivant. Les signes entre les deux peuvent demander plus de place.',
 };
 
 const es: Partial<Dictionary> = {
@@ -6317,6 +6329,10 @@ const es: Partial<Dictionary> = {
   'noteEntry.up': 'Un semitono más agudo',
   'noteEntry.down': 'Un semitono más grave',
   'noteEntry.midi': 'Teclado MIDI y grabación',
+  'layout.spread': 'Dos páginas una al lado de otra',
+  'pageSetup.systemDistance': 'Distancia entre sistemas',
+  'pageSetup.systemDistanceAuto': 'Automática',
+  'pageSetup.systemDistanceHint': 'De la última línea de un sistema a la primera del siguiente. Los signos intermedios pueden necesitar más espacio.',
 };
 
 const zh: Partial<Dictionary> = {
@@ -7882,6 +7898,10 @@ const zh: Partial<Dictionary> = {
   'noteEntry.up': '升高半音',
   'noteEntry.down': '降低半音',
   'noteEntry.midi': 'MIDI 键盘与录制',
+  'layout.spread': '双页并排',
+  'pageSetup.systemDistance': '行谱间距',
+  'pageSetup.systemDistanceAuto': '自动',
+  'pageSetup.systemDistanceHint': '从一行谱的最后一条线到下一行谱的第一条线。其间的记号可能需要更多空间。',
 };
 
 function completeDictionary(overrides: Partial<Dictionary>): Dictionary {

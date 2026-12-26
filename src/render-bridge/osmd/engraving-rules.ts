@@ -2,6 +2,7 @@ import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { NOT_SHOWN } from './engraved-xml';
+import { setSystemDistance } from './system-distance';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
@@ -89,6 +90,7 @@ export function applyPageSetup(osmd: OpenSheetMusicDisplay, setup: PageSetup) {
   rules.PageTopMargin = setup.margins.top * spaces;
   rules.PageTopMarginNarrow = setup.margins.top * spaces;
   rules.PageBottomMargin = setup.margins.bottom * spaces;
+  setSystemDistance(rules, setup.systemDistance != null ? setup.systemDistance * spaces : null);
   // The title starts at the margin like everything else on the page.
   rules.TitleTopDistance = setup.margins.top * spaces;
 }

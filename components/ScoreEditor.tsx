@@ -203,6 +203,8 @@ interface Props {
   layoutMode?: boolean;
   showMargins?: boolean;
   showBreaks?: boolean;
+  /** In the layout mode: pages 1 and 2 in one row, 3 and 4 below them (board screen 04). */
+  pagesSideBySide?: boolean;
   xml: string;
   coreDocument: ScoreDocumentModel | null;
   diagnostics?: DocumentDiagnostic[];
@@ -510,6 +512,9 @@ interface TabletEntryVisualState {
   pointerType: string | null;
   point: PointLike | null;
 }
+
+/** Between two pages side by side; the same in `.nex-page-spread`. */
+const PAGE_GAP_PX = 16;
 
 interface PointerRefinementMetrics {
   rawTabletPointerEvents: number;
@@ -11990,6 +11995,7 @@ export default function ScoreEditor({
   layoutMode = false,
   showMargins = false,
   showBreaks = false,
+  pagesSideBySide = false,
   xml,
   coreDocument,
   diagnostics = [],
@@ -12368,6 +12374,8 @@ export default function ScoreEditor({
       }));
   }, [measureLayoutOverlays, viewMode]);
   const pageCount = Math.max(1, drawnPages.length);
+  const spread = layoutMode && viewMode === 'page' && pagesSideBySide;
+  const pagesInRow = spread && pageCount > 1 ? 2 : 1;
   useEffect(() => {
     setVisualDebugEnabled(readClientVisualDebugEnabled());
     if (typeof window === 'undefined') return;
@@ -12488,7 +12496,10 @@ export default function ScoreEditor({
     if (!viewport) return false;
     const page = containerRef.current?.querySelector(`#osmdCanvasPage${pageNumber}`);
     if (!page) return false;
-    viewport.scrollTo({ top: viewport.scrollTop + page.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 12, behavior });
+    const [to, from] = [page.getBoundingClientRect(), viewport.getBoundingClientRect()];
+    // Beside another page it may also stand outside the window on the right.
+    const left = to.left < from.left || to.right > from.right ? viewport.scrollLeft + to.left - from.left - 12 : viewport.scrollLeft;
+    viewport.scrollTo({ top: viewport.scrollTop + to.top - from.top - 12, left, behavior });
     return true;
   }, []);
 
@@ -12503,7 +12514,7 @@ export default function ScoreEditor({
     if (before.fitted == null && window.innerWidth >= 1100) setNavigatorVisible(true);
     const fit = () => {
       if (before.fitted != null && zoomPercentRef.current !== before.fitted) return;
-      const fitted = clamp(Math.min(before.zoom, Math.floor((viewport.clientWidth - 48) / pageWidthAt100 * 100)), MIN_ZOOM, MAX_ZOOM);
+      const fitted = clamp(Math.min(before.zoom, Math.floor((viewport.clientWidth - 48 - (pagesInRow - 1) * PAGE_GAP_PX) / (pagesInRow * pageWidthAt100) * 100)), MIN_ZOOM, MAX_ZOOM);
       if (fitted === before.fitted) return;
       before.fitted = fitted;
       zoomPercentRef.current = fitted;
@@ -12513,7 +12524,7 @@ export default function ScoreEditor({
     observer?.observe(viewport);
     return () => observer?.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutMode, pageWidthAt100, viewportShown]);
+  }, [layoutMode, pagesInRow, pageWidthAt100, viewportShown]);
   useLayoutEffect(() => {
     const before = beforeLayoutRef.current;
     if (layoutMode || !before) return;
@@ -14843,7 +14854,7 @@ export default function ScoreEditor({
 
     let cancelled = false;
     const abortController = new AbortController();
-    const layoutKey = `${viewMode}:${zoomPercent}:${renderViewportRevision}`;
+    const layoutKey = `${viewMode}:${zoomPercent}:${renderViewportRevision}:${spread}`;
     renderLayoutKeyRef.current = layoutKey;
     renderedMapBaseRef.current = null;
     const pendingForThisRender = pendingEntriesFor(getPendingEntries(), coreDocument?.revision ?? 0, renderedRevisionRef.current);
@@ -15025,7 +15036,7 @@ export default function ScoreEditor({
       abortController.abort();
       geometryProxyRef.forget().invalidate();
     };
-  }, [clearActiveScoreTints, coreDocument, loadAndRenderOsmd, onOsmdReady, onRenderError, onRenderStart, rebuildRenderedMaps, redrawSystems, drawingSettings, renderViewportRevision, showDrawingUnscaled, viewMode, xml, zoomPercent]);
+  }, [clearActiveScoreTints, coreDocument, loadAndRenderOsmd, onOsmdReady, onRenderError, onRenderStart, rebuildRenderedMaps, redrawSystems, drawingSettings, renderViewportRevision, showDrawingUnscaled, spread, viewMode, xml, zoomPercent]);
 
   useEffect(() => {
     if (ghostNoteTarget) markInputFeedback('input-to-preview-frame');
@@ -17710,7 +17721,10 @@ export default function ScoreEditor({
     return container && viewport ? { x: container.left - viewport.left + viewportBox.scrollLeft, y: container.top - viewport.top + viewportBox.scrollTop } : { x: 0, y: 0 };
   })();
   const middle = { x: viewportBox.scrollLeft + viewportBox.width / 2 - drawingOffset.x, y: viewportBox.scrollTop + viewportBox.height / 2 - drawingOffset.y };
-  const currentPage = indexAt(drawnPages, middle, 'y') + 1;
+  // Side by side: the page on the left of the row in the middle.
+  const pageAtMiddle = indexAt(drawnPages, middle, 'y');
+  const currentPage = pageAtMiddle - (pageAtMiddle % pagesInRow) + 1;
+  const pagesShown = pagesInRow > 1 && currentPage < pageCount ? `${currentPage}–${currentPage + 1}` : Math.min(currentPage, pageCount);
   const drawnBars: DrawnBar[] = navigatorVisible ? measureLayoutOverlays.map((overlay) => ({ measureNumber: overlay.measureNumber, box: overlay.domRect })) : [];
   const navigatorEntries: NavigatorEntry[] = (() => {
     const container = containerRef.current;
@@ -17729,7 +17743,7 @@ export default function ScoreEditor({
       crop: { x: Math.max(0, part.box.x - margin), y: Math.max(0, part.box.y - margin), width: part.box.width + 2 * margin, height: part.box.height + 2 * margin },
     })) : [];
   })();
-  const activeEntry = navigatorEntries[indexAt(navigatorEntries.map((entry) => (viewMode === 'page' ? drawnPages[entry.page! - 1]! : entry.crop)), middle, viewMode === 'continuous-horizontal' ? 'x' : 'y')];
+  const activeEntry = navigatorEntries[pagesInRow > 1 ? currentPage - 1 : indexAt(navigatorEntries.map((entry) => (viewMode === 'page' ? drawnPages[entry.page! - 1]! : entry.crop)), middle, viewMode === 'continuous-horizontal' ? 'x' : 'y')];
   const navigatorPanel = navigatorVisible && (
     <ScoreNavigator
       entries={navigatorEntries}
@@ -17805,7 +17819,7 @@ export default function ScoreEditor({
           </div>
 
           {viewMode === 'page' && pageCount > 0 && (
-            <span data-testid="page-position" className="shrink-0 tabular-nums">{text('statusBar.page', { page: Math.min(currentPage, pageCount), pages: pageCount })}</span>
+            <span data-testid="page-position" className="shrink-0 tabular-nums">{text('statusBar.page', { page: pagesShown, pages: pageCount })}</span>
           )}
 
           <div className="flex min-w-0 items-center gap-2">
@@ -17972,10 +17986,12 @@ export default function ScoreEditor({
             </div>
           )}
           <div className={`relative min-h-full min-w-full ${viewMode === 'page' ? 'p-6' : ''}`}>
-            <div ref={sheetRef} className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}>
+            <div ref={sheetRef} className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}
+              // The engraver takes the width of the drawing for that of a page, so the page beside it stands outside.
+              style={pagesInRow > 1 ? { paddingRight: pageWidthInUnits(pageSetup) * unitPx + PAGE_GAP_PX } : undefined}>
               <div
                 ref={containerRef}
-                className={`select-none bg-white ${viewMode === 'page' ? 'nex-page-canvas shadow-[0_1px_3px_rgba(15,23,42,0.12),0_8px_24px_-12px_rgba(15,23,42,0.25)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}
+                className={`select-none ${spread ? 'nex-page-spread' : 'bg-white'} ${spread ? '' : viewMode === 'page' ? 'nex-page-canvas shadow-[0_1px_3px_rgba(15,23,42,0.12),0_8px_24px_-12px_rgba(15,23,42,0.25)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}
           data-testid="score-canvas"
           // The newest document of the app, not the deferred copy the editor holds: a reader that
           // waits for it to equal `data-rendered-revision` waits for the drawing of the last edit.

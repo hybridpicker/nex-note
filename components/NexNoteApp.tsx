@@ -409,6 +409,7 @@ const SMART_OLLAMA_MODEL_IDS = [
   'deepseek-v4-flash:cloud',
 ];
 
+const SPREAD_STORAGE_KEY = 'nex-note:pages-side-by-side';
 const PIANO_STORAGE_KEY = 'nex-note:piano-keyboard';
 const INPUT_AUDITION_STORAGE_KEY = 'nex-note:input-audition';
 
@@ -828,6 +829,8 @@ export default function Home({ searchParams }: HomeProps) {
   const [navigatorSlot, setNavigatorSlot] = useState<HTMLElement | null>(null);
   const [showMargins, setShowMargins] = useState(true);
   const [showBreaks, setShowBreaks] = useState(false);
+  const [pagesSideBySide, setPagesSideBySide] = useState(false);
+  useEffect(() => { setPagesSideBySide(localStorage.getItem(SPREAD_STORAGE_KEY) === 'on'); }, []);
   // Whoever opens a panel of the writing mode wants to see it.
   const setSidebarCollapsed = useCallback((collapsed: boolean) => {
     if (!collapsed) { setWorkspaceMode('write'); setNotePanel(null); }
@@ -6044,6 +6047,7 @@ export default function Home({ searchParams }: HomeProps) {
       layoutMode={!viewOnly && workspaceMode === 'layout'}
       showMargins={showMargins}
       showBreaks={showBreaks}
+      pagesSideBySide={pagesSideBySide}
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
       pencilOnlyInput={pencilInUse && noteInputMode && !printView}
       fingerEntry={!viewOnly && fingerEntry}
@@ -6133,6 +6137,12 @@ export default function Home({ searchParams }: HomeProps) {
 
   const layoutTools = (
     <>
+      <label className="mr-3 flex shrink-0 cursor-pointer items-center gap-2.5 px-2 text-sm text-nex-ink">
+        <input type="checkbox" className="nex-checkbox" checked={pagesSideBySide} onChange={(event) => {
+          setPagesSideBySide(event.target.checked);
+          localStorage.setItem(SPREAD_STORAGE_KEY, event.target.checked ? 'on' : 'off');
+        }} />{t('layout.spread')}
+      </label>
       <label className="flex shrink-0 cursor-pointer items-center gap-2.5 px-2 text-sm text-nex-ink">
         <input type="checkbox" className="nex-checkbox" checked={showMargins} onChange={(event) => setShowMargins(event.target.checked)} />{t('layout.showMargins')}
       </label>

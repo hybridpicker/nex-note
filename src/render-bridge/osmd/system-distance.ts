@@ -14,6 +14,12 @@ const LEAST_BETWEEN_STAVES = 8.5;
 /** Between the outermost signs. MuseScore has 0.5; the outline of our engraver is coarser than its. */
 const LEAST_BETWEEN_SIGNS = 1;
 
+/** The distance the score asks for, in spaces between the staves; kept beside the rules of the engraver. */
+const chosen = new WeakMap<object, number>();
+export function setSystemDistance(rules: EngravingRules, spaces: number | null) {
+  if (spaces == null) chosen.delete(rules); else chosen.set(rules, spaces);
+}
+
 interface SystemBuilder {
   graphicalMusicSheet: GraphicalMusicSheet;
   rules: EngravingRules;
@@ -42,7 +48,8 @@ export function patchSystemDistance({ MusicSystemBuilder, PointF2D }: typeof Eng
     // One long page has room for everything.
     if (!rules.PageFormat || rules.PageFormat.IsUndefined) { place.call(this); return; }
     const signs = rules.MinSkyBottomDistBetweenSystems;
-    const staves = Math.max(rules.MinimumDistanceBetweenSystems, LEAST_BETWEEN_STAVES);
+    const own = chosen.get(rules);
+    const staves = own ?? Math.max(rules.MinimumDistanceBetweenSystems, LEAST_BETWEEN_STAVES);
     const regular = rules.MinimumDistanceBetweenSystems;
     rules.MinSkyBottomDistBetweenSystems = Math.min(signs, LEAST_BETWEEN_SIGNS);
     rules.MinimumDistanceBetweenSystems = staves;
@@ -53,6 +60,8 @@ export function patchSystemDistance({ MusicSystemBuilder, PointF2D }: typeof Eng
       rules.MinimumDistanceBetweenSystems = regular;
     }
 
+    // A distance of the score's own is the same on every page; only signs that need it get more.
+    if (own != null) return;
     this.graphicalMusicSheet.MusicPages.forEach((page, pageIndex) => {
       const systems = page.MusicSystems;
       if (systems.length < 2) return;

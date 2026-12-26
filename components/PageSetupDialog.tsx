@@ -5,7 +5,7 @@ import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { PanelSection } from '@/components/PanelSection';
 import type { ScoreCommand } from '@/lib/score-commands';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
-import { DEFAULT_PAGE_SETUP, isLandscape, PAPER_SIZES, pageSetupProblem, paperOf, STAFF_SIZES, type PageSetup } from '@/src/layout/page-setup';
+import { DEFAULT_PAGE_SETUP, isLandscape, PAPER_SIZES, pageSetupProblem, paperOf, STAFF_SIZES, SYSTEM_DISTANCES, type PageSetup } from '@/src/layout/page-setup';
 import ModalPanel from './ModalPanel';
 
 interface Props {
@@ -26,7 +26,7 @@ const SIDES = ['top', 'left', 'right', 'bottom'] as const;
 const PLACE = { top: 'col-start-2 row-start-1', left: 'col-start-1 row-start-2 self-center', right: 'col-start-3 row-start-2 self-center', bottom: 'col-start-2 row-start-3' } as const;
 
 const typedMargins = (setup: PageSetup) => Object.fromEntries(SIDES.map((side) => [side, String(setup.margins[side])])) as Record<typeof SIDES[number], string>;
-const samePage = (left: PageSetup, right: PageSetup) => left.width === right.width && left.height === right.height && left.staffSize === right.staffSize && left.barNumbers === right.barNumbers && SIDES.every((side) => left.margins[side] === right.margins[side]);
+const samePage = (left: PageSetup, right: PageSetup) => left.width === right.width && left.height === right.height && left.staffSize === right.staffSize && left.barNumbers === right.barNumbers && left.systemDistance === right.systemDistance && SIDES.every((side) => left.margins[side] === right.margins[side]);
 
 function usePageDraft(setup: PageSetup | undefined) {
   const [page, change] = useState<PageSetup>(() => structuredClone(setup ?? DEFAULT_PAGE_SETUP));
@@ -118,6 +118,16 @@ function PageSetupFields({ draft }: { draft: ReturnType<typeof usePageDraft> }) 
         {t('pageSetup.staffSize')}
         <select className={`mt-2 font-normal ${FIELD}`} value={String(page.staffSize)} onChange={(event) => change((current) => ({ ...current, staffSize: Number(event.target.value) }))}>
           {[...new Set([...STAFF_SIZES, page.staffSize])].sort((left, right) => left - right).map((size) => <option key={size} value={String(size)}>{mm(size)}</option>)}
+        </select>
+      </label>
+      <label className="mt-4 block text-sm font-semibold text-nex-ink" title={t('pageSetup.systemDistanceHint')}>
+        {t('pageSetup.systemDistance')}
+        <select className={`mt-2 font-normal ${FIELD}`} value={page.systemDistance ?? 'auto'} onChange={(event) => {
+          const choice = Number(event.target.value);
+          change(({ systemDistance: _old, ...current }) => (Number.isFinite(choice) ? { ...current, systemDistance: choice } : current));
+        }}>
+          <option value="auto">{t('pageSetup.systemDistanceAuto')}</option>
+          {[...new Set([...SYSTEM_DISTANCES, ...(page.systemDistance != null ? [page.systemDistance] : [])])].sort((left, right) => left - right).map((distance) => <option key={distance} value={distance}>{mm(distance)}</option>)}
         </select>
       </label>
       <label className="mt-4 block text-sm font-semibold text-nex-ink">
@@ -223,7 +233,7 @@ export function PageLayoutPanel({ setup, onApply, document, onApplyCommands }: P
   }, [page, problem]);
 
   // Undo, or another part, brings another page.
-  const shownKey = JSON.stringify([shown.width, shown.height, shown.staffSize, shown.barNumbers, SIDES.map((side) => shown.margins[side])]);
+  const shownKey = JSON.stringify([shown.width, shown.height, shown.staffSize, shown.barNumbers, shown.systemDistance, SIDES.map((side) => shown.margins[side])]);
   useEffect(() => {
     if (!samePage(page, shown)) latest.current.load(shown);
     // eslint-disable-next-line react-hooks/exhaustive-deps

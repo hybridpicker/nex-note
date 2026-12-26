@@ -422,9 +422,26 @@ function updatePageSetup(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
       print.insertBefore(numbering, getDirectChild(print, 'part-name-display') ?? getDirectChild(print, 'part-abbreviation-display') ?? null);
     }
   }
-  if (written && JSON.stringify({ ...written, barNumbers: null }) === JSON.stringify({ ...pageSetup, barNumbers: null })) return;
-  const defaults = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'defaults');
   const values = pageDefaults(pageSetup);
+  if (written?.systemDistance !== pageSetup.systemDistance || written?.staffSize !== pageSetup.staffSize) {
+    const defaults = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'defaults');
+    const before = getDirectChild(defaults, 'system-layout');
+    if (before) removeDirectChildrenByTag(before, 'system-distance');
+    if (values.systemDistance != null) {
+      // MusicXML order: page-layout, system-layout, staff-layout; in it margins, distance, top distance.
+      const layout = before ?? defaults.insertBefore(doc.createElement('system-layout'), Array.from(defaults.childNodes).find((child) => (
+        child.nodeType === 1 && !['scaling', 'concert-score', 'page-layout'].includes((child as XmlEl).tagName)
+      )) ?? null) as XmlEl;
+      const distance = doc.createElement('system-distance');
+      distance.appendChild(doc.createTextNode(values.systemDistance));
+      layout.insertBefore(distance, getDirectChild(layout, 'top-system-distance') ?? getDirectChild(layout, 'system-dividers') ?? null);
+    } else if (before && !Array.from(before.childNodes).some((child) => child.nodeType === 1)) {
+      removeDirectChildrenByTag(defaults, 'system-layout');
+    }
+  }
+  const onPaper = ({ width, height, margins, staffSize }: typeof pageSetup) => JSON.stringify([width, height, margins.top, margins.right, margins.bottom, margins.left, staffSize]);
+  if (written && onPaper(written) === onPaper(pageSetup)) return;
+  const defaults = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'defaults');
   for (const tag of ['scaling', 'page-layout']) removeDirectChildrenByTag(defaults, tag);
   const scaling = doc.createElement('scaling');
   setOrCreateTextElement(doc, scaling, 'millimeters', values.millimeters);

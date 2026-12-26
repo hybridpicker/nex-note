@@ -7,6 +7,8 @@ export interface PageSetup {
   staffSize: number;
   /** Bar numbers over every bar or over none; without it they stand at the beginning of each system. */
   barNumbers?: 'bar' | 'none';
+  /** From the last line of a system to the first line of the next one; without it the page decides. */
+  systemDistance?: number;
 }
 
 /** What MuseScore Studio 4 gives a new score. */
@@ -26,6 +28,9 @@ export const PAPER_SIZES = [
 
 export const STAFF_SIZES = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9] as const;
 
+export const SYSTEM_DISTANCES = [6, 8, 10, 12, 15, 20, 25] as const;
+export const systemDistanceFits = (value: number) => value >= 2 && value <= 80;
+
 export const isLandscape = (setup: PageSetup) => setup.width > setup.height;
 
 /** The paper by its name; files round their sizes, so half a millimetre does not matter. */
@@ -38,6 +43,7 @@ export function paperOf(setup: PageSetup) {
 export function pageSetupProblem(setup: PageSetup): string | null {
   const { width, height, margins, staffSize } = setup;
   if (setup.barNumbers != null && !['bar', 'none'].includes(setup.barNumbers)) return 'Bar numbers are written over every bar (bar) or over none (none).';
+  if (setup.systemDistance != null && !systemDistanceFits(setup.systemDistance)) return 'The distance between systems must be between 2 and 80 mm.';
   const values = [width, height, staffSize, margins?.top, margins?.right, margins?.bottom, margins?.left];
   if (values.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) return 'The page needs a size and margins in millimetres.';
   if (width < 70 || height < 70 || width > 1200 || height > 1200) return 'The paper must be between 70 and 1200 mm.';

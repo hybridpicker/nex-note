@@ -202,6 +202,8 @@ MXL 是与 MuseScore、Finale、Dorico 和 Sibelius 往返的主要格式。
 
 缩放、视图模式、Navigator、Find/Go to、Layout Cleanup、系统/页面换行、谱表间距，以及 `Compact`、`Balanced`、`Roomy`、`Choir` 分谱布局预设，可用于整理可读页面。
 
+布局模式工具栏中的 `双页并排` 会将两页放在同一行。**行谱间距**（右侧面板和“文件”菜单的页面设置中）以毫米设定一行谱的最后一条线到下一行谱第一条线的距离；其间的记号可能需要更多空间。`自动` 则由页面决定。该值写入 MusicXML 文件，其他程序文件中的值同样有效。
+
 ## Undo、Redo 和历史
 
 Undo：`Cmd/Ctrl+Z`。Redo：`Cmd/Ctrl+Shift+Z` 或 `Cmd/Ctrl+Y`。历史记录基于命令并有长度限制，因此大量修改后较早步骤可能被丢弃。

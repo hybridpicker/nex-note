@@ -58,3 +58,30 @@ test('bar numbers over every bar or none are written into every part, and the st
   assert.deepEqual(importMusicXmlToCore(set(edited, DEFAULT_PAGE_SETUP).xml).pageSetup, DEFAULT_PAGE_SETUP);
   assert.match(pageSetupProblem({ ...setup, barNumbers: 'all' as never })!, /Bar numbers/);
 });
+
+test('DS4: the distance of the systems stands in the file as MuseScore reads it, and goes again', () => {
+  const wide: PageSetup = { ...DEFAULT_PAGE_SETUP, systemDistance: 12 };
+  for (const name of ['j4', 'j4.musescore']) {
+    const { xml } = set(corpus(name), wide);
+    const defaults = /<defaults>[\s\S]*<\/defaults>/.exec(xml)![0];
+    // 12 mm at staves of 7 mm: 40 tenths are 7 mm.
+    assert.match(defaults, /<\/page-layout>\s*<system-layout>\s*<system-distance>68\.57<\/system-distance>\s*<\/system-layout>/, name);
+    assert.deepEqual(importMusicXmlToCore(xml).pageSetup, wide);
+    const small = set(xml, { ...wide, staffSize: 6 }).xml;
+    assert.equal(importMusicXmlToCore(small).pageSetup?.systemDistance, 12, 'smaller staves, the same millimetres');
+    const without = set(xml, DEFAULT_PAGE_SETUP).xml;
+    assert.doesNotMatch(/<defaults>[\s\S]*<\/defaults>/.exec(without)![0], /system-layout/);
+    assert.deepEqual(importMusicXmlToCore(without).pageSetup, DEFAULT_PAGE_SETUP);
+  }
+  assert.match(pageSetupProblem({ ...wide, systemDistance: 1 })!, /between systems/);
+});
+
+test('DS4: other values of the system layout stay, and the pair of the Guitar Pro import counts for nothing', () => {
+  const layout = (distance: string, top: string) => corpus('j4.musescore').replace('</page-layout>', `</page-layout><system-layout><system-margins><left-margin>3</left-margin><right-margin>0</right-margin></system-margins>${distance}<top-system-distance>${top}</top-system-distance></system-layout>`);
+  assert.equal(importMusicXmlToCore(layout('<system-distance>120</system-distance>', '95')).pageSetup?.systemDistance, undefined);
+  const own = layout('<system-distance>100</system-distance>', '70');
+  assert.equal(importMusicXmlToCore(own).pageSetup?.systemDistance, 17.5);
+  const changed = set(own, { ...DEFAULT_PAGE_SETUP, systemDistance: 7 }).xml;
+  assert.match(changed, /<\/system-margins>\s*<system-distance>40<\/system-distance>\s*<top-system-distance>70<\/top-system-distance>/);
+  assert.match(set(own, DEFAULT_PAGE_SETUP).xml, /<\/system-margins>\s*<top-system-distance>70</);
+});

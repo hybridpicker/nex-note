@@ -1261,6 +1261,10 @@ summary {
   box-shadow: 0 -1px 0 #cbd2de;
 }
 
+/* Side by side every page is a sheet of its own. */
+.nex-page-spread { display: grid; grid-template-columns: max-content max-content; gap: 16px; }
+.nex-page-spread > div { background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 8px 24px -12px rgba(15, 23, 42, 0.25); }
+
 .nex-checkbox {
   width: 18px;
   height: 18px;

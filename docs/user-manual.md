@@ -437,6 +437,8 @@ MXL ist der wichtigste Rueckweg nach MuseScore, Finale, Dorico oder Sibelius. Fu
 
 Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. Bevor eine neue Seite beginnt, ruecken die Systeme enger zusammen; wo Platz ist, stehen sie weiter auseinander. `Alle Umbrüche entfernen` (auch im Command Center) nimmt alle Zeilen- und Seitenumbrueche aus der Partitur, sodass die Takte die Zeilen wieder fuellen; ein Undo holt sie zurueck. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur. **Seite einrichten** hat neben Papier, Rändern und Notengröße auch die **Taktzahlen**: am Anfang jedes Systems, über jedem Takt oder keine.
 
+`Zwei Seiten nebeneinander` in der Werkzeugleiste des Modus Layout stellt je zwei Seiten in eine Reihe. **Systemabstand** (rechts und unter `Datei > Seite einrichten…`) legt fest, wie weit die letzte Linie eines Systems von der ersten Linie des naechsten entfernt ist, in Millimetern; Zeichen dazwischen koennen mehr Platz brauchen. `Automatisch` ueberlaesst den Abstand der Seite. Er steht in der MusicXML-Datei, und auch der Abstand aus Dateien anderer Programme gilt.
+
 | Funktion | Beschreibung |
 | --- | --- |
 | Zoom | Buttons, Prozentfeld, Presets und Shortcuts. |
