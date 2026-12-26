@@ -175,6 +175,8 @@ Waehle das Instrument **Drum Set**. Auf seinem System ist jede Stelle eine Tromm
 
 Dateien, deren Schlagzeugstimme ihre Instrumente nennt, oeffnen mit diesen Trommeln. Noten mit gewoehnlicher Tonhoehe unter einem Schlagzeugschluessel, wie manche Programme sie schreiben, bleiben, wie sie sind, und werden nicht so eingegeben.
 
+Bei eingeschalteter Noteneingabe steht rechts oben im Inspektor das Feld **Noteneingabe**: Stimme, Tonhoehe (die Pfeile aendern sie um einen Halbton), Notenwert, Artikulation und Triller der Note am Cursor. Die Zeile **MIDI** zeigt, ob eine Tastatur verbunden ist, und oeffnet ihre Einstellungen und die Aufnahme. **Klaviatur** am Fuss des Fensters (auch im Menue `Ansicht`) blendet Klaviertasten unter der Partitur ein. Die Tasten der ausgewaehlten Noten sind farbig; ein Klick schreibt die Note, ausserhalb der Noteneingabe ist sie nur zu hoeren.
+
 ## Guitar TAB Input
 
 Die Gitarrenansicht sitzt in der Note Input Toolbar. Aktiviere `Note Input` oder `N`, waehle eine Note oder Cursorposition, und klicke dann `TAB`.

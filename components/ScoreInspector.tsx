@@ -1,5 +1,6 @@
 'use client';
 
+import NoteEntryPanel, { type NoteEntryActions } from '@/components/NoteEntryPanel';
 import { NOTE_COLORS } from '@/lib/note-colors';
 import { drumName } from '@/components/DrumPads';
 import { drumKeyOfNote } from '@/src/score-core/drums';
@@ -26,6 +27,8 @@ interface Props {
   currentMeasure: number;
   onApplyCommands: (commands: ScoreCommand[], label?: string) => void;
   onOpenExtractedPart: (partId: string, partName: string) => void;
+  /** While note input is on: its controls above the properties of the note. */
+  noteEntry?: NoteEntryActions | null;
 }
 
 const KEY_PRESETS = [
@@ -310,7 +313,8 @@ function partScope(note: { corePartId?: string | null }) {
 
 const propertyName = 'flex min-h-9 items-center text-slate-600';
 
-export default function ScoreInspector({ xml, coreDocument, selection, selectedNote, selectedNotes, currentMeasure, onApplyCommands, onOpenExtractedPart }: Props) {
+export default function ScoreInspector({ xml, coreDocument, selection, selectedNote, selectedNotes, currentMeasure, onApplyCommands, onOpenExtractedPart, noteEntry = null,
+}: Props) {
   const { t } = useI18n();
   // Properties of the one selected note or rest (O3 in docs/note-entry-mastery-ledger.md).
   const noteProperties = useMemo(() => {
@@ -628,17 +632,29 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
 
   return (
     <div className="h-full overflow-auto px-2 pb-6" data-testid="score-inspector">
+      {noteEntry && (
+        <NoteEntryPanel
+          actions={noteEntry}
+          pitch={noteProperties?.pitch ?? null}
+          isRest={noteProperties?.isRest ?? false}
+          articulations={selectedArticulations.map((entry) => entry.kind)}
+          slurred={Boolean(selectedSlur)}
+        />
+      )}
       <div ref={selectionSummaryRef} tabIndex={-1} data-testid="inspector-note-properties" role="group" aria-label={t('inspector.noteProperties')} className="pb-4 pt-3 outline-none">
         <h2 className="text-lg font-semibold text-nex-ink">{heading}</h2>
         <p data-property="position" className="mt-0.5 text-sm text-slate-600">{context}</p>
         {noteProperties && (
           <dl className="mt-4 grid grid-cols-[minmax(110px,auto)_1fr] items-center gap-x-4 gap-y-1 text-sm">
+            {/* Note entry above has them as controls. */}
+            {!noteEntry && <>
             <dt className={propertyName}>{t('inspector.pitch')}</dt>
             <dd data-property="pitch" className="font-semibold text-nex-ink">{noteProperties.pitch}</dd>
             <dt className={propertyName}>{t('inspector.value')}</dt>
             <dd data-property="value" className="font-medium text-nex-ink">{noteProperties.value}</dd>
             <dt className={propertyName}>{t('note.voice')}</dt>
             <dd data-property="voice" className="font-medium text-nex-ink">{noteProperties.voice}</dd>
+            </>}
             {!noteProperties.isRest && (
               <>
                 <dt className={propertyName}>{t('inspector.stem')}</dt>

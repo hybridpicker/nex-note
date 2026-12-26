@@ -28,10 +28,11 @@ import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import LeftNotationSidebar from '@/components/LeftNotationSidebar';
 import IpadSelectionActions from '@/components/IpadSelectionActions';
 import DrumPads from '@/components/DrumPads';
+import PianoPanel from '@/components/PianoPanel';
 import TouchKeyboard from '@/components/TouchKeyboard';
 import TouchModeBar from '@/components/TouchModeBar';
 import { usePencilInUse } from '@/hooks/usePencilInUse';
-import { homeOctave, type KeyboardPitch } from '@/src/score-input/touch-keyboard';
+import { homeOctave, writtenKey, type KeyboardPitch } from '@/src/score-input/touch-keyboard';
 import NoteInputToolbar, { GUITAR_TECHNIQUES } from '@/components/NoteInputToolbar';
 import { findEventReference } from '@/src/score-core/query/note-editor';
 import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
@@ -408,6 +409,7 @@ const SMART_OLLAMA_MODEL_IDS = [
   'deepseek-v4-flash:cloud',
 ];
 
+const PIANO_STORAGE_KEY = 'nex-note:piano-keyboard';
 const INPUT_AUDITION_STORAGE_KEY = 'nex-note:input-audition';
 
 function readInputAuditionPreference() {
@@ -811,6 +813,12 @@ export default function Home({ searchParams }: HomeProps) {
   const [sidebarCollapsed, setSidebarCollapsedState] = useState(() => initialWorkspaceCollapsed);
   const [leftNotationSidebarCollapsed, setLeftNotationSidebarCollapsedState] = useState(() => initialLeftNotationSidebarCollapsed);
   /** The panel of the toolbar beside the score, in the place of the inspector. */
+  const [pianoOpen, setPianoOpen] = useState(false);
+  useEffect(() => { setPianoOpen(localStorage.getItem(PIANO_STORAGE_KEY) === 'open'); }, []);
+  const togglePiano = useCallback(() => setPianoOpen((open) => {
+    localStorage.setItem(PIANO_STORAGE_KEY, open ? 'closed' : 'open');
+    return !open;
+  }), []);
   const [notePanel, setNotePanel] = useState<'rhythm' | 'record' | null>(null);
   const [mixerOpen, setMixerOpen] = useState(true);
   const [masterVolume, setMasterVolumeState] = useState(1);
@@ -1340,6 +1348,16 @@ export default function Home({ searchParams }: HomeProps) {
       if (selectedAccidental) setAccidental(null);
     });
   }, [addToneToLastEntry, inputByDurationMode, insertMidiChord, selectedAccidental, setAccidental]);
+
+  /** The piano below the score: it writes in note input, and is only heard outside it. */
+  const handlePianoKey = useCallback((pitch: KeyboardPitch, joinsLast: boolean) => {
+    if (noteInputMode) { handleTouchKey(pitch, joinsLast); return; }
+    const place = selectedNote ?? { measureNumber: 1, staffIndex: 0, voiceId: 1, timestampNum: 0, timestampDen: 1, graphicalNote: null };
+    void previewNote({ ...place, ...pitch, isRest: false });
+  }, [handleTouchKey, noteInputMode, previewNote, selectedNote]);
+  const chosenKeys = useMemo(() => new Set(
+    (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).filter((note) => !note.isRest).map(writtenKey),
+  ), [selectedNote, selectedNotes]);
 
   // The pads stand under the score while the cursor or the selection is on a drum staff.
   const onDrumStaff = Boolean(activePlaybackNote && drumStaffAt(coreDocument, activePlaybackNote));
@@ -4535,6 +4553,16 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => dispatchScoreViewCommand('toggle-navigator'),
       },
       {
+        id: 'toggle-piano',
+        title: t('command.piano.title'),
+        description: t('command.piano.description'),
+        group: viewGroup,
+        keywords: ['piano', 'keyboard', 'keys', 'virtual'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: togglePiano,
+      },
+      {
         id: 'focus-find',
         title: t('command.find.title'),
         description: t('command.find.description'),
@@ -5886,6 +5914,13 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => dispatchScoreViewCommand('toggle-navigator'),
       },
       {
+        id: 'toggle-piano',
+        label: t('command.piano.title'),
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: togglePiano,
+      },
+      {
         id: 'zoom-in',
         label: t('command.zoomIn.title'),
         shortcut: 'Cmd +',
@@ -5974,6 +6009,7 @@ export default function Home({ searchParams }: HomeProps) {
   const renderScoreEditor = (viewOnly = false) => (
     <ScoreEditor
       statusSlotRef={viewOnly ? undefined : setStatusSlot}
+      pianoToggle={viewOnly || workspaceMode !== 'write' || fingerEntry || onDrumStaff ? undefined : { open: pianoOpen, onToggle: togglePiano }}
       xml={shownXml}
       coreDocument={shownDocument}
       partChoices={viewOnly ? undefined : partChoices}
@@ -6894,6 +6930,12 @@ export default function Home({ searchParams }: HomeProps) {
                     currentMeasure={currentMeasure}
                     onApplyCommands={handleApplyCommands}
                     onOpenExtractedPart={handleOpenExtractedPart}
+                    noteEntry={noteInputMode && !printView ? {
+                      voice: selectedVoice, duration: selectedDuration, midiStatus: midiInputStatus, pitched: !onDrumStaff,
+                      onVoice: (voice) => setVoice(voice as 1 | 2 | 3 | 4), onDuration: setDuration, onStepPitch: transposeSemitones,
+                      onToggleSlur: toggleSlur, onToggleArticulation: toggleArticulation, onToggleTrill: () => toggleNoteMark('trill-mark'),
+                      onOpenMidi: () => setNotePanel('record'),
+                    } : null}
                   />
                 )}
               </div>
@@ -6902,6 +6944,12 @@ export default function Home({ searchParams }: HomeProps) {
           </div>
         )}
       </div>
+      {pianoOpen && workspaceMode === 'write' && !fingerEntry && !onDrumStaff && !printView && xml && (
+        <PianoPanel
+          writes={noteInputMode} homeOctave={homeOctave(clefAtInput ?? { sign: 'G', line: 2 })} preferFlats={preferFlatsForMidiInput}
+          accidental={noteInputMode ? selectedAccidental : null} chord={chordInputMode} chosen={chosenKeys} onKey={handlePianoKey} onClose={togglePiano}
+        />
+      )}
       <div ref={setBottomBarSlot} className="shrink-0" />
       {fingerEntry && workspaceMode === 'write' && (
         <TouchKeyboard

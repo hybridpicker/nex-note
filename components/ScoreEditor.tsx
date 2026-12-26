@@ -193,6 +193,8 @@ function mouseEntryBottomStaffStep(lineCount: number) {
 interface Props {
   /** Given the element of the status bar that shows bar, beat and voice. */
   statusSlotRef?: (element: HTMLElement | null) => void;
+  /** The button at the foot for the piano below the score. */
+  pianoToggle?: { open: boolean; onToggle: () => void };
   /** Where the status bar goes, for a bar over the whole window. Without it, below the score. */
   bottomBarSlot?: HTMLElement | null;
   /** Where the navigator goes: a column of its own, left of the score. */
@@ -11982,6 +11984,7 @@ function* buildOsmdRenderAttempts(xml: string) {
 
 export default function ScoreEditor({
   statusSlotRef,
+  pianoToggle,
   bottomBarSlot,
   navigatorSlot,
   layoutMode = false,
@@ -17786,6 +17789,18 @@ export default function ScoreEditor({
             >
               {text('statusBar.find')}
             </button>
+            {pianoToggle && (
+              <button
+                type="button"
+                className={`nex-bar-button ${pianoToggle.open ? 'nex-brand-active' : ''}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={pianoToggle.onToggle}
+                aria-pressed={pianoToggle.open}
+                title={text('command.piano.title')}
+              >
+                {text('piano.title')}
+              </button>
+            )}
             {statusSlotRef && <div ref={statusSlotRef} className="nex-status-slot min-w-0" />}
           </div>
 

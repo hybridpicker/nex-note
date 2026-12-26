@@ -102,6 +102,8 @@ Amplificador de guitarra por USB: `MIC REC` detecta la altura desde cualquier en
 
 Acordes por el amplificador: con el perfil `Guitar amp · USB` el selector de reconocimiento ofrece `Strummed chord` junto a `Single notes` y `Build chord`; `Alt/Option+C` recorre los tres. En este modo un acorde rasgueado de hasta seis notas se escribe de una vez y el cursor avanza; las notas sueltas se siguen escribiendo una a una. La deteccion espera cerca de un cuarto de segundo tras el rasgueo. El bajo y toda nota que no sea un armonico de una cuerda mas grave se leen con fiabilidad; una duplicacion a la octava o a la duodecima puede faltar, y en un acorde completo un armonico puede aparecer como nota adicional en una octava superior. Un sonido limpio se lee mejor que uno distorsionado. Solo se ha comprobado con senales sinteticas, no con un amplificador real.
 
+Con la entrada de notas activa, el panel de entrada aparece arriba en el inspector: voz, altura (las flechas la cambian un semitono), valor, articulacion y trino de la nota en el cursor. La linea **MIDI** muestra si hay un teclado conectado y abre sus ajustes y la grabacion. **Teclado** al pie de la ventana (tambien en el menu `Ver`) muestra teclas de piano bajo la partitura. Las teclas de las notas seleccionadas estan coloreadas; un clic escribe la nota, y fuera de la entrada solo se oye.
+
 ## Altura, alteraciones y duracion
 
 Selecciona una nota y usa `A` a `G`, los botones de altura, flechas o paleta. `Flecha arriba/abajo` transpone por semitonos. `Q/W` reducen o duplican la duracion; `Shift+Q/W` lo hacen respetando valores con puntillo. Las alteraciones estan en la barra; `-` bemol, `=` natural, `+` sostenido, `Alt/Option+-` doble bemol y `Alt/Option+=` doble sostenido.

@@ -8,6 +8,8 @@ All notable changes to nex-note are documented here.
 
 - Chord diagrams of an opened MusicXML file are drawn below the names of their chords, on screen, in print and in the PDF. A small circle above the tablature marks a natural harmonic.
 - The rest of the app speaks German, French, Spanish and Chinese: the messages of the editor, the names of instruments and templates, the fields for frets, MIDI and microphone, the bug report, and the previews while typing at a note.
+- A **Note Input** panel at the top of the inspector while note input is on: voice, pitch, value, articulation and trill of the note at the cursor, and whether a MIDI keyboard is connected.
+- **Keyboard** at the foot of the window shows piano keys below the score. The keys of the selected notes are coloured, and a click writes a note.
 
 ### Fixed
 

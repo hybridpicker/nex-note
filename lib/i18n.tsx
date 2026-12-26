@@ -1611,6 +1611,13 @@ const en = {
   'mic.idleLow': 'INPUT LOW',
   'mic.idleHigh': 'INPUT HIGH',
   'mic.idleLevel': 'REC {level} dB',
+  'piano.title': 'Keyboard',
+  'piano.hide': 'Hide the piano keyboard',
+  'command.piano.title': 'Show or hide the piano keyboard',
+  'command.piano.description': 'Piano keys below the score. A click writes the note while note input is on',
+  'noteEntry.up': 'Semitone up',
+  'noteEntry.down': 'Semitone down',
+  'noteEntry.midi': 'MIDI keyboard and recording',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -3173,6 +3180,13 @@ const de: Partial<Dictionary> = {
   'mic.idleLow': 'ZU LEISE',
   'mic.idleHigh': 'ZU LAUT',
   'mic.idleLevel': 'REC {level} dB',
+  'piano.title': 'Klaviatur',
+  'piano.hide': 'Klaviatur ausblenden',
+  'command.piano.title': 'Klaviatur ein- oder ausblenden',
+  'command.piano.description': 'Klaviertasten unter der Partitur. Bei eingeschalteter Noteneingabe schreibt ein Klick die Note',
+  'noteEntry.up': 'Halbton höher',
+  'noteEntry.down': 'Halbton tiefer',
+  'noteEntry.midi': 'MIDI-Tastatur und Aufnahme',
 };
 
 const fr: Partial<Dictionary> = {
@@ -4731,6 +4745,13 @@ const fr: Partial<Dictionary> = {
   'mic.idleLow': 'TROP FAIBLE',
   'mic.idleHigh': 'TROP FORT',
   'mic.idleLevel': 'REC {level} dB',
+  'piano.title': 'Clavier',
+  'piano.hide': 'Masquer le clavier',
+  'command.piano.title': 'Afficher ou masquer le clavier',
+  'command.piano.description': 'Touches de piano sous la partition. Un clic écrit la note quand la saisie est active',
+  'noteEntry.up': 'Un demi-ton plus haut',
+  'noteEntry.down': 'Un demi-ton plus bas',
+  'noteEntry.midi': 'Clavier MIDI et enregistrement',
 };
 
 const es: Partial<Dictionary> = {
@@ -6289,6 +6310,13 @@ const es: Partial<Dictionary> = {
   'mic.idleLow': 'MUY BAJO',
   'mic.idleHigh': 'MUY ALTO',
   'mic.idleLevel': 'REC {level} dB',
+  'piano.title': 'Teclado',
+  'piano.hide': 'Ocultar el teclado',
+  'command.piano.title': 'Mostrar u ocultar el teclado',
+  'command.piano.description': 'Teclas de piano bajo la partitura. Con la entrada de notas activa, un clic escribe la nota',
+  'noteEntry.up': 'Un semitono más agudo',
+  'noteEntry.down': 'Un semitono más grave',
+  'noteEntry.midi': 'Teclado MIDI y grabación',
 };
 
 const zh: Partial<Dictionary> = {
@@ -7847,6 +7875,13 @@ const zh: Partial<Dictionary> = {
   'mic.idleLow': '输入过低',
   'mic.idleHigh': '输入过高',
   'mic.idleLevel': '录谱 {level} dB',
+  'piano.title': '键盘',
+  'piano.hide': '隐藏钢琴键盘',
+  'command.piano.title': '显示或隐藏钢琴键盘',
+  'command.piano.description': '乐谱下方的钢琴键。音符输入开启时，点击即可写入音符',
+  'noteEntry.up': '升高半音',
+  'noteEntry.down': '降低半音',
+  'noteEntry.midi': 'MIDI 键盘与录制',
 };
 
 function completeDictionary(overrides: Partial<Dictionary>): Dictionary {

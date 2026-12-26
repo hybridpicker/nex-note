@@ -9,7 +9,7 @@ import {
   fingerCancelled, fingerDown, fingerMove, fingerRested, fingerUp, holdRefused, keepsTouch, nearestPlaceForTap, NO_FINGER,
   type FingerAct, type FingerState, type FingerStep,
 } from '../src/score-input/finger-gesture';
-import { homeOctave, keyPitch, pianoKeys, whiteKeyCount, type KeyboardPitch } from '../src/score-input/touch-keyboard';
+import { highestStartOctave, homeOctave, keyPitch, octaveInView, pianoKeys, whiteKeyCount, writtenKey, type KeyboardPitch } from '../src/score-input/touch-keyboard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const at = (id: number, x: number, y: number) => ({ id, x, y });
@@ -191,6 +191,18 @@ test('with chord input on, every key joins the last entry, and VoiceOver can pre
   assert.deepEqual(board.played, ['60+', '64+']);
   assert.equal(board.key(61).props['aria-label'], 'C♯4');
   board.close();
+});
+
+test('a wide piano stands still between two hands and never ends before its right edge', () => {
+  assert.equal(whiteKeyCount(1500, 'pointer'), 35);
+  assert.equal(octaveInView(null, 4, 35), 3, 'one octave below the staff');
+  assert.equal(octaveInView(2, 4, 35), 2);
+  assert.equal(octaveInView(3, 2, 35), 1, 'the left hand was out of view');
+  assert.equal(octaveInView(null, 4, 14), 4, 'a narrow one starts at the staff');
+  for (const whites of [7, 15, 22, 29, 36]) {
+    assert.equal(pianoKeys(highestStartOctave(whites), whites).filter((key) => !key.black).length, whites);
+  }
+  assert.deepEqual([{ step: 'C', alter: 0, octave: 4 }, { step: 'B', alter: -1, octave: 3 }, { step: 'B', alter: 1, octave: 3 }].map(writtenKey), [60, 58, 60]);
 });
 
 test('the octave buttons move the keys', () => {

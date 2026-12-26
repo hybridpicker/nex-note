@@ -175,6 +175,8 @@ Choose the instrument **Drum Set**. On its staff every place is a drum, with the
 
 Files whose percussion part names its instruments open with those drums. Notes with an ordinary pitch under a percussion clef, as some programs write them, stay as they are and are not entered this way.
 
+While note input is on, the panel **Note Input** stands at the top of the inspector: voice, pitch (the arrows change it by a semitone), value, articulation and trill of the note at the cursor. The line **MIDI** shows whether a keyboard is connected and opens its settings and the recording. **Keyboard** at the foot of the window (also in the `View` menu) shows piano keys below the score. The keys of the selected notes are coloured; a click writes the note, and outside note input it is only heard.
+
 ## Guitar TAB Input
 
 The guitar view lives in the note input toolbar. Enable `Note Input` or press `N`, select a note or cursor position, then click `TAB`.
