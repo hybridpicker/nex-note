@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -144,7 +143,7 @@ test('update preferences start undecided and round-trip', async () => {
 test('the Update Check asks once, then remembers the answer', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'nex-consent-'));
   const prompts: string[] = [];
-  const app = Object.assign(new EventEmitter(), { getLocale: () => 'en-US', getPath: () => dir, getVersion: () => '0.1.0' });
+  const app = { getLocale: () => 'en-US', getPath: () => dir, getVersion: () => '0.1.0' };
   const dialog = { showMessageBox: async (options: { message: string }) => { prompts.push(options.message); return { response: 1 }; } };
   const controller = updates.createReleaseUpdateController({
     app, dialog, getWindow: () => null, loadUpdater: () => { throw new Error('must not load when declined'); }, platform: 'darwin', env: {},
@@ -219,19 +218,4 @@ test('stapling the DMG updates only its entry in latest-mac.yml', () => {
   assert.equal(updated.match(/ZIPHASH/g)?.length, 2, 'the ZIP entries stay untouched');
   assert.match(updated, /size: 100\n/);
   assert.throws(() => replaceUpdateFileEntry(yaml, 'missing.dmg', { sha512: 'x', size: 1 }), /not listed/);
-});
-
-test('quitting while the update question is open closes it and records no answer', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'nex-note-consent-'));
-  const app = Object.assign(new EventEmitter(), { getLocale: () => 'en', getPath: () => userData, getVersion: () => '0.0.0', quits: 0, quit() { app.quits += 1; } });
-  // macOS answers a message box that is closed from outside with its first button.
-  const dialog = { showMessageBox: ({ signal }: { signal: AbortSignal }) => new Promise((resolve) => { signal.addEventListener('abort', () => resolve({ response: 0 })); }) };
-  const controller = updates.createReleaseUpdateController({ app, dialog, getWindow: () => null, platform: 'darwin', env: {}, loadUpdater: () => { throw new Error('no update check without consent'); } });
-  const started = controller.start();
-  for (let tries = 0; tries < 500 && app.listenerCount('before-quit') === 0; tries += 1) await new Promise((resolve) => { setTimeout(resolve, 1); });
-  app.emit('before-quit');
-  await started;
-  assert.equal(app.quits, 1);
-  assert.equal(controller.automaticChecks, false);
-  assert.deepEqual(readdirSync(userData), []);
 });

@@ -193,12 +193,7 @@ function createReleaseUpdateController({ app, dialog, getWindow, loadUpdater, pl
 
   async function askForConsent() {
     const text = strings();
-    // An open question keeps macOS from quitting. Quitting closes it, and is no answer to it.
-    const closed = new AbortController();
-    const onQuit = () => closed.abort();
-    app.once('before-quit', onQuit);
     const { response } = await showMessage({
-      signal: closed.signal,
       type: 'question',
       message: text.consentTitle,
       detail: text.consentDetail,
@@ -206,11 +201,6 @@ function createReleaseUpdateController({ app, dialog, getWindow, loadUpdater, pl
       defaultId: 0,
       cancelId: 1,
     });
-    if (closed.signal.aborted) {
-      app.quit();
-      return;
-    }
-    app.removeListener('before-quit', onQuit);
     await setAutomaticChecks(response === 0);
   }
 
