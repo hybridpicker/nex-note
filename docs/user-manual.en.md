@@ -76,6 +76,8 @@ The selected instrument order becomes the staff order in the score.
 
 The gear in the header opens the settings: **General** (language, keyboard preset), **Note input** (hearing notes, MIDI keyboard, microphone), **Playback** (follow, metronome, repeat, master volume), **Keyboard shortcuts** (preset and the list of all keys) and **AI assistant** (connection, provider, keys and models). A change applies at once. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
 
+All windows, hints and messages of the editor appear in the chosen language. The names of the parts in a new score and the menu bar of the Mac app stay English.
+
 Next to it, the **Keyboard shortcuts** selector helps people who come from another program: `Nex Note / MuseScore` (default), `Sibelius (keypad)`, `Sibelius (laptop)` and `Finale (Simple Entry)`. A preset changes the note-entry keys (values, accidentals, rest, tie, intervals above and below, voices) and a few signs such as the time signature; every other shortcut stays. On a first start the start screen asks which program you come from. The choice is stored per device, and tooltips name the keys of the chosen preset. The exact keys are listed in [keyboard-shortcuts.md](./keyboard-shortcuts.md). The selector is hidden in narrow windows.
 
 Own keys: `Keyboard shortcuts` lists the commands with their keys, and the search finds every other command. Click a key and press the new one. A key already in use is named before it changes hands. The keys can be reset, saved as a file and loaded on another computer.

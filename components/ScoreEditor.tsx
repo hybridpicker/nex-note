@@ -12042,7 +12042,7 @@ export default function ScoreEditor({
   semanticGridReady = true,
   onOsmdReady,
 }: Props) {
-  const { t: text } = useI18n();
+  const { t: text, say } = useI18n();
   const viewportRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12703,7 +12703,7 @@ export default function ScoreEditor({
 
     const target = resolveFindTarget(trimmed, coreDocument, pageCount);
     if (!target) {
-      setFindStatus(`No match for ${trimmed}`);
+      setFindStatus(text('find.noMatch', { text: trimmed }));
       return false;
     }
 
@@ -15009,7 +15009,7 @@ export default function ScoreEditor({
         if (!cancelled) containerRef.current?.removeAttribute('aria-busy');
         if (!cancelled) {
           const message = err instanceof Error ? err.message : String(err);
-          setError(`Preview error: ${message}`);
+          setError(text('score.previewError', { reason: message }));
           setLoading(false);
           onRenderError?.(`Could not render embedded score: ${message}`);
         }
@@ -17828,7 +17828,7 @@ export default function ScoreEditor({
                 <option key={value} value={value}>{text(label)}</option>
               ))}
             </select>
-          <div className="nex-zoom-group shrink-0" role="group" aria-label="Zoom">
+          <div className="nex-zoom-group shrink-0" role="group" aria-label={text('zoom.group')}>
             <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomOut')} title={text('statusBar.zoomOut')} onClick={() => adjustZoom(-ZOOM_STEP)}>{'\u2212'}</button>
             <button type="button" className="nex-zoom-segment nex-zoom-reset" aria-label={text('statusBar.zoomReset')} title={text('statusBar.zoomReset')} onClick={() => setZoom(100)}>{'\u21BA'}</button>
             <span className="nex-zoom-value">
@@ -17839,14 +17839,14 @@ export default function ScoreEditor({
                 value={zoomPercent}
                 onChange={(event) => setZoom(Number.parseInt(event.target.value || '100', 10))}
                 className="nex-zoom-input"
-                aria-label="Zoom percent"
+                aria-label={text('zoom.percent')}
               />
               <span aria-hidden className="nex-zoom-unit">%</span>
             </span>
             <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomIn')} title={text('statusBar.zoomIn')} onClick={() => adjustZoom(ZOOM_STEP)}>+</button>
             <select
-              aria-label="Zoom preset"
-              title="Zoom preset"
+              aria-label={text('zoom.preset')}
+              title={text('zoom.preset')}
               className="nex-select nex-zoom-preset"
               value={String(zoomPercent)}
               onChange={(event) => setZoom(Number.parseInt(event.target.value, 10))}
@@ -17953,7 +17953,7 @@ export default function ScoreEditor({
               data-testid="entry-rejection"
               className="pointer-events-none fixed bottom-24 left-1/2 z-50 max-w-[min(40rem,90vw)] -translate-x-1/2 rounded-lg bg-slate-900/90 px-4 py-2 text-center text-sm font-medium text-white shadow-lg"
             >
-              {editorError}
+              {say(editorError)}
             </div>
           )}
           <div className={`relative min-h-full min-w-full ${viewMode === 'page' ? 'p-6' : ''}`}>
@@ -18405,7 +18405,7 @@ export default function ScoreEditor({
                       onBlur={() => {
                         commitInlineGuitarFretEditor();
                       }}
-                      aria-label="Inline guitar fret"
+                      aria-label={text('guitar.inlineFret')}
                       className="h-7 w-12 rounded-md border border-nex-accent bg-white px-2 text-center text-xs font-semibold text-nex-ink shadow-lg outline-none ring-2 ring-white/90"
                     />
                   </form>

@@ -35,7 +35,7 @@ for (const name of ['piano-semantics', 'choir-lyrics', 'leadsheet-repeat']) {
     await page.getByRole('menuitem', { name: /print view/i }).click();
     const glyph = page.locator('.nex-print-preview .vf-notehead').first();
     await expect(glyph).toBeVisible();
-    await expect(page.getByText('Rendering score...', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Rendering score…', { exact: true })).toHaveCount(0);
     await page.emulateMedia({ media: 'print' });
     await expect(glyph).toBeVisible();
     await expect(page.locator('.nex-app-shell > header')).toBeHidden();

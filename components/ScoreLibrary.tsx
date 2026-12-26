@@ -425,7 +425,7 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
               >
                 {previewUrl && (
                   <iframe
-                    title={`${item.name} score preview`}
+                    title={t('library.previewOf', { name: item.name })}
                     src={previewUrl}
                     className="block bg-nex-score-bg"
                     data-testid="library-score-preview-iframe"

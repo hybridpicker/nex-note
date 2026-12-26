@@ -18,8 +18,8 @@ function accidentalSymbol(alter: number) {
   return '';
 }
 
-export function formatIpadSelectedNote(selectedNote: SelectedNote) {
-  if (selectedNote.isRest) return 'Rest';
+export function formatIpadSelectedNote(selectedNote: SelectedNote, restName: string) {
+  if (selectedNote.isRest) return restName;
   return `${selectedNote.step}${accidentalSymbol(selectedNote.alter)}${selectedNote.octave}`;
 }
 
@@ -27,26 +27,26 @@ export default function IpadSelectionActions({ selectedNote, selectedMark = null
   const { t } = useI18n();
   if (!selectedNote && selectedMark == null) return null;
 
-  const noteLabel = selectedNote ? formatIpadSelectedNote(selectedNote) : selectedMark ?? '';
-  const deleteLabel = selectedNote ? 'Delete note' : t('palette.delete');
+  const noteLabel = selectedNote ? formatIpadSelectedNote(selectedNote, t('note.rest')) : selectedMark ?? '';
+  const deleteLabel = selectedNote ? t('ipad.deleteNote') : t('palette.delete');
 
   return (
     <div
       className="nex-ipad-selection-actions"
       data-testid="ipad-selection-actions"
       role="toolbar"
-      aria-label="Selected note actions"
+      aria-label={t('ipad.actions')}
     >
       <span className="nex-ipad-selection-label" aria-live="polite">
-        {selectedNote ? `Selected: ${noteLabel}` : t('ipad.selectedMark', { name: noteLabel })}
+        {t('ipad.selectedMark', { name: noteLabel })}
       </span>
       <button
         type="button"
         className="nex-ipad-delete-note"
         data-testid="ipad-delete-note"
         onClick={onDeleteNote}
-        aria-label={selectedNote ? `Delete selected ${selectedNote.isRest ? 'rest' : 'note'} ${noteLabel}` : `${t('command.delete.mark')} ${noteLabel}`.trim()}
-        title={selectedNote ? 'Delete selected note' : t('command.delete.mark')}
+        aria-label={selectedNote ? `${t(selectedNote.isRest ? 'ipad.deleteSelectedRest' : 'ipad.deleteSelectedNote')} ${noteLabel}` : `${t('command.delete.mark')} ${noteLabel}`.trim()}
+        title={selectedNote ? t(selectedNote.isRest ? 'ipad.deleteSelectedRest' : 'ipad.deleteSelectedNote') : t('command.delete.mark')}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M10 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13" />

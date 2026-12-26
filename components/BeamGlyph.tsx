@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n';
 import type { BeamMode } from '@/src/score-core/beaming';
 
 export const BEAM_MODES: readonly BeamMode[] = ['join', 'break', 'none', 'auto'];
@@ -7,7 +8,8 @@ const BEAMS: Record<BeamMode, string> = { join: 'M6.5 5 H20.5', break: 'M13.5 5 
 
 /** Three stems with the beam a button makes of them. */
 export default function BeamGlyph({ mode }: { mode: BeamMode }) {
-  if (mode === 'auto') return <span aria-hidden="true" className="text-[11px] font-semibold leading-none">Auto</span>;
+  const { t } = useI18n();
+  if (mode === 'auto') return <span aria-hidden="true" className="text-[11px] font-semibold leading-none">{t('palette.beamAutoShort')}</span>;
   return (
     <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" stroke="currentColor" fill="currentColor">
       {NOTES.map((x) => <ellipse key={x} cx={x - 0.5} cy={18.5} rx={2.2} ry={1.7} stroke="none" />)}

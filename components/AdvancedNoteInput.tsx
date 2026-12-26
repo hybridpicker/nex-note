@@ -1,4 +1,5 @@
 'use client';
+import type { MidiInputStatus } from '@/hooks/useMidiInput';
 import { useI18n } from '@/lib/i18n';
 import { useState, type ReactNode } from 'react';
 import { PanelHeader, PanelSection } from '@/components/PanelSection';
@@ -21,10 +22,10 @@ interface Props {
   selection: SelectedNote[];
   apply: (commands: ScoreCommand[], prepared: PreparedDocumentCommands) => boolean;
   recording: ReturnType<typeof useMidiRecording>;
-  midi: { enabled: boolean; status: string; toggle: () => void; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
+  midi: { enabled: boolean; status: MidiInputStatus; toggle: () => void; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
 }
 export function AdvancedNoteInput({ view, onClose, microphone, xml, document, selected, selection, apply, midi, recording }: Props) {
-  const { t: text } = useI18n();
+  const { t: text, say } = useI18n();
   const valueName = (value: '1' | '2' | '4' | '8' | '16' | '32' | '64' | '128') => text(`note.duration.${value}`).replace(/\s*\([^)]*\)\s*$/, '');
   const [actual, setActual] = useState(3);
   const [normal, setNormal] = useState(2);
@@ -56,7 +57,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     try {
       const proposal = prepareDocumentCommands({ xml, coreDocument: document }, commands);
       const rejection = proposal.result.diagnostics.find(d => d.code.endsWith('_rejected'));
-      if (rejection) { setMessage(rejection.message); return; }
+      if (rejection) { setMessage(say(rejection.message)); return; }
       if (proposal.result.xml === xml) { setMessage(text('adv.noChange')); return; }
       setMessage(apply(commands, proposal) ? text('adv.applied') : text('adv.refused'));
     } catch { setMessage(text('adv.check')); }
@@ -79,7 +80,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     if (!command || command.type !== 'replaceMidiPassage') return;
     const proposal = prepareDocumentCommands({ xml, coreDocument: document }, [command]);
     const rejection = proposal.result.diagnostics.find(d => d.code.endsWith('_rejected'));
-    if (rejection) { setMessage(rejection.message); return; }
+    if (rejection) { setMessage(say(rejection.message)); return; }
     if (apply([command], proposal)) recording.applied(proposal.result.coreDocument, command.lengthTicks / command.ticksPerQuarter);
     else setMessage(text('adv.takeRefused'));
   };
@@ -140,8 +141,8 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
 
   const record = <>
     {section('keyboard', text('adv.keyboard'), <div className="space-y-3 text-sm">
-      <div className="flex items-center gap-3"><button type="button" className={midi.enabled ? button : 'nex-panel-primary'} onClick={midi.toggle}>{midi.enabled ? text('adv.midiOff') : text('adv.midiOn')}</button><span className="text-slate-600">MIDI: {midi.status}</span></div>
-      {midi.enabled && <label className="block space-y-1.5 font-medium">{text('adv.midiInput')}<select aria-label={text('adv.midiDevice')} className={`${field} w-full font-normal`} value={midi.selectedDeviceId} onChange={e => midi.selectDevice(e.target.value)}><option value="">{text('adv.selectDevice')}</option>{!midi.devices.some(d => d.id === midi.selectedDeviceId) && midi.selectedDeviceId && <option value={midi.selectedDeviceId}>{text('adv.disconnected')}</option>}{midi.devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+      <div className="flex items-center gap-3"><button type="button" className={midi.enabled ? button : 'nex-panel-primary'} onClick={midi.toggle}>{midi.enabled ? text('adv.midiOff') : text('adv.midiOn')}</button><span className="text-slate-600">MIDI: {text(`adv.midiStatus.${midi.status}`)}</span></div>
+      {midi.enabled && <label className="block space-y-1.5 font-medium">{text('adv.midiInput')}<select aria-label={text('adv.midiDevice')} className={`${field} w-full font-normal`} value={midi.selectedDeviceId} onChange={e => midi.selectDevice(e.target.value)}><option value="">{text('adv.selectDevice')}</option>{!midi.devices.some(d => d.id === midi.selectedDeviceId) && midi.selectedDeviceId && <option value={midi.selectedDeviceId}>{text('adv.disconnected')}</option>}{midi.devices.map(d => <option key={d.id} value={d.id}>{say(d.name)}</option>)}</select></label>}
       <p className="text-xs leading-5 text-slate-600">{text('adv.release')}</p>
     </div>)}
     {section('take', text('adv.realTime'), <fieldset disabled={!midi.enabled} className="space-y-3 disabled:opacity-50">
@@ -155,7 +156,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
         <button type="button" className={button} disabled={!recording.noteCount} onClick={applyTake}>{text('adv.applyTake')}</button>
       </div>
       <p role="status" data-take-phase={recording.phase} className="text-xs text-slate-600">{text('adv.takeState', { beat: recording.beat, notes: recording.noteCount })}</p>
-      {recording.message && <p className="text-xs text-slate-600">{recording.message}</p>}
+      {recording.message && <p className="text-xs text-slate-600">{say(recording.message)}</p>}
       <p className="text-xs leading-5 text-slate-600">{text('adv.gates')}</p>
     </fieldset>)}
     {section('mic', text('adv.micTitle'), <div className="flex flex-wrap items-center gap-2">{microphone}</div>)}

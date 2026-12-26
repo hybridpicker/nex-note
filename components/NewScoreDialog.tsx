@@ -30,10 +30,10 @@ interface Props {
 }
 
 const BEAT_UNIT_OPTIONS = [
-  { value: 'whole', label: 'Whole note' },
-  { value: 'half', label: 'Half note' },
-  { value: 'quarter', label: 'Quarter note' },
-  { value: 'eighth', label: 'Eighth note' },
+  { value: 'whole', labelKey: 'newScore.wholeNote' },
+  { value: 'half', labelKey: 'newScore.halfNote' },
+  { value: 'quarter', labelKey: 'newScore.quarterNote' },
+  { value: 'eighth', labelKey: 'newScore.eighthNote' },
 ] as const;
 
 const EMPTY_USER_TEMPLATES: UserScoreTemplate[] = [];
@@ -78,7 +78,7 @@ export default function NewScoreDialog({
   onChooseUserTemplate,
   onImportTemplateFile,
 }: Props) {
-  const { t } = useI18n();
+  const { t, say } = useI18n();
   const importTemplateInputRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<DialogTab>('instruments');
   const [draft, setDraft] = useState<NewScoreDraft>(createDefaultNewScoreDraft);
@@ -116,9 +116,9 @@ export default function NewScoreDialog({
     return INSTRUMENT_DEFINITIONS.filter((instrument) => {
       if (family !== 'All' && instrument.family !== family) return false;
       if (!normalized) return true;
-      return instrument.name.toLowerCase().includes(normalized);
+      return `${instrument.name} ${say(instrument.name)}`.toLowerCase().includes(normalized);
     }).sort(byNameMatch(normalized));
-  }, [family, search]);
+  }, [family, say, search]);
 
   const selectedInstruments = useMemo(
     () => draft.instrumentIds.map((id, index) => ({
@@ -209,9 +209,9 @@ export default function NewScoreDialog({
   }
 
   const tabItems: Array<{ id: DialogTab; number: string; kicker: string; label: string }> = [
-    { id: 'instruments', number: '01', kicker: 'Build', label: t('newScore.tabs.instruments') },
-    { id: 'templates', number: '02', kicker: 'Explore', label: t('newScore.tabs.templates') },
-    { id: 'info', number: '03', kicker: 'Refine', label: t('newScore.tabs.info') },
+    { id: 'instruments', number: '01', kicker: t('newScore.kicker.instruments'), label: t('newScore.tabs.instruments') },
+    { id: 'templates', number: '02', kicker: t('newScore.kicker.templates'), label: t('newScore.tabs.templates') },
+    { id: 'info', number: '03', kicker: t('newScore.kicker.info'), label: t('newScore.tabs.info') },
   ];
 
   return (
@@ -221,7 +221,7 @@ export default function NewScoreDialog({
           <div className="flex items-center gap-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-nex-ink text-lg font-light text-white">♩</div>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-nex-accent">Score studio</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-nex-accent">{t('newScore.studio')}</p>
               <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-nex-ink">{t('newScore.title')}</h2>
             </div>
           </div>
@@ -275,7 +275,7 @@ export default function NewScoreDialog({
                             family === familyOption ? 'bg-nex-ink text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
                           }`}
                         >
-                          {familyOption}
+                          {say(familyOption)}
                           {family === familyOption && <span className="text-[11px] text-white/50">●</span>}
                         </button>
                       ))}
@@ -308,10 +308,10 @@ export default function NewScoreDialog({
                           className="group rounded-2xl border border-slate-200 bg-white px-3 py-3 text-left transition hover:-translate-y-0.5 hover:border-nex-accent/35 hover:shadow-[0_14px_32px_-24px_rgba(79,70,255,0.55)]"
                         >
                           <div className="flex items-center justify-between gap-3">
-                            <InstrumentMark name={instrument.name} family={instrument.family} />
+                            <InstrumentMark name={say(instrument.name)} family={instrument.family} />
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-slate-900">{instrument.name}</p>
-                              <p className="mt-1 text-xs text-slate-500">{instrument.family} · {instrument.staves} {instrument.staves === 1 ? 'staff' : 'staves'}</p>
+                              <p className="text-sm font-semibold text-slate-900">{say(instrument.name)}</p>
+                              <p className="mt-1 text-xs text-slate-500">{say(instrument.family)} · {instrument.staves} {t(instrument.staves === 1 ? 'newScore.staff' : 'newScore.staves')}</p>
                             </div>
                             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-base text-slate-500 transition group-hover:bg-nex-accent group-hover:text-white" aria-label={t('newScore.add')}>+</span>
                           </div>
@@ -348,8 +348,8 @@ export default function NewScoreDialog({
                         <div className="flex items-center gap-3">
                           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-[11px] font-bold text-white/70">{index + 1}</span>
                           <div>
-                            <p className="text-sm font-semibold text-white">{instrument.definition.name}</p>
-                            <p className="mt-1 text-xs text-white/70">{instrument.definition.family}</p>
+                            <p className="text-sm font-semibold text-white">{say(instrument.definition.name)}</p>
+                            <p className="mt-1 text-xs text-white/70">{say(instrument.definition.family)}</p>
                           </div>
                         </div>
                         <span className="text-white/25">⠿</span>
@@ -402,7 +402,7 @@ export default function NewScoreDialog({
                         templateCategory === category ? 'bg-nex-ink text-white' : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      {category}
+                      {say(category)}
                     </button>
                   ))}
                 </div>
@@ -421,7 +421,7 @@ export default function NewScoreDialog({
                   onClick={() => importTemplateInputRef.current?.click()}
                   className="mt-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-nex-accent/30 hover:bg-nex-accent-muted"
                 >
-                  Import user template file
+                  {t('newScore.importTemplate')}
                 </button>
               </div>
 
@@ -433,13 +433,13 @@ export default function NewScoreDialog({
                     className="group flex min-h-[250px] flex-col rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-1 hover:border-nex-accent/35 hover:shadow-[0_22px_55px_-34px_rgba(79,70,255,0.55)]"
                   >
                     <MiniatureStaff parts={template.source === 'built-in' ? template.instrumentIds.length : 1} />
-                    <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.22em] text-nex-accent">{template.category}</p>
-                    <h3 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">{template.name}</h3>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">{template.description}</p>
+                    <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.22em] text-nex-accent">{say(template.category)}</p>
+                    <h3 className="mt-2 text-lg font-semibold tracking-tight text-slate-950">{template.source === 'local' ? template.name : say(template.name)}</h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">{say(template.description)}</p>
                     <p className="mt-auto pt-4 text-xs font-semibold text-slate-500 transition group-hover:text-nex-accent">
                       {template.source === 'local'
-                        ? `${template.private ? 'Private local' : 'Local'} ${template.format.toUpperCase()} template`
-                        : `${template.instrumentIds.length} ${template.instrumentIds.length === 1 ? 'instrument' : 'instruments'}`}
+                        ? t(template.private ? 'newScore.privateTemplate' : 'newScore.localTemplate', { format: template.format.toUpperCase() })
+                        : t(template.instrumentIds.length === 1 ? 'newScore.instrumentCount1' : 'newScore.instrumentCount', { count: template.instrumentIds.length })}
                     </p>
                   </button>
                 ))}
@@ -460,7 +460,7 @@ export default function NewScoreDialog({
                   <label className="text-sm text-slate-700">
                     {t('newScore.field.title')}
                     <input
-                      aria-label="Title"
+                      aria-label={t('newScore.field.title')}
                       value={draft.title}
                       onChange={(event) => updateDraft({ title: event.target.value })}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"
@@ -469,7 +469,7 @@ export default function NewScoreDialog({
                   <label className="text-sm text-slate-700">
                     {t('newScore.field.composer')}
                     <input
-                      aria-label="Composer"
+                      aria-label={t('newScore.field.composer')}
                       value={draft.composer}
                       onChange={(event) => updateDraft({ composer: event.target.value })}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"
@@ -478,7 +478,7 @@ export default function NewScoreDialog({
                   <label className="text-sm text-slate-700">
                     {t('newScore.field.subtitle')}
                     <input
-                      aria-label="Subtitle"
+                      aria-label={t('newScore.field.subtitle')}
                       value={draft.subtitle}
                       onChange={(event) => updateDraft({ subtitle: event.target.value })}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"
@@ -487,7 +487,7 @@ export default function NewScoreDialog({
                   <label className="text-sm text-slate-700">
                     {t('newScore.field.lyricist')}
                     <input
-                      aria-label="Lyricist"
+                      aria-label={t('newScore.field.lyricist')}
                       value={draft.lyricist}
                       onChange={(event) => updateDraft({ lyricist: event.target.value })}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"
@@ -498,7 +498,7 @@ export default function NewScoreDialog({
                 <label className="mt-4 block text-sm text-slate-700">
                   {t('newScore.field.copyright')}
                   <input
-                    aria-label="Copyright"
+                    aria-label={t('newScore.field.copyright')}
                     value={draft.copyright}
                     onChange={(event) => updateDraft({ copyright: event.target.value })}
                     className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"
@@ -509,7 +509,7 @@ export default function NewScoreDialog({
                   <label className="text-sm text-slate-700">
                     {t('newScore.field.key')}
                     <select
-                      aria-label="Key signature"
+                      aria-label={t('newScore.keySignature')}
                       value={draft.keySignatureId}
                       onChange={(event) => updateDraft({ keySignatureId: event.target.value })}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:ring-2 focus:ring-nex-accent/10"
@@ -523,7 +523,7 @@ export default function NewScoreDialog({
                     <label className="text-sm text-slate-700">
                       {t('newScore.field.beats')}
                       <input
-                        aria-label="Time beats"
+                        aria-label={t('newScore.timeBeats')}
                         type="number"
                         min={1}
                         max={32}
@@ -535,7 +535,7 @@ export default function NewScoreDialog({
                     <label className="text-sm text-slate-700">
                       {t('newScore.field.beatValue')}
                       <select
-                        aria-label="Time beat type"
+                        aria-label={t('newScore.timeBeatType')}
                         value={draft.timeBeatType}
                         onChange={(event) => updateDraft({ timeBeatType: Number(event.target.value) })}
                         className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:ring-2 focus:ring-nex-accent/10"
@@ -554,7 +554,7 @@ export default function NewScoreDialog({
                     <label className="text-sm text-slate-700">
                       {t('newScore.startingTempo')}
                       <input
-                        aria-label="Tempo bpm"
+                        aria-label={t('newScore.tempoBpm')}
                         type="number"
                         min={20}
                         max={320}
@@ -569,7 +569,7 @@ export default function NewScoreDialog({
                     <label className="text-sm text-slate-700">
                       {t('newScore.beatUnit')}
                       <select
-                        aria-label="Tempo beat unit"
+                        aria-label={t('newScore.tempoBeatUnit')}
                         value={draft.tempo.beatUnit}
                         onChange={(event) => setDraft((current) => ({
                           ...current,
@@ -578,14 +578,14 @@ export default function NewScoreDialog({
                         className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:ring-2 focus:ring-nex-accent/10"
                       >
                         {BEAT_UNIT_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>{option.label}</option>
+                          <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
                         ))}
                       </select>
                     </label>
                   </div>
                   <label className="mt-4 flex items-center gap-3 text-sm text-slate-700">
                     <input
-                      aria-label="Show tempo marking"
+                      aria-label={t('newScore.showTempoMark')}
                       type="checkbox"
                       checked={draft.tempo.showMarking}
                       onChange={(event) => setDraft((current) => ({
@@ -604,7 +604,7 @@ export default function NewScoreDialog({
                     <label className="text-sm text-slate-700">
                       {t('newScore.initialMeasures')}
                       <input
-                        aria-label="Initial number of measures"
+                        aria-label={t('newScore.initialMeasures')}
                         type="number"
                         min={1}
                         max={256}
@@ -614,12 +614,12 @@ export default function NewScoreDialog({
                       />
                     </label>
                     <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
-                      {selectedInstruments.length} {selectedInstruments.length === 1 ? 'instrument' : 'instruments'} selected
+                      {t(selectedInstruments.length === 1 ? 'newScore.selected1' : 'newScore.selected', { count: selectedInstruments.length })}
                     </div>
                   </div>
                   <label className="mt-4 flex items-center gap-3 text-sm text-slate-700">
                     <input
-                      aria-label="Create pickup measure"
+                      aria-label={t('newScore.createPickup')}
                       type="checkbox"
                       checked={draft.pickup.enabled}
                       onChange={(event) => setDraft((current) => ({
@@ -635,7 +635,7 @@ export default function NewScoreDialog({
                       <label className="text-sm text-slate-700">
                         {t('newScore.pickupBeats')}
                         <input
-                          aria-label="Pickup beats"
+                          aria-label={t('newScore.pickupBeats')}
                           type="number"
                           min={1}
                           max={32}
@@ -650,7 +650,7 @@ export default function NewScoreDialog({
                       <label className="text-sm text-slate-700">
                         {t('newScore.pickupBeatValue')}
                         <select
-                          aria-label="Pickup beat type"
+                          aria-label={t('newScore.pickupBeatType')}
                           value={draft.pickup.beatType}
                           onChange={(event) => setDraft((current) => ({
                             ...current,
@@ -678,7 +678,7 @@ export default function NewScoreDialog({
                   <div className="mt-5 grid gap-3">
                     <MiniatureStaff parts={selectedInstruments.length} />
                     <div className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
-                      {selectedInstruments.map((instrument) => instrument.definition.name).join(' · ') || t('newScore.noInstruments')}
+                      {selectedInstruments.map((instrument) => say(instrument.definition.name)).join(' · ') || t('newScore.noInstruments')}
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="rounded-2xl bg-amber-50 px-4 py-3">
@@ -709,7 +709,7 @@ export default function NewScoreDialog({
 
         <div className="flex items-center justify-between border-t border-slate-200 bg-white/80 px-5 py-4 backdrop-blur sm:px-7">
           <p className="text-xs font-medium text-slate-500 sm:text-sm">
-            {canCreate ? `${selectedInstruments.length} instrument${selectedInstruments.length === 1 ? '' : 's'} selected` : t('newScore.selectToContinue')}
+            {canCreate ? t(selectedInstruments.length === 1 ? 'newScore.selected1' : 'newScore.selected', { count: selectedInstruments.length }) : t('newScore.selectToContinue')}
           </p>
           <div className="flex items-center gap-3">
             {tab !== 'info' && (

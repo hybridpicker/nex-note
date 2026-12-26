@@ -397,8 +397,8 @@ function AccidentalDisplayControls({
   const cautionary = Boolean(selectedNote?.accidentalCautionary);
   const enclosure: AccidentalEnclosure = selectedNote?.accidentalEnclosure ?? 'none';
   const disabledReason = selectedNote
-    ? 'Select a note with an explicitly written accidental'
-    : 'Select a note';
+    ? t('tool.accidentalWrittenRequired')
+    : t('command.disabled.noteRequired');
 
   return (
     <div data-testid="accidental-display-controls">

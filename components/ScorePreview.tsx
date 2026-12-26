@@ -1,6 +1,7 @@
 'use client';
 
 import { publishEngraver } from '@/lib/engraver-handle';
+import { useI18n } from '@/lib/i18n';
 import { applyNotationFont } from '@/lib/notation-font';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-display';
@@ -23,6 +24,9 @@ interface Props {
 }
 
 export default function ScorePreview({ xml, className = '', onRendered, ofPart }: Props) {
+  const { t } = useI18n();
+  const textRef = useRef(t);
+  textRef.current = t;
   const containerRef = useRef<HTMLDivElement>(null);
   const onRenderedRef = useRef(onRendered);
   onRenderedRef.current = onRendered;
@@ -96,7 +100,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
         });
       } catch (err) {
         if (!cancelled) {
-          setError(`Preview error: ${err}`);
+          setError(textRef.current('score.previewError', { reason: String(err) }));
           setLoading(false);
         }
       }
@@ -112,7 +116,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
   if (!xml) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-        No file loaded
+        {t('score.noFile')}
       </div>
     );
   }
@@ -121,7 +125,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
     <div className={`relative h-full overflow-auto ${className}`}>
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-10">
-          <span className="text-gray-500 text-sm animate-pulse">Rendering score...</span>
+          <span className="text-gray-500 text-sm animate-pulse">{t('status.renderingScore')}</span>
         </div>
       )}
       {error && (

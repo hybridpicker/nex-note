@@ -151,7 +151,7 @@ import { buildDocumentDoctorReport } from '@/src/debug/doctor/document-doctor';
 import { readDoctorSettings } from '@/src/debug/doctor/flags';
 import { getDoctorRuntimeState, publishDoctorReport, registerDoctorRunner } from '@/src/debug/doctor/runtime';
 import type { DoctorDomain } from '@/src/debug/doctor/types';
-import { useI18n } from '@/lib/i18n';
+import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { writeLeftNotationSidebarCollapsed } from '@/lib/left-notation-sidebar';
 import { type NativeEditCommand, shouldUseNativeMenuClipboardCommand, shouldUseNativeMenuHistoryCommand } from '@/lib/native-clipboard-shortcuts';
 import { preferFlatsForKeySignature } from '@/src/score-input/midi-input';
@@ -715,6 +715,15 @@ function readEmbedParams(params: SearchParamInput): EmbedConfig {
   };
 }
 
+const EMBED_PHASE_TEXTS: Record<EmbedStartupPhase, TranslationKey> = {
+  idle: 'embed.fetching',
+  fetching: 'embed.fetching',
+  loading: 'embed.loading',
+  rendering: 'embed.rendering',
+  ready: 'embed.rendering',
+  error: 'embed.failed',
+};
+
 function EmbedStartupScreen({
   phase,
   message,
@@ -725,7 +734,8 @@ function EmbedStartupScreen({
   children?: ReactNode;
 }) {
   const isError = phase === 'error';
-  const statusMessage = message || (isError ? 'Could not load embedded score.' : 'Loading embedded score...');
+  const { t } = useI18n();
+  const statusMessage = message || t(EMBED_PHASE_TEXTS[phase]);
 
   return (
     <div className="relative flex h-screen min-h-0 w-screen overflow-hidden bg-nex-score-bg" data-testid={isError ? 'embed-error' : 'embed-loading'}>
@@ -739,7 +749,7 @@ function EmbedStartupScreen({
           <div className={`h-1.5 overflow-hidden rounded-full ${isError ? 'bg-red-100' : 'bg-slate-200'}`}>
             <div
               role={isError ? undefined : 'progressbar'}
-              aria-label={isError ? undefined : 'Loading embedded score'}
+              aria-label={isError ? undefined : t('embed.fetching')}
               data-testid={isError ? 'embed-error-bar' : 'embed-loading-bar'}
               className={`h-full rounded-full ${isError ? 'w-full bg-red-500' : 'w-2/3 animate-pulse bg-nex-accent'}`}
             />
@@ -759,7 +769,7 @@ interface HomeProps {
 
 export default function Home({ searchParams }: HomeProps) {
   const resolvedSearchParams = searchParams ? use(searchParams) : {};
-  const { locale, t } = useI18n();
+  const { locale, t, say } = useI18n();
   const embedConfig = useMemo(() => readEmbedParams(resolvedSearchParams), [resolvedSearchParams]);
   const [debugMode, setDebugMode] = useState(false);
   const [isElectronDesktop, setIsElectronDesktop] = useState(false);
@@ -865,7 +875,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [newScoreDialogOpen, setNewScoreDialogOpen] = useState(false);
   const [newScoreInitialTab, setNewScoreInitialTab] = useState<DialogTab>('instruments');
   const [userTemplates, setUserTemplates] = useState<UserScoreTemplate[]>([]);
-  const [userTemplateStatus, setUserTemplateStatus] = useState('');
+  const [userTemplateStatus, setUserTemplateStatus] = useState<{ key: TranslationKey; values?: Record<string, string | number> } | null>(null);
   const [pendingAutoNoteInput, setPendingAutoNoteInput] = useState(false);
   const [instrumentsOpen, setInstrumentsOpen] = useState(false);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
@@ -912,7 +922,7 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     const electronApi = getNexNoteElectronApi();
     if (!electronApi?.listUserTemplates) {
-      setUserTemplateStatus('Local App Support templates are available in the Mac app. Use Import user template file in the browser.');
+      setUserTemplateStatus({ key: 'newScore.templatesInBrowser' });
       return;
     }
 
@@ -931,14 +941,14 @@ export default function Home({ searchParams }: HomeProps) {
         userTemplateContentRef.current = contentByKey;
         setUserTemplates(nextTemplates);
         setUserTemplateStatus(nextTemplates.length > 0
-          ? `${nextTemplates.length} local template${nextTemplates.length === 1 ? '' : 's'} loaded from App Support.`
-          : 'No local App Support templates found. Use Import user template file to choose one manually.');
+          ? { key: nextTemplates.length === 1 ? 'newScore.templatesLoaded1' : 'newScore.templatesLoaded', values: { count: nextTemplates.length } }
+          : { key: 'newScore.templatesNone' });
       })
       .catch((error) => {
         if (cancelled) return;
         setUserTemplates([]);
         userTemplateContentRef.current = new Map();
-        setUserTemplateStatus(`Could not load local templates: ${error instanceof Error ? error.message : String(error)}`);
+        setUserTemplateStatus({ key: 'newScore.templatesFailed', values: { reason: error instanceof Error ? error.message : String(error) } });
       });
 
     return () => {
@@ -1906,7 +1916,7 @@ export default function Home({ searchParams }: HomeProps) {
         setNxnProjectDirectoryLabel(formatNxnProjectDirectoryLabel(directory));
       } catch (error) {
         // The library has the music; only the additional copy is missing.
-        setScoreOpenStatus(`Could not write the .nxn copy: ${String(error)}`);
+        setScoreOpenStatus(t('status.nxnCopyFailed', { reason: String(error) }));
       }
     },
     onStateChange: (state) => setSaveState(state),
@@ -2071,7 +2081,7 @@ export default function Home({ searchParams }: HomeProps) {
       startedAt,
       osmdRenderedAt: null,
     });
-    setScoreOpenStatus(`${t('library.rendering')} score…`);
+    setScoreOpenStatus(t('status.renderingScore'));
     setNativeProjectCacheEnabled(Boolean(options.cacheNativeProject));
     setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
     setSidebarCollapsed(initialWorkspaceCollapsed && !roomyWindowRef.current);
@@ -2176,7 +2186,7 @@ export default function Home({ searchParams }: HomeProps) {
     embedBootAttemptedRef.current = true;
 
     async function bootEmbed() {
-      setEmbedStartup({ phase: 'fetching', message: 'Loading embedded score...' });
+      setEmbedStartup({ phase: 'fetching', message: '' });
       try {
         const response = await fetch(embedConfig.dataUrl, {
           credentials: 'same-origin',
@@ -2193,9 +2203,9 @@ export default function Home({ searchParams }: HomeProps) {
           : typeof data.title === 'string' && data.title.trim()
             ? `${data.title.trim()}.musicxml`
             : `${embedConfig.entryId || 'embedded-score'}.musicxml`;
-        setEmbedStartup({ phase: 'loading', message: 'Loading MusicXML into the editor...' });
+        setEmbedStartup({ phase: 'loading', message: '' });
         handleEmbeddedXmlLoadedRef.current(data.xml, embeddedFilename);
-        setEmbedStartup({ phase: 'rendering', message: 'Rendering embedded score...' });
+        setEmbedStartup({ phase: 'rendering', message: '' });
       } catch (error) {
         if (!cancelled) {
           setEmbedStartup({
@@ -2216,7 +2226,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [embedConfig.dataUrl, embedConfig.enabled, embedConfig.entryId, xml]);
 
   const handleNxnFileLoaded = useCallback((fileData: Awaited<ReturnType<typeof readNxnFile>>, name: string, options: { cacheNativeProject?: boolean } = {}) => {
-    setScoreOpenStatus(`${t('library.rendering')} score…`);
+    setScoreOpenStatus(t('status.renderingScore'));
     const nativeName = buildNxnFilename(name);
     setNativeProjectCacheEnabled(Boolean(options.cacheNativeProject));
     // The edited document is the music of a project file; its source MusicXML is the import it began with.
@@ -2384,7 +2394,7 @@ export default function Home({ searchParams }: HomeProps) {
             session: data.session,
             sourceMusicXml: data.sourceMusicXml,
           });
-          setScoreOpenStatus(`Saving ${buildNxnFilename(file.name)} in ${projectDirectoryLabel}…`);
+          setScoreOpenStatus(t('status.savingIn', { name: buildNxnFilename(file.name), folder: projectDirectoryLabel }));
         }
         addRecentFile(file.name, file.size, {
           libraryScoreId: saved.id,
@@ -2402,7 +2412,7 @@ export default function Home({ searchParams }: HomeProps) {
         const xmlText = await file.text();
         const saved = handleXmlFileLoaded(xmlText, file.name, { cacheNativeProject: Boolean(projectDirectory) });
         if (projectDirectory) {
-          setScoreOpenStatus(`Saving ${buildNxnFilename(file.name)} in ${projectDirectoryLabel}…`);
+          setScoreOpenStatus(t('status.savingIn', { name: buildNxnFilename(file.name), folder: projectDirectoryLabel }));
         }
         addRecentFile(file.name, file.size, {
           libraryScoreId: saved.id,
@@ -2541,7 +2551,7 @@ export default function Home({ searchParams }: HomeProps) {
 
       const saved = handleXmlFileLoaded(importedXml, importedFilename, { cacheNativeProject: Boolean(projectDirectory) });
       if (projectDirectory) {
-        setScoreOpenStatus(`Saving ${buildNxnFilename(importedFilename)} in ${projectDirectoryLabel}…`);
+        setScoreOpenStatus(t('status.savingIn', { name: buildNxnFilename(importedFilename), folder: projectDirectoryLabel }));
       }
       // The score opened, but not completely (for example only the first page of a PDF).
       const importWarnings = Array.isArray(data.warnings)
@@ -2633,7 +2643,7 @@ export default function Home({ searchParams }: HomeProps) {
           await handleSelectedFiles(filesFromElectronOpenPayload(payload));
         }).catch((error) => {
           setImportStatus('');
-          setScoreOpenStatus(`Could not open ${getElectronOpenPayloadName(payload)}: ${String(error)}`);
+          setScoreOpenStatus(t('status.couldNotOpen', { name: getElectronOpenPayloadName(payload), reason: String(error) }));
         });
       });
       return () => {
@@ -2652,7 +2662,7 @@ export default function Home({ searchParams }: HomeProps) {
         await handleSelectedFiles(filesFromElectronOpenPayload(payload));
       }).catch((error) => {
         setImportStatus('');
-        setScoreOpenStatus(`Could not open ${getElectronOpenPayloadName(payload)}: ${String(error)}`);
+        setScoreOpenStatus(t('status.couldNotOpen', { name: getElectronOpenPayloadName(payload), reason: String(error) }));
       });
     };
 
@@ -2677,7 +2687,7 @@ export default function Home({ searchParams }: HomeProps) {
       storedXml = await readLibraryScoreXml(score);
     } catch (error) {
       setScoreOpenStatus('');
-      setImportError(`Could not read ${score.name} from the library: ${String(error)}`);
+      setImportError(t('library.unreadable', { name: score.name, reason: String(error) }));
       return;
     }
     setImportError('');
@@ -2703,8 +2713,8 @@ export default function Home({ searchParams }: HomeProps) {
       } catch {
         setScoreOpenStatus('');
         setImportError(score.nativeName
-          ? `Could not access ${score.nativeName}. Choose the project folder or reimport the original file.`
-          : `Could not open ${score.name}. Reimport the original file.`);
+          ? t('library.noAccess', { name: score.nativeName })
+          : t('library.notThere', { name: score.name }));
         return;
       }
     }
@@ -2825,7 +2835,7 @@ export default function Home({ searchParams }: HomeProps) {
     const key = `${template.sourceLabel ?? ''}:${template.filename}`;
     const content = userTemplateContentRef.current.get(key);
     if (typeof content !== 'string') {
-      setUserTemplateStatus(`Could not read local template "${template.name}".`);
+      setUserTemplateStatus({ key: 'newScore.templateUnreadable', values: { name: template.name } });
       return;
     }
     const file = new File([content], template.filename, {
@@ -2834,13 +2844,13 @@ export default function Home({ searchParams }: HomeProps) {
         : 'application/vnd.recordare.musicxml+xml',
     });
     setNewScoreDialogOpen(false);
-    setScoreOpenStatus(`Opening local template "${template.name}"…`);
+    setScoreOpenStatus(t('status.openingLocalTemplate', { name: template.name }));
     void handleSelectedFile(file);
   }, [handleSelectedFile]);
 
   const handleImportTemplateFile = useCallback((file: File) => {
     setNewScoreDialogOpen(false);
-    setScoreOpenStatus(`Opening template "${file.name}"…`);
+    setScoreOpenStatus(t('status.openingTemplate', { name: file.name }));
     void handleSelectedFile(file);
   }, [handleSelectedFile]);
 
@@ -2871,8 +2881,8 @@ export default function Home({ searchParams }: HomeProps) {
     }
     const directory = nativeProjectCacheEnabled ? nxnProjectDirectoryRef.current : null;
     showScoreStatusBriefly(directory
-      ? `Saved ${buildNxnFilename(name)} in ${formatNxnProjectDirectoryLabel(directory)}.`
-      : `Saved ${name} to the library.`);
+      ? t('status.savedIn', { name: buildNxnFilename(name), folder: formatNxnProjectDirectoryLabel(directory) })
+      : t('status.savedToLibrary', { name }));
   }, [buildScoreFile, currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, showScoreStatusBriefly, t, xml]);
 
   const handleSaveAs = useCallback(async () => {
@@ -3102,7 +3112,7 @@ export default function Home({ searchParams }: HomeProps) {
     setEmbedStartup((current) => (
       current.phase === 'ready' || current.phase === 'error'
         ? current
-        : { phase: 'rendering', message: 'Rendering embedded score...' }
+        : { phase: 'rendering', message: '' }
     ));
   }, [scoreAutosave, embedConfig.enabled]);
 
@@ -3252,7 +3262,7 @@ export default function Home({ searchParams }: HomeProps) {
           || part.staves.some((staff) => staff.measures.some((measure) => measure.id === noteInputAnchor.coreMeasureId))
         )) ?? null
       : null;
-    const pitchLabel = (note: typeof selectedNote) => {
+    const pitchForTests = (note: typeof selectedNote) => {
       if (!note) return null;
       if (note.isRest) return 'Rest';
       const accidental = note.alter === 1 ? '#' : note.alter === -1 ? 'b' : note.alter === 2 ? '##' : note.alter === -2 ? 'bb' : '';
@@ -3334,7 +3344,7 @@ export default function Home({ searchParams }: HomeProps) {
         octave: selectedNote.octave,
         alter: selectedNote.alter,
         isRest: selectedNote.isRest,
-        pitchLabel: pitchLabel(selectedNote) ?? undefined,
+        pitchLabel: pitchForTests(selectedNote) ?? undefined,
         guitar: selectedNote.guitar ?? null,
       } : null,
       noteInputAnchor: noteInputAnchor ? {
@@ -3352,7 +3362,7 @@ export default function Home({ searchParams }: HomeProps) {
         octave: noteInputAnchor.octave,
         alter: noteInputAnchor.alter,
         isRest: noteInputAnchor.isRest,
-        pitchLabel: pitchLabel(noteInputAnchor) ?? undefined,
+        pitchLabel: pitchForTests(noteInputAnchor) ?? undefined,
         guitar: noteInputAnchor.guitar ?? null,
       } : null,
       selectionConfidence,
@@ -3885,7 +3895,7 @@ export default function Home({ searchParams }: HomeProps) {
       }
 
       if (!res.ok) {
-        window.alert(`Layout cleanup failed: ${data.error ?? 'Unknown error'}`);
+        window.alert(t('layoutCleanup.failed', { reason: data.error ?? t('common.unknownError') }));
         return;
       }
 
@@ -3901,10 +3911,10 @@ export default function Home({ searchParams }: HomeProps) {
         const details = [
           typeof data.explanation === 'string' ? data.explanation : t('chat.previewPrepared'),
           Array.isArray(data.affectedMeasures) && data.affectedMeasures.length
-            ? `Measures: ${data.affectedMeasures.join(', ')}`
+            ? t('layoutCleanup.measures', { list: data.affectedMeasures.join(', ') })
             : '',
           Array.isArray(data.plan) && data.plan.length
-            ? `Plan: ${data.plan.join(' -> ')}`
+            ? t('layoutCleanup.plan', { list: data.plan.join(' -> ') })
             : '',
           `${t('toolbar.layout')}?`,
         ].filter(Boolean).join('\n\n');
@@ -3924,7 +3934,7 @@ export default function Home({ searchParams }: HomeProps) {
         commandCount: commands.length,
       });
     } catch (error) {
-      window.alert(`Layout cleanup failed: ${String(error)}`);
+      window.alert(t('layoutCleanup.failed', { reason: String(error) }));
     } finally {
       setLayoutCleanupLoading(false);
     }
@@ -4289,8 +4299,8 @@ export default function Home({ searchParams }: HomeProps) {
     setBugReportDialogOpen(false);
     window.alert(
       result.target === 'directory'
-        ? `Bug bundle saved to ${result.locationLabel}/${result.archiveName}`
-        : `Bug bundle downloaded as ${result.archiveName}`,
+        ? t('bug.savedTo', { place: `${result.locationLabel}/${result.archiveName}` })
+        : t('bug.downloadedAs', { name: result.archiveName }),
     );
   }, [chatTranscript, filename, xml]);
 
@@ -4393,7 +4403,7 @@ export default function Home({ searchParams }: HomeProps) {
       {
         id: 'save',
         title: t('menu.save'),
-        description: 'Save the current score to the local library',
+        description: t('command.save.description'),
         group: t('command.group.file'),
         shortcut: 'Cmd S',
         disabled: !hasScore,
@@ -4429,7 +4439,7 @@ export default function Home({ searchParams }: HomeProps) {
       {
         id: 'close-score',
         title: t('menu.closeScore'),
-        description: 'Close the current score and return to the welcome screen',
+        description: t('command.closeScore.description'),
         group: t('command.group.file'),
         shortcut: 'Cmd W',
         disabled: !hasScore,
@@ -5297,7 +5307,7 @@ export default function Home({ searchParams }: HomeProps) {
         id: 'delete-selection',
         title: deleteTitle,
         description: selectedMeasureNumbers.length
-          ? `${selectedMeasureNumbers.length} selected ${selectedMeasureNumbers.length === 1 ? 'measure' : 'measures'}`
+          ? t(selectedMeasureNumbers.length === 1 ? 'command.delete.count1' : 'command.delete.count', { count: selectedMeasureNumbers.length })
           : t('command.delete.description'),
         group: t('command.group.notation'),
         shortcut: 'Del',
@@ -5353,7 +5363,7 @@ export default function Home({ searchParams }: HomeProps) {
       {
         id: 'paste-selection',
         title: t('command.paste.title'),
-        description: `${clipboardCount} copied event(s)`,
+        description: t('command.paste.count', { count: clipboardCount }),
         group: t('command.group.clipboard'),
         shortcut: 'Cmd V',
         disabled: !selectedNote || clipboardCount === 0,
@@ -6173,7 +6183,7 @@ export default function Home({ searchParams }: HomeProps) {
           onClose={() => setTransposeOpen(false)}
           onTranspose={(command) => {
             const refused = prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
-            if (refused) return refused.message;
+            if (refused) return say(refused.message);
             handleApplyCommands([command], t('transpose.title'));
             setTransposeOpen(false);
             return null;
@@ -6198,7 +6208,7 @@ export default function Home({ searchParams }: HomeProps) {
           onClose={() => setInstrumentsOpen(false)}
           onApply={(command) => {
             const refused = prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
-            if (refused) return refused.message;
+            if (refused) return say(refused.message);
             handleApplyCommands([command], t('instruments.changed'));
             return null;
           }}
@@ -6210,7 +6220,7 @@ export default function Home({ searchParams }: HomeProps) {
         onClose={() => setNewScoreDialogOpen(false)}
         onCreate={handleCreateNewScore}
         userTemplates={userTemplates}
-        userTemplateStatus={userTemplateStatus}
+        userTemplateStatus={userTemplateStatus ? t(userTemplateStatus.key, userTemplateStatus.values) : ''}
         onChooseUserTemplate={handleChooseUserTemplate}
         onImportTemplateFile={handleImportTemplateFile}
       />
@@ -6218,7 +6228,7 @@ export default function Home({ searchParams }: HomeProps) {
         open={bugReportDialogOpen}
         filename={filename}
         directorySupported={supportsBugReportDirectoryExport()}
-        directoryLabel={bugReportDirectoryLabel}
+        directoryLabel={say(bugReportDirectoryLabel)}
         onChooseDirectory={handleChooseBugReportDirectory}
         onClose={() => setBugReportDialogOpen(false)}
         onExport={handleExportBugReport}
@@ -6620,8 +6630,8 @@ export default function Home({ searchParams }: HomeProps) {
                             if (!guitarInputMode) toggleGuitarInputMode();
                             setLeftNotationSidebarCollapsed(false);
                           }}
-                          title="Guitar tab input (TAB button)"
-                          aria-label="Guitar tab input (TAB button)"
+                          title={t('guitar.tabInput')}
+                          aria-label={t('guitar.tabInput')}
                           className={`flex h-7 w-7 items-center justify-center rounded-md text-[9px] font-semibold tracking-normal transition-colors ${
                             guitarInputMode
                               ? 'nex-brand-active'

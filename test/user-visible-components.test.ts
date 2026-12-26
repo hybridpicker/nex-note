@@ -286,7 +286,7 @@ test('iPad selection actions expose a direct, touch-sized note deletion control'
     }));
   });
 
-  assert.equal(formatIpadSelectedNote(selectedNote), 'C4');
+  assert.equal(formatIpadSelectedNote(selectedNote, 'Rest'), 'C4');
   assert.equal(nodeText(renderer!.root.findByProps({ 'data-testid': 'ipad-selection-actions' })), 'Selected: C4Delete note');
   const deleteButton = renderer!.root.findByProps({ 'data-testid': 'ipad-delete-note' });
   assert.equal(deleteButton.props['aria-label'], 'Delete selected note C4');

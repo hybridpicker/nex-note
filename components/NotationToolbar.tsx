@@ -328,7 +328,7 @@ export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null,
     !selectedNote.corePartId || part.id === selectedNote.corePartId || part.sourcePartId === selectedNote.corePartId
   ))?.staves.length ?? 1;
   const guitarLabel = selectedNote.guitar
-    ? `String ${selectedNote.guitar.string} · Fret ${selectedNote.guitar.fret}`
+    ? t('status.stringFret', { string: selectedNote.guitar.string, fret: selectedNote.guitar.fret })
     : null;
   const text = [
     t('status.position', position),
@@ -396,7 +396,7 @@ export default function NotationToolbar({
   onToggleArticulation, onAddDynamic, onSetBarline, onToggleSlur, onAddGraceNote, onAddTuplet, onAddInterval,
   onLayoutCleanup, layoutCleanupLoading, coreDocument, showNoteInputTools = true,
 }: Props) {
-  const { t } = useI18n();
+  const { t, say } = useI18n();
   const isPlaying = playbackState === 'playing';
   const isPaused  = playbackState === 'paused';
   const isStopped = playbackState === 'stopped';
@@ -474,12 +474,12 @@ export default function NotationToolbar({
         ? t('mic.high')
         : t('mic.good');
   const microphoneIdleLabel = microphoneSignalQuality === 'silent'
-    ? 'NO INPUT'
+    ? t('mic.idleSilent')
     : microphoneSignalQuality === 'too-low'
-      ? 'INPUT LOW'
+      ? t('mic.idleLow')
       : microphoneSignalQuality === 'too-high'
-        ? 'INPUT HIGH'
-        : `REC ${Math.round(microphoneSignalLevelDb)} dB`;
+        ? t('mic.idleHigh')
+        : t('mic.idleLevel', { level: Math.round(microphoneSignalLevelDb) });
   const microphoneSelectedDeviceLabel = microphoneInputDevices
     .find((device) => device.deviceId === microphoneSelectedDeviceId)?.label ?? '';
   const microphoneAmpInputHint = microphoneInputProfile !== 'guitar-amp'
@@ -553,7 +553,7 @@ export default function NotationToolbar({
               onChange={e => onTempoChange(Number(e.target.value))}
               className="h-1 w-44 cursor-pointer accent-nex-accent"
               title={t('toolbar.tempoTitle', { bpm: displayTempo })}
-              aria-label="Tempo"
+              aria-label={t('newScore.tempo')}
             />
           </div>
         </details>
@@ -582,20 +582,20 @@ export default function NotationToolbar({
           title={[
             microphoneInputEnabled ? t('mic.stop') : t('mic.start'),
             microphoneDetectionMode === 'single'
-              ? 'Choose a note value with 1–9; every played pitch advances automatically'
+              ? t('mic.howSingle')
               : microphoneDetectionMode === 'strum'
-                ? 'Choose a note value with 1–9; every strummed chord is written at once and advances automatically'
-                : 'Play chord tones one by one at the same position; press Right Arrow to advance',
-            microphoneInputStatus === 'requesting' ? 'Requesting microphone access…' : null,
-            microphoneInputStatus === 'listening' ? 'Listening to the microphone' : null,
-            microphoneInputStatus === 'denied' ? 'Microphone access was denied; click to retry' : null,
-            microphoneInputStatus === 'unsupported' ? 'Microphone input is not supported in this environment' : null,
-            microphoneInputStatus === 'error' ? 'Microphone input could not be started; click to retry' : null,
-            microphoneDetectedPitchLabel ? `Written: ${microphoneDetectedPitchLabel}` : null,
+                ? t('mic.howStrum')
+                : t('mic.howBuild'),
+            microphoneInputStatus === 'requesting' ? t('mic.requesting') : null,
+            microphoneInputStatus === 'listening' ? t('mic.listening') : null,
+            microphoneInputStatus === 'denied' ? t('mic.denied') : null,
+            microphoneInputStatus === 'unsupported' ? t('mic.unsupported') : null,
+            microphoneInputStatus === 'error' ? t('mic.failed') : null,
+            microphoneDetectedPitchLabel ? t('mic.written', { pitch: microphoneDetectedPitchLabel }) : null,
             microphoneInstrumentMode === 'guitar' && microphoneDetectedSoundingPitchLabel
-              ? `Sounding: ${microphoneDetectedSoundingPitchLabel}`
+              ? t('mic.sounding', { pitch: microphoneDetectedSoundingPitchLabel })
               : null,
-            microphoneInputEnabled ? `Input level: ${Math.round(microphoneSignalLevelDb)} dB` : null,
+            microphoneInputEnabled ? t('mic.level', { level: Math.round(microphoneSignalLevelDb) }) : null,
             microphoneInputEnabled ? microphoneSignalLabel : null,
           ].filter(Boolean).join('\n')}
           className={`h-8 flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs font-semibold tracking-wide transition-colors shrink-0 ${
@@ -613,10 +613,10 @@ export default function NotationToolbar({
             }`}
           />
           {microphoneInputEnabled && microphoneDetectedPitchLabel
-            ? `REC ${microphoneDetectedPitchLabel}`
+            ? t('mic.recordingPitch', { pitch: microphoneDetectedPitchLabel })
             : microphoneInputEnabled
               ? microphoneIdleLabel
-              : 'MIC REC'}
+              : t('mic.record')}
         </button>
         {microphoneInputEnabled ? (
           <>
@@ -659,8 +659,8 @@ export default function NotationToolbar({
             <select
               aria-label={t('mic.mode')}
               title={formatShortcutHint(microphoneInputProfile === 'guitar-amp'
-                ? "Single notes advance automatically; Build chord collects individually played tones until Right Arrow; Strummed chord writes up to six strings played together and advances; Alt/Option+C switches modes"
-                : "Single notes advance automatically; Build chord collects individually played tones until Right Arrow; Alt/Option+C switches modes")}
+                ? t('mic.modeHintStrum')
+                : t('mic.modeHint'))}
               value={microphoneDetectionMode}
               onChange={(event) => onSelectMicrophoneDetectionMode(event.target.value as MicrophoneDetectionMode)}
               className="nex-select shrink-0 text-xs text-slate-700"
@@ -692,7 +692,7 @@ export default function NotationToolbar({
             className="nex-select max-w-40 shrink-0 text-xs text-slate-700"
           >
             {microphoneInputDevices.map((device) => (
-              <option key={device.deviceId} value={device.deviceId}>{device.label}</option>
+              <option key={device.deviceId} value={device.deviceId}>{say(device.label)}</option>
             ))}
           </select>
         ) : null}
@@ -853,7 +853,7 @@ export default function NotationToolbar({
 
       {playbackError && (
         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {t('toolbar.playbackFailed')}: {playbackError}
+          {t('toolbar.playbackFailed')}: {say(playbackError)}
         </div>
       )}
 

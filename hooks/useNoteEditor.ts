@@ -136,7 +136,7 @@ const WHOLE_NOTE_FRACTION: Record<string, number> = {
   '16th': 1 / 16, '32nd': 1 / 32, '64th': 1 / 64, '128th': 1 / 128,
 };
 
-function formatRejectedEditMessage(context: string, details: Record<string, unknown>): string {
+function formatRejectedEditMessage(details: Record<string, unknown>): string {
   const diagnostics = Array.isArray(details.diagnostics) ? details.diagnostics : [];
   const firstDiagnostic = diagnostics.find((diagnostic): diagnostic is { message: string } => (
     Boolean(diagnostic)
@@ -148,8 +148,9 @@ function formatRejectedEditMessage(context: string, details: Record<string, unkn
   if (typeof details.message === 'string') return details.message;
   if (details.rejectionReason === 'overflow-rejected') return 'This note value is longer than the rest of the bar.';
   if (String(details.rejectionReason ?? '').startsWith('blocking-event:')) return 'This note value does not fit over the music that follows here.';
-  if (typeof details.rejectionReason === 'string') return `${context}: ${details.rejectionReason}`;
-  return `${context}: edit rejected`;
+  // A sentence is for the reader; a code such as `next-rhythmic-slot-missing` is for the console.
+  if (typeof details.rejectionReason === 'string' && details.rejectionReason.endsWith('.')) return details.rejectionReason;
+  return 'This edit is not possible here.';
 }
 
 export interface SelectedNote {
@@ -1356,7 +1357,7 @@ export function useNoteEditor(
   }, []);
 
   const warnRejectedEdit = useCallback((context: string, details: Record<string, unknown>) => {
-    setEditorError(formatRejectedEditMessage(context, details));
+    setEditorError(formatRejectedEditMessage(details));
     // eslint-disable-next-line no-console
     console.warn('[nex-note:note-editor] edit rejected', {
       context,

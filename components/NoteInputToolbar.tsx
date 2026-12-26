@@ -92,16 +92,16 @@ const TUPLETS_QUICK: { actual: TupletNumber; normal: number; titleKey: Translati
   { actual: 9, normal: 8, titleKey: 'tool.nonuplet' },
 ];
 
-const INTERVALS_QUICK: Array<{ interval: DiatonicIntervalNumber; label: string }> = [
-  { interval: 1, label: 'Unison' },
-  { interval: 2, label: 'Second' },
-  { interval: 3, label: 'Third' },
-  { interval: 4, label: 'Fourth' },
-  { interval: 5, label: 'Fifth' },
-  { interval: 6, label: 'Sixth' },
-  { interval: 7, label: 'Seventh' },
-  { interval: 8, label: 'Octave' },
-  { interval: 9, label: 'Ninth' },
+const INTERVALS_QUICK: Array<{ interval: DiatonicIntervalNumber; labelKey: TranslationKey }> = [
+  { interval: 1, labelKey: 'note.interval.1' },
+  { interval: 2, labelKey: 'note.interval.2' },
+  { interval: 3, labelKey: 'note.interval.3' },
+  { interval: 4, labelKey: 'note.interval.4' },
+  { interval: 5, labelKey: 'note.interval.5' },
+  { interval: 6, labelKey: 'note.interval.6' },
+  { interval: 7, labelKey: 'note.interval.7' },
+  { interval: 8, labelKey: 'note.interval.8' },
+  { interval: 9, labelKey: 'note.interval.9' },
 ];
 
 export const GUITAR_TECHNIQUES: Array<{ kind: GuitarTechniqueKind; label: string; titleKey: TranslationKey }> = [
@@ -366,7 +366,7 @@ export default function NoteInputToolbar({
       : undefined;
   const selectedNoteLabel = selectedNote
     ? selectedNote.isRest
-      ? 'Rest'
+      ? t('note.rest')
       : `${selectedNote.step}${
           selectedNote.alter === 2  ? '𝄪' :
           selectedNote.alter === 1  ? '♯' :
@@ -487,9 +487,9 @@ export default function NoteInputToolbar({
       data-active-voice={selectedVoice}
       data-entry-mode={entryMode === 'overwrite' ? 'replace' : 'insert'}
       data-chord-input={chordInputMode ? 'chord' : 'single-note'}
-      aria-label={`Notation input state: ${primaryInputState.join(', ')}`}
+      aria-label={t('note.inputState', { state: primaryInputState.join(', ') })}
       aria-live="off"
-      title="Current notation input state"
+      title={t('note.inputStateTitle')}
       className="flex min-h-8 shrink-0 items-center rounded-md border border-slate-300 bg-slate-50 px-2.5 text-[11px] font-semibold tracking-wide text-slate-700"
     >
       {primaryInputState.join(' · ')}
@@ -533,12 +533,12 @@ export default function NoteInputToolbar({
 
   const intervalTools = (
     <Group>
-      {INTERVALS_QUICK.map(({ interval, label }) => (
+      {INTERVALS_QUICK.map(({ interval, labelKey }) => (
         <TBtn
           key={interval}
           onClick={() => onAddInterval(interval)}
           disabled={!selectedNote || isRest}
-          title={formatShortcutHint(`Add ${label.toLowerCase()} above (Alt/Option+${interval})`)}
+          title={formatShortcutHint(`${t('note.addInterval', { interval: t(labelKey) })} (Alt/Option+${interval})`)}
           disabledReason={pitchedSelectionDisabledReason}
         >
           <span className="text-[11px] font-semibold tabular-nums">+{interval}</span>
@@ -676,7 +676,7 @@ export default function NoteInputToolbar({
       </TBtn>
       <TBtn
         onClick={onToggleStepInputKeyboardMode}
-        title={`Toggle QWERTY step keyboard (P)${noteInputMode ? '' : ' - enables Note Input'}`}
+        title={`${t('note.stepKeyboard')}${noteInputMode ? '' : t('note.startsInput')}`}
         active={stepInputKeyboardMode}
         wide
       >
@@ -684,7 +684,7 @@ export default function NoteInputToolbar({
       </TBtn>
       <TBtn
         onClick={onToggleInputByDurationMode}
-        title={`Input by duration (M): choose a pitch or chord first, then press 1–9 or click a duration${inputByDurationMode && preparedDurationPitchLabel ? ` - prepared ${preparedDurationPitchLabel}` : ''}${noteInputMode ? '' : ' - enables Note Input'}`}
+        title={`${t('note.byDuration')}${inputByDurationMode && preparedDurationPitchLabel ? t('note.prepared', { pitch: preparedDurationPitchLabel }) : ''}${noteInputMode ? '' : t('note.startsInput')}`}
         active={inputByDurationMode}
         wide
       >
@@ -695,19 +695,19 @@ export default function NoteInputToolbar({
       <TBtn
         onClick={onToggleMidiInput}
         title={[
-          midiInputEnabled ? 'Disable MIDI note input' : 'Enable MIDI note input',
-          'Choose a note value with 1–9, then play one MIDI pitch or chord',
-          'Release all physical keys to enter a chord; sustain does not change notation',
-          midiInputStatus === 'requesting' ? 'Requesting MIDI access…' : null,
-          midiInputStatus === 'waiting' ? 'Waiting for a MIDI input device' : null,
-          midiInputStatus === 'denied' ? 'MIDI access was denied; click to retry' : null,
-          midiInputStatus === 'unsupported' ? 'Web MIDI is not supported in this browser' : null,
-          midiInputStatus === 'error' ? 'MIDI input could not be started; click to retry' : null,
+          midiInputEnabled ? t('midi.disable') : t('midi.enable'),
+          t('midi.howTo'),
+          t('midi.release'),
+          midiInputStatus === 'requesting' ? t('midi.requesting') : null,
+          midiInputStatus === 'waiting' ? t('midi.waiting') : null,
+          midiInputStatus === 'denied' ? t('midi.denied') : null,
+          midiInputStatus === 'unsupported' ? t('midi.unsupported') : null,
+          midiInputStatus === 'error' ? t('midi.failed') : null,
           midiInputDevices.length > 0 ? midiInputDevices.join(', ') : null,
         ].filter(Boolean).join('\n')}
         active={midiInputEnabled}
         disabled={midiInputStatus === 'requesting' || midiInputStatus === 'unsupported'}
-        disabledReason={midiInputStatus === 'unsupported' ? 'Web MIDI is unavailable' : undefined}
+        disabledReason={midiInputStatus === 'unsupported' ? t('midi.unavailable') : undefined}
         wide
       >
         <span className="flex items-center gap-1 text-[11px] font-semibold tracking-wider">
@@ -730,7 +730,7 @@ export default function NoteInputToolbar({
       </TBtn>
       <TBtn
         onClick={onToggleGuitarInputMode}
-        title={withShortcut('Guitar tab input', 'TAB button')}
+        title={t('guitar.tabInput')}
         active={guitarInputMode}
         wide
       >
@@ -781,7 +781,7 @@ export default function NoteInputToolbar({
                   key={`${entry.key}:${noteLabel}`}
                   type="button"
                   onClick={() => onInsertStepInputPitch(entry.step, entry.octave, entry.alter)}
-                  title={`Insert ${noteLabel} (${entry.key})`}
+                  title={t('note.insertPitch', { pitch: noteLabel, key: entry.key })}
                   className={`h-7 min-w-8 rounded-md border px-1 text-[11px] font-semibold transition-colors ${
                     isSharp
                       ? 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700'
@@ -833,7 +833,7 @@ export default function NoteInputToolbar({
         disabledReason={!selectedNote ? noteRequiredReason : undefined}
         wide
       >
-        <span className="text-[11px] font-semibold tracking-wider">ADD</span>
+        <span className="text-[11px] font-semibold tracking-wider">{t('note.addChord')}</span>
       </TBtn>
     </form>
   );
@@ -841,12 +841,12 @@ export default function NoteInputToolbar({
   const guitarTools = guitarInputMode ? (
     <div
       className="flex items-center gap-1.5 shrink-0 rounded-md border border-nex-border bg-nex-surface px-1.5 py-1"
-      aria-label="Guitar fret input"
+      aria-label={t('guitar.fretInput')}
     >
       <select
         value={activeTuning.id}
         onChange={(event) => onGuitarTuningChange(event.target.value as GuitarTuningId)}
-        title="Guitar tuning"
+        title={t('guitar.tuning')}
         className="h-7 rounded border border-nex-border bg-white px-1.5 text-[11px] font-semibold text-slate-600 outline-none"
       >
         {activeTuning.id === 'score' && <option value="score">{activeTuning.label}</option>}
@@ -861,7 +861,7 @@ export default function NoteInputToolbar({
             type="button"
             onClick={() => onInsertGuitarFret(string.string, selectedGuitarFret, selectedGuitarTuning)}
             disabled={!selectedNote}
-            title={selectionRequiredTitle(`String ${string.string} ${string.label} (Alt+${string.string})`)}
+            title={selectionRequiredTitle(t('guitar.string', { string: string.string, pitch: string.label }))}
             className={`h-7 min-w-7 rounded px-1 text-[11px] font-semibold tabular-nums transition-colors ${
               selectedGuitarString === string.string
                 ? 'nex-brand-active'
@@ -882,7 +882,7 @@ export default function NoteInputToolbar({
               type="button"
               onClick={() => onInsertGuitarFret(selectedGuitarString, fret, selectedGuitarTuning)}
               disabled={!selectedNote}
-              title={selectionRequiredTitle(`Fret ${fret}: ${pitch.label}`)}
+              title={selectionRequiredTitle(t('guitar.fret', { fret, pitch: pitch.label }))}
               className={`h-7 min-w-7 rounded px-1 text-[11px] font-semibold tabular-nums transition-colors ${
                 selectedGuitarFret === fret
                   ? 'nex-brand-active'
@@ -1018,7 +1018,7 @@ export default function NoteInputToolbar({
               key={step}
               type="button"
               onClick={(event) => onChangeActivePitch(step, inputByDurationMode && event.shiftKey)}
-              title={`${withShortcut(t('note.setPitch', { step }), step)}${inputByDurationMode ? ' — Shift+click adds a chord tone' : ''}`}
+              title={`${withShortcut(t('note.setPitch', { step }), step)}${inputByDurationMode ? t('note.shiftClickChord') : ''}`}
               className={`h-7 min-w-7 rounded-md px-1.5 text-[11px] font-semibold transition-colors ${
                 selectedNote.step === step
                   ? 'nex-brand-active'
@@ -1043,7 +1043,7 @@ export default function NoteInputToolbar({
 
   if (isSidebar && pencilFocus) {
     return (
-      <div className={`${rootClassName} nex-pencil-tools`} data-testid="pencil-tools" aria-label="Pencil entry tools">
+      <div className={`${rootClassName} nex-pencil-tools`} data-testid="pencil-tools" aria-label={t('note.pencilTools')}>
         {inputStateSummary}
         <p className="text-xs font-semibold text-slate-500">{t('tool.noteValues')}</p>
         {durationTools}
@@ -1078,7 +1078,7 @@ export default function NoteInputToolbar({
     );
     return (
       <PaletteQuery.Provider value={query}>
-        <div className={rootClassName} aria-label="Notation tools">
+        <div className={rootClassName} aria-label={t('note.tools')}>
           <div className="sr-only">{inputStateSummary}</div>
           <label className="nex-palette-search">
             <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden><path strokeLinecap="round" d="m21 21-4.35-4.35M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14z" /></svg>
@@ -1139,7 +1139,7 @@ export default function NoteInputToolbar({
   }
 
   return (
-    <div className={rootClassName} aria-label="Notation tools">
+    <div className={rootClassName} aria-label={t('note.tools')}>
       {inputStateSummary}
       <Divider />
       {durationTools}

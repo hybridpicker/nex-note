@@ -7,10 +7,12 @@ All notable changes to nex-note are documented here.
 ### Added
 
 - Chord diagrams of an opened MusicXML file are drawn below the names of their chords, on screen, in print and in the PDF. A small circle above the tablature marks a natural harmonic.
+- The rest of the app speaks German, French, Spanish and Chinese: the messages of the editor, the names of instruments and templates, the fields for frets, MIDI and microphone, the bug report, and the previews while typing at a note.
 
 ### Fixed
 
 - An artificial harmonic in tablature stays one when the score is saved. It became a natural harmonic before, also in files from Guitar Pro.
+- When an edit is refused, the message says why in a sentence, without the name of an internal function before it.
 
 ## 0.1.2 - 2026-12-26 (Public Beta)
 

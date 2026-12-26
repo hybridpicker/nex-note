@@ -173,7 +173,7 @@ const byTime = (left: SelectedNote, right: SelectedNote) => (
 
 export default function InlineEntryHost(props: InlineEntryHostProps) {
   const { request, coreDocument, selectedNote, selectedNotes, place, onSetChordSymbol, onApplyInlineEntry, onClose } = props;
-  const { t } = useI18n();
+  const { t, say } = useI18n();
   const [entry, setEntry] = useState<OpenEntry | null>(null);
   const handledSerial = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -273,7 +273,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     if (kind === 'chord') return { ok: true, text: t('entry.preview.chord', { value: text.trim() }) };
     if (kind === 'lyrics') return { ok: true, text: t('entry.preview.lyrics', { value: text.trim() }) };
     const result = parse(entry, text);
-    return result.ok ? { ok: true, text: result.summary } : { ok: false, text: result.message };
+    return result.ok ? { ok: true, text: say(result.summary) } : { ok: false, text: say(result.message) };
   };
 
   const moveTo = (next: EntryPosition, patch: Partial<OpenEntry>, value: string) => {
@@ -336,7 +336,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
         flow={flow}
         kind={kind}
         label={t(`entry.label.${kind}` as TranslationKey)}
-        ariaLabel={kind === 'chord' ? 'Inline chord symbol' : undefined}
+        ariaLabel={kind === 'chord' ? t('entry.inlineChord') : undefined}
         hint={t(`entry.hint.${kind}` as TranslationKey)}
         placeholder={kind === 'chord' ? 'Cmaj7' : undefined}
         left={entry.left}

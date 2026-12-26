@@ -6772,7 +6772,8 @@ export function executeCoreCommands(
           command.normalNotes,
         );
         if (!unitNotation) {
-          rejectTuplet(`The selected ${sourceLane.root.isDotted ? 'dotted ' : ''}${sourceLane.root.durationType ?? 'unknown'} duration cannot represent a ${command.actualNotes}:${command.normalNotes} tuplet exactly.`);
+          const value = sourceLane.root.durationType ?? 'unknown';
+          rejectTuplet(`The selected ${sourceLane.root.isDotted ? 'dotted ' : ''}${value} duration cannot represent a ${command.actualNotes}:${command.normalNotes} tuplet exactly.`);
           break;
         }
         const pairedVoice = findPairedStaffVoice(

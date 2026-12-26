@@ -52,7 +52,7 @@ function moveGroups(groups: ArrangedGroup[], before: Row[], after: Row[]) {
 
 /** The instruments of the open score: add, remove, reorder, replace, rename and bracket them. */
 export default function InstrumentsDialog({ document: score, onClose, onApply }: Props) {
-  const { t } = useI18n();
+  const { t, say } = useI18n();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState(() => rowsOf(score));
@@ -68,8 +68,8 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
 
   const found = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return INSTRUMENT_DEFINITIONS.filter((entry) => words.every((word) => `${entry.name} ${entry.family}`.toLowerCase().includes(word))).sort(byNameMatch(words.join(' ')));
-  }, [query]);
+    return INSTRUMENT_DEFINITIONS.filter((entry) => words.every((word) => `${entry.name} ${say(entry.name)} ${entry.family} ${say(entry.family)}`.toLowerCase().includes(word))).sort(byNameMatch(words.join(' ')));
+  }, [query, say]);
 
   const change = useCallback((next: Row[], select: number, until = select) => {
     setGroups((current) => moveGroups(current, rows, next));
@@ -232,9 +232,9 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
             <div className="mt-3 max-h-[46vh] min-h-[160px] flex-1 overflow-y-auto rounded-lg border border-nex-border">
               {found.map((instrument, index) => (
                 <div key={instrument.id}>
-                  {instrument.family !== found[index - 1]?.family && <p className="sticky top-0 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">{instrument.family}</p>}
+                  {instrument.family !== found[index - 1]?.family && <p className="sticky top-0 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">{say(instrument.family)}</p>}
                   <button type="button" onClick={() => choose(instrument.id)} className="flex h-9 w-full items-center px-3 text-left text-sm text-slate-700 outline-none hover:bg-indigo-50 focus-visible:bg-indigo-50">
-                    {instrument.name}
+                    {say(instrument.name)}
                   </button>
                 </div>
               ))}
