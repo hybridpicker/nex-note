@@ -1572,7 +1572,10 @@ test('guitar TAB playback loads a guitar soundfont instead of piano', async ({ p
   ))).toEqual(['acoustic_guitar_nylon']);
 });
 
-test('multi-instrument playback loads each track sound plus percussion', async ({ page }) => {
+for (const server of ['answers at once', 'answers late']) test(`multi-instrument playback loads each track sound plus percussion (server ${server})`, async ({ page }) => {
+  // Play does not wait for a late server: the app renders the score itself. So the score holds the notes of the answer.
+  let release = () => {};
+  const late = new Promise<void>((resolve) => { release = resolve; });
   await page.unroute('**/api/midi');
   await page.route('**/api/midi', async (route: Route) => {
     const midi = new Midi();
@@ -1591,6 +1594,7 @@ test('multi-instrument playback loads each track sound plus percussion', async (
       track.instrument.number = definition.program;
       track.addNote({ midi: definition.note, time: 0, duration: 0.5, velocity: 0.8 });
     });
+    if (server === 'answers late') await late;
     await route.fulfill({
       status: 200,
       contentType: 'audio/midi',
@@ -1598,8 +1602,8 @@ test('multi-instrument playback loads each track sound plus percussion', async (
     });
   });
 
-  await bootWithScore(page, 'multi-instrument-playback.musicxml', createNewScoreXml({
-    instrumentIds: ['piano', 'violin', 'flute', 'trumpet-bb'],
+  const emptyScore = createNewScoreXml({
+    instrumentIds: ['piano', 'violin', 'flute', 'trumpet-bb', 'drum-set'],
     title: 'Multi Instrument Playback',
     subtitle: '',
     composer: '',
@@ -1611,7 +1615,19 @@ test('multi-instrument playback loads each track sound plus percussion', async (
     tempo: { bpm: 120, beatUnit: 'quarter', showMarking: false },
     measureCount: 1,
     pickup: { enabled: false, beats: 1, beatType: 4 },
-  }));
+  });
+  const wholeNotes = [
+    '<pitch><step>C</step><octave>4</octave></pitch><duration>$2</duration>',
+    '<pitch><step>G</step><octave>4</octave></pitch><duration>$2</duration>',
+    '<pitch><step>C</step><octave>5</octave></pitch><duration>$2</duration>',
+    '<pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>$2</duration>',
+    '<unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched><duration>$2</duration><instrument id="P5-I39"/>',
+  ];
+  const score = wholeNotes.reduce((xml, note, index) => xml.replace(
+    new RegExp(`(<part id="P${index + 1}">[\\s\\S]*?)<rest\\s*/>\\s*<duration>(\\d+)</duration>`), `$1${note}`,
+  ), emptyScore);
+  expect(score.match(/<(pitch|unpitched)>/g)).toHaveLength(5);
+  await bootWithScore(page, 'multi-instrument-playback.musicxml', score);
 
   await page.getByTitle('Play (Space)').click();
 
@@ -1625,6 +1641,7 @@ test('multi-instrument playback loads each track sound plus percussion', async (
     'trumpet',
     'violin',
   ]);
+  release();
 });
 
 test('visible guitar TAB controls write the sounding pitch under a treble clef with an 8 below', async ({ page }) => {

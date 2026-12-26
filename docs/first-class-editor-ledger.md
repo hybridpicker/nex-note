@@ -14,7 +14,9 @@ differences with one accepted case. Iteration 6 closed MU4 and MU14, iteration 7
 
 Iteration 37 closed DS2 and translated the inspector. Iteration 38 rebuilt header, toolbar, palette and modes after the design concept of 2026-12-24 (nine pictures; commits `76c81cd`, `2864ade`), iteration 39 the panels on the right, the layout and playback modes, the export menu, the command search, the settings and the start screen (DS5 to DS9). Left out because the app has no such function: two pages side by side, a dark mode, a choice of what opens at the start, a footer text on the page.
 
-Next, in this order: DS4 (two pages side by side, distance of the systems), WF21 (messages), PG25 (distance of the systems), WF20, SW9, WF7. SP1 needs the drawing of a window of bars (D1) and a day of its own. Jobs J1, J2 and J4 run from the empty app to their end scores (`e2e/job-*.spec.ts`); since 2026-12-25 also J3 (`e2e/job-choir.spec.ts`), J5 (`e2e/job-guitar.spec.ts`) and J6 (`e2e/job-full-score.spec.ts`). For the owner: whether `I`, `Cmd+D` and `Shift+Arrow up/down` take MuseScore's meaning (SW1).
+Iterations 46 to 56 (2026-12-25 and 26) closed FB24, WF29, PG25, SP3, WF12, WF14, PG34, WF21, DS3, DS4 and MU25. SP1 and SP2 are `blocked` with numbers and options below the SP rows.
+
+Open: SP5, WF30, WF31, DS14, SW1, SW8, SW9. Waiting for the owner: which way SP1 and SP2 go, whether pitch names follow the language (DS13), and whether `I`, `Cmd+D` and `Shift+Arrow up/down` take MuseScore's meaning (SW1). What the gates still ask for is in their table.
 
 Not run in that night: anything on Linux (the machine was not reachable), the app on the iPad itself (synced only), latency at 4,096 notes, printing on paper. Known to fail most times: "dense score stays in sync while the main thread is busy" (WF12) in `e2e/playback-sync.spec.ts`; in iteration 41 five of six, with the values WF12 names.
 
@@ -28,16 +30,18 @@ Not run for iteration 39: the app on the iPad itself (not reachable; synced only
 
 ## Gates
 
+Measured again on 2026-12-26 at `12f38da`.
+
 | Gate | State | Evidence |
 | --- | --- | --- |
-| 1 Work is safe | Met but for the iPad | Safety spec in the browser and in Electron, 14 of 14. Save As on the iPad simulator not run |
-| 2 Music survives | Not met | Baseline 2026-12-23, `scripts/music-survives.ts`: 268 differences over 19 scores and their MuseScore exports. After iteration 5: 6, all one accepted case (MU11). MU18 is open |
-| 3 The page | Not met | Baseline 2026-12-23, `scripts/page-triptych.mjs`: 42 things missing, 81 wrong beams, 11 wrong lines, 25 wrong stems, 21 overlaps, 16 spellings, 32 placements, 22 print faults; no corpus score clean. After iteration 5 (20 scores): 29, 0, 12, 19, 16, 25, 31, 25; spellings rose because altered chords are drawn now, with letters (PG7). PG1 to PG16 |
-| 4 Speed | Not met | Measured on 2026-12-24 (table below the SP rows): p95 of a visible edit 186 ms at 512 and 540 ms at 2,048 notes, against 100 and 150. Route decided by D1 |
-| 5 Jobs by keyboard | Not met | R1 to R6 of the mastery loop pass. J1 reaches its end score by keys alone from the empty app on the US layout (`e2e/job-lead-sheet.spec.ts`); keys not counted against MuseScore, UK and QWERTZ not run; J2 to J6 run in `e2e/job-*.spec.ts` with keys and, where a job needs it, menus |
-| 6 Jobs by mouse | Not started | |
-| 7 Parts and print | Not met | WF1, WF2, WF4 |
-| 8 A healthy build | Not met: rows are open | 2026-12-23: unit tests, `npm run build`, `ipad:sync`, `ipad:doctor` pass; quality cycle, fuzzer and `electron:refresh` not run |
+| 1 Work is safe | Met but for the iPad | `e2e/work-is-safe.spec.ts` on Linux and the five tests of the desktop app on the Mac pass; these start Electron from the repository, not the packaged app. Save As on the iPad simulator not run |
+| 2 Music survives | Met with one accepted case | `scripts/music-survives.ts`: 6 differences, all MU11, which is accepted (268 at the baseline of 2026-12-23). `test/music-survives.test.ts` keeps it there |
+| 3 The page | Not met: the blind look has not been done | `scripts/page-triptych.mjs`: no finding over the corpus, on screen and in the PDF (baseline 2026-12-23: 250 findings, no score clean) |
+| 4 Speed | Blocked: SP1, SP2 | Linux machine, whose limits are about 185 and 277 ms: the edits of the continuous view hold at 32 notes and, but for delete (189), at 512; at 2,048 the p95 is 276 to 458, at 4,096 488 to 997. Table below the SP rows. Pointer preview p95 20 to 25 ms (SP3). Not timed on the Mac: its load was never below 4 |
+| 5 Jobs by keyboard | Not met | J1 to J5 reach their end scores in `e2e/job-*.spec.ts`; J1 by keys alone, the others with menus where the job needs one. Not run: J1 to J5 on UK and QWERTZ. Keys not counted against MuseScore |
+| 6 Jobs by mouse | Not started | R7, R8 and the jobs by mouse are not built |
+| 7 Parts and print | Met but for parts on Letter | WF1, WF2 and WF4 are fixed. `e2e/job-wind-quartet.spec.ts` (the correction is in the part), `e2e/part-view.spec.ts`, `e2e/page-setup.spec.ts`, `e2e/print-output.spec.ts`. Seen as PDF, not on paper; the parts were not printed on Letter |
+| 8 A healthy build | Not met: rows are open | `npm test` 2,860 of 2,860, `npm run build`, `notation-quality-cycle.mjs --browser` (103 of 103 in the browser), `ipad:sync`, `ipad:doctor` and `git diff --check` pass on the Mac; the fuzzer passes 2,000 fresh sequences (seeds 61227000 to 61231000). `electron:refresh` itself was not run, because it quits the Developer App, which was open; its steps ran one by one into another folder, and the package has the fingerprint of the source. All browser suites ran on Linux before MU25, the pointer suites after it. Red there for the machine or its load: `e2e/playback-sync.spec.ts` (drift and frame limits) and the stress test of a large real score, which ran out of its 25 minutes |
 | 9 Fresh eyes | Not started | |
 
 ## Work queue
@@ -209,7 +213,20 @@ Measured on 2026-12-26 with `e2e/edit-latency.spec.ts` (production build, from t
 | continuous, 4,096 | 585 / 616 | 548 / 595 | 700 / 742 | 413 / 450 | 686 / 819 | 329 / 609 |
 | page, 4,096 | 408 / 439 | 404 / 548 | 549 / 653 | 251 / 567 | 517 / 565 | 319 / 624 |
 
-The p95 of 248 and 838 for undo was a line that took in one bar more and so had the whole score drawn; that is mended since, and was not timed again at 512 and 2,048. Before this change, same machine, page view: value 191 / 312 at 512 and 275 / 941 at 2,048.
+Measured again at `12f38da`, 20 samples, same machine and limits:
+
+| View, notes | Pitch | Value | Delete | Undo | Paste | Typed note |
+| --- | --- | --- | --- | --- | --- | --- |
+| continuous, 32 | 51 / 59 | 59 / 68 | 64 / 74 | 62 / 71 | 58 / 68 | 16 / 19 |
+| continuous, 512 | 126 / 150 | 129 / 144 | 149 / 189 | 113 / 138 | 151 / 175 | 51 / 54 |
+| continuous, 2,048 | 319 / 424 | 322 / 363 | 394 / 447 | 250 / 276 | 379 / 458 | 162 / 166 |
+| page, 2,048 | 256 / 286 | 255 / 446 | 323 / 396 | 178 / 539 | 310 / 349 | 154 / 170 |
+| continuous, 4,096 | 614 / 691 | 615 / 659 | 767 / 845 | 433 / 488 | 741 / 997 | 446 / 2,086 |
+| page, 4,096 | 393 / 485 | 414 / 558 | 525 / 604 | 252 / 581 | 499 / 575 | 315 / 835 |
+
+Page view at 32 and 512 notes has no new numbers: other programs kept the machine busy in both runs. The rows above for it are from before iterations 50 to 55.
+
+The p95 of 248 and 838 for undo was a line that took in one bar more and so had the whole score drawn; that is mended since; at 2,048 notes undo now has 539. Before this change, same machine, page view: value 191 / 312 at 512 and 275 / 941 at 2,048.
 
 What an edit of 2,048 notes costs there: the command about 85 ms (export 50, copy of the document 15, beams 8), engraving the slice and reading it 100, React 45, layout and paint of the browser 60 to 90. Options for the owner, by what they would save at 2,048 notes: (a) write only the changed bars into the file, about 40 ms, and the way to SP2; (b) commit the edit to React in two steps, the page first and the panels after it, about 30 ms; (c) one SVG for each system in continuous view, so that the browser lays out and paints only the changed one, up to 80 ms, with every place that reads the one large SVG to be changed; (d) export and engraving in a worker: the engraver measures text in the page and would have to be given those sizes. The render window of D1 was tried by taking all systems outside the window out of the page: 318 to 292 ms, so it is not worth its price now that only single systems are drawn. No single option reaches 150 ms at 4,096 notes; (a) to (c) together may at 2,048.
 
@@ -375,6 +392,8 @@ What the first day taught, so that it need not be found out again:
   two endings; a 12-bar quartet of flute, B♭ clarinet, horn in F and cello; an 8-bar choir on two
   staves. The page corpus replaces them.
 
+- Playback on another machine: `public/soundfonts` is not in the repository. Without it `e2e/playback-sync.spec.ts` times a download: the first Play took 2,665 ms on the Linux machine, and 104 ms with the files. `next start` lists `public/` once, so restart it after copying them.
+
 ## Decisions
 
 The standing decisions D1 to D6 are in the prompt. Decisions made during the loop follow here,
@@ -478,6 +497,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/playback-sync.spec.ts` "dense score stays in sync while the main thread is busy": plays 24 bars instead of 8, and the probe reads from a change in which frame it was made instead of guessing it from the time. The budgets are the same (WF12).
 - `test/guitar-pro-import-contract.test.ts` "…preserves advanced TAB techniques…": the pinch harmonic of the file must come out as `<artificial/>`. The test asked for `<natural/>`, which was the fault: the import had read `<artificial/>` (PG34).
 - `e2e/system-splice.spec.ts` "SP1: when a system grows, the pointer finds…": the window is 900 px high instead of 720. The last system had moved behind the bar at the foot, and the test clicked it through the bar, which was MU25. "SP1: … where the lines break elsewhere" scrolls a note into the view before the click, for the same reason. The assertions are the same.
+- `e2e/app.spec.ts` "multi-instrument playback…": the score holds the five notes that only the invented answer of the server had. Play waits 150 ms for the server and then renders the score itself; the score was empty, so only the piano was loaded (4 of 6 runs red on a busy machine). It now runs with a prompt and with a late server, 12 of 12. The expected sounds are the same.
 
 ## Iteration log
 
@@ -533,8 +553,9 @@ Test, old assertion, new assertion, reason.
 | 48 | 2026-12-26 | PG25 | Systems move closer before a new page begins, as in MuseScore; the page report opens the print view by the menu again | `e2e/page-setup.spec.ts` "PG25…"; page report 0 findings, page counts equal over 20 scores; print, part, break and panel suites; splice and mouse corpus 45 of 45; unit tests | `fa91bde` |
 | 49 | 2026-12-26 | SP1, SP2, SP3 | Moved line breaks are drawn piece by piece, first lines first; less work after every edit; the preview is timed at the frame that shows it | `test/system-splice.test.ts`, `e2e/system-splice.spec.ts`, `e2e/edit-latency.spec.ts`; the export writes the same bytes as before for 57 scores with an edit and a deleted bar; mouse corpus on the Mac, pointer suites on Linux; unit tests | `a6ccfce` |
 | 50 | 2026-12-26 | WF12, WF14 | The highlight plans for a missed frame while the page is busy; the probe names the frame that made a change | `e2e/playback-sync.spec.ts`: busy case 10 of 10 on the Mac, the seven others pass; Ctrl+wheel 90 of 90 on Linux; unit tests | `c0b79ca` |
-| 51 | 2026-12-26 | PG34 | Chord diagrams and the circle of a natural harmonic are drawn; an artificial harmonic is kept | `e2e/chord-diagrams.spec.ts` (2), `test/chord-diagrams.test.ts` (6), `e2e/system-splice.spec.ts` "chord diagrams"; 25 diagrams 0.0 px off their notes; page triptych 0 findings; print and tablature suites 18 of 18; mouse corpus; unit tests | this commit |
-| 52 | 2026-12-26 | WF21 | The rest of the texts and all messages in five languages | `test/visible-texts.test.ts` (5; 164 texts missing before), `test/i18n.test.ts`; the app looked at in German and Chinese; unit tests 2,858 of 2,858; browser suites on Linux | this commit |
-| 53 | 2026-12-26 | DS3 | Note input panel, piano and MIDI state after the board | `e2e/note-entry-panel.spec.ts` (3), `test/finger-entry.test.ts`; both screens looked at beside the board at 1586 and 1280 px; unit tests | this commit |
-| 54 | 2026-12-26 | DS4 | Two pages side by side, distance of the systems as a field | `e2e/page-layout-mode.spec.ts` (2): the gaps are the chosen ones within 0.3 mm on screen and in print, a click on the second page finds its note; `test/page-setup.test.ts`; looked at beside the board; unit tests | this commit |
-| 55 | 2026-12-26 | MU25 | A press outside the view of the score is not for the score | `e2e/click-outside-view.spec.ts`; the pointer suites on Linux | this commit |
+| 51 | 2026-12-26 | PG34 | Chord diagrams and the circle of a natural harmonic are drawn; an artificial harmonic is kept | `e2e/chord-diagrams.spec.ts` (2), `test/chord-diagrams.test.ts` (6), `e2e/system-splice.spec.ts` "chord diagrams"; 25 diagrams 0.0 px off their notes; page triptych 0 findings; print and tablature suites 18 of 18; mouse corpus; unit tests | `a167bdd` |
+| 52 | 2026-12-26 | WF21 | The rest of the texts and all messages in five languages | `test/visible-texts.test.ts` (5; 164 texts missing before), `test/i18n.test.ts`; the app looked at in German and Chinese; unit tests 2,858 of 2,858; browser suites on Linux | `0328624` |
+| 53 | 2026-12-26 | DS3 | Note input panel, piano and MIDI state after the board | `e2e/note-entry-panel.spec.ts` (3), `test/finger-entry.test.ts`; both screens looked at beside the board at 1586 and 1280 px; unit tests | `57d557e` |
+| 54 | 2026-12-26 | DS4 | Two pages side by side, distance of the systems as a field | `e2e/page-layout-mode.spec.ts` (2): the gaps are the chosen ones within 0.3 mm on screen and in print, a click on the second page finds its note; `test/page-setup.test.ts`; looked at beside the board; unit tests | `e463b6b` |
+| 55 | 2026-12-26 | MU25 | A press outside the view of the score is not for the score | `e2e/click-outside-view.spec.ts`; the pointer suites on Linux | `12f38da` |
+| 56 | 2026-12-26 | Gates | Gates measured again; the test of the instruments no longer depends on how fast the server is | `e2e/app.spec.ts` "multi-instrument…" 12 of 12 under the load that turned it red before; the gates table | this commit |
