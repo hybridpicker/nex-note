@@ -94,6 +94,12 @@ async function drop(page: Page, names: string[]) {
   await dataTransfer.dispose();
 }
 
+test('WF31: a score made on the German start screen has parts with German names', async ({ page }) => {
+  await page.goto('/nex-note-app/?locale=de');
+  await page.getByRole('button', { name: /^Klavier/ }).first().click();
+  await expect(page.locator('[data-testid="score-canvas"]')).toContainText('Klavier', { timeout: 15_000 });
+});
+
 test('dropping MusicXML opens the score from anywhere on the start screen', async ({ page }) => {
   await start(page, 0);
   await drop(page, ['Dropped.musicxml']);

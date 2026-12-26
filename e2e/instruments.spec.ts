@@ -64,3 +64,22 @@ test('with keys alone: select two, move them, remove one; Escape changes nothing
   await page.getByRole('button', { name: 'Apply' }).press('Enter');
   await expect.poll(() => names(session)).toEqual(['Cello', 'Clarinet in Bb']);
 });
+
+test('WF31: in the German app new and added parts have German names, on the page too', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute', 'viola'], measureCount: 4 }, 'de'), url: '/nex-note-app/?locale=de' });
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Instrumente/ }).click();
+  const dialog = page.getByTestId('instruments-dialog');
+  await dialog.getByRole('option', { name: 'Viola' }).click();
+  await dialog.getByRole('searchbox').fill('klarinette');
+  await dialog.getByRole('button', { name: 'Klarinette in B' }).click();
+  await dialog.getByRole('searchbox').fill('flöte');
+  await dialog.getByRole('button', { name: 'Flöte' }).click();
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect.poll(() => names(session)).toEqual(['Flöte', 'Viola', 'Klarinette in B', 'Flöte 2']);
+  const { parts } = await score(session);
+  expect(parts.map((part) => part.abbreviation)).toEqual(['Fl.', 'Va.', 'Kl.', 'Fl.']);
+  expect(parts[2]!.chromaticTranspose).toBe(-2);
+  await expect.poll(() => page.locator('[data-testid="score-canvas"]').textContent()).toContain('Klarinette in B');
+  if (process.env.NEX_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEX_E2E_PICTURES}/names-de.png` });
+});

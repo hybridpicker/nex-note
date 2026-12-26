@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { instrumentName } from '@/lib/instrument-names';
 import { byNameMatch, getInstrumentDefinition, INSTRUMENT_DEFINITIONS } from '@/lib/new-score';
 import { familyGroups, type ArrangedGroup, type ArrangedPart } from '@/src/score-core/part-arrangement';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
@@ -52,7 +53,7 @@ function moveGroups(groups: ArrangedGroup[], before: Row[], after: Row[]) {
 
 /** The instruments of the open score: add, remove, reorder, replace, rename and bracket them. */
 export default function InstrumentsDialog({ document: score, onClose, onApply }: Props) {
-  const { t, say } = useI18n();
+  const { locale, t, say } = useI18n();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState(() => rowsOf(score));
@@ -81,15 +82,16 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
 
   const choose = (instrumentId: string) => {
     const instrument = getInstrumentDefinition(instrumentId)!;
-    const shown = { instrumentId, name: instrument.name, family: instrument.family, staves: instrument.staves };
+    const named = instrumentName(instrumentId, locale) ?? instrument.name;
+    const shown = { instrumentId, name: named, family: instrument.family, staves: instrument.staves };
     if (replacing && rows[first]) {
       change(rows.map((row, index) => (index === first ? { ...row, ...shown, givenName: undefined } : row)), first);
       setReplacing(false);
       return;
     }
     const at = rows.length ? last + 1 : 0;
-    const same = rows.filter((row) => row.name === instrument.name || row.name.startsWith(`${instrument.name} `)).length;
-    const name = same > 0 ? `${instrument.name} ${same + 1}` : instrument.name;
+    const same = rows.filter((row) => row.name === named || row.name.startsWith(`${named} `)).length;
+    const name = same > 0 ? `${named} ${same + 1}` : named;
     change([...rows.slice(0, at), { key: `new-${nextKey.current++}`, ...shown, name }, ...rows.slice(at)], at);
   };
   const move = (by: -1 | 1) => {
@@ -111,6 +113,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
       type: 'arrangeParts',
       parts: rows.map(({ partId, instrumentId, name, givenName }) => ({ ...(partId ? { partId } : {}), ...(instrumentId ? { instrumentId } : {}), ...(name.trim() && name !== givenName ? { name: name.trim() } : {}) })),
       groups,
+      language: locale,
     });
     if (reason) setError(reason);
     else onClose();

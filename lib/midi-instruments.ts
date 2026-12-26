@@ -1,4 +1,5 @@
 import type { PartNode } from '@/src/score-core/model/types';
+import { instrumentsNamed } from './instrument-names';
 
 export type SoundfontInstrumentName = import('soundfont-player').InstrumentName;
 
@@ -187,8 +188,10 @@ export function isMidiInstrumentId(value: string): value is MidiInstrumentId {
 
 /** What else is known about a part when its name alone is ambiguous. */
 export interface InstrumentNameContext {
-  /** The part has lyrics. */
+  /** The part has lyrics, or the file names a voice as its sound. */
   hasLyrics?: boolean;
+  /** The part begins in the clef of the viola. */
+  altoClef?: boolean;
   /**
    * Names of the other parts of the score. `undefined` means they are unknown, which leaves a
    * bare "Bass" undecided unless lyrics or an octave transposition decide it.
@@ -201,7 +204,8 @@ export interface InstrumentNameContext {
 }
 
 const ROMAN_OR_NUMBER_SUFFIX = /(?:\s+(?:\d+(?:\s*[/&+,.]\s*\d+)*|[IVX]+(?:\s*[/&+,.]\s*[IVX]+)*)\.?)+$/u;
-const AMBIGUOUS_LOW_PART = /^(?:bass|basses|b(?:ä|ae)sse|bass[oi]|baritones?|bariton[oi]?)$/iu;
+const TAB_SUFFIX = /\s*[+(]?\s*\b(?:tab|tablature)\b\)?$/iu;
+const AMBIGUOUS_LOW_PART = /^(?:bass|basses|basse|bajos?|b(?:ä|ae)sse|bass[oi]|baritones?|bariton[oi]?)$/iu;
 const LOWEST_VIOLIN_PITCH = 55; // G3
 
 function normalizeInstrumentName(name: string | null | undefined) {
@@ -216,6 +220,10 @@ function normalizeInstrumentName(name: string | null | undefined) {
 function matchInstrumentIdByName(normalized: string): MidiInstrumentId | null {
   if (!normalized) return null;
   if (isMidiInstrumentId(normalized)) return normalized;
+  const exact = instrumentsNamed(normalized.replace(TAB_SUFFIX, ''));
+  // "Alto" among other names is the voice (see violaOrAlto).
+  const named = exact.includes('alto') ? 'alto' : exact[0];
+  if (named) return TAB_SUFFIX.test(normalized) && isMidiInstrumentId(`${named}-tab`) ? `${named}-tab` as MidiInstrumentId : named;
   return NAME_MATCH_ORDER.find((id) => MIDI_INSTRUMENTS[id].namePatterns.some((pattern) => pattern.test(normalized))) ?? null;
 }
 
@@ -245,6 +253,15 @@ function resolveAmbiguousLowPart(normalized: string, context: InstrumentNameCont
   return orchestral ? 'double-bass' : 'electric-bass';
 }
 
+/** "Alto" is a voice, and in French the viola too: the clef of the viola or string players around it tell. */
+function violaOrAlto(context: InstrumentNameContext | undefined): MidiInstrumentId {
+  if (context?.hasLyrics) return 'alto';
+  if (context?.altoClef) return 'viola';
+  const others = (context?.siblingNames ?? []).map((sibling) => matchInstrumentIdByName(normalizeInstrumentName(sibling)));
+  if (others.some((id) => id === 'soprano' || id === 'tenor')) return 'alto';
+  return others.some((id) => id === 'violin' || id === 'cello') ? 'viola' : 'alto';
+}
+
 function applyRegister(id: MidiInstrumentId | null, context: InstrumentNameContext | undefined): MidiInstrumentId | null {
   if (id === 'strings' && context?.meanPitch != null && context.meanPitch < LOWEST_VIOLIN_PITCH) return 'cello';
   return id;
@@ -260,16 +277,17 @@ export function resolveInstrumentIdFromName(name: string | null | undefined, con
   if (!normalized) return null;
   if (isMidiInstrumentId(normalized)) return normalized;
   if (AMBIGUOUS_LOW_PART.test(normalized)) return resolveAmbiguousLowPart(normalized, context);
+  if (instrumentsNamed(normalized).includes('viola') && instrumentsNamed(normalized).includes('alto')) return violaOrAlto(context);
   return applyRegister(matchInstrumentIdByName(normalized), context);
 }
 
-type ResolvablePart = Pick<PartNode, 'instrumentName' | 'name'> & Partial<Pick<PartNode, 'staves' | 'transposeOctaveChange' | 'chromaticTranspose'>>;
+type ResolvablePart = Pick<PartNode, 'instrumentName' | 'name'> & Partial<Pick<PartNode, 'staves' | 'transposeOctaveChange' | 'chromaticTranspose' | 'sings'>>;
 
 const NOTE_STEP_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 /** Lyrics and mean sounding pitch of a part, from the score model. */
 export function instrumentContextFromPart(part: ResolvablePart): InstrumentNameContext {
-  let hasLyrics = false;
+  let hasLyrics = Boolean(part.sings);
   let pitchSum = 0;
   let pitchCount = 0;
   const offset = (part.chromaticTranspose ?? 0) + 12 * (part.transposeOctaveChange ?? 0);
@@ -286,8 +304,10 @@ export function instrumentContextFromPart(part: ResolvablePart): InstrumentNameC
       }
     }
   }
+  const clef = part.staves?.[0]?.measures?.[0]?.attributes?.flatMap((attribute) => attribute.clefs)[0];
   return {
     hasLyrics,
+    altoClef: clef?.sign === 'C' && (clef.line ?? 3) === 3,
     octaveChange: part.transposeOctaveChange ?? null,
     meanPitch: pitchCount > 0 ? pitchSum / pitchCount : null,
   };
@@ -426,6 +446,9 @@ const GENERAL_MIDI_PROGRAM_RANGES: ReadonlyArray<readonly [number, number, MidiI
   [105, 105, 'acoustic-guitar'], [106, 107, 'banjo'], [108, 108, 'harp'], [109, 109, 'marimba'], [110, 110, 'oboe'], [111, 111, 'violin'], [112, 112, 'oboe'],
   [113, 128, null],
 ];
+
+/** Choir and voice in General MIDI, one-based. */
+export const isVoiceProgram = (midiProgram: number) => midiProgram >= 53 && midiProgram <= 55;
 
 export function resolveInstrumentIdFromMidiProgram(midiProgram: number | null | undefined): MidiInstrumentId | null {
   if (midiProgram == null || !Number.isFinite(midiProgram)) return null;

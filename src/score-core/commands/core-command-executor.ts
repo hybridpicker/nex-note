@@ -5077,7 +5077,7 @@ export function executeCoreCommands(
         nextDocument.pageSetup = copyDocument(command.setup);
         break;
       case 'arrangeParts': {
-        const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue });
+        const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue }, command.language);
         if (reason) diagnostics.push({ level: 'warning', code: 'parts_command_rejected', message: reason });
         else if (nextDocument.concertPitch) setConcertPitch(nextDocument, true);
         break;

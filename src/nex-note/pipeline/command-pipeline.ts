@@ -636,7 +636,7 @@ async function planAiCommands(params: CommandPipelineParams): Promise<RunAiComma
     ? readLocalRemoveIntent(asked, documentState.coreDocument, sessionContext?.appLocale)
       ?? readLocalChordIntent(asked, documentState.coreDocument)
       ?? readLocalSecondVoiceIntent(asked, documentState.coreDocument)
-      ?? readLocalAccompanimentIntent(asked, documentState.coreDocument)
+      ?? readLocalAccompanimentIntent(asked, documentState.coreDocument, sessionContext?.appLocale)
       ?? readLocalScoreQuestion(asked, documentState.coreDocument)
     : null)
     // These name their place themselves, or take the selection for it.

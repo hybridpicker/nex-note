@@ -37,8 +37,10 @@ test('WF30: the language of the window is there again at the next start', async 
     first.setLanguage('de-AT');
     first.setLanguage('it');
     assert.equal(first.text('quitApp', { app: 'Nex Note' }), 'Nex Note beenden');
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(createAppTexts({ userDataPath: dir }).text('edit'), 'Bearbeiten');
+    // Written in the background; a busy machine may take its time.
+    const next = () => createAppTexts({ userDataPath: dir }).text('edit');
+    for (let tries = 0; tries < 200 && next() !== 'Bearbeiten'; tries += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(next(), 'Bearbeiten');
     assert.throws(() => textFor('de', 'nothing'));
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/locales';
+import { instrumentAbbreviation, instrumentName } from '@/lib/instrument-names';
 import { getInstrumentDefinition, type InstrumentDefinition } from '@/lib/new-score';
 import { buildEffectiveMeasureTimingsFromStaff, type EffectiveTimeSignature } from './measure-timing';
 import { newDrumInstruments } from './drums';
@@ -28,12 +30,13 @@ export interface ArrangementHelpers {
 const openString = (name: string) => pitchToMidi({ step: name[0]!, octave: Number(name.slice(1)) });
 
 /** What an instrument says about its part: names, transposition, strings. */
-function dress(part: PartNode, instrument: InstrumentDefinition, name?: string) {
-  part.name = name?.trim() || instrument.name;
-  part.abbreviation = instrument.shortName ?? '';
-  part.instrumentName = instrument.name;
+function dress(part: PartNode, instrument: InstrumentDefinition, language: Locale, name?: string) {
+  part.instrumentName = instrumentName(instrument.id, language) ?? instrument.name;
+  part.name = name?.trim() || part.instrumentName;
+  part.abbreviation = instrumentAbbreviation(instrument.id, language) ?? '';
   part.instrumentId = instrument.id;
   part.soundId = undefined;
+  part.sings = instrument.family === 'Voices' || undefined;
   part.chromaticTranspose = instrument.chromaticTranspose;
   part.diatonicTranspose = instrument.diatonicTranspose;
   part.transposeOctaveChange = instrument.transposeOctaveChange;
@@ -94,9 +97,9 @@ function emptyStaff(source: StaffNode, sourcePart: PartNode, part: PartNode, ins
   };
 }
 
-function newPart(document: ScoreDocumentModel, reference: PartNode, instrument: InstrumentDefinition, sourcePartId: string, helpers: ArrangementHelpers, name?: string): PartNode {
+function newPart(document: ScoreDocumentModel, reference: PartNode, instrument: InstrumentDefinition, sourcePartId: string, helpers: ArrangementHelpers, language: Locale, name?: string): PartNode {
   const part: PartNode = { id: `part:${sourcePartId}`, sourcePartId, name: '', staves: [] };
-  dress(part, instrument, name);
+  dress(part, instrument, language, name);
   const source = reference.staves[0]!;
   part.staves = Array.from({ length: instrument.staves }, (_, index) => emptyStaff(source, reference, part, instrument, index + 1, helpers));
   return part;
@@ -106,7 +109,7 @@ const hasMusic = (staff: StaffNode) => staff.measures.some((measure) => measure.
 const isTab = (staff: StaffNode) => staff.measures.some((measure) => measure.attributes.some((attribute) => attribute.clefs.some((clef) => clef.staffIndex === staff.staffIndex && clef.sign === 'TAB')));
 
 /** Another instrument takes over a part: the music keeps its sound and is written for the new instrument. */
-function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: ArrangementHelpers, name?: string): string | null {
+function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: ArrangementHelpers, language: Locale, name?: string): string | null {
   if (part.staves.some(isTab) || instrument.staffDetails) {
     return `${part.name}: a part with tablature cannot change its instrument. Add the new instrument and copy the music.`;
   }
@@ -116,7 +119,7 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
   const dropped = part.staves.slice(instrument.staves);
   if (dropped.some(hasMusic)) return `${part.name}: ${instrument.name} has ${instrument.staves === 1 ? 'one staff' : `${instrument.staves} staves`}, and there is music on the others.`;
   const before = { ...part };
-  dress(part, instrument, name);
+  dress(part, instrument, language, name);
   const to = partTransposition(part);
   part.staves = part.staves.slice(0, instrument.staves);
   for (const staff of part.staves) {
@@ -202,7 +205,7 @@ function forgetMissingEvents(document: ScoreDocumentModel) {
 }
 
 /** Arranges the parts of a document in place. Returns why it cannot be done, or null. */
-export function arrangeParts(document: ScoreDocumentModel, wanted: ArrangedPart[], groups: ArrangedGroup[] | undefined, helpers: ArrangementHelpers): string | null {
+export function arrangeParts(document: ScoreDocumentModel, wanted: ArrangedPart[], groups: ArrangedGroup[] | undefined, helpers: ArrangementHelpers, language: Locale = 'en'): string | null {
   const old = document.score.parts;
   if (wanted.length === 0) return 'A score needs at least one instrument.';
   if (new Set(wanted.flatMap((entry) => entry.partId ?? [])).size !== wanted.filter((entry) => entry.partId).length) return 'An instrument is named twice.';
@@ -221,13 +224,13 @@ export function arrangeParts(document: ScoreDocumentModel, wanted: ArrangedPart[
       const part = old.find((candidate) => candidate.sourcePartId === entry.partId);
       if (!part) return `The part ${entry.partId} is not in the score.`;
       if (instrument) {
-        const reason = handOver(part, instrument, helpers, entry.name);
+        const reason = handOver(part, instrument, helpers, language, entry.name);
         if (reason) return reason;
       } else if (entry.name?.trim()) part.name = entry.name.trim();
       parts.push(part);
     } else {
       if (!instrument) return 'A new part needs an instrument.';
-      parts.push(newPart(document, old[0]!, instrument, freeId(), helpers, entry.name));
+      parts.push(newPart(document, old[0]!, instrument, freeId(), helpers, language, entry.name));
     }
   }
   if (groups?.some((group) => group.from < 0 || group.to >= parts.length || group.from > group.to)) return 'A bracket reaches past the instruments.';

@@ -1,11 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { SUPPORTED_LOCALES, isSupportedLocale, type Locale } from '@/lib/locales';
 import { translateMessage } from '@/lib/message-texts';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 
-export const SUPPORTED_LOCALES = ['de', 'en', 'fr', 'es', 'zh'] as const;
-export type Locale = typeof SUPPORTED_LOCALES[number];
+export { SUPPORTED_LOCALES, isSupportedLocale, type Locale };
 
 export const DEFAULT_LOCALE: Locale = 'en';
 export const FALLBACK_LOCALE: Locale = 'en';
@@ -18,10 +18,6 @@ export const LOCALE_OPTIONS: Array<{ locale: Locale; label: string }> = [
   { locale: 'es', label: 'Español' },
   { locale: 'zh', label: '中文' },
 ];
-
-export function isSupportedLocale(value: string | null | undefined): value is Locale {
-  return Boolean(value && (SUPPORTED_LOCALES as readonly string[]).includes(value));
-}
 
 export function normalizeLocale(value: string | null | undefined): Locale | null {
   if (!value) return null;

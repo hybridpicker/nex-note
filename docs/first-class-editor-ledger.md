@@ -16,9 +16,9 @@ Iteration 37 closed DS2 and translated the inspector. Iteration 38 rebuilt heade
 
 Iterations 46 to 57 (2026-12-25 and 26) closed FB24, WF29, PG25, SP2, SP3, SP5, WF12, WF14, PG34, WF21, DS3, DS4 and MU25.
 
-From iteration 58 on the work follows [first-class-editor-finish-prompt.md](./first-class-editor-finish-prompt.md), which answers the questions that waited for the owner (E1 to E5). Iteration 58 closed DS14, iteration 59 WF30 and WF32.
+From iteration 58 on the work follows [first-class-editor-finish-prompt.md](./first-class-editor-finish-prompt.md), which answers the questions that waited for the owner (E1 to E5). Iteration 58 closed DS14, iteration 59 WF30 and WF32, iteration 60 WF31.
 
-Open: SP6, WF31, WF33, DS13, SW1 (phase A), then the jobs by mouse and by keyboard, SW9, SW8, SP1 at 4,096 notes, and what the gates ask for in their table.
+Open: SP6, WF33, DS13, SW1 (phase A), then the jobs by mouse and by keyboard, SW9, SW8, SP1 at 4,096 notes, and what the gates ask for in their table.
 
 Not run in that night: anything on Linux (the machine was not reachable), the app on the iPad itself (synced only), latency at 4,096 notes, printing on paper. Known to fail most times: "dense score stays in sync while the main thread is busy" (WF12) in `e2e/playback-sync.spec.ts`; in iteration 41 five of six, with the values WF12 names.
 
@@ -182,7 +182,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | WF30 | The menu bar of the desktop app is English in every language (`electron/main.cjs`) | WF21 | code. The window would have to send its language to the main process. **Reproduced and fixed:** the window reports its language with the state of the menus, and the menu bar, the file dialogs, the question before closing and the update questions speak it (`electron/app-texts.cjs`). `e2e/desktop-language-electron.spec.ts` on macOS and Linux (failed before), `test/electron-app-texts.test.ts` | fixed |
 | WF32 | The desktop app forgets the language at every start: its address asked for English, and that wins over the stored choice (`resolveRendererUrl` in `electron/main.cjs`) | WF30 | code, app. **Fixed:** the address names no language, and the menu bar remembers the last one in the profile. Same test, which restarts the app | fixed |
 | WF33 | Some French and Spanish texts have no accents ("Zoom arriere", "Cambiar a vista de pagina") | WF30 | app | open |
-| WF31 | The parts of a new score get English names ("Violin", "Drum Set") in every language; MuseScore writes them in the language of the app. The name also decides which instrument a part is taken for, so both have to change together | WF21 | app in German | open |
+| WF31 | The parts of a new score get English names ("Violin", "Drum Set") in every language; MuseScore writes them in the language of the app. The name also decides which instrument a part is taken for, so both have to change together | WF21 | app in German. **Reproduced and fixed:** `lib/instrument-names.ts` holds name and abbreviation of every instrument in five languages, taken from MuseScore 4.6.0 (`share/locale/instruments_{de,fr,es,zh_CN}.ts`), with its other names for reading. New scores, the Instruments dialog, the command and the assistant write them; a file keeps its names. The way back is tested for every instrument and language, alone and after saving: same instrument, sound, transposition and clef. A lone "Bass" is a singer when its file gives it the program of a voice. `test/instrument-names.test.ts` (5), `e2e/instruments.spec.ts` "WF31", `e2e/start-screen.spec.ts` "WF31" | fixed |
 
 ### SP: speed
 
@@ -494,6 +494,7 @@ One line per change the owner may want to revert.
 - An import no longer runs the layout cleanup; the breaks and distances of the file stay (FB3).
 - 100 % is the size of the print: a staff of 7 mm is 26.5 px high, on an iPad 36.4 px. It was 40 px. Scores saved with a zoom keep the number and look a third smaller; the zoom now goes to 500 % (FB9).
 - The lines of a scanned page (PDF, image) are no breaks any more (FB3).
+- New parts are named in the language of the app; the score keeps those names when the language changes (WF31).
 - In page view and print, systems stand closer on a page that would otherwise overflow, so a score can take fewer pages than before (PG25).
 
 ## Assertion changes
@@ -608,3 +609,4 @@ Test, old assertion, new assertion, reason.
 | 57 | 2026-12-26 | SP1, SP2, SP5 | Only the changed bars are written, the page before the panels, untouched systems stay in the page; a slow double click on a fret opens its field | `test/changed-bars-export.test.ts` (4, two fail without it), `test/copy-document.test.ts` (2), `e2e/system-splice.spec.ts` (32; two fail without it); fuzzer 600 fresh sequences over three runs; page triptych 0 findings; all browser suites on the Mac at a load of 45: 512 passed, 5 red, and those 5 pass alone; unit tests | this commit |
 | 58 | 2026-12-26 | DS14 | The name of the score gives way in the header, and the left side takes the free width | `e2e/score-view-chrome.spec.ts` on the Mac and on Linux; start screen, settings, panel and tablet suites 53 of 53 on Linux; pictures of 5 languages at 4 widths; unit tests 2,865 of 2,866 at a load of 80, the red one is SP6 | this commit |
 | 59 | 2026-12-26 | WF30, WF32 | The desktop shell speaks the language of the app and keeps it over a restart | `e2e/desktop-language-electron.spec.ts` and the four safety tests of the desktop app on macOS and on Linux; `test/electron-app-texts.test.ts` (3); unit tests 2,869 of 2,869 | this commit |
+| 60 | 2026-12-26 | WF31 | Instrument names in five languages, written and read | `test/instrument-names.test.ts` (5), the two browser tests named in the row; twelve suites that make or change parts, 49 of 50 on Linux (the red one was a wrong word in the new test) and 20 of 20 on the Mac; unit tests 2,874 of 2,874; `music-survives.ts` at its accepted 6; 500 fresh sequences each of the entry fuzzer (seeds 62000 to 65000) and of the bar and key fuzzer | this commit |

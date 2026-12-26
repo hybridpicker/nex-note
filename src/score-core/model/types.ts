@@ -65,6 +65,8 @@ export interface PartNode {
   instrumentName?: string;
   /** Set when the instrument was chosen in the app (`lib/new-score.ts`); the file then gets its sound. */
   instrumentId?: string;
+  /** The file gives the part the program of a voice: a "Bass" that sings, not one that is played. */
+  sings?: boolean;
   /** Set when the part sounds like another instrument than the one it is named after (`<instrument-sound>`). */
   soundId?: string;
   chromaticTranspose?: number;

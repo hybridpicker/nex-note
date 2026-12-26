@@ -56,7 +56,7 @@ L'ordre des instruments devient l'ordre des portees.
 
 Le selecteur de langue se trouve dans les reglages, sous **General**. nex-note prend en charge Deutsch, English, Francais, Espanol et 中文. La langue choisie est enregistree localement, restauree au prochain lancement et met a jour l'interface sans rechargement. Le lien **Manual** ouvre le manuel correspondant a la langue selectionnee.
 
-Toutes les fenetres, les infobulles et les messages de l'editeur s'affichent dans la langue choisie. Les noms des parties d'une nouvelle partition et la barre de menus de l'app Mac restent en anglais.
+Toutes les fenetres, les infobulles et les messages de l'editeur s'affichent dans la langue choisie. C'est aussi le cas de la barre de menus de l'app de bureau et des noms des parties d'une nouvelle partition. Une partition ouverte garde ses noms.
 
 Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note / MuseScore` (par defaut), `Sibelius (keypad)`, `Sibelius (laptop)` et `Finale (Simple Entry)`. Un preset ne change que les touches principales de la saisie (valeurs, alterations, silence, liaison, intervalles, voix). Le choix est enregistre par appareil; les infobulles affichent les touches du preset choisi. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 

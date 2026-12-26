@@ -1,11 +1,13 @@
 import { newDrumInstruments } from '@/src/score-core/drums';
 import { writtenKey } from '@/src/score-core/part-key';
+import type { Locale } from './locales';
+import { instrumentAbbreviation, instrumentName } from './instrument-names';
 import { resolveMidiInstrumentSound } from './midi-instruments';
 
 export interface InstrumentDefinition {
   id: string;
+  /** In English; `instrumentName` has the other languages. */
   name: string;
-  shortName?: string;
   family: string;
   staves: number;
   clefs: Array<{ sign: 'G' | 'F' | 'C' | 'TAB' | 'percussion'; line: number; octaveChange?: number }>;
@@ -70,98 +72,91 @@ export interface NewScoreDraft {
 const GUITAR_STRINGS = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
 
 export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
-  { id: 'piano', name: 'Piano', shortName: 'Pno.', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
-  { id: 'organ', name: 'Organ', shortName: 'Org.', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
+  { id: 'piano', name: 'Piano', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
+  { id: 'organ', name: 'Organ', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
   { id: 'harp', name: 'Harp', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
-  { id: 'violin', name: 'Violin', shortName: 'Vln.', family: 'Strings', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'viola', name: 'Viola', shortName: 'Vla.', family: 'Strings', staves: 1, clefs: [{ sign: 'C', line: 3 }] },
-  { id: 'cello', name: 'Cello', shortName: 'Vc.', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'double-bass', name: 'Double Bass', shortName: 'Db.', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
-  { id: 'flute', name: 'Flute', shortName: 'Fl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'oboe', name: 'Oboe', shortName: 'Ob.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'clarinet-bb', name: 'Clarinet in Bb', shortName: 'Cl.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
-  { id: 'bassoon', name: 'Bassoon', shortName: 'Bsn.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'sax-alto-eb', name: 'Alto Saxophone in Eb', shortName: 'A. Sax.', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -9, diatonicTranspose: -5 },
-  { id: 'trumpet-bb', name: 'Trumpet in Bb', shortName: 'Tpt.', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
-  { id: 'horn-f', name: 'Horn in F', shortName: 'Hn.', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -7, diatonicTranspose: -4 },
-  { id: 'trombone', name: 'Trombone', shortName: 'Tbn.', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'violin', name: 'Violin', family: 'Strings', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'viola', name: 'Viola', family: 'Strings', staves: 1, clefs: [{ sign: 'C', line: 3 }] },
+  { id: 'cello', name: 'Cello', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'double-bass', name: 'Double Bass', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
+  { id: 'flute', name: 'Flute', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'oboe', name: 'Oboe', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'clarinet-bb', name: 'Clarinet in Bb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
+  { id: 'bassoon', name: 'Bassoon', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'sax-alto-eb', name: 'Alto Saxophone in Eb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -9, diatonicTranspose: -5 },
+  { id: 'trumpet-bb', name: 'Trumpet in Bb', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
+  { id: 'horn-f', name: 'Horn in F', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -7, diatonicTranspose: -4 },
+  { id: 'trombone', name: 'Trombone', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'tuba', name: 'Tuba', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'soprano', name: 'Soprano', shortName: 'S.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'alto', name: 'Alto', shortName: 'A.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'tenor', name: 'Tenor', shortName: 'T.', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
-  { id: 'bass', name: 'Bass', shortName: 'B.', family: 'Voices', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
-  { id: 'guitar', name: 'Guitar', shortName: 'Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
+  { id: 'soprano', name: 'Soprano', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'alto', name: 'Alto', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'tenor', name: 'Tenor', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
+  { id: 'bass', name: 'Bass', family: 'Voices', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'guitar', name: 'Guitar', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'guitar-tab',
     name: 'Guitar + TAB',
-    shortName: 'Gtr.',
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'acoustic-guitar', name: 'Acoustic Guitar', shortName: 'A. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
+  { id: 'acoustic-guitar', name: 'Acoustic Guitar', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'acoustic-guitar-tab',
     name: 'Acoustic Guitar + TAB',
-    shortName: 'A. Gtr.',
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'classical-guitar', name: 'Classical Guitar', shortName: 'C. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
+  { id: 'classical-guitar', name: 'Classical Guitar', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'classical-guitar-tab',
     name: 'Classical Guitar + TAB',
-    shortName: 'C. Gtr.',
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'electric-guitar', name: 'Electric Guitar', shortName: 'E. Gtr.', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
+  { id: 'electric-guitar', name: 'Electric Guitar', family: 'Guitars', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
   {
     id: 'electric-guitar-tab',
     name: 'Electric Guitar + TAB',
-    shortName: 'E. Gtr.',
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'G', line: 2, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 6, tuning: GUITAR_STRINGS }],
   },
-  { id: 'electric-bass', name: 'Electric Bass', shortName: 'E. Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
+  { id: 'electric-bass', name: 'Electric Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
   {
     id: 'electric-bass-tab',
     name: 'Electric Bass + TAB',
-    shortName: 'E. Bass',
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'F', line: 4, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4, tuning: ['E1', 'A1', 'D2', 'G2'] }],
   },
-  { id: 'five-string-electric-bass', name: '5-String Electric Bass', shortName: '5-Str. Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
+  { id: 'five-string-electric-bass', name: '5-String Electric Bass', family: 'Guitars', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
   {
     id: 'five-string-electric-bass-tab',
     name: '5-String Electric Bass + TAB',
-    shortName: '5-Str. Bass',
     family: 'Guitars',
     staves: 2,
     clefs: [{ sign: 'F', line: 4, octaveChange: -1 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 5, tuning: ['B0', 'E1', 'A1', 'D2', 'G2'] }],
   },
-  { id: 'ukulele', name: 'Ukulele', shortName: 'Uk.', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'ukulele', name: 'Ukulele', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   {
     id: 'ukulele-tab',
     name: 'Ukulele + TAB',
-    shortName: 'Uk.',
     family: 'Plucked',
     staves: 2,
     clefs: [{ sign: 'G', line: 2 }, { sign: 'TAB', line: 5 }],
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4, tuning: ['G4', 'C4', 'E4', 'A4'] }],
   },
-  { id: 'mandolin', name: 'Mandolin', shortName: 'Mdn.', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
-  { id: 'drum-set', name: 'Drum Set', shortName: 'Dr.', family: 'Percussion', staves: 1, clefs: [{ sign: 'percussion', line: 2 }], drums: true },
+  { id: 'mandolin', name: 'Mandolin', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'drum-set', name: 'Drum Set', family: 'Percussion', staves: 1, clefs: [{ sign: 'percussion', line: 2 }], drums: true },
 ];
 
 export const NEW_SCORE_TEMPLATES: NewScoreTemplate[] = [
@@ -268,9 +263,8 @@ function buildPartId(index: number) {
   return `P${index + 1}`;
 }
 
-function buildScoreInstrumentName(instrument: InstrumentDefinition, occurrence: number, totalOccurrences: number) {
-  if (totalOccurrences <= 1) return instrument.name;
-  return `${instrument.name} ${occurrence}`;
+function buildScoreInstrumentName(name: string, occurrence: number, totalOccurrences: number) {
+  return totalOccurrences <= 1 ? name : `${name} ${occurrence}`;
 }
 
 function beatUnitToDivisions(beatUnit: number, divisions: number) {
@@ -406,7 +400,8 @@ function drumPartList(partId: string) {
   ];
 }
 
-export function createNewScoreXml(draft: NewScoreDraft) {
+/** The parts are named in this language, as MuseScore does it. */
+export function createNewScoreXml(draft: NewScoreDraft, locale: Locale = 'en') {
   const key = KEY_SIGNATURE_OPTIONS.find((option) => option.id === draft.keySignatureId) ?? KEY_SIGNATURE_OPTIONS[0];
   const instruments = draft.instrumentIds
     .map((id) => getInstrumentDefinition(id))
@@ -440,15 +435,17 @@ export function createNewScoreXml(draft: NewScoreDraft) {
   const partListXml = instruments.map((instrument, index) => {
     const nextOccurrence = (partOccurrenceMap.get(instrument.id) ?? 0) + 1;
     partOccurrenceMap.set(instrument.id, nextOccurrence);
-    const partName = buildScoreInstrumentName(instrument, nextOccurrence, partTotals[instrument.id] ?? 1);
+    const name = instrumentName(instrument.id, locale) ?? instrument.name;
+    const abbreviation = instrumentAbbreviation(instrument.id, locale);
+    const partName = buildScoreInstrumentName(name, nextOccurrence, partTotals[instrument.id] ?? 1);
     const partId = buildPartId(index);
     const midiSound = resolveMidiInstrumentSound(instrument.id);
     return [
       `<score-part id="${partId}">`,
       `<part-name>${escapeXml(partName)}</part-name>`,
-      instrument.shortName ? `<part-abbreviation>${escapeXml(instrument.shortName)}</part-abbreviation>` : '',
+      abbreviation ? `<part-abbreviation>${escapeXml(abbreviation)}</part-abbreviation>` : '',
       ...(instrument.drums ? drumPartList(partId) : [
-        `<score-instrument id="${partId}-I1"><instrument-name>${escapeXml(instrument.name)}</instrument-name></score-instrument>`,
+        `<score-instrument id="${partId}-I1"><instrument-name>${escapeXml(name)}</instrument-name></score-instrument>`,
         `<midi-instrument id="${partId}-I1">${midiSound.midiChannel ? `<midi-channel>${midiSound.midiChannel}</midi-channel>` : ''}<midi-program>${midiSound.midiProgram}</midi-program></midi-instrument>`,
       ]),
       '</score-part>',

@@ -1,4 +1,5 @@
-import type { Locale } from '@/lib/i18n';
+import { INSTRUMENT_TEXTS } from '@/lib/instrument-names';
+import type { Locale } from '@/lib/locales';
 
 /*
  * Messages of the editor that are made outside the components, where no language is known: why the score model refused an edit,
@@ -1202,37 +1203,9 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'semifusa',
     '六十四分音符',
   ],
-  // Names in the lists of instruments and templates. A score keeps the English name of its part.
-  'Piano': ['Klavier', 'Piano', 'Piano', '钢琴'],
-  'Organ': ['Orgel', 'Orgue', 'Órgano', '管风琴'],
-  'Harp': ['Harfe', 'Harpe', 'Arpa', '竖琴'],
-  'Violin': ['Violine', 'Violon', 'Violín', '小提琴'],
-  'Viola': ['Viola', 'Alto', 'Viola', '中提琴'],
-  'Cello': ['Violoncello', 'Violoncelle', 'Violonchelo', '大提琴'],
-  'Double Bass': ['Kontrabass', 'Contrebasse', 'Contrabajo', '低音提琴'],
-  'Flute': ['Flöte', 'Flûte', 'Flauta', '长笛'],
-  'Oboe': ['Oboe', 'Hautbois', 'Oboe', '双簧管'],
-  'Clarinet in Bb': ['Klarinette in B', 'Clarinette en si♭', 'Clarinete en si♭', '降B调单簧管'],
-  'Bassoon': ['Fagott', 'Basson', 'Fagot', '大管'],
-  'Alto Saxophone in Eb': ['Altsaxophon in Es', 'Saxophone alto en mi♭', 'Saxofón alto en mi♭', '降E调中音萨克斯'],
-  'Trumpet in Bb': ['Trompete in B', 'Trompette en si♭', 'Trompeta en si♭', '降B调小号'],
-  'Horn in F': ['Horn in F', 'Cor en fa', 'Trompa en fa', 'F调圆号'],
-  'Trombone': ['Posaune', 'Trombone', 'Trombón', '长号'],
-  'Tuba': ['Tuba', 'Tuba', 'Tuba', '大号'],
-  'Soprano': ['Sopran', 'Soprano', 'Soprano', '女高音'],
-  'Alto': ['Alt', 'Alto', 'Contralto', '女低音'],
-  'Tenor': ['Tenor', 'Ténor', 'Tenor', '男高音'],
-  'Bass': ['Bass', 'Basse', 'Bajo', '男低音'],
-  'Guitar': ['Gitarre', 'Guitare', 'Guitarra', '吉他'],
-  'Acoustic Guitar': ['Westerngitarre', 'Guitare folk', 'Guitarra acústica', '民谣吉他'],
-  'Classical Guitar': ['Konzertgitarre', 'Guitare classique', 'Guitarra clásica', '古典吉他'],
-  'Electric Guitar': ['E-Gitarre', 'Guitare électrique', 'Guitarra eléctrica', '电吉他'],
-  'Electric Bass': ['E-Bass', 'Basse électrique', 'Bajo eléctrico', '电贝斯'],
-  '5-String Electric Bass': ['Fünfsaitiger E-Bass', 'Basse électrique 5 cordes', 'Bajo eléctrico de 5 cuerdas', '五弦电贝斯'],
-  'Ukulele': ['Ukulele', 'Ukulélé', 'Ukelele', '尤克里里'],
+  // Names in the lists of instruments and templates.
+  ...INSTRUMENT_TEXTS,
   '{0} + TAB': ['{0} + TAB', '{0} + TAB', '{0} + TAB', '{0} + TAB'],
-  'Mandolin': ['Mandoline', 'Mandoline', 'Mandolina', '曼陀林'],
-  'Drum Set': ['Schlagzeug', 'Batterie', 'Batería', '架子鼓'],
   'All': ['Alle', 'Tout', 'Todo', '全部'],
   'Keyboards': ['Tasteninstrumente', 'Claviers', 'Teclados', '键盘乐器'],
   'Strings': ['Streicher', 'Cordes', 'Cuerdas', '弦乐器'],

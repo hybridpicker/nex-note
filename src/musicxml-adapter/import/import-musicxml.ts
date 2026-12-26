@@ -1,4 +1,4 @@
-import { namedSoundId } from '@/lib/midi-instruments';
+import { isVoiceProgram, namedSoundId } from '@/lib/midi-instruments';
 import { drumKeyFromInstrumentName } from '@/src/score-core/drums';
 import { barlineKind } from '@/src/score-core/barlines';
 import { readPageSetup } from '../page-defaults';
@@ -1507,6 +1507,7 @@ function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[
       name: scorePart?.getElementsByTagName('part-name')[0]?.textContent ?? sourcePartId,
       abbreviation: scorePart?.getElementsByTagName('part-abbreviation')[0]?.textContent ?? undefined,
       instrumentName: scorePart?.getElementsByTagName('instrument-name')[0]?.textContent ?? undefined,
+      ...(isVoiceProgram(Number(scorePart?.getElementsByTagName('midi-program')[0]?.textContent)) ? { sings: true } : {}),
       ...readDrums(part, scorePart),
       ...readTransposition(transpose, names),
       ...readPlayerPart(part),

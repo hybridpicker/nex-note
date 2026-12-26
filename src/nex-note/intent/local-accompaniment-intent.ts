@@ -1,3 +1,4 @@
+import type { SupportedAppLocale } from '@/src/nex-note/language/local-response-language';
 import { chordSymbolMidiKeys } from '@/lib/chord-symbol-playback';
 import type { ParsedIntentJson } from '@/src/nex-note/intent/parse-intent-json';
 import { fold, wordsOf } from '@/src/nex-note/intent/request-words';
@@ -55,7 +56,7 @@ function voicing(keys: number[], root: number, before: number[] | null) {
   return choices.sort((left, right) => Math.abs(centre(left) - wanted) - Math.abs(centre(right) - wanted))[0] ?? null;
 }
 
-export function readLocalAccompanimentIntent(message: string, document: ScoreDocumentModel | null): ParsedIntentJson | null {
+export function readLocalAccompanimentIntent(message: string, document: ScoreDocumentModel | null, appLocale?: SupportedAppLocale): ParsedIntentJson | null {
   if (!document || message.length > 120 || /\?/.test(message) || !REQUEST.test(message) || !PIANO.test(message)) return null;
   const broken = BROKEN.test(message);
   if (wordsOf(message.replace(REQUEST, ' ').replace(BROKEN, ' ')).some((word) => !FILLER.has(fold(word)))) return null;
@@ -70,7 +71,7 @@ export function readLocalAccompanimentIntent(message: string, document: ScoreDoc
   const corePartId = `part:P${number}`;
 
   const staff = source.staves[0]!;
-  const commands: ScoreCommand[] = [{ type: 'arrangeParts', parts: [...parts.map((part) => ({ partId: part.sourcePartId })), { instrumentId: 'piano' }] }];
+  const commands: ScoreCommand[] = [{ type: 'arrangeParts', parts: [...parts.map((part) => ({ partId: part.sourcePartId })), { instrumentId: 'piano' }], ...(appLocale ? { language: appLocale } : {}) }];
   const write = (measureNumber: number, staffIndex: number, onset: number, length: number, tones: Tone[]) => {
     const value = VALUES.find(([size]) => size <= length + 1e-6);
     if (!value) return;

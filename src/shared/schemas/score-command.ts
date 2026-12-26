@@ -1,3 +1,4 @@
+import { isSupportedLocale, type Locale } from '@/lib/locales';
 import { barlineKind } from '@/src/score-core/barlines';
 import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
 import { pageSetupProblem, type PageSetup } from '@/src/layout/page-setup';
@@ -143,7 +144,7 @@ export type LegacyScoreOperation =
    * The instruments of the score as they are to be, from the top: existing parts by id, new ones by instrument,
    * and an existing part with an instrument is handed over to it. Parts that are not named are removed.
    */
-  | { type: 'arrangeParts'; parts: ArrangedPart[]; groups?: ArrangedGroup[] }
+  | { type: 'arrangeParts'; parts: ArrangedPart[]; groups?: ArrangedGroup[]; /** The language new parts are named in; English without it. */ language?: Locale }
   /** Whole bars of one staff, its voices or the notes of its chords, onto it and the staves below. */
   | { type: 'spreadStaff'; partId: string; staffIndex: number; startMeasureNumber: number; stopMeasureNumber: number }
   /** Whole bars of several staves onto the first of them. */
@@ -986,6 +987,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       if (!Array.isArray(parts) || parts.length === 0 || parts.length > 64) issues.push('parts must name 1 to 64 instruments');
       else if (parts.some((part) => !part || typeof part !== 'object' || (typeof part.partId !== 'string' && typeof part.instrumentId !== 'string'))) issues.push('every part needs a partId or an instrumentId');
       if (command.groups != null && (!Array.isArray(command.groups) || command.groups.some((group) => !group || !Number.isInteger(group.from) || !Number.isInteger(group.to) || !['bracket', 'brace', 'line', 'square'].includes(String(group.symbol))))) issues.push('groups must name a range of parts and a symbol');
+      if (command.language != null && !isSupportedLocale(String(command.language))) issues.push('language must be one of the languages of the app');
       break;
     }
     case 'setCapo':

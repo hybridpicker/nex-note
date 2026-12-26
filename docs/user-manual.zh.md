@@ -54,7 +54,7 @@ nex-note 是面向 MuseScore 类工作流的 MusicXML 编辑器。你可以导�
 
 语言选择器在设置的 **通用** 中。nex-note 支持 Deutsch、English、Français、Español 和 中文。所选语言会保存在本地，下次启动时自动恢复，并且无需重新加载即可更新界面。**Manual** 链接会打开当前语言对应的手册。
 
-编辑器的所有窗口、提示和消息都以所选语言显示。新乐谱的声部名称和 Mac 应用的菜单栏仍为英文。
+编辑器的所有窗口、提示和消息都以所选语言显示。桌面应用的菜单栏和新乐谱的声部名称也是如此。打开的乐谱保留原有名称。
 
 同一处还有 **键盘快捷键** 选择器，方便从其他软件转来的用户：`Nex Note / MuseScore`（默认）、`Sibelius (keypad)`、`Sibelius (laptop)` 和 `Finale (Simple Entry)`。预设只改变音符输入的核心按键（时值、变音记号、休止符、延音线、音程、声部）。选择按设备保存；工具提示显示所选预设的按键。具体按键见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
 

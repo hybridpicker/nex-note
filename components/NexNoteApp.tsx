@@ -2336,7 +2336,7 @@ export default function Home({ searchParams }: HomeProps) {
 
   const handleCreateNewScore = useCallback(async (draft: NewScoreDraft) => {
     if (!(await mayLeaveScore())) return;
-    const xml = createNewScoreXml(draft);
+    const xml = createNewScoreXml(draft, locale);
     handleXmlFileLoaded(xml, buildNewScoreFilename(draft.title));
     setPrintView(false);
     setWorkspaceTab('assistant');
