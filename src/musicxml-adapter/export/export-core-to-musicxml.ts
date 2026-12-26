@@ -1293,9 +1293,7 @@ function buildEventElement(
       }
       if (guitarTechniques.has('tap')) technical.appendChild(doc.createElement('tap'));
       if (guitarTechniques.has('harmonic')) {
-        const harmonic = doc.createElement('harmonic');
-        harmonic.appendChild(doc.createElement('natural'));
-        technical.appendChild(harmonic);
+        appendPreservedXmlFragments(doc, technical, [event.guitar.harmonic ?? '<harmonic><natural/></harmonic>']);
       }
       if (guitarTechniques.has('dead-note')) technical.appendChild(doc.createElement('mute'));
       if (guitarTechniques.has('pick-up')) technical.appendChild(doc.createElement('up-bow'));

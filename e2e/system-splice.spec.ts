@@ -18,6 +18,7 @@ const SCORES: Array<[string, string]> = [
   ...['j1', 'j2', 'j3-two-staves', 'j3-four-staves', 'j4', 'j5', 'pg4-lines-to-barline', 'pg6-bar-numbers'].map((name): [string, string] => [name, corpus(name)]),
   ['piano', fs.readFileSync(path.join(process.cwd(), 'e2e/fixtures/readme-piano-etude.musicxml'), 'utf8')],
   ['tablature', fs.readFileSync(path.join(process.cwd(), 'e2e/fixtures/readme-guitar-tab.musicxml'), 'utf8')],
+  ['chord diagrams', fs.readFileSync(path.join(process.cwd(), 'e2e/fixtures/guitar-diagrams.musicxml'), 'utf8')],
 ];
 /** The known notes are published in debug mode only. */
 test.beforeEach(({ page }) => page.addInitScript(() => { localStorage.setItem('nex-note:debug', 'true'); }));
@@ -32,7 +33,7 @@ const drawing = (page: Page) => page.evaluate(() => {
     const rect = element.getBoundingClientRect();
     return [rect.left - box.left, rect.top - box.top, rect.width, rect.height].map((value) => Math.round(value * 2) / 2).join(' ');
   };
-  const shapes = [...canvas.querySelectorAll('svg path:not([d=""]), svg rect, svg text, svg line')].map((element) => `${element.tagName} ${element.tagName === 'text' ? element.textContent : ''} ${at(element)}`);
+  const shapes = [...canvas.querySelectorAll('svg path:not([d=""]), svg rect, svg text, svg line, svg circle')].map((element) => `${element.tagName} ${element.tagName === 'text' ? element.textContent : ''} ${at(element)}`);
   const pages = [...canvas.querySelectorAll('svg')].map((svg) => `page ${at(svg)}`);
   const bars = [...document.querySelectorAll('[data-measure-number]')].map((element) => `bar ${element.getAttribute('data-measure-number')} ${at(element)}`);
   // What the pointer and the colour of a selection work with, in its order.

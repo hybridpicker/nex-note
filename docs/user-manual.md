@@ -275,6 +275,8 @@ Zusaetzliche Funktionen:
 
 ## Akkordsymbole, Lyrics und Text
 
+Griffbilder einer geoeffneten MusicXML-Datei stehen unter ihrem Akkordnamen, auf dem Bildschirm, im Druck und im PDF, und bleiben in der Datei. Wer einen Akkord umbenennt oder transponiert, entfernt sein Griffbild: Es gehoerte zum alten Akkord. In der Tabulatur steht ueber einem natuerlichen Flageolett ein kleiner Kreis.
+
 | Funktion | Ort |
 | --- | --- |
 | Akkordsymbol setzen | Note auswaehlen und `Cmd/Ctrl+K` druecken; der Akkordcursor erscheint direkt an der Note. |

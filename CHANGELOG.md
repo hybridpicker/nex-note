@@ -2,6 +2,16 @@
 
 All notable changes to nex-note are documented here.
 
+## Unreleased - 2026-12-26
+
+### Added
+
+- Chord diagrams of an opened MusicXML file are drawn below the names of their chords, on screen, in print and in the PDF. A small circle above the tablature marks a natural harmonic.
+
+### Fixed
+
+- An artificial harmonic in tablature stays one when the score is saved. It became a natural harmonic before, also in files from Guitar Pro.
+
 ## 0.1.2 - 2026-12-26 (Public Beta)
 
 Version 0.1.1 was not released.

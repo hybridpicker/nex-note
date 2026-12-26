@@ -318,12 +318,15 @@ function readGuitarTechnical(note: XmlElement): { string: 1 | 2 | 3 | 4 | 5 | 6;
   // notation XML: a violin trill line (<wavy-line>) or a hammer-on mark in standard notation must
   // not become string 1, fret 0.
   if (stringValue < 1 || stringValue > 6 || fretValue < 0) return undefined;
+  const harmonic = technical?.getElementsByTagName('harmonic')[0];
+  const saysMore = harmonic && (harmonic.attributes.length > 0 || Array.from(harmonic.getElementsByTagName('*')).some((child) => child.tagName !== 'natural'));
   const bendAlter = Number.parseFloat(technical?.getElementsByTagName('bend-alter')[0]?.textContent ?? '');
   return {
     string: stringValue as 1 | 2 | 3 | 4 | 5 | 6,
     fret: Math.max(0, Math.min(24, fretValue)),
     techniques: [...techniques],
     ...(Number.isFinite(bendAlter) && bendAlter !== 1 && techniques.has('bend') ? { bendAlter } : {}),
+    ...(saysMore ? { harmonic: serializeElement(harmonic) } : {}),
   };
 }
 

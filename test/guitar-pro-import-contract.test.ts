@@ -401,7 +401,9 @@ test('alphaTab Guitar Pro fallback preserves advanced TAB techniques through cor
   assert.match(exported, /<other-technical>p\.m\.<\/other-technical>/);
   assert.match(exported, /<other-technical>let ring<\/other-technical>/);
   assert.match(exported, /<mute\/>/);
-  assert.match(exported, /<harmonic>\s*<natural\/>\s*<\/harmonic>/);
+  // The pinch harmonic stays artificial; until 2026-12-26 the export made a natural one of it (PG34).
+  assert.match(exported, /<harmonic>\s*<artificial\/>\s*<\/harmonic>/);
+  assert.doesNotMatch(exported, /<natural\/>/);
   assert.match(exported, /<grace slash="yes"\/>/);
   assert.match(exported, /<other-technical>gp:bend-type=BendRelease<\/other-technical>/);
   assert.match(exported, /<other-technical>gp:bend-style=Gradual<\/other-technical>/);

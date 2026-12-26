@@ -127,6 +127,8 @@ La paleta aplica barras regular, double, final, repeat start y repeat end al com
 
 ## Simbolos de acorde, letra y texto
 
+Los diagramas de acorde de un archivo MusicXML abierto aparecen debajo del nombre de su acorde, en pantalla, al imprimir y en el PDF, y permanecen en el archivo. Al cambiar el nombre de un acorde o transportarlo se elimina su diagrama, que pertenecia al acorde anterior. En la tablatura, un pequeno circulo aparece sobre un armonico natural.
+
 Con una nota seleccionada, `Cmd/Ctrl+K` abre un cursor de armonia directamente en la partitura. `Enter` aplica el acorde y `Escape` cancela. Sin seleccion de nota, `Cmd/Ctrl+K` sigue abriendo el Command Center. El Inspector agrega marcas de ensayo, texto de pentagrama, expresiones y letra. Para letra, selecciona una nota, escribe texto y numero de verso, y aplica la linea.
 
 ## Inspector

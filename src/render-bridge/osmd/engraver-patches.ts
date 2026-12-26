@@ -1,5 +1,6 @@
 import type * as Engraver from 'opensheetmusicdisplay';
 import { patchBarlines } from './barline-patches';
+import { patchChordDiagrams } from './chord-diagrams';
 import { patchNoteMarks } from './note-mark-patches';
 import { patchForSplicing } from './splice-drawing';
 import { patchSystemDistance } from './system-distance';
@@ -137,7 +138,8 @@ interface TupletMeasure {
  *   symbol before them from the wrong place, so that it put one above the other;
  * - it stops the last system short however full it is;
  * - barlines: see `barline-patches.ts`;
- * - it reads past caesuras, falls and scoops: see `note-mark-patches.ts`;
+ * - it reads past caesuras, falls and scoops, and past harmonics in tablature: see `note-mark-patches.ts`;
+ * - it reads past chord diagrams: see `chord-diagrams.ts`;
  * - it leaves a tuplet of one note without number and in plain time: a dotted quarter that fills a
  *   triplet took one and a half beats and moved the other staves;
  * - it writes "To" at a coda sign that has none, and naturals at every change of key;
@@ -181,4 +183,5 @@ export function patchEngraver(engraver: EngraverModule) {
   calculator.calculateMeasureWidthFromStaffEntries = function widthWithChordSymbols(this: { rules: { ChordSymbolXSpacing: number } }, measures, width) {
     return Math.max(widthOf.call(this, measures, width), ...measures.filter(Boolean).map((measure) => widthForChordSymbols(measure, this.rules.ChordSymbolXSpacing)));
   };
+  patchChordDiagrams(engraver);
 }

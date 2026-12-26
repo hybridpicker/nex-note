@@ -39,7 +39,7 @@ interface NoteModifier {
   draw(): void;
 }
 interface DrawnArticulation { articulationEnum: number; placement: number; nexMark?: Mark }
-interface VoiceEntry { nexNoteMarks?: Mark[]; ParentVoice?: unknown }
+interface VoiceEntry { nexNoteMarks?: Mark[]; nexHarmonic?: boolean; Articulations: Array<{ articulationEnum: number; placement?: number }>; ParentVoice?: unknown }
 
 /** The Gonville code of two straight slashes, which the engraver's fonts translate. */
 const CAESURA_GLYPH = 'v34';
@@ -143,12 +143,66 @@ function slashHeads(note: StaveNote | undefined, entry: Engraver.VoiceEntry | un
   });
 }
 
+interface XmlNode { elements(name?: string): XmlNode[]; element(name: string): XmlNode | undefined; name: string }
+interface TabNote {
+  ys: number[];
+  glyph: { getWidth(): number };
+  context: DrawingContext & { openGroup?(name: string): Element | undefined; closeGroup?(): void; arc(x: number, y: number, radius: number, from: number, to: number, anticlockwise: boolean): void };
+  getAbsoluteX(): number;
+  getStave(): { getYForLine(line: number): number };
+  drawPositions(): void;
+}
+
+/** Where the circle of a harmonic stands in tablature, in pixels of the engraver: above the staff, or above a number on its first line. */
+export const harmonicHeight = (topLine: number, highestNumber: number) => topLine - (highestNumber <= topLine + 1 ? 14.8 : 8.1);
+
+/**
+ * The circle of a natural harmonic. The staff has it from the engraver, which draws it for an artificial one as
+ * well; MuseScore does not, and there the circle would say something else.
+ */
+function patchHarmonics({ ArticulationReader, ArticulationEnum, PlacementEnum, VexFlowConverter }: typeof Engraver) {
+  const reader = ArticulationReader.prototype as unknown as { addTechnicalArticulations(node: XmlNode, entry: VoiceEntry, note: unknown): void };
+  const read = reader.addTechnicalArticulations;
+  reader.addTechnicalArticulations = function readHarmonics(node, entry, note) {
+    read.call(this, node, entry, note);
+    const harmonics = node.elements('harmonic');
+    if (harmonics.some((harmonic) => !harmonic.element('artificial'))) {
+      entry.nexHarmonic = true;
+      // Above the note also where its stem goes up, and once for a chord.
+      const circles = entry.Articulations.filter(({ articulationEnum }) => articulationEnum === ArticulationEnum.naturalharmonic);
+      circles[0]!.placement ??= PlacementEnum.Above;
+      entry.Articulations = entry.Articulations.filter((mark) => mark === circles[0] || !circles.includes(mark));
+    } else if (harmonics.length && !entry.nexHarmonic && !node.element('open-string')) {
+      entry.Articulations = entry.Articulations.filter(({ articulationEnum }) => articulationEnum !== ArticulationEnum.naturalharmonic);
+    }
+  };
+  const converter = VexFlowConverter as unknown as { CreateTabNote(entry: { parentVoiceEntry?: VoiceEntry }): TabNote };
+  const create = converter.CreateTabNote;
+  converter.CreateTabNote = function createWithHarmonic(entry) {
+    const note = create.call(this, entry);
+    if (!entry.parentVoiceEntry?.nexHarmonic) return note;
+    const draw = note.drawPositions;
+    note.drawPositions = function drawHarmonic() {
+      draw.call(this);
+      this.context.save();
+      this.context.openGroup?.('nex-harmonic');
+      this.context.setLineWidth(1.3);
+      this.context.beginPath();
+      this.context.arc(this.getAbsoluteX() + this.glyph.getWidth() / 2, harmonicHeight(this.getStave().getYForLine(0), Math.min(...this.ys)), 2.8, 0, 2 * Math.PI, false);
+      this.context.stroke();
+      this.context.closeGroup?.();
+      this.context.restore();
+    };
+    return note;
+  };
+}
+
 export function patchNoteMarks(engraver: typeof Engraver) {
   patchGlissandi(engraver);
+  patchHarmonics(engraver);
   patchSlashedHeads(engraver);
   const { ArticulationReader, ArticulationEnum, PlacementEnum, VexFlowConverter } = engraver;
 
-  interface XmlNode { elements(): Array<{ name: string }> }
   const reader = ArticulationReader.prototype as unknown as { addArticulationExpression(node: XmlNode | undefined, entry: VoiceEntry): void };
   const read = reader.addArticulationExpression;
   reader.addArticulationExpression = function readWithInflections(node, entry) {

@@ -216,6 +216,8 @@ export interface NoteEvent extends BaseTimedEvent {
     techniques?: GuitarTechniqueKind[];
     /** MusicXML `<bend-alter>` in semitones; a bend without it is a half step (1). */
     bendAlter?: number;
+    /** The `<harmonic>` of an opened file that says more than `<natural/>`: artificial, with its pitches. */
+    harmonic?: string;
   };
 }
 

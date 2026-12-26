@@ -129,6 +129,8 @@ La palette applique les barres regular, double, final, repeat start et repeat en
 
 ## Accords, paroles et texte
 
+Les diagrammes d'accords d'un fichier MusicXML ouvert sont places sous le nom de leur accord, a l'ecran, a l'impression et dans le PDF, et restent dans le fichier. Renommer ou transposer un accord supprime son diagramme, qui appartenait a l'ancien accord. Dans la tablature, un petit cercle se trouve au-dessus d'une harmonique naturelle.
+
 Avec une note selectionnee, `Cmd/Ctrl+K` ouvre un curseur d'harmonie directement sur la partition. `Enter` applique l'accord et `Escape` annule. Sans selection de note, `Cmd/Ctrl+K` ouvre toujours le Command Center. L'Inspector ajoute repere de repetition, texte de portee, expression et paroles. Pour les paroles, selectionnez une note, entrez le texte et le numero de couplet, puis attachez la ligne.
 
 ## Inspector
