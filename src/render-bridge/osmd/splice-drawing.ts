@@ -1,7 +1,8 @@
 import type * as Engraver from 'opensheetmusicdisplay';
 import type { BoundingBox, GraphicalMeasure, GraphicalMusicPage, GraphicalMusicSheet, MusicSystem, OpenSheetMusicDisplay, SourceMeasure, StaffLine } from 'opensheetmusicdisplay';
 
-import { expectedSystems, type SplicePlan } from './system-splice';
+import type { ScoreBars } from './score-bars';
+import { readLines, type SplicePlan } from './system-splice';
 
 /*
  * The engraver's side of `system-splice.ts`: new systems take the place of old ones in a drawing that is
@@ -12,6 +13,12 @@ import { expectedSystems, type SplicePlan } from './system-splice';
 const PIXELS = 10;
 
 interface SystemBorders { BorderTop: number; BorderBottom: number; BorderMarginBottom: number }
+/** Lines of one engraved slice that go on the page: the first bar of the slice, and the systems. */
+interface Piece { slice: OpenSheetMusicDisplay; from: number; systems: MusicSystem[] }
+interface Place { page: number; x: number; y: number }
+/** The systems of the page after the splice, and where they stand. */
+interface Placed { systems: MusicSystem[]; places: Place[] }
+
 interface SystemInPlace extends SystemBorders { breaksPage: boolean }
 interface NodesOfSystem { nodes: Element[]; drawnY: number; moved: boolean }
 
@@ -97,69 +104,15 @@ function placesOf(engraver: typeof Engraver, sheet: GraphicalMusicSheet, systems
 }
 
 export class SpliceRefused extends Error {}
+/** The first line now holds more bars than the slice. */
+export class SliceTooShort extends SpliceRefused {}
 const refuse = (reason: string): never => { throw new SpliceRefused(reason); };
 const same = (left: number, right: number) => Math.abs(left - right) < 1e-6;
-
-/** The systems of the page after the splice, and where they stand. */
-interface Placed { systems: MusicSystem[]; places: Array<{ page: number; x: number; y: number }>; fresh: MusicSystem[] }
-
-function placeSlice(engraver: typeof Engraver, osmd: OpenSheetMusicDisplay, slice: OpenSheetMusicDisplay, plan: SplicePlan): Placed {
-  const expected = expectedSystems(plan);
-  const drawn = barsOfSystems(slice).map((bars) => bars.map((bar) => bar + plan.slice.from));
-  if (JSON.stringify(drawn) !== JSON.stringify(expected)) refuse('the lines break elsewhere');
-  const skipped = plan.slice.from < plan.region.from ? 1 : 0;
-  const fresh = systemsOf(slice.GraphicSheet).slice(skipped, skipped + plan.systems.length);
-  const old = systemsOf(osmd.GraphicSheet);
-  const systems = [...old.slice(0, plan.firstSystem), ...fresh, ...old.slice(plan.firstSystem + fresh.length)];
-  if (fresh.some((system, index) => system.StaffLines.length !== old[plan.firstSystem + index]!.StaffLines.length)) refuse('another number of staves');
-  const places = placesOf(engraver, osmd.GraphicSheet, systems) ?? refuse('a system without a place');
-  const pageOf = osmd.GraphicSheet.MusicPages.flatMap((page, index) => page.MusicSystems.map(() => index));
-  if (places.length !== systems.length || places.some((place, index) => place.page !== pageOf[index])) refuse('the pages break elsewhere');
-  // On a full page the systems above make room (`system-distance.ts`). On the pages before, and on one
-  // long page, they stand where they stood; if not, something else moves them.
-  const { PageFormat } = osmd.EngravingRules;
-  const page = PageFormat && !PageFormat.IsUndefined ? pageOf[plan.firstSystem] : -1;
-  if (old.slice(0, plan.firstSystem).some((system, index) => pageOf[index] !== page && !same(system.PositionAndShape.RelativePosition.y, places[index]!.y))) refuse('the systems above move');
-  return { systems, places, fresh };
-}
 
 const putAt = (engraver: typeof Engraver, shape: BoundingBox, { x, y }: { x: number; y: number }) => {
   shape.RelativePosition = new engraver.PointF2D(x, y);
   shape.calculateAbsolutePositionsRecursive(0, 0);
 };
-
-/** Engraves the slice, with its systems at the place they get on the page. */
-export function drawSlice(engraver: typeof Engraver, osmd: OpenSheetMusicDisplay, slice: OpenSheetMusicDisplay, plan: SplicePlan): Placed {
-  let placed: Placed | null = null;
-  const open = inside(slice);
-  // The slice is as wide as the drawing on the page, wherever it is engraved itself.
-  open.fixedLayoutWidth = inside(osmd).layoutContainerWidth;
-  // The engraver counts the bars of every file from 1.
-  slice.Sheet.SourceMeasures.forEach((measure, index) => { measure.MeasureNumber = osmd.Sheet.SourceMeasures[plan.slice.from + index]!.MeasureNumber; });
-  slice.GraphicSheet.MeasureList.forEach((row, index) => row.forEach((measure) => {
-    if (measure) (measure as unknown as { measureNumber: number }).measureNumber = osmd.Sheet.SourceMeasures[plan.slice.from + index]!.MeasureNumber;
-  }));
-  const refresh = open.createOrRefreshRenderBackend;
-  // Between laying out and drawing.
-  open.createOrRefreshRenderBackend = function placeAndDraw(this: OpenOsmd, width) {
-    refresh.call(this, width);
-    placed = placeSlice(engraver, osmd, slice, plan);
-    const from = systemsOf(slice.GraphicSheet).indexOf(placed.fresh[0]!);
-    placed.fresh.forEach((system, index) => {
-      putAt(engraver, system.PositionAndShape, placed!.places[plan.firstSystem + index]!);
-      (system as unknown as { id: number }).id = systemsOf(osmd.GraphicSheet)[plan.firstSystem + index]!.Id;
-    });
-    open.drawer.LazyDrawSystemsFromIndex = from;
-    open.drawer.LazyDrawSystemsToIndexExcl = from + placed.fresh.length;
-    open.drawer.LazySkipPageLabels = true;
-  };
-  try {
-    slice.render();
-  } finally {
-    open.createOrRefreshRenderBackend = refresh;
-  }
-  return placed ?? refuse('nothing was drawn');
-}
 
 /** The lowest point of the last system: the page of the continuous view ends below it. */
 const bottomOf = (systems: MusicSystem[]) => {
@@ -167,82 +120,232 @@ const bottomOf = (systems: MusicSystem[]) => {
   return RelativePosition.y + BorderBottom;
 };
 
-/** Puts the systems of the slice in the place of the old ones, and moves the others where they stand now. True when any moved. */
-export function putInPlace(engraver: typeof Engraver, osmd: OpenSheetMusicDisplay, slice: OpenSheetMusicDisplay, plan: SplicePlan, { systems, places, fresh }: Placed): boolean {
-  const sheet = osmd.GraphicSheet;
-  const old = systemsOf(sheet);
-  const replaced = old.slice(plan.firstSystem, plan.firstSystem + fresh.length);
-  const before = bottomOf(old);
-  if ([...replaced, ...fresh].some((system) => !drawnNodes.get(system)?.nodes.length)) refuse('a system without a drawing');
+/** What a splice did to the drawing: bars that are gone, bars that are new, and how far others moved down, in units of the drawing. */
+export interface SpliceOutcome {
+  gone: ReadonlySet<GraphicalMeasure>;
+  fresh: ReadonlySet<GraphicalMeasure>;
+  moved: ReadonlyMap<GraphicalMeasure, number>;
+  /** Some systems went to another page. */
+  turned: boolean;
+}
 
-  // The notes in the order of time.
-  const containers = sheet.VerticalGraphicalStaffEntryContainers;
-  const gone = new Set<GraphicalMeasure>(replaced.flatMap((system) => system.StaffLines.flatMap((line) => line.Measures)));
-  const isOf = (set: Set<GraphicalMeasure>) => (container: (typeof containers)[number]) => container.StaffEntries.some((entry) => entry && set.has(entry.parentMeasure));
-  const first = containers.findIndex(isOf(gone));
-  const count = containers.filter(isOf(gone)).length;
-  if (first < 0 || containers.slice(first, first + count).some((container) => !isOf(gone)(container))) refuse('the notes are not in order');
-  const kept = new Set<GraphicalMeasure>(fresh.flatMap((system) => system.StaffLines.flatMap((line) => line.Measures)));
-
-  // The bars learn their place in the whole score.
-  for (let bar = plan.region.from; bar <= plan.region.to; bar += 1) {
-    const measure = slice.Sheet.SourceMeasures[bar - plan.slice.from]!;
-    const was = osmd.Sheet.SourceMeasures[bar]!;
-    const shift = engraver.Fraction.minus(was.AbsoluteTimestamp, measure.AbsoluteTimestamp);
-    for (const container of slice.GraphicSheet.VerticalGraphicalStaffEntryContainers) {
-      if (container.StaffEntries.some((entry) => entry?.parentMeasure?.parentSourceMeasure === measure)) {
-        (container as unknown as { absoluteTimestamp: Engraver.Fraction }).absoluteTimestamp = engraver.Fraction.plus(container.AbsoluteTimestamp, shift);
+/** Every system on its page, in the sheet and on the paper. Titles and page numbers stay where they are. */
+function sortIntoPages(sheet: GraphicalMusicSheet, svgs: SVGSVGElement[], { systems, places }: Placed) {
+  let turned = false;
+  // What stands behind the music of every page, read before anything moves.
+  const ends = sheet.MusicPages.map((page) => drawnNodes.get(page.MusicSystems.at(-1)!)!.nodes.at(-1)!.nextSibling);
+  sheet.MusicPages.forEach((page, pageIndex) => {
+    const wanted = systems.filter((_, index) => places[index]!.page === pageIndex);
+    const old = page.MusicSystems;
+    const shapes = page.PositionAndShape.ChildElements;
+    let behind = ends[pageIndex]!;
+    for (const system of [...wanted].reverse()) {
+      const { nodes } = drawnNodes.get(system)!;
+      if (nodes.at(-1)!.parentNode !== svgs[pageIndex] || nodes.at(-1)!.nextSibling !== behind) {
+        const place = document.createDocumentFragment();
+        place.append(...nodes);
+        svgs[pageIndex]!.insertBefore(place, behind);
+      }
+      behind = nodes[0]!;
+      if (system.Parent !== page) {
+        if (system.Parent && sheet.MusicPages.includes(system.Parent)) turned = true;
+        system.Parent = page;
       }
     }
-    measure.AbsoluteTimestamp = was.AbsoluteTimestamp.clone();
-    measure.measureListIndex = was.measureListIndex;
-    osmd.Sheet.SourceMeasures[bar] = measure;
-    sheet.MeasureList[bar] = slice.GraphicSheet.MeasureList[bar - plan.slice.from]!;
-  }
-  containers.splice(first, count, ...slice.GraphicSheet.VerticalGraphicalStaffEntryContainers.filter(isOf(kept)));
-
-  fresh.forEach((system, index) => {
-    const oldSystem = replaced[index]!;
-    const page = oldSystem.Parent;
-    const at = page.MusicSystems.indexOf(oldSystem);
-    system.Parent = page;
-    page.MusicSystems[at] = system;
-    const siblings = page.PositionAndShape.ChildElements;
-    siblings.splice(siblings.indexOf(oldSystem.PositionAndShape), 1);
-    const { nodes } = drawnNodes.get(oldSystem)!;
-    nodes[0]!.before(...drawnNodes.get(system)!.nodes);
-    nodes.forEach((node) => node.remove());
+    const first = Math.max(0, shapes.findIndex((shape) => old.some((system) => system.PositionAndShape === shape)));
+    const others = shapes.filter((shape) => !old.some((system) => system.PositionAndShape === shape));
+    others.splice(first, 0, ...wanted.map((system) => system.PositionAndShape));
+    page.PositionAndShape.ChildElements = others;
+    page.MusicSystems = wanted;
   });
+  return turned;
+}
 
-  let moved = false;
-  systems.forEach((system, index) => {
-    if (fresh.includes(system) || same(system.PositionAndShape.RelativePosition.y, places[index]!.y)) return;
-    moved = true;
-    putAt(engraver, system.PositionAndShape, places[index]!);
-    for (const measure of system.StaffLines.flatMap((line) => line.Measures)) {
-      const { x, y } = measure.PositionAndShape.AbsolutePosition;
-      (measure as unknown as { setAbsoluteCoordinates(x: number, y: number): void }).setAbsoluteCoordinates(x * PIXELS, y * PIXELS);
-    }
-    const drawing = drawnNodes.get(system)!;
-    const dy = (places[index]!.y - drawing.drawnY) * PIXELS;
-    for (const node of drawing.nodes) {
-      if (same(dy, 0)) node.removeAttribute('transform');
-      else node.setAttribute('transform', `translate(0 ${dy})`);
-    }
-  });
+/** One edit on its way to the page: `draw` engraves it slice by slice, `putInPlace` makes it part of the drawing. */
+export class Splice {
+  private readonly pieces: Piece[] = [];
+  private readonly old: MusicSystem[];
+  private readonly lines: number[][];
+  private placed: Placed | null = null;
+  /** The old system that follows on the new ones, once it is known. */
+  private joins: number | null = null;
+  /** The bar that begins the next slice. */
+  start: number;
 
-  // One long page grows and shrinks with its music; paper does not.
-  const after = bottomOf(systems);
-  const { PageFormat } = osmd.EngravingRules;
-  if ((!PageFormat || PageFormat.IsUndefined) && !same(before, after)) {
-    const backend = inside(osmd).drawer.Backends[0]!;
-    const svg = svgOf(backend);
-    const width = Number.parseFloat(svg.getAttribute('width') ?? '');
-    const height = Number.parseFloat(svg.getAttribute('height') ?? '');
-    if (Number.isFinite(width) && Number.isFinite(height)) {
-      backend.resize(width, height + (after - before) * PIXELS * osmd.Zoom);
-      backend.scale(osmd.Zoom);
-    }
+  constructor(private readonly engraver: typeof Engraver, private readonly osmd: OpenSheetMusicDisplay, private readonly before: ScoreBars, private readonly after: ScoreBars, private readonly plan: SplicePlan) {
+    this.old = systemsOf(osmd.GraphicSheet);
+    this.lines = barsOfSystems(osmd);
+    this.start = plan.region.from;
   }
-  return moved;
+
+  /** Engraves a slice that begins at `from`. True when everything behind it can stay as it is. */
+  draw(slice: OpenSheetMusicDisplay, from: number): boolean {
+    const { engraver, osmd } = this;
+    const open = inside(slice);
+    let placed = false;
+    // The slice is as wide as the drawing on the page, wherever it is engraved itself.
+    open.fixedLayoutWidth = inside(osmd).layoutContainerWidth;
+    // The engraver counts the bars of every file from 1.
+    const numberOf = (index: number) => osmd.Sheet.SourceMeasures[from + index]!.MeasureNumber;
+    slice.Sheet.SourceMeasures.forEach((measure, index) => { measure.MeasureNumber = numberOf(index); });
+    slice.GraphicSheet.MeasureList.forEach((row, index) => row.forEach((measure) => {
+      if (measure) (measure as unknown as { measureNumber: number }).measureNumber = numberOf(index);
+    }));
+    const refresh = open.createOrRefreshRenderBackend;
+    // Between laying out and drawing.
+    open.createOrRefreshRenderBackend = (width) => {
+      refresh.call(open, width);
+      const engraved = barsOfSystems(slice).map((bars) => bars.map((bar) => bar + from));
+      const read = readLines(this.before, this.after, this.lines, this.plan, engraved, this.start);
+      if (!read) throw new SliceTooShort('no line of the slice can be cut off');
+      const systems = systemsOf(slice.GraphicSheet).slice(read.from, read.from + read.count);
+      this.pieces.push({ slice, from, systems });
+      this.start = read.next;
+      this.joins = read.joins;
+      this.placed = this.place();
+      systems.forEach((system) => putAt(engraver, system.PositionAndShape, this.placed!.places[this.placed!.systems.indexOf(system)]!));
+      open.drawer.LazyDrawSystemsFromIndex = read.from;
+      open.drawer.LazyDrawSystemsToIndexExcl = read.from + read.count;
+      open.drawer.LazySkipPageLabels = true;
+      placed = true;
+    };
+    try {
+      slice.render();
+    } finally {
+      open.createOrRefreshRenderBackend = refresh;
+    }
+    if (!placed) refuse('nothing was drawn');
+    return this.joins !== null;
+  }
+
+  private get fresh() { return this.pieces.flatMap((piece) => piece.systems); }
+
+  private place(): Placed {
+    const { osmd, old, joins } = this;
+    const { firstSystem } = this.plan;
+    const { fresh } = this;
+    const systems = [...old.slice(0, firstSystem), ...fresh, ...(joins === null ? [] : old.slice(joins))];
+    if (fresh.some((system) => system.StaffLines.length !== old[firstSystem]!.StaffLines.length)) refuse('another number of staves');
+    const places = placesOf(this.engraver, osmd.GraphicSheet, systems) ?? refuse('a system without a place');
+    if (places.length !== systems.length) refuse('a system without a place');
+    if (joins === null) return { systems, places };
+    const pageOf = osmd.GraphicSheet.MusicPages.flatMap((page, index) => page.MusicSystems.map(() => index));
+    // Systems may go to another sheet of paper, but no sheet is added or taken away.
+    if (places.at(-1)!.page !== pageOf.at(-1)) refuse('another number of pages');
+    if (places.slice(0, firstSystem).some((place, index) => place.page !== pageOf[index])) refuse('the systems above move');
+    // On a full page the systems above make room (`system-distance.ts`). On the pages before, and on one
+    // long page, they stand where they stood; if not, something else moves them.
+    const { PageFormat } = osmd.EngravingRules;
+    const page = PageFormat && !PageFormat.IsUndefined ? places[firstSystem]!.page : -1;
+    if (old.slice(0, firstSystem).some((system, index) => pageOf[index] !== page && !same(system.PositionAndShape.RelativePosition.y, places[index]!.y))) refuse('the systems above move');
+    return { systems, places };
+  }
+
+  /**
+   * Shows what is engraved so far over the old drawing, which stays as it is. Returns how to take it
+   * back. For the time until the lines meet again: that can take the rest of a long score.
+   */
+  showSoFar(): () => void {
+    const svgs = inside(this.osmd).drawer.Backends.map(svgOf);
+    const { systems, places } = this.placed!;
+    const { firstSystem } = this.plan;
+    const { fresh } = this;
+    const hidden = this.old.slice(firstSystem, firstSystem + fresh.length).flatMap((system) => drawnNodes.get(system)?.nodes ?? []);
+    const layers = svgs.map((svg) => svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g')));
+    fresh.forEach((system, index) => {
+      const { page, y } = places[firstSystem + index]!;
+      const { nodes, drawnY } = drawnNodes.get(system)!;
+      const layer = layers[page];
+      if (!layer) return;
+      const group = layer.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g'));
+      group.setAttribute('transform', `translate(0 ${(y - drawnY) * PIXELS})`);
+      group.append(...nodes);
+    });
+    hidden.forEach((node) => node.setAttribute('visibility', 'hidden'));
+    return () => {
+      layers.forEach((layer) => layer.remove());
+      hidden.forEach((node) => node.removeAttribute('visibility'));
+    };
+  }
+
+  /** Puts the new systems in the place of the old ones, and moves the others where they stand now. */
+  putInPlace(): SpliceOutcome {
+    const { engraver, osmd, old, fresh } = this;
+    const placed = this.placed!;
+    const { systems, places } = placed;
+    const sheet = osmd.GraphicSheet;
+    const replaced = old.slice(this.plan.firstSystem, this.joins!);
+    const before = bottomOf(old);
+    if ([...old, ...fresh].some((system) => !drawnNodes.get(system)?.nodes.length)) refuse('a system without a drawing');
+
+    // The notes in the order of time.
+    const containers = sheet.VerticalGraphicalStaffEntryContainers;
+    const gone = new Set<GraphicalMeasure>(replaced.flatMap((system) => system.StaffLines.flatMap((line) => line.Measures)));
+    const isOf = (set: Set<GraphicalMeasure>) => (container: (typeof containers)[number]) => container.StaffEntries.some((entry) => entry && set.has(entry.parentMeasure));
+    const first = containers.findIndex(isOf(gone));
+    const count = containers.filter(isOf(gone)).length;
+    if (first < 0 || containers.slice(first, first + count).some((container) => !isOf(gone)(container))) refuse('the notes are not in order');
+    const kept = new Set<GraphicalMeasure>(fresh.flatMap((system) => system.StaffLines.flatMap((line) => line.Measures)));
+
+    // The bars learn their place in the whole score.
+    const added: typeof containers = [];
+    for (const { slice, from, systems: lines } of this.pieces) {
+      const bars = new Set(lines.flatMap((system) => ownMeasures(system.StaffLines[0]!).map((measure) => measure.parentSourceMeasure)));
+      slice.Sheet.SourceMeasures.forEach((measure, index) => {
+        if (!bars.has(measure)) return;
+        const bar = from + index;
+        const was = osmd.Sheet.SourceMeasures[bar]!;
+        const shift = engraver.Fraction.minus(was.AbsoluteTimestamp, measure.AbsoluteTimestamp);
+        for (const container of slice.GraphicSheet.VerticalGraphicalStaffEntryContainers) {
+          if (container.StaffEntries.some((entry) => entry?.parentMeasure?.parentSourceMeasure === measure)) {
+            (container as unknown as { absoluteTimestamp: Engraver.Fraction }).absoluteTimestamp = engraver.Fraction.plus(container.AbsoluteTimestamp, shift);
+          }
+        }
+        measure.AbsoluteTimestamp = was.AbsoluteTimestamp.clone();
+        measure.measureListIndex = was.measureListIndex;
+        osmd.Sheet.SourceMeasures[bar] = measure;
+        sheet.MeasureList[bar] = slice.GraphicSheet.MeasureList[index]!;
+      });
+      added.push(...slice.GraphicSheet.VerticalGraphicalStaffEntryContainers.filter(isOf(kept)));
+    }
+    containers.splice(first, count, ...added);
+
+    const ids = old[0]!.Id;
+    const turned = sortIntoPages(sheet, inside(osmd).drawer.Backends.map(svgOf), placed);
+    replaced.forEach((system) => drawnNodes.get(system)!.nodes.forEach((node) => node.remove()));
+    systems.forEach((system, index) => { (system as unknown as { id: number }).id = ids + index; });
+
+    const moved = new Map<GraphicalMeasure, number>();
+    systems.forEach((system, index) => {
+      if (!turned && same(system.PositionAndShape.RelativePosition.y, places[index]!.y)) return;
+      const from = system.PositionAndShape.AbsolutePosition.y;
+      putAt(engraver, system.PositionAndShape, places[index]!);
+      for (const measure of system.StaffLines.flatMap((line) => line.Measures)) {
+        const { x, y } = measure.PositionAndShape.AbsolutePosition;
+        (measure as unknown as { setAbsoluteCoordinates(x: number, y: number): void }).setAbsoluteCoordinates(x * PIXELS, y * PIXELS);
+        moved.set(measure, (places[index]!.y - from) * PIXELS);
+      }
+      const drawing = drawnNodes.get(system)!;
+      const dy = (places[index]!.y - drawing.drawnY) * PIXELS;
+      for (const node of drawing.nodes) {
+        if (same(dy, 0)) node.removeAttribute('transform');
+        else node.setAttribute('transform', `translate(0 ${dy})`);
+      }
+    });
+
+    // One long page grows and shrinks with its music; paper does not.
+    const after = bottomOf(systems);
+    const { PageFormat } = osmd.EngravingRules;
+    if ((!PageFormat || PageFormat.IsUndefined) && !same(before, after)) {
+      const backend = inside(osmd).drawer.Backends[0]!;
+      const svg = svgOf(backend);
+      const width = Number.parseFloat(svg.getAttribute('width') ?? '');
+      const height = Number.parseFloat(svg.getAttribute('height') ?? '');
+      if (Number.isFinite(width) && Number.isFinite(height)) {
+        backend.resize(width, height + (after - before) * PIXELS * osmd.Zoom);
+        backend.scale(osmd.Zoom);
+      }
+    }
+    return { gone, fresh: kept, moved, turned };
+  }
 }

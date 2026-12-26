@@ -19,6 +19,9 @@ const SCORES: Array<[string, string]> = [
   ['piano', fs.readFileSync(path.join(process.cwd(), 'e2e/fixtures/readme-piano-etude.musicxml'), 'utf8')],
   ['tablature', fs.readFileSync(path.join(process.cwd(), 'e2e/fixtures/readme-guitar-tab.musicxml'), 'utf8')],
 ];
+/** The known notes are published in debug mode only. */
+test.beforeEach(({ page }) => page.addInitScript(() => { localStorage.setItem('nex-note:debug', 'true'); }));
+
 const EDITS = ['ArrowUp', 'Shift+ArrowUp ArrowUp ArrowUp ArrowUp', '3', 'Delete', '6', 'Shift+ArrowDown Shift+ArrowDown'];
 
 /** Every drawn shape and word with its place on the canvas, and the bars and notes the app knows. */
@@ -29,10 +32,13 @@ const drawing = (page: Page) => page.evaluate(() => {
     const rect = element.getBoundingClientRect();
     return [rect.left - box.left, rect.top - box.top, rect.width, rect.height].map((value) => Math.round(value * 2) / 2).join(' ');
   };
-  const shapes = [...canvas.querySelectorAll('svg path, svg rect, svg text, svg line')].map((element) => `${element.tagName} ${element.tagName === 'text' ? element.textContent : ''} ${at(element)}`);
+  const shapes = [...canvas.querySelectorAll('svg path:not([d=""]), svg rect, svg text, svg line')].map((element) => `${element.tagName} ${element.tagName === 'text' ? element.textContent : ''} ${at(element)}`);
   const pages = [...canvas.querySelectorAll('svg')].map((svg) => `page ${at(svg)}`);
   const bars = [...document.querySelectorAll('[data-measure-number]')].map((element) => `bar ${element.getAttribute('data-measure-number')} ${at(element)}`);
-  return [...shapes, ...pages, ...bars].sort();
+  // What the pointer and the colour of a selection work with, in its order.
+  const known = (window as typeof window & { __NEX_NOTE_RENDERED_NOTES__?: Array<{ x: number; y: number; title: string }> }).__NEX_NOTE_RENDERED_NOTES__ ?? [];
+  const notes = known.map(({ x, y, title }, index) => `note ${index} ${title.replace(/ \| (?:selectionConfidence|dom)=.*/, '')} ${x} ${y} 0 0`);
+  return [...shapes, ...pages, ...bars, ...notes].sort();
 });
 
 /** What `left` has and `right` has not, to half a pixel. */
@@ -91,6 +97,7 @@ for (const view of ['continuous-vertical', 'page'] as const) {
         drawn.push(how === 'systems' ? how : `whole (${await page.getByTestId('score-canvas').getAttribute('data-drawing-reason')})`);
         if (how !== 'systems') continue;
         const single = await drawing(page);
+        expect(single.filter((entry) => entry.startsWith('note ')).length, 'known notes').toBeGreaterThan(0);
         await wholeDrawing(session, page);
         const whole = await drawing(page);
         expect({ missing: difference(whole, single).slice(0, 12), extra: difference(single, whole).slice(0, 12) }, `${keys} on note ${note}`).toEqual({ missing: [], extra: [] });
@@ -99,6 +106,39 @@ for (const view of ['continuous-vertical', 'page'] as const) {
       console.log(`drawn ${name} ${view}: ${drawn.join(', ')}`);
     });
   }
+}
+
+for (const [view, parts] of [['continuous-vertical', 1], ['page', 1], ['page', 4]] as const) {
+  test(`SP1: ${view}, parts ${parts}: where the lines break elsewhere, they are drawn up to the bar where they meet again`, async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    const session = await EntrySession.boot(page, testInfo, { xml: view === 'page' ? syntheticScore(parts === 1 ? 90 : 48, parts) : corpus('pg6-bar-numbers'), screenshots: false });
+    if (view === 'page') {
+      await page.getByLabel('Score view mode').selectOption('page');
+      await session.waitForScore();
+    }
+    await session.settle();
+    const canvas = page.getByTestId('score-canvas');
+    const said: string[] = [];
+    let moved = 0;
+    for (let index = 0; index < 24 && moved < 3; index += 1) {
+      const count = await canvas.locator('.vf-notehead').count();
+      await page.keyboard.press('Escape');
+      const { x, y } = await session.noteheadCenter(Math.floor(count * (((index + 1) * 0.381966) % 1)));
+      await session.click(x, y);
+      await session.keys(index % 2 ? '3' : '5');
+      await session.settle();
+      const [how, reason] = [await canvas.getAttribute('data-drawing'), await canvas.getAttribute('data-drawing-reason')];
+      said.push(`${how} ${reason}`);
+      if (how !== 'systems' || reason !== 'the lines break elsewhere') continue;
+      moved += 1;
+      const single = await drawing(page);
+      await wholeDrawing(session, page);
+      const whole = await drawing(page);
+      expect({ missing: difference(whole, single).slice(0, 12), extra: difference(single, whole).slice(0, 12) }, `edit ${index}`).toEqual({ missing: [], extra: [] });
+    }
+    console.log(`moved ${view} ${parts}: ${said.join(', ')}`);
+    expect(moved, said.join(', ')).toBeGreaterThan(0);
+  });
 }
 
 test('SP1: when a system grows, the pointer finds the notes of the systems below where they are now', async ({ page }, testInfo) => {

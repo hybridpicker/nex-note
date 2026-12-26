@@ -251,29 +251,40 @@ function writeInstrumentNamesOut(doc: Document) {
   }
 }
 
+/** The engraver leaves out the white space between elements when it reads a file as text; a document has to come without it. */
+export function withoutIndents(xml: string) {
+  if (xml.includes('<![CDATA[') || xml.includes('<!ENTITY')) return xml;
+  return xml.replace(/>\s+(?=<[^/])/g, '>').replace(/(<\/[^<>]*>|\/>)\s+(?=<\/)/g, '$1');
+}
+
+/** The same as `engravedXml` as a document, for an engraver that can read it at once. Throws where that gives the file back as it is. */
+export function engravedDocument(xml: string) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  dropWhatCannotBeDrawn(doc);
+  markGaps(doc);
+  writeModulationsAsText(doc);
+  writeChordsOut(doc);
+  writeInstrumentNamesOut(doc);
+  for (const part of Array.from(doc.getElementsByTagName('part'))) {
+    let before: MeasureContent | null = null;
+    for (const measure of childrenOf(part)) {
+      if (measure.tagName !== 'measure') continue;
+      const read = readMeasure(measure);
+      putLineEndsBehindTheirNotes(read, before);
+      putDynamicsBeforeWords(measure);
+      leaveTempoWordsBelow(measure);
+      putTempoMarksAbove(measure);
+      pointStemsAtBeamBetweenStaves(read.events);
+      pointStemsApart(read.events);
+      before = read;
+    }
+  }
+  return doc;
+}
+
 export function engravedXml(xml: string) {
   try {
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    dropWhatCannotBeDrawn(doc);
-    markGaps(doc);
-    writeModulationsAsText(doc);
-    writeChordsOut(doc);
-    writeInstrumentNamesOut(doc);
-    for (const part of Array.from(doc.getElementsByTagName('part'))) {
-      let before: MeasureContent | null = null;
-      for (const measure of childrenOf(part)) {
-        if (measure.tagName !== 'measure') continue;
-        const read = readMeasure(measure);
-        putLineEndsBehindTheirNotes(read, before);
-        putDynamicsBeforeWords(measure);
-        leaveTempoWordsBelow(measure);
-        putTempoMarksAbove(measure);
-        pointStemsAtBeamBetweenStaves(read.events);
-        pointStemsApart(read.events);
-        before = read;
-      }
-    }
-    return new XMLSerializer().serializeToString(doc);
+    return new XMLSerializer().serializeToString(engravedDocument(xml));
   } catch {
     return xml;
   }

@@ -226,9 +226,7 @@ function getMeasureByXmlNumber(part: XmlEl, xmlMeasureNumber: number) {
   let index = measureIndexByPart.get(part);
   if (!index) {
     index = new Map<number, XmlEl>();
-    const measures = part.getElementsByTagName('measure');
-    for (let i = 0; i < measures.length; i++) {
-      const measure = measures[i] as XmlEl;
+    for (const measure of directChildren(part, 'measure')) {
       const number = parseInt(measure.getAttribute('number') ?? '0', 10);
       if (!index.has(number)) index.set(number, measure);
     }
@@ -322,12 +320,12 @@ function partWideAttributes(measure: XmlEl | null | undefined): XmlEl[] {
 }
 
 function syncPartMeasures(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
     if (!xmlPart) continue;
 
-    const existingMeasures = Array.from(xmlPart.getElementsByTagName('measure')) as XmlEl[];
+    const existingMeasures = directChildren(xmlPart, 'measure');
     const bySourceNumber = new Map<number, XmlEl>();
     for (const measure of existingMeasures) {
       const number = parseInt(measure.getAttribute('number') ?? '0', 10);
@@ -580,7 +578,7 @@ function writeChosenSound(doc: XmlDocument, scorePart: XmlEl | undefined, part: 
 function updateStaveCount(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   for (const partNode of coreDocument.score.parts) {
     if (!partNode.instrumentId) continue;
-    const xmlPart = Array.from(doc.getElementsByTagName('part')).find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
+    const xmlPart = partsOf(doc).find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
     const attributes = xmlPart && Array.from(xmlPart.getElementsByTagName('attributes'))[0] as XmlEl | undefined;
     if (!attributes) continue;
     const count = partNode.staves.length;
@@ -611,7 +609,7 @@ function updatePartList(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
 }
 
 function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId);
     const canonicalMeasures = findCanonicalMeasures(partNode);
@@ -716,7 +714,7 @@ function updateConcertScore(doc: XmlDocument, coreDocument: ScoreDocumentModel) 
 
 /** The fret of the capo, in the details of the tablature or, without one, of the first staff. */
 function updateCapo(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
     const old = Array.from(xmlPart?.getElementsByTagName('capo') ?? []) as XmlEl[];
@@ -748,7 +746,7 @@ function updateCapo(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
 
 /** The open strings of the tablature; what the file says already stays as it is. */
 function updateTabTunings(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
     if (!partNode.tabTunings?.length) continue;
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId);
@@ -842,6 +840,9 @@ function buildClef(doc: XmlDocument, clefData: ClefState) {
   return clef;
 }
 
+/** The parts stand under the root: a search through every note of the score for them cost more than writing them. */
+const partsOf = (doc: XmlDocument) => (doc.documentElement ? directChildren(doc.documentElement as XmlEl, 'part') : []);
+
 function directChildren(parent: XmlEl, tag: string) {
   return Array.from(parent.childNodes).filter((child): child is XmlEl => child.nodeType === 1 && (child as XmlEl).tagName === tag);
 }
@@ -870,7 +871,7 @@ function writeOpeningClefs(doc: XmlDocument, part: PartNode, first: MeasureNode,
 }
 
 function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId);
     if (!xmlPart) continue;
@@ -1697,7 +1698,7 @@ function getMeasureLayoutHints(
 }
 
 function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   const acrossStaves = linkedLanes(coreDocument);
   coreDocument.score.parts.forEach((partNode, partIndex) => {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
@@ -2009,7 +2010,7 @@ function writtenBeamsForEvent(coreDocument: ScoreDocumentModel, eventId: string)
  * not the bar's effective meter. Runs after the bar content is written, over the final bar order.
  */
 function reconcileWrittenTiming(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
-  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
     if (!xmlPart) continue;
@@ -2102,7 +2103,7 @@ function updateMeasureRepeats(doc: XmlDocument, coreDocument: ScoreDocumentModel
   for (const part of coreDocument.score.parts) {
     const marks = part.staves.map((staff) => ({ staff, marks: measureRepeatMarks(staff) })).filter((entry) => entry.marks.size > 0);
     if (marks.length === 0) continue;
-    const partNode = Array.from(doc.getElementsByTagName('part')).find((entry) => entry.getAttribute('id') === part.sourcePartId) as XmlEl | undefined;
+    const partNode = partsOf(doc).find((entry) => entry.getAttribute('id') === part.sourcePartId) as XmlEl | undefined;
     if (!partNode) continue;
     const bars = directChildren(partNode, 'measure');
     for (const { staff, marks: signs } of marks) {

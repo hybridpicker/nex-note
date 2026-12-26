@@ -6,16 +6,16 @@ import { atStartOfBar, attributesBefore, openSpansBefore } from './score-bars';
  * (SP1 in docs/first-class-editor-ledger.md). The engraver breaks the lines from left to right, so a
  * system keeps its bars if they still fill the line and the bar behind them still does not fit. That is
  * checked on the new drawing itself: a slice of the score is engraved that holds the bar before the
- * systems, the systems, and the bar behind them. Whatever is not certain to come out the same as in a
- * drawing of the whole score is refused, and the caller draws the whole score.
+ * systems, the systems, and the bar behind them. Where the lines break elsewhere now, the score is
+ * engraved on from there, slice by slice, up to a bar that begins a system as it did before: from there
+ * on nothing has changed. Whatever is not certain to come out the same as in a drawing of the whole score is
+ * refused, and the caller draws the whole score.
  */
 
 export interface SplicePlan {
   /** Bars counted from 0: the systems that are drawn again, and the slice around them. `to` is inclusive. */
   region: { from: number; to: number };
   slice: { from: number; to: number };
-  /** The systems of the region, as numbers of the bars in them. */
-  systems: number[][];
   firstSystem: number;
 }
 
@@ -69,49 +69,70 @@ export function planSplice(before: ScoreBars, after: ScoreBars, systems: number[
     }
   }
 
+  const reason = overTheEdge(before, after, region.from, region.from) ?? overTheEdge(before, after, region.to + 1, region.to);
+  if (reason) return reason;
+  return { region, slice: { from: Math.max(0, region.from - 1), to: Math.min(count - 1, region.to + 1) }, firstSystem: from };
+}
+
+/** Why the drawing cannot go on before the bar `edge`, where `inside` is the bar beside it that is drawn again. */
+function overTheEdge(before: ScoreBars, after: ScoreBars, edge: number, inside: number) {
+  if (edge === 0 || edge === after.parts[0]!.bars.length) return null;
   for (const [index, part] of after.parts.entries()) {
     const old = before.parts[index]!;
-    for (const edge of [region.from, region.to + 1]) {
-      if (edge === 0 || edge === count) continue;
-      const now = openSpansBefore(part, edge);
-      const was = openSpansBefore(old, edge);
-      if (now.size !== was.size || [...now].some((name) => !was.has(name))) return 'a line that begins or ends';
-      // A tie is drawn in two halves that do not depend on each other. Anything else that goes over the
-      // edge is shaped by both sides.
-      if ([...now].some((name) => name !== 'tie')) return `over the edge: ${[...now].join(', ')}`;
-      const inside = edge === region.from ? edge : edge - 1;
-      if (now.size && part.bars[inside]!.text !== old.bars[inside]!.text) return 'a tie over the edge';
-    }
+    const now = openSpansBefore(part, edge);
+    const was = openSpansBefore(old, edge);
+    if (now.size !== was.size || [...now].some((name) => !was.has(name))) return 'a line that begins or ends';
+    // A tie is drawn in two halves that do not depend on each other. Anything else that goes over the
+    // edge is shaped by both sides.
+    if ([...now].some((name) => name !== 'tie')) return `over the edge: ${[...now].join(', ')}`;
+    if (now.size && part.bars[inside]!.text !== old.bars[inside]!.text) return 'a tie over the edge';
   }
-  return {
-    region,
-    slice: { from: Math.max(0, region.from - 1), to: Math.min(count - 1, region.to + 1) },
-    systems: drawn,
-    firstSystem: from,
-  };
+  return null;
+}
+
+/** The slice that begins with the line of `start`, for about so many lines. */
+export function sliceFrom(score: ScoreBars, systems: number[][], start: number, lines: number, { pages }: SpliceOptions) {
+  const first = systems.findIndex((system) => system.includes(start));
+  let to = (systems[first + lines] ?? systems.at(-1)!).at(-1)!;
+  // Behind a page break the lines begin anew: nothing needs to be engraved beyond it.
+  if (pages) for (let bar = start + 1; bar < to; bar += 1) if (score.parts.some((part) => breaksPage(part.bars[bar]!.text))) to = bar;
+  return { from: Math.max(0, start - 1), to };
+}
+
+/**
+ * How many of the engraved lines from `start` on are as they will be on the page, and what follows: the
+ * old system `joins`, or the line of the bar `next`, still to be engraved. The last line of a slice
+ * is not full, unless the score ends there. Null when a line cannot be cut off anywhere.
+ */
+export function readLines(before: ScoreBars, after: ScoreBars, systems: number[][], { region }: Pick<SplicePlan, 'region'>, engraved: number[][], start: number):
+  { from: number; count: number; joins: number | null; next: number } | null {
+  const from = start > 0 ? 1 : 0;
+  if (engraved[from]?.[0] !== start) return null;
+  const end = after.parts[0]!.bars.length;
+  const begins = new Map(systems.map((system, index) => [system[0]!, index]));
+  let cut: { from: number; count: number; joins: null; next: number } | null = null;
+  for (let line = from; line < engraved.length; line += 1) {
+    const next = engraved[line]!.at(-1)! + 1;
+    if (next === end) return { from, count: line + 1 - from, joins: systems.length, next };
+    if (line === engraved.length - 1) break;
+    if (next > region.to && begins.has(next) && !overTheEdge(before, after, next, next - 1)) return { from, count: line + 1 - from, joins: begins.get(next)!, next };
+    if (after.parts.every((part) => [...openSpansBefore(part, next)].every((name) => name === 'tie'))) cut = { from, count: line + 1 - from, joins: null, next };
+  }
+  return cut;
 }
 
 const NEW_SYSTEM = '<print new-system="yes"/>';
 
-/** The slice as a MusicXML file of its own. */
-export function sliceXml(score: ScoreBars, { region, slice }: SplicePlan, { pages }: SpliceOptions): string {
+/** The slice as a MusicXML file of its own. A line begins with the bar `start`; the one before it is there for the break. */
+export function sliceXml(score: ScoreBars, slice: SplicePlan['slice'], start: number, { pages }: SpliceOptions): string {
   const parts = score.parts.map((part) => {
     const bars = part.bars.slice(slice.from, slice.to + 1).map(({ text }, offset) => {
       const index = slice.from + offset;
-      const breaks = (index === region.from && slice.from < region.from) || (pages && index > slice.from && breaksPage(text));
+      const breaks = (index === start && slice.from < start) || (pages && index > slice.from && breaksPage(text));
       const broken = breaks && !/<print\b[^>]*\bnew-system=["']yes["']/.test(text) ? atStartOfBar(text, NEW_SYSTEM) : text;
       return offset === 0 && index > 0 ? atStartOfBar(broken, attributesBefore(part, index)) : broken;
     });
     return `${part.open}${bars.join('')}</part>`;
   });
   return `${score.head}${parts.join('')}${score.tail}`;
-}
-
-/** The systems a slice has to come out with for the region to stand as before. */
-export function expectedSystems({ region, slice, systems }: SplicePlan): number[][] {
-  return [
-    ...(slice.from < region.from ? [[slice.from]] : []),
-    ...systems,
-    ...(slice.to > region.to ? [[slice.to]] : []),
-  ];
 }

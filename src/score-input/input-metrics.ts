@@ -18,11 +18,16 @@ export function recordInputMetric(stage: InputMetricStage, durationMs: number) {
 export function markInputStart() {
   if (inputMetricsEnabled()) latestInputAt = performance.now();
 }
+/**
+ * Time from the input to the frame that shows its answer. The change is on the page when this is called,
+ * so the next frame shows it. Up to 2026-12-26 the time was taken at the animation frame after that one,
+ * about 16 ms too late (SP3 in docs/first-class-editor-ledger.md).
+ */
 export function markInputFeedback(stage: 'input-to-preview-frame' | 'input-to-note-frame' | 'input-to-audio-scheduled', token = captureInputMetric()) {
   if (!inputMetricsEnabled() || !token || token.generation !== generation) return;
   const record = () => { if (token.generation === generation) recordInputMetric(stage, performance.now() - token.began); };
   if (stage === 'input-to-audio-scheduled') record();
-  else requestAnimationFrame(() => requestAnimationFrame(record));
+  else void afterNextPaint().then(record);
 }
 /**
  * Resolves once the next frame has been produced: an animation frame, then the first task after it.
@@ -48,8 +53,7 @@ export function markInputCommitted(stage: 'input-to-pending-commit', token = cap
 }
 /**
  * Time from the input to the frame that shows a change made in this very task (the pending note):
- * recorded in the first task after the next animation frame. `markInputFeedback` waits for a second
- * animation frame instead, which a long task right after the first one would delay.
+ * recorded in the first task after the next animation frame.
  */
 export function markInputPainted(stage: 'input-to-pending-frame', token = captureInputMetric()) {
   if (!inputMetricsEnabled() || !token || token.generation !== generation) return;

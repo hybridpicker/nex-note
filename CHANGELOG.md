@@ -43,7 +43,7 @@ Version 0.1.1 was not released.
 
 - A click on an empty place in a bar selects the notes of that bar on that staff: they can be copied, moved, deleted or written over at once. `Shift` and `Cmd/Ctrl` add bars. Before, `Delete` cleared the bar on all staves, and the other keys did nothing.
 - `Cmd/Ctrl+/` fills every selected bar with slashes, on every selected staff; it filled one bar.
-- An edit draws only the systems it touches. In a score of 512 notes the change is on the page after 89 ms (before: 160), at 2,048 notes after 234 ms (before: 751), in half of all cases; when the line breaks move, the whole score is drawn as before.
+- An edit draws only the systems it touches. In a score of 512 notes the change is on the page after 89 ms (before: 160), at 2,048 notes after 234 ms (before: 751), in half of all cases; when the line breaks move, the lines at the edit appear first and the lines behind them follow, without holding up the next key.
 - A click with the mouse writes a value longer than the rest of the bar as tied notes over the barline, as the keys do; the preview shows it. A click made while the page is still being drawn is carried out afterwards instead of being lost.
 - Inside a triplet or another tuplet any value can be written, by keys, mouse, MIDI and touch: a quarter and an eighth, or a dotted eighth, a 16th and an eighth. A value longer than the rest of the tuplet goes on after it, tied. Before, the tuplet was removed or the note refused.
 - `R` in note input repeats the whole chord; it repeated its last note only.

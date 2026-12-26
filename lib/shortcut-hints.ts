@@ -1,15 +1,30 @@
-import { presetShortcutLabel } from '@/src/score-input/keyboard-preset';
+import { getActiveKeyboardPreset, presetShortcutLabel } from '@/src/score-input/keyboard-preset';
 
 function isMacPlatform(platform: string | undefined) {
   return /\b(Mac|iPhone|iPad|iPod)/i.test(platform ?? '');
 }
 
+let platformOfBrowser: string | undefined;
 function browserPlatform() {
   if (typeof navigator === 'undefined') return undefined;
-  return navigator.platform;
+  // The browser answers this slowly, and hundreds of labels ask for it.
+  return platformOfBrowser ??= navigator.platform;
 }
 
+// The lists of commands ask for the same few hundred hints with every edit.
+const knownHints = new Map<string, string>();
+
 export function formatShortcutHint(shortcut: string, platform = browserPlatform()) {
+  const key = `${getActiveKeyboardPreset()}|${platform}|${shortcut}`;
+  let hint = knownHints.get(key);
+  if (hint === undefined) {
+    if (knownHints.size > 2000) knownHints.clear();
+    knownHints.set(key, hint = writeShortcutHint(shortcut, platform));
+  }
+  return hint;
+}
+
+function writeShortcutHint(shortcut: string, platform: string | undefined) {
   const commandLabel = isMacPlatform(platform) ? 'Cmd' : 'Ctrl';
   const optionLabel = isMacPlatform(platform) ? 'Option' : 'Alt';
 

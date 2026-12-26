@@ -1,4 +1,5 @@
 import type { SelectedNote } from '@/hooks/useNoteEditor';
+import { boxOf, screenMatrixOf } from '@/src/shared/dom/still-frame';
 import type { ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { findStaffMeasureById, findStaffMeasureByNumber } from '@/src/score-core/document-index';
 import { noteTimestampValue } from '@/src/score-core/rhythm-utils';
@@ -443,13 +444,13 @@ function toArray(value: unknown): any[] {
 }
 
 function svgPointToContainer(svgEl: SVGSVGElement, container: HTMLElement, point: PointLike): PointLike | null {
-  const ctm = svgEl.getScreenCTM();
+  const ctm = screenMatrixOf(svgEl);
   if (!ctm) return null;
   const svgPoint = svgEl.createSVGPoint();
   svgPoint.x = point.x;
   svgPoint.y = point.y;
   const screenPoint = svgPoint.matrixTransform(ctm);
-  const rect = container.getBoundingClientRect();
+  const rect = boxOf(container);
   return { x: screenPoint.x - rect.left, y: screenPoint.y - rect.top };
 }
 
@@ -635,7 +636,7 @@ function describeSvgRect(element: SVGElement | null) {
 }
 
 function clientRectToContainer(container: HTMLElement, rect: DOMRect): RectLike {
-  const containerRect = container.getBoundingClientRect();
+  const containerRect = boxOf(container);
   return { x: rect.left - containerRect.left, y: rect.top - containerRect.top, width: rect.width, height: rect.height };
 }
 
@@ -1058,7 +1059,7 @@ function measureNote(graphicalNote: any, svgEl: SVGSVGElement, container: HTMLEl
   return { svgElement, svgCenter, domCenter, domRect, tintElement };
 }
 
-export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocument?: ScoreDocumentModel | null, known?: DrawnNoteGeometry): RenderedNote[] {
+export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocument?: ScoreDocumentModel | null, known?: DrawnNoteGeometry, only?: ReadonlySet<object>): RenderedNote[] {
   const containers = osmd?.GraphicSheet?.VerticalGraphicalStaffEntryContainers;
   if (!Array.isArray(containers)) return [];
   const svgEl = container.querySelector('svg');
@@ -1068,6 +1069,7 @@ export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocu
   for (const verticalEntry of containers) {
     const staffEntries = toArray(verticalEntry?.StaffEntries ?? verticalEntry?.staffEntries);
     for (const staffEntry of staffEntries) {
+      if (only && !only.has(staffEntry?.parentMeasure)) continue;
       const voiceEntries = toArray(staffEntry?.graphicalVoiceEntries ?? staffEntry?.GraphicalVoiceEntries);
       for (const voiceEntry of voiceEntries) {
         const graphicalNotes = toArray(voiceEntry?.notes ?? voiceEntry?.Notes);
@@ -1274,6 +1276,67 @@ export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocu
   }
 
   return uniqueNotes;
+}
+
+/** What a drawing of single systems did to the bars on the page, by the engraver's own bars (`SpliceOutcome`). */
+interface ChangedBars { gone: ReadonlySet<object>; fresh: ReadonlySet<object>; moved: ReadonlyMap<object, number> }
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const barOf = (graphicalNote: any): object | undefined => graphicalNote?.parentVoiceEntry?.parentStaffEntry?.parentMeasure;
+
+/**
+ * The notes after single systems were drawn: those of the new bars are read from the page, those of all
+ * other bars are the ones of before, moved with their system. Null when that is not certain to give what
+ * reading every note gives.
+ */
+export function updateRenderedNotes(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  osmd: any,
+  container: HTMLElement,
+  coreDocument: ScoreDocumentModel | null | undefined,
+  before: RenderedNote[],
+  known: DrawnNoteGeometry,
+  { gone, fresh, moved }: ChangedBars,
+): RenderedNote[] | null {
+  const svg = container.querySelector('svg');
+  const matrix = svg ? screenMatrixOf(svg) : null;
+  if (!coreDocument || !matrix || before.length === 0) return null;
+  const events = new Set<string>();
+  const bars = new Set<string>();
+  for (const part of coreDocument.score.parts) {
+    for (const staff of part.staves) {
+      for (const measure of staff.measures) {
+        bars.add(measure.id);
+        for (const voice of measure.voices) for (const event of voice.events) events.add(event.id);
+      }
+    }
+  }
+  const lower = <T extends PointLike>(place: T, by: number): T => ({ ...place, y: place.y + by });
+  const drawn = collectRenderedNotes(osmd, container, coreDocument, known, fresh);
+  const numbers = new Set(drawn.map((entry) => entry.note.measureNumber));
+  const after: RenderedNote[] = [];
+  let at = -1;
+  for (const entry of before) {
+    const { graphicalNote, coreMeasureId } = entry.note;
+    const bar = barOf(graphicalNote);
+    if (!bar) return null;
+    if (gone.has(bar)) {
+      if (at < 0) at = after.length;
+      // The new bars take one place in the order of time.
+      else if (at !== after.length) return null;
+      continue;
+    }
+    // Two bars of one number are told apart by looking at both.
+    if (!entry.coreEntityId || !events.has(entry.coreEntityId) || !coreMeasureId || !bars.has(coreMeasureId) || numbers.has(entry.note.measureNumber)) return null;
+    const by = (moved.get(bar) ?? 0) * matrix.d;
+    if (by === 0) { after.push(entry); continue; }
+    after.push({ ...entry, domCenter: lower(entry.domCenter, by), domRect: lower(entry.domRect, by), svgCenter: getBoundingBoxCenter(graphicalNote.PositionAndShape) ?? entry.svgCenter });
+    const geometry = known.get(graphicalNote);
+    if (geometry) known.set(graphicalNote, { ...geometry, domCenter: lower(geometry.domCenter, by), domRect: lower(geometry.domRect, by), svgCenter: getBoundingBoxCenter(graphicalNote.PositionAndShape) });
+  }
+  if (at < 0) return null;
+  after.splice(at, 0, ...drawn);
+  return after;
 }
 
 function semanticPitchRank(event: TimedEvent) {

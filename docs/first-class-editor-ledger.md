@@ -177,10 +177,11 @@ file with the app's options (engraver), and where the repair probably lies.
 
 | ID | Finding | Evidence | Status |
 | --- | --- | --- | --- |
-| SP1 | Every edit except a typed note waits until the whole score is drawn again: p95 314, 1,234 and 2,767 ms at 512, 2,048 and 4,096 notes. Budgets: gate 4 | doc (mastery ledger S1, S2) **2026-12-25:** an edit draws only the systems it touches (`src/render-bridge/osmd/system-splice.ts`, `e2e/system-splice.spec.ts` compares with the whole drawing). Production build, median/p95 at 512 notes 89/158 ms (before 160/180), at 2,048 notes 234/552 ms (before 751/865). The p95 is the whole drawing when the lines break elsewhere; 4,096 notes not measured again. | open |
-| SP2 | A typed note at 4,096 notes: p95 151 ms against 150; an export of the changed bars only would settle it | doc | open |
-| SP3 | Pointer preview p95 34 to 36 ms against 33. The stage is taken one frame after the preview is visible: settle first whether the code or the measurement is late | doc | open |
+| SP1 | Every edit except a typed note waits until the whole score is drawn again: p95 314, 1,234 and 2,767 ms at 512, 2,048 and 4,096 notes. Budgets: gate 4 | doc (mastery ledger S1, S2) **2026-12-25:** an edit draws only the systems it touches (`src/render-bridge/osmd/system-splice.ts`, `e2e/system-splice.spec.ts` compares with the whole drawing). Production build, median/p95 at 512 notes 89/158 ms (before 160/180), at 2,048 notes 234/552 ms (before 751/865). The p95 is the whole drawing when the lines break elsewhere; 4,096 notes not measured again. **2026-12-26:** where the lines break elsewhere, the score is engraved on from the edit, slice by slice, up to a bar that begins a system as before; the first lines are shown at once, and the next key does not wait for the rest. Systems may go to another page. Notes of untouched bars are kept, the snap grid is built when it is first read, the export finds its bars without a search through every note. Same drawing as a whole one: `e2e/system-splice.spec.ts`, 28 comparisons, now with the known notes. Numbers and options below the table. 32 and 512 notes keep the budget, 2,048 and 4,096 do not | blocked |
+| SP2 | A typed note at 4,096 notes: p95 151 ms against 150; an export of the changed bars only would settle it | doc **2026-12-26:** not met either, see the table below SP1's numbers. The export of the changed bars only is not built | blocked |
+| SP3 | Pointer preview p95 34 to 36 ms against 33. The stage is taken one frame after the preview is visible: settle first whether the code or the measurement is late | doc **2026-12-26:** the measurement was late, not the code. In 40 of 40 moves at 32, 512 and 2,048 notes the preview stood on the page in the first frame after the pointer event (p95 3 to 6 ms to the end of that frame); the stage was stamped two frames later. It is now stamped in the first task after the next frame, still one frame late at the most: p95 20, 20 and 25 ms at 32, 512 and 2,048 notes on the Linux machine | fixed |
 | SP4 | A click made while the page is drawn again is dropped (reason `drawing-pending`); from MU8. Not only on very large scores: on a slow machine also in four notes, when a note is clicked right after one was typed. The next arrow key then moves the typed note | doc; measured 2026-12-24 on a slow development server: of 24 clicks that hit the note, all made before the drawing was finished were lost and all later ones arrived; the same before the feedback round **Fixed 2026-12-25:** a click made during the drawing waits and is carried out on the finished page (`src/score-input/waiting-click.ts`). | fixed |
+| SP5 | A double click on a fret made while the page is drawn again opens no field: the two clicks wait (SP4), the double click does not. `e2e/guitar-tab-sync.spec.ts` "TAB fret editing…" fails in 3 of 12 runs with five browsers side by side on Linux, at `094546b` and after SP1 alike; alone it passes | run | open |
 
 Measured on 2026-12-24 (production build after iteration 26, MacBook, load 3 to 4, 20 samples, median / p95 in ms; 4,096 notes not run):
 
@@ -191,6 +192,23 @@ Measured on 2026-12-24 (production build after iteration 26, MacBook, load 3 to 
 | 2,048 | 482 / 540 | 55 / 59 | 48 / 61 | 52 / 60 | 138 / 155 | 31 / 35 | 72 / 77 |
 
 The edits are faster than on 2026-11-11 (p95 314 and 1,234 at 512 and 2,048) but still over the budget of gate 4.
+
+Measured on 2026-12-26 with `e2e/edit-latency.spec.ts` (production build, from the key to the frame after the change; median / p95 in ms, 8 to 10 samples). The Mac was never below load 15 that day, so these are from the Linux machine at load 1 to 3. The same edits take it about 1.85 times as long as the idle Mac, so its limits are about 185 (32 and 512 notes) and 277 (2,048 and 4,096):
+
+| View, notes | Pitch | Value | Delete | Undo | Paste | Typed note |
+| --- | --- | --- | --- | --- | --- | --- |
+| continuous, 32 | 53 / 60 | 61 / 83 | 63 / 81 | 61 / 73 | 61 / 74 | 15 / 17 |
+| page, 32 | 57 / 59 | 61 / 66 | 67 / 77 | 65 / 77 | 59 / 72 | 16 / 18 |
+| continuous, 512 | 127 / 145 | 129 / 145 | 148 / 166 | 117 / 130 | 153 / 171 | 50 / 54 |
+| page, 512 | 127 / 158 | 153 / 240 | 142 / 172 | 129 / 248 | 146 / 159 | 51 / 63 |
+| continuous, 2,048 | 354 / 486 | 360 / 426 | 417 / 549 | 258 / 357 | 403 / 462 | 164 / 170 |
+| page, 2,048 | 248 / 283 | 306 / 466 | 353 / 430 | 184 / 838 | 319 / 363 | 160 / 170 |
+| continuous, 4,096 | 585 / 616 | 548 / 595 | 700 / 742 | 413 / 450 | 686 / 819 | 329 / 609 |
+| page, 4,096 | 408 / 439 | 404 / 548 | 549 / 653 | 251 / 567 | 517 / 565 | 319 / 624 |
+
+The p95 of 248 and 838 for undo was a line that took in one bar more and so had the whole score drawn; that is mended since, and was not timed again at 512 and 2,048. Before this change, same machine, page view: value 191 / 312 at 512 and 275 / 941 at 2,048.
+
+What an edit of 2,048 notes costs there: the command about 85 ms (export 50, copy of the document 15, beams 8), engraving the slice and reading it 100, React 45, layout and paint of the browser 60 to 90. Options for the owner, by what they would save at 2,048 notes: (a) write only the changed bars into the file, about 40 ms, and the way to SP2; (b) commit the edit to React in two steps, the page first and the panels after it, about 30 ms; (c) one SVG for each system in continuous view, so that the browser lays out and paints only the changed one, up to 80 ms, with every place that reads the one large SVG to be changed; (d) export and engraving in a worker: the engraver measures text in the page and would have to be given those sizes. The render window of D1 was tried by taking all systems outside the window out of the page: 318 to 292 ms, so it is not worth its price now that only single systems are drawn. No single option reaches 150 ms at 4,096 notes; (a) to (c) together may at 2,048.
 
 ### SW: people who come from MuseScore, Sibelius or Finale
 
@@ -451,6 +469,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/playback-sync.spec.ts` "…repeat structure…" and "start from a selected note…": no drift from a short run, as in the jumps test; the second plays 18 s instead of 5 s and must see more than 20 onsets. All other budgets are the same.
 - `e2e/work-is-safe.spec.ts` "a score of … keeps an edit before and an edit after a save": waited with `toBeVisible` for a message that stands 1.2 s, and looked once a second. It now reads in the log of the app that the message came after the key press and stood at least 1,150 ms, which asks for more than before (WF29).
 - `e2e/concept-panels.spec.ts` "the navigator shows every page…": still two pages, but by a written page break. It used j2 because that had two pages through the fault of PG25.
+- `e2e/system-splice.spec.ts`: a path without any content is no longer compared. It draws nothing; the engraver leaves one at the origin, and it moves with its system. `test/system-splice.test.ts`: the systems of a slice are read by `readLines` instead of being compared with a fixed list.
 
 ## Iteration log
 
@@ -503,4 +522,5 @@ Test, old assertion, new assertion, reason.
 | 45 | 2026-12-24 | FB23 | The note input of the iPad starts below the status bar | `e2e/tablet-entry.spec.ts`; simulator | this commit |
 | 46 | 2026-12-25 | FB24 | Rests stand for their own beats; long values from the piano and MIDI go over the barline | `test/entry-long-values.test.ts`, `e2e/finger-entry.spec.ts` | this commit |
 | 47 | 2026-12-26 | WF29 | "Saved …" keeps its whole time when the drawing message covers it first | `test/timed-status.test.ts`, `e2e/work-is-safe.spec.ts`; safety suite and desktop tests 16 of 16, unit tests 2,843 of 2,843 | `fc2d564` |
-| 48 | 2026-12-26 | PG25 | Systems move closer before a new page begins, as in MuseScore; the page report opens the print view by the menu again | `e2e/page-setup.spec.ts` "PG25…"; page report 0 findings, page counts equal over 20 scores; print, part, break and panel suites; splice and mouse corpus 45 of 45; unit tests | this commit |
+| 48 | 2026-12-26 | PG25 | Systems move closer before a new page begins, as in MuseScore; the page report opens the print view by the menu again | `e2e/page-setup.spec.ts` "PG25…"; page report 0 findings, page counts equal over 20 scores; print, part, break and panel suites; splice and mouse corpus 45 of 45; unit tests | `fa91bde` |
+| 49 | 2026-12-26 | SP1, SP2, SP3 | Moved line breaks are drawn piece by piece, first lines first; less work after every edit; the preview is timed at the frame that shows it | `test/system-splice.test.ts`, `e2e/system-splice.spec.ts`, `e2e/edit-latency.spec.ts`; the export writes the same bytes as before for 57 scores with an edit and a deleted bar; mouse corpus on the Mac, pointer suites on Linux; unit tests | this commit |

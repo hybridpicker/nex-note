@@ -1,6 +1,7 @@
 import type {
   RenderedMeasureLayoutOverlay,
 } from '@/src/render-bridge/osmd/layout-plan-bridge';
+import { boxOf, screenMatrixOf } from '@/src/shared/dom/still-frame';
 import {
   findNearestRenderedGhostPoint,
   type RenderedGhostGrid,
@@ -161,13 +162,13 @@ function svgPointToContainer(
   container: HTMLElement,
   point: PointLike,
 ): PointLike | null {
-  const ctm = svgEl.getScreenCTM();
+  const ctm = screenMatrixOf(svgEl);
   if (!ctm) return null;
   const svgPoint = svgEl.createSVGPoint();
   svgPoint.x = point.x;
   svgPoint.y = point.y;
   const screenPoint = svgPoint.matrixTransform(ctm);
-  const rect = container.getBoundingClientRect();
+  const rect = boxOf(container);
   return { x: screenPoint.x - rect.left, y: screenPoint.y - rect.top };
 }
 
