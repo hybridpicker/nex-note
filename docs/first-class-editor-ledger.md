@@ -37,11 +37,11 @@ Measured again on 2026-12-26 at `12f38da`.
 | 1 Work is safe | Met but for the iPad | `e2e/work-is-safe.spec.ts` on Linux and the five tests of the desktop app on the Mac pass; these start Electron from the repository, not the packaged app. Save As on the iPad simulator not run |
 | 2 Music survives | Met with one accepted case | `scripts/music-survives.ts`: 6 differences, all MU11, which is accepted (268 at the baseline of 2026-12-23). `test/music-survives.test.ts` keeps it there |
 | 3 The page | Not met: the blind look has not been done | `scripts/page-triptych.mjs`: no finding over the corpus, on screen and in the PDF (baseline 2026-12-23: 250 findings, no score clean) |
-| 4 Speed | Blocked: SP1, SP2 | Linux machine, whose limits are about 185 and 277 ms: the edits of the continuous view hold at 32 notes and, but for delete (189), at 512; at 2,048 the p95 is 276 to 458, at 4,096 488 to 997. Table below the SP rows. Pointer preview p95 20 to 25 ms (SP3). Not timed on the Mac: its load was never below 4 |
+| 4 Speed | Blocked: SP1, SP2 | Linux machine, whose limits are about 185 and 277 ms: the edits hold at 32 notes in both views and, in continuous view and but for delete (189), at 512; at 2,048 the p95 is 276 to 458, at 4,096 488 to 997. Table below the SP rows. Pointer preview p95 20 to 25 ms (SP3). Not timed on the Mac: its load was never below 4 |
 | 5 Jobs by keyboard | Not met | J1 to J5 reach their end scores in `e2e/job-*.spec.ts`; J1 by keys alone, the others with menus where the job needs one. Not run: J1 to J5 on UK and QWERTZ. Keys not counted against MuseScore |
 | 6 Jobs by mouse | Not started | R7, R8 and the jobs by mouse are not built |
 | 7 Parts and print | Met but for parts on Letter | WF1, WF2 and WF4 are fixed. `e2e/job-wind-quartet.spec.ts` (the correction is in the part), `e2e/part-view.spec.ts`, `e2e/page-setup.spec.ts`, `e2e/print-output.spec.ts`. Seen as PDF, not on paper; the parts were not printed on Letter |
-| 8 A healthy build | Not met: rows are open | `npm test` 2,860 of 2,860, `npm run build`, `notation-quality-cycle.mjs --browser` (103 of 103 in the browser), `ipad:sync`, `ipad:doctor` and `git diff --check` pass on the Mac; the fuzzer passes 2,000 fresh sequences (seeds 61227000 to 61231000). `electron:refresh` itself was not run, because it quits the Developer App, which was open; its steps ran one by one into another folder, and the package has the fingerprint of the source. All browser suites ran on Linux before MU25, the pointer suites after it. Red there for the machine or its load: `e2e/playback-sync.spec.ts` (drift and frame limits) and the stress test of a large real score, which ran out of its 25 minutes |
+| 8 A healthy build | Not met: rows are open | `npm test` 2,860 of 2,860, `npm run build`, `notation-quality-cycle.mjs --browser` (103 of 103 in the browser), `ipad:sync`, `ipad:doctor` and `git diff --check` pass on the Mac; the fuzzer passes 2,000 fresh sequences (seeds 61227000 to 61231000). `electron:refresh` itself was not run, because it quits the Developer App, which was open; its steps ran one by one into another folder, and the package has the fingerprint of the source. All browser suites ran on Linux before MU25, the pointer suites after it. Red there: `e2e/playback-sync.spec.ts` (drift and frame limits), of which the Mac passes 7 of 8 at a load above 130; the eighth, the first Play of an idle score, takes 37 to 78 ms on the calm Linux machine (3 of 3) and seconds on the loaded Mac. Also red on Linux: the stress test of a large real score, which ran out of its 25 minutes |
 | 9 Fresh eyes | Not started | |
 
 ## Work queue
@@ -220,11 +220,13 @@ Measured again at `12f38da`, 20 samples, same machine and limits:
 | continuous, 32 | 51 / 59 | 59 / 68 | 64 / 74 | 62 / 71 | 58 / 68 | 16 / 19 |
 | continuous, 512 | 126 / 150 | 129 / 144 | 149 / 189 | 113 / 138 | 151 / 175 | 51 / 54 |
 | continuous, 2,048 | 319 / 424 | 322 / 363 | 394 / 447 | 250 / 276 | 379 / 458 | 162 / 166 |
+| page, 32 | 52 / 61 | 58 / 66 | 64 / 68 | 61 / 67 | 58 / 68 | 16 / 17 |
+| page, 512 | 125 / 197 | 132 / 238 | 146 / 272 | 115 / 239 | 155 / 264 | 161 / 411 |
 | page, 2,048 | 256 / 286 | 255 / 446 | 323 / 396 | 178 / 539 | 310 / 349 | 154 / 170 |
 | continuous, 4,096 | 614 / 691 | 615 / 659 | 767 / 845 | 433 / 488 | 741 / 997 | 446 / 2,086 |
 | page, 4,096 | 393 / 485 | 414 / 558 | 525 / 604 | 252 / 581 | 499 / 575 | 315 / 835 |
 
-Page view at 32 and 512 notes has no new numbers: other programs kept the machine busy in both runs. The rows above for it are from before iterations 50 to 55.
+The row "page, 512" is from a machine that other programs began to use during the run; its medians are those of the first table, its p95 and its typed note are not to be trusted.
 
 The p95 of 248 and 838 for undo was a line that took in one bar more and so had the whole score drawn; that is mended since; at 2,048 notes undo now has 539. Before this change, same machine, page view: value 191 / 312 at 512 and 275 / 941 at 2,048.
 
@@ -392,7 +394,7 @@ What the first day taught, so that it need not be found out again:
   two endings; a 12-bar quartet of flute, B♭ clarinet, horn in F and cello; an 8-bar choir on two
   staves. The page corpus replaces them.
 
-- Playback on another machine: `public/soundfonts` is not in the repository. Without it `e2e/playback-sync.spec.ts` times a download: the first Play took 2,665 ms on the Linux machine, and 104 ms with the files. `next start` lists `public/` once, so restart it after copying them.
+- Playback on another machine: `public/soundfonts` is not in the repository. Without it `e2e/playback-sync.spec.ts` times a download: the first Play took 2,665 ms on the Linux machine, and 37 to 104 ms with the files. `next start` lists `public/` once, so restart it after copying them.
 
 ## Decisions
 
