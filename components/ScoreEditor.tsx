@@ -252,8 +252,8 @@ interface Props {
   }) => void;
   onPlaceNoteAt: (target: ResolvedEditTarget, options?: { audition?: boolean }) => void;
   /**
-   * Revision of the newest document of the app. `coreDocument` reaches the editor one deferred
-   * render later; until the drawing of this revision is on screen, the pointer maps describe a
+   * Revision of the newest document of the app. While notes are written, `coreDocument` reaches the
+   * editor one deferred render later; until the drawing of this revision is on screen, the pointer maps describe a
    * score that no longer exists, and the mouse gets no preview and commits nothing.
    */
   latestDocumentRevision?: number;
@@ -12838,7 +12838,7 @@ export default function ScoreEditor({
           done = splice.draw(slice, range.from);
         } catch (error) {
           if (!(error instanceof SliceTooShort) || lines > 4) throw error;
-          lines += 3;
+          lines *= 2;
           continue;
         }
         lines = 4;
@@ -12851,6 +12851,8 @@ export default function ScoreEditor({
         takeBackPreviewRef.current?.();
         takeBackPreviewRef.current = splice.showSoFar();
         if (containerRef.current) containerRef.current.dataset.shownRevision = String(coreDocument?.revision ?? 0);
+        // First the frame that shows them, then whatever waits behind it, such as the next key.
+        await afterNextPaint();
         await new Promise((resolve) => { setTimeout(resolve, 0); });
         if (signal.aborted) return false;
       }
@@ -14742,8 +14744,14 @@ export default function ScoreEditor({
 
   const handleDoubleClick = useCallback((event: MouseEvent) => {
     const container = containerRef.current;
-    if (!container || !container.contains(event.target as Node)) return;
-    const nodes = event.composedPath().filter((entry): entry is Node => entry instanceof Node);
+    if (!container) return;
+    // The first press on a note gives the pointer to the viewport, which is then named as the target of the
+    // double click: what was hit is what stands under the pointer.
+    const captured = event.target === viewportRef.current;
+    const nodes: Node[] = [];
+    if (captured) for (let node: Node | null = document.elementFromPoint(event.clientX, event.clientY); node; node = node.parentNode) nodes.push(node);
+    else nodes.push(...event.composedPath().filter((entry): entry is Node => entry instanceof Node));
+    if (!nodes[0] || !container.contains(nodes[0])) return;
     const heading = onApplyInlineEntry && !noteInputMode ? headingAt(nodes) : null;
     if (heading) {
       event.preventDefault();
@@ -14763,10 +14771,9 @@ export default function ScoreEditor({
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
     };
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-    const eventPathNodes = path.filter((entry): entry is Node => entry instanceof Node);
-    const clickedVisualTargets = collectClickedVisualTargets(eventPathNodes);
-    const visualText = extractVisualText(clickedVisualTargets);
+    const visualText = extractVisualText(collectClickedVisualTargets(nodes));
+    // A note of the staff may stand near a fret number without being it.
+    if (captured && !/^\d+$/.test(visualText ?? '')) return;
     const measureOverlayAtPoint = findMeasureOverlayForPoint(measureLayoutOverlaysRef.current, domPoint);
     const guitarFretTextHit = resolveClickedGuitarFretTextTarget({
       coreDocument,

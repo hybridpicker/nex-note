@@ -3070,22 +3070,26 @@ export default function Home({ searchParams }: HomeProps) {
   const scoreRevision = coreDocument?.revision ?? 0;
   const deferredXml = useDeferredValue(xml);
   const deferredCoreDocument = useDeferredValue(coreDocument);
+  // An edit goes to the page at once and to the panels after it. A typed note is the other way round: its
+  // pending note is on the page before the score is drawn, and the next key must not wait for the drawing.
+  const pageXml = noteInputMode ? deferredXml : xml;
+  const pageDocument = noteInputMode ? deferredCoreDocument : coreDocument;
   // Bars collected into one rest cannot be written into: note input shows them one by one.
-  const partView = useMemo(() => (viewedPartId && deferredCoreDocument
-    ? partViewOf(deferredCoreDocument, deferredXml, viewedPartId, { collectRests: !noteInputMode || printView, forPlayer: printView })
-    : null), [deferredCoreDocument, deferredXml, noteInputMode, printView, viewedPartId]);
-  const shownXml = partView?.xml ?? deferredXml;
-  const shownDocument = partView?.document ?? deferredCoreDocument;
+  const partView = useMemo(() => (viewedPartId && pageDocument
+    ? partViewOf(pageDocument, pageXml, viewedPartId, { collectRests: !noteInputMode || printView, forPlayer: printView })
+    : null), [pageDocument, pageXml, noteInputMode, printView, viewedPartId]);
+  const shownXml = partView?.xml ?? pageXml;
+  const shownDocument = partView?.document ?? pageDocument;
   const partChoices = useMemo(() => [
     { id: '', name: t('partView.score') },
     ...(coreDocument?.score.parts ?? []).map((part) => ({ id: part.sourcePartId, name: part.name || part.sourcePartId })),
   ], [coreDocument, t]);
-  const allPartViews = useMemo(() => (printView && printAllParts && deferredCoreDocument
-    ? deferredCoreDocument.score.parts.flatMap((part) => {
-      const view = partViewOf(deferredCoreDocument, deferredXml, part.sourcePartId, { collectRests: true, forPlayer: true });
+  const allPartViews = useMemo(() => (printView && printAllParts && pageDocument
+    ? pageDocument.score.parts.flatMap((part) => {
+      const view = partViewOf(pageDocument, pageXml, part.sourcePartId, { collectRests: true, forPlayer: true });
       return view ? [{ id: part.sourcePartId, xml: view.xml }] : [];
     })
-    : []), [deferredCoreDocument, deferredXml, printAllParts, printView]);
+    : []), [pageDocument, pageXml, printAllParts, printView]);
   const printedXml = allPartViews.length > 0 ? allPartViews.map((view) => view.xml).join('') : shownXml;
   const printedPartsRef = useRef(new Map<string, string>());
   const handlePartPrinted = useCallback((id: string, drawn: string) => {
@@ -3101,7 +3105,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [coreDocument, viewedPartId]);
   useEffect(() => { setViewedPartId(''); }, [currentScoreId]);
   useEffect(() => {
-    if (!pendingPrint || !printView || deferredXml !== xml || printReadyXml !== printedXml) return;
+    if (!pendingPrint || !printView || pageXml !== xml || printReadyXml !== printedXml) return;
     const frame = window.requestAnimationFrame(() => {
       const electronApi = getNexNoteElectronApi();
       if (pendingPdfExport && electronApi?.exportPdf) {
@@ -3114,7 +3118,7 @@ export default function Home({ searchParams }: HomeProps) {
       setPendingPdfExport(false);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [coreDocument, deferredXml, filename, pendingPdfExport, pendingPrint, printAllParts, printReadyXml, printView, printedXml, t, viewedPartId, xml]);
+  }, [coreDocument, filename, pageXml, pendingPdfExport, pendingPrint, printAllParts, printReadyXml, printView, printedXml, t, viewedPartId, xml]);
   const saveError = saveState === 'failed' ? t('save.failedDetail') : '';
   const activeStatus = saveError || importError || importStatus || embedStartup.message || scoreOpenStatus;
   const activeStatusIsError = Boolean(saveError || importError) || (!importStatus && embedStartup.phase === 'error');

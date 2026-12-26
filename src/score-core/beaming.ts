@@ -80,6 +80,16 @@ function rhythmOf(event: TimedEvent, { divisions }: VoiceMeter, tupletOf: Map<st
   return `${event.id} ${event.kind} ${event.timestampNum / divisions} ${event.durationDivisions / divisions} ${event.durationType} ${tupletOf.has(event.id)}`;
 }
 
+/** Whether two voices hold the same notes in the same rhythm, one by one: the usual case, for all bars but the edited one. */
+function sameRhythm(now: TimedEvent[], { divisions }: VoiceMeter, tupletOf: Map<string, string>, then: TimedEvent[], { divisions: formerDivisions }: VoiceMeter, formerTupletOf: Map<string, string>) {
+  return divisions === formerDivisions && now.length === then.length && now.every((event, index) => {
+    const former = then[index]!;
+    return event.id === former.id && event.kind === former.kind && event.timestampNum === former.timestampNum
+      && event.durationDivisions === former.durationDivisions && event.durationType === former.durationType
+      && tupletOf.has(event.id) === formerTupletOf.has(event.id);
+  });
+}
+
 interface Placed { event: TimedEvent; staffIndex: number; partId: string; measureNumber: number; voiceId: number; rhythm: string }
 
 function placesOf(document: ScoreDocumentModel, ids: ReadonlySet<string>, tupletOf: Map<string, string>) {
@@ -150,18 +160,19 @@ export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocume
         return measure.voices.flatMap((voice) => {
           const prefix = voicePrefix(part.id, staff, measure, voice);
           const events = mainEvents(voice, context.graces);
-          const groups = defaultGroups(events, now, context.tupletOf).flatMap((group) => withoutHeld(group, across.held));
           const own = new Set(events.map((event) => event.id));
           // A voice may have got another number, or another voice this one: its notes say which it was.
           const formerVoices = sameMeter ? formerTiming.measure.voices : [];
           const formerVoice = formerVoices.find((entry) => entry.events.some((event) => own.has(event.id) && event.kind === 'note' && !across.held.has(event.id)))
             ?? formerVoices.find((entry) => entry.voiceId === voice.voiceId);
-          if (!formerVoice || !formerTiming) return groups.flatMap((group) => beamsOfGroup(group, prefix));
+          const defaults = () => defaultGroups(events, now, context.tupletOf).flatMap((group) => withoutHeld(group, across.held));
+          if (!formerVoice || !formerTiming) return defaults().flatMap((group) => beamsOfGroup(group, prefix));
 
           const then: VoiceMeter = { divisions: formerTiming.divisions, meter: formerTiming.timeSignature };
           const formerEvents = mainEvents(formerVoice, former.graces);
           const formerBeams = formerEvents.flatMap((event) => formerBeamsOf.get(event.id) ?? [])
             .filter((beam) => !beam.eventIds.some((id) => across.held.has(id) || across.freed.has(id)));
+          if (across.freed.size === 0 && sameRhythm(events, now, context.tupletOf, formerEvents, then, former.tupletOf)) return formerBeams;
           const before = new Set(formerEvents.map((event) => rhythmOf(event, then, former.tupletOf)));
           const after = new Set(events.map((event) => rhythmOf(event, now, context.tupletOf)));
           const touched = [
@@ -169,6 +180,7 @@ export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocume
             ...formerEvents.filter((event) => !across.held.has(event.id) && !after.has(rhythmOf(event, then, former.tupletOf))).map((event) => [event.timestampNum / then.divisions, (event.timestampNum + event.durationDivisions) / then.divisions] as const),
           ];
           if (touched.length === 0) return formerBeams;
+          const groups = defaults();
 
           // An old group and a new one can overlap: whatever shares a note with a changed group changes too.
           const span = (group: TimedEvent[], { divisions: unit }: VoiceMeter) => [group[0]!.timestampNum / unit, (group.at(-1)!.timestampNum + group.at(-1)!.durationDivisions) / unit] as const;

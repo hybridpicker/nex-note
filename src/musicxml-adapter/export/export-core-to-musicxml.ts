@@ -1,5 +1,6 @@
 import { measureRepeatMarks } from '@/src/score-core/measure-repeat';
 import { linkedLanes, mergedLane } from '@/src/score-core/cross-staff';
+import { changedBars, cutAtBars, snapshotForExport, type ExportSnapshot, type FileBars } from './changed-bars';
 import { DOMParser, XMLSerializer, type Document as XmlDocument } from '@xmldom/xmldom';
 import { partTransposition } from '@/src/score-core/query/clipboard';
 import type { ClefState, DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
@@ -1712,256 +1713,337 @@ function getMeasureLayoutHints(
   ));
 }
 
-function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+type AcrossStaves = ReturnType<typeof linkedLanes>;
+type TieStopPlacements = ReturnType<typeof buildTieStopEventPlacements>;
+
+function tieStopsByPart(coreDocument: ScoreDocumentModel): TieStopPlacements[] {
+  const graceEventIds = new Set((coreDocument.graceNotes ?? []).map((entry) => entry.eventId));
+  return coreDocument.score.parts.map((part) => buildTieStopEventPlacements(part, graceEventIds));
+}
+
+function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel, tieStops: TieStopPlacements[]) {
   const xmlParts = partsOf(doc);
   const acrossStaves = linkedLanes(coreDocument);
   coreDocument.score.parts.forEach((partNode, partIndex) => {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
     if (!xmlPart) return;
-    const tieStopEventPlacements = buildTieStopEventPlacements(partNode, new Set((coreDocument.graceNotes ?? []).map((entry) => entry.eventId)));
-
     const canonicalMeasures = findCanonicalMeasures(partNode);
     canonicalMeasures.forEach((measureRef) => {
       const xmlMeasure = getMeasureForCoreMeasure(xmlPart, measureRef) as XmlEl | null;
-      if (!xmlMeasure) return;
-
-      const nonContentChildren: XmlEl[] = [];
-      for (let i = 0; i < xmlMeasure.childNodes.length; i++) {
-        const child = xmlMeasure.childNodes[i] as XmlEl;
-        if (child.nodeType === 1 && !['note', 'backup', 'forward'].includes(child.tagName)) {
-          nonContentChildren.push(child);
-        }
-      }
-      while (xmlMeasure.firstChild) {
-        xmlMeasure.removeChild(xmlMeasure.firstChild);
-      }
-      nonContentChildren.forEach((child) => xmlMeasure.appendChild(child));
-
-      const layoutHints = getMeasureLayoutHints(coreDocument, partNode.sourcePartId, measureRef.measureNumber);
-      const newSystem = measureRef.print?.newSystem || layoutHints.some((hint) => hint.kind === 'newSystem' && hint.value === true);
-      const newPage = measureRef.print?.newPage || layoutHints.some((hint) => hint.kind === 'newPage' && hint.value === true);
-      const staffSpacing = layoutHints.find((hint) => hint.kind === 'staffSpacing' && typeof hint.value === 'number');
-
-      if (newSystem || newPage || staffSpacing) {
-        const print = doc.createElement('print');
-        if (newSystem) print.setAttribute('new-system', 'yes');
-        if (newPage) print.setAttribute('new-page', 'yes');
-        if (staffSpacing) {
-          const staffLayout = doc.createElement('staff-layout');
-          setOrCreateTextElement(doc, staffLayout, 'staff-distance', String(staffSpacing.value));
-          print.appendChild(staffLayout);
-        }
-        xmlMeasure.appendChild(print);
-      }
-
-      if (measureRef.leftBarline === 'repeat-start' || measureRef.leftEnding) {
-        const barline = doc.createElement('barline');
-        barline.setAttribute('location', 'left');
-        if (measureRef.leftBarline === 'repeat-start') {
-          const repeat = doc.createElement('repeat');
-          repeat.setAttribute('direction', 'forward');
-          barline.appendChild(repeat);
-        }
-        if (measureRef.leftEnding) {
-          const ending = doc.createElement('ending');
-          ending.setAttribute('number', measureRef.leftEnding.number);
-          ending.setAttribute('type', measureRef.leftEnding.type);
-          if (measureRef.leftEnding.text) ending.textContent = measureRef.leftEnding.text;
-          barline.appendChild(ending);
-        }
-        xmlMeasure.appendChild(barline);
-      }
-
-      const timingStaff = partNode.staves.find((staff) => staff.measures.some((measure) => measure.id === measureRef.id)) ?? partNode.staves[0];
-      const measureTiming = timingStaff
-        ? getEffectiveMeasureTimingFromStaff(timingStaff, {
-          measureId: measureRef.id,
-          measureNumber: measureRef.measureNumber,
-        })
-        : null;
-      const measureDivisions = measureTiming?.divisions ?? 1;
-      const firstDocumentMeasure = partIndex === 0 && canonicalMeasures[0]?.measureNumber === measureRef.measureNumber;
-
-      if (firstDocumentMeasure) {
-        const swingDirection = buildSwingDirectionElement(doc, coreDocument, 1);
-        if (swingDirection) xmlMeasure.appendChild(swingDirection);
-      }
-
-      // Directions live on the measure of the staff they belong to. A staff-less direction is
-      // imported into every staff of the part under one id, so the union is de-duplicated by id.
-      const partMeasureDirections = new Map<string, DirectionNode>();
-      for (const staff of partNode.staves) {
-        const staffMeasure = staff.measures.find((entry) => entry.measureNumber === measureRef.measureNumber);
-        for (const direction of staffMeasure?.directions ?? []) {
-          if (!partMeasureDirections.has(direction.id)) partMeasureDirections.set(direction.id, direction);
-        }
-      }
-      const directionPosition = (direction: DirectionNode) => (
-        typeof direction.timestampNum === 'number' && direction.timestampNum > 0
-          ? Math.max(0, Math.round((direction.timestampNum / Math.max(direction.timestampDen ?? 1, 1)) * measureDivisions * 4))
-          : 0
-      );
-      const orderedDirections = [...partMeasureDirections.values()]
-        .map((direction, order) => ({ direction, order, position: directionPosition(direction) }))
-        .sort((left, right) => left.position - right.position || left.order - right.order);
-
-      for (const { direction, position } of orderedDirections) {
-        if (position !== 0) continue;
-        xmlMeasure.appendChild(writeDirection(doc, direction));
-      }
-
-      // Mid-measure directions are written once each at their exact position: <forward> to the
-      // position, the direction, then one <backup> to the measure start before the voices.
-      let directionCursor = 0;
-      for (const { direction, position } of orderedDirections) {
-        if (position === 0) continue;
-        if (position > directionCursor) {
-          xmlMeasure.appendChild(buildForward(doc, position - directionCursor));
-          directionCursor = position;
-        }
-        xmlMeasure.appendChild(writeDirection(doc, direction));
-      }
-      if (directionCursor > 0) xmlMeasure.appendChild(buildBackup(doc, directionCursor));
-
-      const measureDuration = maxMeasureDuration(coreDocument, partIndex, measureRef.measureNumber);
-      let firstSequence = true;
-
-      partNode.staves.forEach((staff) => {
-        const measure = staff.measures.find((entry) => entry.measureNumber === measureRef.measureNumber);
-        if (!measure) return;
-        const voices = [...measure.voices].sort((a, b) => a.voiceId - b.voiceId);
-        // A clef inside the bar stands before a note of the staff that begins there, in the first voice that has one.
-        const clefsInside = (measure.clefChanges ?? []).map((change) => ({
-          change,
-          position: Math.round((change.timestampNum / Math.max(change.timestampDen, 1)) * measureDivisions * 4),
-        }));
-        const writeClef = (entry: typeof clefsInside[number]) => {
-          clefsInside.splice(clefsInside.indexOf(entry), 1);
-          const attributes = doc.createElement('attributes');
-          attributes.appendChild(buildClef(doc, entry.change));
-          xmlMeasure.appendChild(attributes);
-        };
-        voices.forEach((ownVoice) => {
-          const lane = acrossStaves.get(`${partNode.id}:${measureRef.measureNumber}:${ownVoice.voiceId}`);
-          // One line on two staves is one voice in the file; it is written with the first of them.
-          if (lane && lane[0]!.staff !== staff && lane.some((entry) => entry.staff === staff)) return;
-          const voice = lane?.[0]!.staff === staff ? mergedLane(lane) : ownVoice;
-          // A voice that writes no event must leave nothing behind: its <backup> would stand alone at
-          // the end of the measure and disappear on the next import (F14).
-          const sequenceStart = xmlMeasure.lastChild;
-          if (!firstSequence && measureDuration > 0) {
-            xmlMeasure.appendChild(buildBackup(doc, measureDuration));
-          }
-
-          let cursor = 0;
-          const eventGroups = new Map(groupEventsByTimestamp(voice));
-          const timestamps = [...eventGroups.keys()].sort((a, b) => a - b);
-          for (const timestamp of timestamps) {
-            const events = eventGroups.get(timestamp) ?? [];
-            if (timestamp > cursor) {
-              xmlMeasure.appendChild(buildForward(doc, timestamp - cursor));
-              cursor = timestamp;
-            }
-            const clefHere = clefsInside.find((entry) => entry.position === timestamp);
-            if (clefHere) writeClef(clefHere);
-
-            // A MusicXML grace note belongs to the note after it, so graces precede the main note
-            // and its chord tones at the same onset (stable, keeping the grace order).
-            const atOnset = getRenderableEventsAtTimestamp(events);
-            const renderableEvents = [
-              ...atOnset.filter((event) => isGraceEvent(coreDocument, event.id)),
-              ...atOnset.filter((event) => !isGraceEvent(coreDocument, event.id)),
-            ];
-            renderableEvents.forEach((event, index) => {
-              xmlMeasure.appendChild(buildEventElement(
-                doc,
-                coreDocument,
-                event,
-                tieStopEventPlacements,
-                shouldWriteChordMarker(renderableEvents, index, coreDocument),
-                // The mark holds as long as the rest fills its bar.
-                event.kind === 'rest' && event.timestampNum === 0 && event.durationDivisions === measureDuration ? event.measureRest : undefined,
-              ));
-            });
-            const rhythmicEvent = renderableEvents.find((event) => (
-              !event.isChord && !isGraceEvent(coreDocument, event.id)
-            ));
-            cursor += rhythmicEvent?.durationDivisions ?? 0;
-          }
-
-          let wroteEvent = false;
-          for (let node = xmlMeasure.lastChild; node && node !== sequenceStart; node = node.previousSibling) {
-            if (node.nodeType === 1 && (node as unknown as Element).tagName === 'note') { wroteEvent = true; break; }
-          }
-          if (!wroteEvent) {
-            while (xmlMeasure.lastChild && xmlMeasure.lastChild !== sequenceStart) xmlMeasure.removeChild(xmlMeasure.lastChild);
-            return;
-          }
-
-          if (voice !== ownVoice && cursor < measureDuration) xmlMeasure.appendChild(buildForward(doc, measureDuration - cursor));
-          firstSequence = false;
-        });
-        // No note begins there any more: the clef keeps its place all the same.
-        for (const entry of [...clefsInside]) {
-          const end = firstSequence ? 0 : measureDuration;
-          if (entry.position < end) xmlMeasure.appendChild(buildBackup(doc, end - entry.position));
-          writeClef(entry);
-          if (entry.position < end) xmlMeasure.appendChild(buildForward(doc, end - entry.position));
-        }
-      });
-
-      const rightBarline = measureRef.rightBarline;
-      if ((rightBarline && rightBarline !== 'regular') || measureRef.rightEnding) {
-        const barline = doc.createElement('barline');
-        barline.setAttribute('location', 'right');
-        if (rightBarline && rightBarline !== 'regular') {
-          const barStyle = doc.createElement('bar-style');
-          barStyle.textContent = barStyleOf(rightBarline);
-          barline.appendChild(barStyle);
-        }
-        if (measureRef.rightEnding) {
-          const ending = doc.createElement('ending');
-          ending.setAttribute('number', measureRef.rightEnding.number);
-          ending.setAttribute('type', measureRef.rightEnding.type);
-          if (measureRef.rightEnding.text) ending.textContent = measureRef.rightEnding.text;
-          barline.appendChild(ending);
-        }
-        if (rightBarline === 'repeat-end') {
-          const repeat = doc.createElement('repeat');
-          repeat.setAttribute('direction', 'backward');
-          barline.appendChild(repeat);
-        }
-        if (rightBarline === 'repeat-start') {
-          const repeat = doc.createElement('repeat');
-          repeat.setAttribute('direction', 'forward');
-          barline.appendChild(repeat);
-        }
-        xmlMeasure.appendChild(barline);
-      }
+      if (xmlMeasure) writeMeasureContent(doc, coreDocument, partIndex, canonicalMeasures, measureRef, xmlMeasure, tieStops[partIndex]!, acrossStaves);
     });
   });
 }
 
+function writeMeasureContent(
+  doc: XmlDocument,
+  coreDocument: ScoreDocumentModel,
+  partIndex: number,
+  canonicalMeasures: MeasureNode[],
+  measureRef: MeasureNode,
+  xmlMeasure: XmlEl,
+  tieStopEventPlacements: TieStopPlacements,
+  acrossStaves: AcrossStaves,
+) {
+  const partNode = coreDocument.score.parts[partIndex]!;
+  const nonContentChildren: XmlEl[] = [];
+  for (let i = 0; i < xmlMeasure.childNodes.length; i++) {
+    const child = xmlMeasure.childNodes[i] as XmlEl;
+    if (child.nodeType === 1 && !['note', 'backup', 'forward'].includes(child.tagName)) {
+      nonContentChildren.push(child);
+    }
+  }
+  while (xmlMeasure.firstChild) {
+    xmlMeasure.removeChild(xmlMeasure.firstChild);
+  }
+  nonContentChildren.forEach((child) => xmlMeasure.appendChild(child));
+
+  const layoutHints = getMeasureLayoutHints(coreDocument, partNode.sourcePartId, measureRef.measureNumber);
+  const newSystem = measureRef.print?.newSystem || layoutHints.some((hint) => hint.kind === 'newSystem' && hint.value === true);
+  const newPage = measureRef.print?.newPage || layoutHints.some((hint) => hint.kind === 'newPage' && hint.value === true);
+  const staffSpacing = layoutHints.find((hint) => hint.kind === 'staffSpacing' && typeof hint.value === 'number');
+
+  if (newSystem || newPage || staffSpacing) {
+    const print = doc.createElement('print');
+    if (newSystem) print.setAttribute('new-system', 'yes');
+    if (newPage) print.setAttribute('new-page', 'yes');
+    if (staffSpacing) {
+      const staffLayout = doc.createElement('staff-layout');
+      setOrCreateTextElement(doc, staffLayout, 'staff-distance', String(staffSpacing.value));
+      print.appendChild(staffLayout);
+    }
+    xmlMeasure.appendChild(print);
+  }
+
+  if (measureRef.leftBarline === 'repeat-start' || measureRef.leftEnding) {
+    const barline = doc.createElement('barline');
+    barline.setAttribute('location', 'left');
+    if (measureRef.leftBarline === 'repeat-start') {
+      const repeat = doc.createElement('repeat');
+      repeat.setAttribute('direction', 'forward');
+      barline.appendChild(repeat);
+    }
+    if (measureRef.leftEnding) {
+      const ending = doc.createElement('ending');
+      ending.setAttribute('number', measureRef.leftEnding.number);
+      ending.setAttribute('type', measureRef.leftEnding.type);
+      if (measureRef.leftEnding.text) ending.textContent = measureRef.leftEnding.text;
+      barline.appendChild(ending);
+    }
+    xmlMeasure.appendChild(barline);
+  }
+
+  const timingStaff = partNode.staves.find((staff) => staff.measures.some((measure) => measure.id === measureRef.id)) ?? partNode.staves[0];
+  const measureTiming = timingStaff
+    ? getEffectiveMeasureTimingFromStaff(timingStaff, {
+      measureId: measureRef.id,
+      measureNumber: measureRef.measureNumber,
+    })
+    : null;
+  const measureDivisions = measureTiming?.divisions ?? 1;
+  const firstDocumentMeasure = partIndex === 0 && canonicalMeasures[0]?.measureNumber === measureRef.measureNumber;
+
+  if (firstDocumentMeasure) {
+    const swingDirection = buildSwingDirectionElement(doc, coreDocument, 1);
+    if (swingDirection) xmlMeasure.appendChild(swingDirection);
+  }
+
+  // Directions live on the measure of the staff they belong to. A staff-less direction is
+  // imported into every staff of the part under one id, so the union is de-duplicated by id.
+  const partMeasureDirections = new Map<string, DirectionNode>();
+  for (const staff of partNode.staves) {
+    const staffMeasure = staff.measures.find((entry) => entry.measureNumber === measureRef.measureNumber);
+    for (const direction of staffMeasure?.directions ?? []) {
+      if (!partMeasureDirections.has(direction.id)) partMeasureDirections.set(direction.id, direction);
+    }
+  }
+  const directionPosition = (direction: DirectionNode) => (
+    typeof direction.timestampNum === 'number' && direction.timestampNum > 0
+      ? Math.max(0, Math.round((direction.timestampNum / Math.max(direction.timestampDen ?? 1, 1)) * measureDivisions * 4))
+      : 0
+  );
+  const orderedDirections = [...partMeasureDirections.values()]
+    .map((direction, order) => ({ direction, order, position: directionPosition(direction) }))
+    .sort((left, right) => left.position - right.position || left.order - right.order);
+
+  for (const { direction, position } of orderedDirections) {
+    if (position !== 0) continue;
+    xmlMeasure.appendChild(writeDirection(doc, direction));
+  }
+
+  // Mid-measure directions are written once each at their exact position: <forward> to the
+  // position, the direction, then one <backup> to the measure start before the voices.
+  let directionCursor = 0;
+  for (const { direction, position } of orderedDirections) {
+    if (position === 0) continue;
+    if (position > directionCursor) {
+      xmlMeasure.appendChild(buildForward(doc, position - directionCursor));
+      directionCursor = position;
+    }
+    xmlMeasure.appendChild(writeDirection(doc, direction));
+  }
+  if (directionCursor > 0) xmlMeasure.appendChild(buildBackup(doc, directionCursor));
+
+  const measureDuration = maxMeasureDuration(coreDocument, partIndex, measureRef.measureNumber);
+  let firstSequence = true;
+
+  partNode.staves.forEach((staff) => {
+    const measure = staff.measures.find((entry) => entry.measureNumber === measureRef.measureNumber);
+    if (!measure) return;
+    const voices = [...measure.voices].sort((a, b) => a.voiceId - b.voiceId);
+    // A clef inside the bar stands before a note of the staff that begins there, in the first voice that has one.
+    const clefsInside = (measure.clefChanges ?? []).map((change) => ({
+      change,
+      position: Math.round((change.timestampNum / Math.max(change.timestampDen, 1)) * measureDivisions * 4),
+    }));
+    const writeClef = (entry: typeof clefsInside[number]) => {
+      clefsInside.splice(clefsInside.indexOf(entry), 1);
+      const attributes = doc.createElement('attributes');
+      attributes.appendChild(buildClef(doc, entry.change));
+      xmlMeasure.appendChild(attributes);
+    };
+    voices.forEach((ownVoice) => {
+      const lane = acrossStaves.get(`${partNode.id}:${measureRef.measureNumber}:${ownVoice.voiceId}`);
+      // One line on two staves is one voice in the file; it is written with the first of them.
+      if (lane && lane[0]!.staff !== staff && lane.some((entry) => entry.staff === staff)) return;
+      const voice = lane?.[0]!.staff === staff ? mergedLane(lane) : ownVoice;
+      // A voice that writes no event must leave nothing behind: its <backup> would stand alone at
+      // the end of the measure and disappear on the next import (F14).
+      const sequenceStart = xmlMeasure.lastChild;
+      if (!firstSequence && measureDuration > 0) {
+        xmlMeasure.appendChild(buildBackup(doc, measureDuration));
+      }
+
+      let cursor = 0;
+      const eventGroups = new Map(groupEventsByTimestamp(voice));
+      const timestamps = [...eventGroups.keys()].sort((a, b) => a - b);
+      for (const timestamp of timestamps) {
+        const events = eventGroups.get(timestamp) ?? [];
+        if (timestamp > cursor) {
+          xmlMeasure.appendChild(buildForward(doc, timestamp - cursor));
+          cursor = timestamp;
+        }
+        const clefHere = clefsInside.find((entry) => entry.position === timestamp);
+        if (clefHere) writeClef(clefHere);
+
+        // A MusicXML grace note belongs to the note after it, so graces precede the main note
+        // and its chord tones at the same onset (stable, keeping the grace order).
+        const atOnset = getRenderableEventsAtTimestamp(events);
+        const renderableEvents = [
+          ...atOnset.filter((event) => isGraceEvent(coreDocument, event.id)),
+          ...atOnset.filter((event) => !isGraceEvent(coreDocument, event.id)),
+        ];
+        renderableEvents.forEach((event, index) => {
+          xmlMeasure.appendChild(buildEventElement(
+            doc,
+            coreDocument,
+            event,
+            tieStopEventPlacements,
+            shouldWriteChordMarker(renderableEvents, index, coreDocument),
+            // The mark holds as long as the rest fills its bar.
+            event.kind === 'rest' && event.timestampNum === 0 && event.durationDivisions === measureDuration ? event.measureRest : undefined,
+          ));
+        });
+        const rhythmicEvent = renderableEvents.find((event) => (
+          !event.isChord && !isGraceEvent(coreDocument, event.id)
+        ));
+        cursor += rhythmicEvent?.durationDivisions ?? 0;
+      }
+
+      let wroteEvent = false;
+      for (let node = xmlMeasure.lastChild; node && node !== sequenceStart; node = node.previousSibling) {
+        if (node.nodeType === 1 && (node as unknown as Element).tagName === 'note') { wroteEvent = true; break; }
+      }
+      if (!wroteEvent) {
+        while (xmlMeasure.lastChild && xmlMeasure.lastChild !== sequenceStart) xmlMeasure.removeChild(xmlMeasure.lastChild);
+        return;
+      }
+
+      if (voice !== ownVoice && cursor < measureDuration) xmlMeasure.appendChild(buildForward(doc, measureDuration - cursor));
+      firstSequence = false;
+    });
+    // No note begins there any more: the clef keeps its place all the same.
+    for (const entry of [...clefsInside]) {
+      const end = firstSequence ? 0 : measureDuration;
+      if (entry.position < end) xmlMeasure.appendChild(buildBackup(doc, end - entry.position));
+      writeClef(entry);
+      if (entry.position < end) xmlMeasure.appendChild(buildForward(doc, end - entry.position));
+    }
+  });
+
+  const rightBarline = measureRef.rightBarline;
+  if ((rightBarline && rightBarline !== 'regular') || measureRef.rightEnding) {
+    const barline = doc.createElement('barline');
+    barline.setAttribute('location', 'right');
+    if (rightBarline && rightBarline !== 'regular') {
+      const barStyle = doc.createElement('bar-style');
+      barStyle.textContent = barStyleOf(rightBarline);
+      barline.appendChild(barStyle);
+    }
+    if (measureRef.rightEnding) {
+      const ending = doc.createElement('ending');
+      ending.setAttribute('number', measureRef.rightEnding.number);
+      ending.setAttribute('type', measureRef.rightEnding.type);
+      if (measureRef.rightEnding.text) ending.textContent = measureRef.rightEnding.text;
+      barline.appendChild(ending);
+    }
+    if (rightBarline === 'repeat-end') {
+      const repeat = doc.createElement('repeat');
+      repeat.setAttribute('direction', 'backward');
+      barline.appendChild(repeat);
+    }
+    if (rightBarline === 'repeat-start') {
+      const repeat = doc.createElement('repeat');
+      repeat.setAttribute('direction', 'forward');
+      barline.appendChild(repeat);
+    }
+    xmlMeasure.appendChild(barline);
+  }
+}
+
 /**
  * The parsed document of the last export, with the XML it serialized to. An edit exports from the XML
- * of the edit before it, so the next call finds its source already parsed; parsing the whole score
- * again was a quarter of the cost of an edit in a large score. The document is mutated in place and
+ * of the edit before it, so the next whole export finds its source already parsed; parsing the whole
+ * score again was a quarter of the cost of an edit in a large score. The document is mutated in place and
  * re-serialized, so the pair stays consistent. Any other source is parsed as before.
  */
 let lastExport: { xml: string; doc: XmlDocument } | null = null;
 
+/** What was exported before, so that the next export from it writes only the bars that changed. Undo goes back to an older one. */
+interface KnownExport { xml: string; snapshot: ExportSnapshot; bars: FileBars }
+const KNOWN_EXPORTS = 6;
+let knownExports: KnownExport[] = [];
+
 /**
- * Run `work` with exports that parse their source afresh, then put the cached document back. For
- * checks that compare the cached path with an independent parse without disturbing it.
+ * Run `work` with exports that parse their source afresh and write every bar, then put back what was
+ * kept. For checks that compare the short way with an independent export without disturbing it.
  */
 export function withFreshMusicXmlExport<T>(work: () => T): T {
-  const kept = lastExport;
+  const kept = { lastExport, knownExports };
   lastExport = null;
+  knownExports = [];
   try {
     return work();
   } finally {
-    lastExport = kept;
+    ({ lastExport, knownExports } = kept);
   }
+}
+
+function remember(entry: KnownExport) {
+  knownExports = [entry, ...knownExports.filter((known) => known.xml !== entry.xml)].slice(0, KNOWN_EXPORTS);
+}
+
+/** The file with only the changed bars written anew, or null when it has to be written as a whole. */
+function exportChangedBars(sourceXml: string, coreDocument: ScoreDocumentModel, snapshot: ExportSnapshot, tieStops: TieStopPlacements[]): string | null {
+  const known = knownExports.find((entry) => entry.xml === sourceXml);
+  const changed = known && changedBars(known.snapshot, snapshot);
+  if (!known || !changed) return null;
+  if (changed.length === 0) {
+    remember({ ...known, snapshot });
+    return known.xml;
+  }
+  // A bar that is not where the file has it was inserted, moved or numbered anew.
+  if (coreDocument.score.parts.some((part) => part.staves.some((staff) => staff.measures.some((bar) => bar.sourceMeasureNumber !== bar.measureNumber)))) return null;
+
+  const acrossStaves = linkedLanes(coreDocument);
+  const text = [...known.bars.text];
+  const doc = lastExport?.xml === sourceXml ? lastExport.doc : null;
+  const written: Array<{ part: number; bar: number; element: XmlEl }> = [];
+  writtenBeamIndex = null;
+  try {
+    for (const { part, bar } of changed) {
+      const partNode = coreDocument.score.parts[part]!;
+      // Such a bar has <attributes> among its notes, which are not told from those at its start here.
+      if (partNode.staves.some((staff) => staff.measures[bar]?.clefChanges?.length)) return null;
+      const place = known.bars.places[part]?.[bar];
+      if (place === undefined) return null;
+      const parsed = new DOMParser().parseFromString(text[place]!, 'application/xml');
+      const element = cloneMeasureWithoutContent(parsed.documentElement as XmlEl);
+      const canonicalMeasures = findCanonicalMeasures(partNode);
+      writeMeasureContent(parsed, coreDocument, part, canonicalMeasures, canonicalMeasures[bar]!, element, tieStops[part]!, acrossStaves);
+      const barText = new XMLSerializer().serializeToString(element);
+      // A name space is declared at the root of the file and would be declared again here.
+      if (barText.includes(' xmlns')) return null;
+      text[place] = barText;
+      written.push({ part, bar, element });
+    }
+  } finally {
+    writtenBeamIndex = null;
+  }
+
+  const xml = text.join('');
+  if (doc) {
+    const xmlParts = partsOf(doc);
+    for (const { part, bar, element } of written) {
+      const xmlPart = xmlParts[part]!;
+      const old = directChildren(xmlPart, 'measure')[bar]!;
+      xmlPart.replaceChild(doc.importNode(element, true), old);
+      measureIndexByPart.delete(xmlPart);
+    }
+    lastExport = { xml, doc };
+  }
+  remember({ xml, snapshot, bars: { text, places: known.bars.places } });
+  return xml;
 }
 
 /**
@@ -2141,6 +2223,11 @@ function updateMeasureRepeats(doc: XmlDocument, coreDocument: ScoreDocumentModel
 }
 
 export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocumentModel) {
+  const tieStops = tieStopsByPart(coreDocument);
+  const snapshot = snapshotForExport(coreDocument, tieStops);
+  const short = snapshot && exportChangedBars(sourceXml, coreDocument, snapshot, tieStops);
+  if (short) return short;
+
   const cached = lastExport && lastExport.xml === sourceXml ? lastExport.doc : null;
   lastExport = null;
   const doc = cached ?? new DOMParser().parseFromString(sourceXml, 'application/xml');
@@ -2161,10 +2248,13 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   updateMeasureRepeats(doc, coreDocument);
   updateStaveCount(doc, coreDocument);
   writtenBeamIndex = null;
-  updateMeasureContent(doc, coreDocument);
+  updateMeasureContent(doc, coreDocument, tieStops);
   writtenBeamIndex = null;
   reconcileWrittenTiming(doc, coreDocument);
   const xml = serialize(doc);
   lastExport = { xml, doc };
+  const bars = snapshot && cutAtBars(xml);
+  const sameBars = bars && bars.places.length === snapshot.frames.length && bars.places.every((places, part) => places.length === snapshot.frames[part]!.length);
+  if (sameBars) remember({ xml, snapshot, bars });
   return xml;
 }

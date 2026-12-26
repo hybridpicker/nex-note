@@ -129,11 +129,13 @@ export interface SpliceOutcome {
   turned: boolean;
 }
 
-/** Every system on its page, in the sheet and on the paper. Titles and page numbers stay where they are. */
-function sortIntoPages(sheet: GraphicalMusicSheet, svgs: SVGSVGElement[], { systems, places }: Placed) {
+/** Every system on its page, in the sheet and on the paper, without the `replaced` ones. Titles and page numbers stay where they are. */
+function sortIntoPages(sheet: GraphicalMusicSheet, svgs: SVGSVGElement[], { systems, places }: Placed, replaced: MusicSystem[]) {
   let turned = false;
   // What stands behind the music of every page, read before anything moves.
   const ends = sheet.MusicPages.map((page) => drawnNodes.get(page.MusicSystems.at(-1)!)!.nodes.at(-1)!.nextSibling);
+  // Were the old systems still there, every system above them would seem out of place and be put in again.
+  replaced.forEach((system) => drawnNodes.get(system)!.nodes.forEach((node) => node.remove()));
   sheet.MusicPages.forEach((page, pageIndex) => {
     const wanted = systems.filter((_, index) => places[index]!.page === pageIndex);
     const old = page.MusicSystems;
@@ -311,8 +313,7 @@ export class Splice {
     containers.splice(first, count, ...added);
 
     const ids = old[0]!.Id;
-    const turned = sortIntoPages(sheet, inside(osmd).drawer.Backends.map(svgOf), placed);
-    replaced.forEach((system) => drawnNodes.get(system)!.nodes.forEach((node) => node.remove()));
+    const turned = sortIntoPages(sheet, inside(osmd).drawer.Backends.map(svgOf), placed, replaced);
     systems.forEach((system, index) => { (system as unknown as { id: number }).id = ids + index; });
 
     const moved = new Map<GraphicalMeasure, number>();

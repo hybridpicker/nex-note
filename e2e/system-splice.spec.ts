@@ -166,3 +166,37 @@ test('SP1: when a system grows, the pointer finds the notes of the systems below
   await session.settle();
   await expect(canvas).toHaveAttribute('data-drawing', 'systems');
 });
+
+for (const view of ['continuous-vertical', 'page'] as const) {
+  test(`SP1: ${view}: an edit puts in the systems it draws and leaves the others in the page`, async ({ page }, testInfo) => {
+    const session = await EntrySession.boot(page, testInfo, { xml: syntheticScore(48), screenshots: false });
+    if (view === 'page') {
+      await page.getByLabel('Score view mode').selectOption('page');
+      await session.waitForScore();
+    }
+    await session.settle();
+    const heads = page.locator('[data-testid="score-canvas"] .vf-notehead');
+    const late = Math.floor(await heads.count() * 0.8);
+    await heads.nth(late).scrollIntoViewIfNeeded();
+    const { x, y } = await session.noteheadCenter(late);
+    await session.click(x, y);
+    await session.settle();
+    const lines = await page.evaluate(() => {
+      const store = window as typeof window & { __putIn?: Element[] };
+      const putIn = store.__putIn = [] as Element[];
+      const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+      new MutationObserver((records) => records.forEach(({ addedNodes }) => addedNodes.forEach((node) => {
+        if (node instanceof Element && node.matches('.osmd-staffline')) putIn.push(node);
+      }))).observe(canvas, { childList: true, subtree: true });
+      return canvas.querySelectorAll('.osmd-staffline').length;
+    });
+    expect(lines).toBeGreaterThan(6);
+    await page.keyboard.press('ArrowUp');
+    await session.settle();
+    await expect(page.getByTestId('score-canvas')).toHaveAttribute('data-drawing', 'systems');
+    const putIn = await page.evaluate(() => (window as typeof window & { __putIn: Element[] }).__putIn.length);
+    // The line of the note, and the one above it if the note stands in its first bar.
+    expect(putIn).toBeGreaterThan(0);
+    expect(putIn).toBeLessThanOrEqual(2);
+  });
+}

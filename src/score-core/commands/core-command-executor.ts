@@ -1,3 +1,4 @@
+import { copyDocument } from '@/src/score-core/copy-document';
 import { tupletsOfNotes } from '@/src/score-core/query/tuplets-of-notes';
 import { settleSpanNumbers } from '@/src/score-core/span-numbers';
 import { finishDrumNotes, neighbouringDrum } from '@/src/score-core/drums';
@@ -185,10 +186,6 @@ const RHYTHM_SPELLING_COMMANDS = new Set<ValidatedScoreCommand['type']>([
   'insertRestAt',
 ]);
 
-function cloneDocument<T>(value: T): T {
-  return structuredClone(value);
-}
-
 const STEP_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
 
 function diatonicPitchIndex(step: string, octave: number): number {
@@ -323,14 +320,14 @@ function cloneMeasureForInsertion(
   let id = baseId;
   for (let suffix = 2; takenMeasureIds.has(id); suffix += 1) id = `${baseId}:${suffix}`;
   return {
-    ...structuredClone(sourceMeasure),
+    ...copyDocument(sourceMeasure),
     id,
     measureNumber: nextMeasureNumber,
     sourceMeasureNumber: null,
     implicit: undefined,
     directions: [],
     voices: sourceMeasure.voices.map((voice) => ({
-      ...structuredClone(voice),
+      ...copyDocument(voice),
       id: `${voice.id}:insert:${nextMeasureNumber}`,
       events: [],
     })),
@@ -344,7 +341,7 @@ function cloneMeasureForInsertion(
     measureRepeat: undefined,
     multiMeasureRest: undefined,
     attributes: sourceMeasure.attributes.map((attribute, index) => ({
-      ...structuredClone(attribute),
+      ...copyDocument(attribute),
       id: `${sourceMeasure.id}:attr:${nextMeasureNumber}:${index}`,
     })),
   };
@@ -364,9 +361,9 @@ function carryAttributesToFollowingBar(
   for (const entry of removed.attributes) {
     if (entry.divisions != null) carried.divisions = entry.divisions;
     if (entry.keyFifths != null) carried.keyFifths = entry.keyFifths;
-    if (entry.time) carried.time = structuredClone(entry.time);
+    if (entry.time) carried.time = copyDocument(entry.time);
     for (const clef of entry.clefs) {
-      carried.clefs = carried.clefs.filter((candidate) => candidate.staffIndex !== clef.staffIndex).concat(structuredClone(clef));
+      carried.clefs = carried.clefs.filter((candidate) => candidate.staffIndex !== clef.staffIndex).concat(copyDocument(clef));
     }
   }
   for (const { timestampNum: _num, timestampDen: _den, ...clef } of removed.clefChanges ?? []) {
@@ -1846,7 +1843,7 @@ function buildInsertedEvent(
     requestedDurationDivisions(command.durationType, command.isDotted, divisions),
   );
   const guitar = 'guitar' in command && command.guitar
-    ? structuredClone(command.guitar) as Extract<TimedEvent, { kind: 'note' }>['guitar']
+    ? copyDocument(command.guitar) as Extract<TimedEvent, { kind: 'note' }>['guitar']
     : undefined;
   const eventCount = measure.voices.reduce((sum, voice) => sum + voice.events.length, 0);
   const idBase = `${measure.id}:event:${command.voiceId}:${insertionOffset}:${Date.now()}:${eventCount}`;
@@ -2502,7 +2499,7 @@ function cloneClipboardLaneEvents(
       && entry.sourceVoiceId === mapping.sourceVoiceId
     ))
     .map((entry, index) => {
-      const nextEvent = structuredClone(entry.event);
+      const nextEvent = copyDocument(entry.event);
       const nextId = `paste:${revision}:${targetAbsoluteOffset}:${targetStaffIndex}:${mapping.targetVoiceId}:${entry.absStart}:${index}:${entry.event.id}`;
       nextEvent.id = nextId;
       nextEvent.staffIndex = targetStaffIndex;
@@ -2532,7 +2529,7 @@ function overwriteAbsoluteTimelineEvents(
     const eventEnd = entry.absStart + entry.event.durationDivisions;
     if (eventEnd <= overwriteStart || entry.absStart >= overwriteEnd) {
       nextEvents.push({
-        event: structuredClone(entry.event),
+        event: copyDocument(entry.event),
         absStart: entry.absStart,
         divisions: entry.divisions,
       });
@@ -2634,7 +2631,7 @@ function pasteClipboardTimedDirections(
       const timelineEntry = getTimelineEntryForAbsoluteOffset(timeline, absoluteOffset);
       if (!timelineEntry) return;
 
-      const direction = structuredClone(entry.direction);
+      const direction = copyDocument(entry.direction);
       direction.id = `paste:${staff.staffIndex}:direction:${direction.kind}:${absoluteOffset}:${index}`;
       direction.measureNumber = timelineEntry.measure.measureNumber;
       direction.staffIndex = staff.staffIndex;
@@ -2722,7 +2719,7 @@ function fingerClipboard(part: PartNode, tabStaffIndex: number, clip: ScoreClipb
   const twinId = (id: string) => `${id}:tab`;
   for (const lane of lanes.filter((mapping) => linked || mapping.targetStaffIndex === tabStaffIndex)) {
     const entries = clip.timeline.filter((entry) => entry.sourceStaffIndex === lane.sourceStaffIndex && entry.sourceVoiceId === lane.sourceVoiceId);
-    const written = linked ? structuredClone(entries).map((entry) => {
+    const written = linked ? copyDocument(entries).map((entry) => {
       const { preservedXml: _preserved, ...event } = entry.event;
       return { ...entry, sourceStaffIndex: twinStaff(entry.sourceStaffIndex), event: { ...event, id: twinId(event.id), articulations: [], lyrics: [] } };
     }) : entries;
@@ -2769,7 +2766,7 @@ function cloneTimedEventWithDuration(
   overrides?: Partial<TimedEvent>,
 ): TimedEvent {
   const duration = describeDuration(durationDivisions, divisions);
-  const clone = structuredClone(event) as TimedEvent;
+  const clone = copyDocument(event) as TimedEvent;
   clone.durationDivisions = durationDivisions;
   clone.durationType = duration.type;
   clone.isDotted = duration.dotted;
@@ -2791,7 +2788,7 @@ function flattenVoiceEventsToAbsoluteTimeline(
     if (!voice) continue;
     for (const event of voice.events) {
       events.push({
-        event: structuredClone(event),
+        event: copyDocument(event),
         absStart: entry.startOffset + event.timestampNum,
         divisions: entry.divisions,
       });
@@ -3066,7 +3063,7 @@ function buildInsertedOverflowFragments(
     const duration = describeDuration(fragmentDuration, entry.divisions);
     const tieStart = command.type === 'insertNoteAt' && remaining > fragmentDuration;
     const guitar = 'guitar' in command && command.guitar
-      ? structuredClone(command.guitar) as Extract<TimedEvent, { kind: 'note' }>['guitar']
+      ? copyDocument(command.guitar) as Extract<TimedEvent, { kind: 'note' }>['guitar']
       : undefined;
     const common = {
       id: newId(`${entry.measure.id}:event:${command.voiceId}:${localOffset}:overflow:${fragmentIndex}`),
@@ -3343,9 +3340,9 @@ function buildTimelineFragmentsForEvent(
     const overrides: Partial<TimedEvent> = {
       id: fragmentId,
       articulations: isFirst ? [...(entry.event.articulations ?? [])] : [],
-      articulationPlacements: isFirst ? structuredClone(entry.event.articulationPlacements) : undefined,
-      lyrics: isFirst ? structuredClone(entry.event.lyrics ?? []) : [],
-      preservedXml: isFirst ? structuredClone(entry.event.preservedXml) : continuedXml(entry.event.preservedXml),
+      articulationPlacements: isFirst ? copyDocument(entry.event.articulationPlacements) : undefined,
+      lyrics: isFirst ? copyDocument(entry.event.lyrics ?? []) : [],
+      preservedXml: isFirst ? copyDocument(entry.event.preservedXml) : continuedXml(entry.event.preservedXml),
     };
 
     if (entry.event.kind === 'note') {
@@ -3906,7 +3903,7 @@ function transformAbsoluteInsertTimelineEvents(
 
     if (entry.absStart >= absorbEnd) {
       transformed.push({
-        event: structuredClone(entry.event),
+        event: copyDocument(entry.event),
         absStart: entry.absStart + shiftByDivisions,
         divisions: entry.divisions,
       });
@@ -3948,7 +3945,7 @@ function transformAbsoluteInsertTimelineEvents(
     }
 
     transformed.push({
-      event: structuredClone(entry.event),
+      event: copyDocument(entry.event),
       absStart: entry.absStart,
       divisions: entry.divisions,
     });
@@ -3982,7 +3979,7 @@ function rewriteVoiceFromAbsoluteTimeline(
 
     const localOffset = absoluteEvent.absStart - timelineEntry.startOffset;
     const voice = getOrCreateVoiceForMeasure(timelineEntry.measure, voiceId);
-    const event = structuredClone(absoluteEvent.event);
+    const event = copyDocument(absoluteEvent.event);
     event.measureNumber = timelineEntry.measure.measureNumber;
     event.staffIndex = staff.staffIndex;
     event.voiceId = voiceId;
@@ -4009,7 +4006,7 @@ function snapshotStaffForTimeSignatureRebar(
   );
   const timeline = buildStaffTimeline(staff);
   const directions = timeline.flatMap((entry) => entry.measure.directions.map((direction) => ({
-    direction: structuredClone(direction),
+    direction: copyDocument(direction),
     absStart: entry.startOffset + Math.max(0, direction.timestampNum ?? 0),
   })));
   const voices = [...voiceIds].map((voiceId) => ({
@@ -4045,7 +4042,7 @@ function rewriteTimedDirectionsFromAbsoluteTimeline(
   directions.forEach((absoluteDirection) => {
     const timelineEntry = getTimelineEntryForAbsoluteOffset(timeline, absoluteDirection.absStart);
     if (!timelineEntry) return;
-    const direction = structuredClone(absoluteDirection.direction);
+    const direction = copyDocument(absoluteDirection.direction);
     direction.measureNumber = timelineEntry.measure.measureNumber;
     direction.staffIndex = staff.staffIndex;
     direction.timestampNum = absoluteDirection.absStart - timelineEntry.startOffset;
@@ -4210,7 +4207,7 @@ function collapseTiedFragmentsAcrossMeasures(
 
     if (!canCollapse || !previous) {
       collapsed.push({
-        event: structuredClone(entry.event),
+        event: copyDocument(entry.event),
         absStart: entry.absStart,
         divisions: entry.divisions,
       });
@@ -4290,7 +4287,7 @@ function removeAndPullVoiceTimeline(
   const nextEvents = flattened
     .filter((entry) => !removedEventIds.has(entry.event.id))
     .map((entry) => ({
-      event: structuredClone(entry.event),
+      event: copyDocument(entry.event),
       absStart: entry.absStart - removedDurationBefore(entry.absStart),
       divisions: entry.divisions,
     }));
@@ -4768,7 +4765,7 @@ export function executeCoreCommands(
   currentDocument: ScoreDocumentModel,
   commands: ValidatedScoreCommand[],
 ): CoreCommandExecutionResult {
-  const nextDocument = cloneDocument(currentDocument);
+  const nextDocument = copyDocument(currentDocument);
   registerStaffParts(nextDocument);
   restIds.revision = nextDocument.revision + 1;
   restIds.serial = 0;
@@ -4860,7 +4857,7 @@ export function executeCoreCommands(
         };
         // Tried on a copy first when a tablature is involved.
         const onTab = !wholeByInterval && nextDocument.score.parts.some((part) => part.staves.some((staff) => isTabStaff(part, staff.staffIndex)));
-        const trial = onTab ? move(structuredClone(nextDocument)).unplayable : undefined;
+        const trial = onTab ? move(copyDocument(nextDocument)).unplayable : undefined;
         if (trial && 'unplayableBar' in trial) {
           diagnostics.push({ level: 'warning', code: 'transpose_command_rejected', message: `Bar ${trial.unplayableBar} would hold a note the tablature cannot play. Nothing was changed. Transpose the other way, or change the tuning first.` });
           break;
@@ -5077,7 +5074,7 @@ export function executeCoreCommands(
         setConcertPitch(nextDocument, command.enabled);
         break;
       case 'setPageSetup':
-        nextDocument.pageSetup = structuredClone(command.setup);
+        nextDocument.pageSetup = copyDocument(command.setup);
         break;
       case 'arrangeParts': {
         const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue });
@@ -6630,7 +6627,7 @@ export function executeCoreCommands(
           root.kind = 'rest'; root.isChord = false; root.tieStart = false;
         } else if (command.action === 'chord' && root.kind === 'note') {
           if (!onset.some(e => e.kind === 'note' && pitchMidiNumber(e.pitch) === pitchMidiNumber(pitch))) {
-            const added = { ...structuredClone(root), id: `${root.id}:tuplet-chord:${nextDocument.revision}:${onset.length}`, pitch, isChord: true, writtenAccidental: undefined, accidentalCautionary: undefined, accidentalEnclosure: undefined, lyrics: [], articulations: [], preservedXml: undefined };
+            const added = { ...copyDocument(root), id: `${root.id}:tuplet-chord:${nextDocument.revision}:${onset.length}`, pitch, isChord: true, writtenAccidental: undefined, accidentalCautionary: undefined, accidentalEnclosure: undefined, lyrics: [], articulations: [], preservedXml: undefined };
             found.voice.events.push(added);
             for (const span of nextDocument.tuplets.filter(t => t.eventIds.includes(root.id))) span.eventIds.splice(span.eventIds.indexOf(root.id) + 1, 0, added.id);
           }
@@ -6655,7 +6652,7 @@ export function executeCoreCommands(
           if (event.tieStart || hasIncomingTie(found.staff, command.voiceId, [event]) || found.voice.events.filter(e => e.durationDivisions > 0 && timestampsEqual(e.timestampNum, e.timestampDen, event.timestampNum, event.timestampDen)).length > 1) {
             diagnostics.push({ level: 'warning', code: 'duplicate_command_rejected', message: 'Copy and paste the complete chord or tie passage; single-event duplication cannot preserve these relationships.' }); break;
           }
-          const duplicate = structuredClone(event);
+          const duplicate = copyDocument(event);
           duplicate.id = `${event.id}:duplicate:${found.voice.events.length}`;
           duplicate.isChord = false;
           duplicate.tieStart = false;
@@ -6956,7 +6953,7 @@ export function executeCoreCommands(
             const id = `${idPrefix}${idOrdinal}`;
             usedEventIds.add(id);
             return ({
-              ...structuredClone(source),
+              ...copyDocument(source),
               id,
               staffIndex,
               durationDivisions: 0,
@@ -7224,7 +7221,7 @@ export function executeCoreCommands(
         break;
       }
       case 'pasteContent': {
-        const clipboardData = structuredClone(command.clipboardData);
+        const clipboardData = copyDocument(command.clipboardData);
         const aimed = findPartStaff(nextDocument, command.targetPartId, command.targetStaffIndex);
         if (!aimed || clipboardData.timeline.length === 0) break;
         // Notation and tablature of one instrument hold the same music: it goes into both, wherever the paste was aimed.
@@ -7347,7 +7344,7 @@ export function executeCoreCommands(
               diagnostics.push({ level: 'warning', code: 'clipboard_command_rejected', message: 'Pasted tuplets must fit completely inside one bar.' }); return;
             }
             const number = Math.max(0, ...nextDocument.tuplets.map(t => t.number)) + 1;
-            nextDocument.tuplets.push({ ...structuredClone(tuplet), id: `paste-tuplet:${number}:${mapped[0]}`, number, eventIds: mapped });
+            nextDocument.tuplets.push({ ...copyDocument(tuplet), id: `paste-tuplet:${number}:${mapped[0]}`, number, eventIds: mapped });
           }
           for (const grace of clipboardData.graceNotes ?? []) {
             const eventId = pastedIdentityMap.get(grace.eventId)?.selectionEventId;

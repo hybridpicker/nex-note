@@ -13,9 +13,14 @@ All notable changes to nex-note are documented here.
 - **Two pages side by side** in the mode Layout.
 - **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
 
+### Changed
+
+- Edits in large scores answer about twice as fast. In a score of 2,048 notes a change of pitch, a deletion or an undo is on the page after about a tenth of a second. A typed note in a score of 4,096 notes no longer waits for the whole file to be written.
+
 ### Fixed
 
 - An artificial harmonic in tablature stays one when the score is saved. It became a natural harmonic before, also in files from Guitar Pro.
+- A slow double click on a fret number opens its field too.
 - A click on the bar at the foot of the window no longer reaches a note hidden behind it. With note input on it could write into a bar out of sight.
 - When an edit is refused, the message says why in a sentence, without the name of an internal function before it.
 

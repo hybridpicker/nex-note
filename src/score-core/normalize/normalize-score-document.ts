@@ -1,11 +1,8 @@
+import { copyDocument } from '@/src/score-core/copy-document';
 import { eventIdsOfDocument, type EventIds } from '@/src/score-core/event-ids';
 import { decomposeDurationDivisions, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MeasureAttributes, PartNode, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { decomposeRestSpanDivisions, isRestSpelledForMeter, resolveRestSpellingGrid } from '@/src/score-core/rest-spelling';
-
-function cloneDocument<T>(value: T): T {
-  return structuredClone(value);
-}
 
 function normalizeAttributes(attributes: MeasureAttributes[]): MeasureAttributes[] {
   return attributes.map((attribute, index) => ({
@@ -133,7 +130,7 @@ function findPartEffectiveTiming(part: PartNode, measureNumber: number) {
 }
 
 export function normalizeScoreDocument(document: ScoreDocumentModel): ScoreDocumentModel {
-  return normalizeScoreDocumentInPlace(cloneDocument(document));
+  return normalizeScoreDocumentInPlace(copyDocument(document));
 }
 
 /**

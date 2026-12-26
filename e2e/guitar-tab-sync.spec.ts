@@ -151,6 +151,25 @@ test(`TAB fret editing at ${zoom}% in ${view} keeps notation in sync @smoke`, as
 }
 }
 
+test('a slow double click on a fret opens its field', async ({ page }) => {
+  await page.addInitScript(({ xml }) => {
+    localStorage.setItem('nex-note:e2e-boot', JSON.stringify({ xml, filename: 'dual-staff-tab-inline-edit.musicxml' }));
+  }, { xml: DUAL_STAFF_TAB_XML });
+  await page.goto('/');
+  await expect(page.getByTestId('score-canvas')).toHaveAttribute('data-edit-map-measure-count', /^[1-9]\d*$/, { timeout: 15_000 });
+  const fret = await page.locator('svg text').filter({ hasText: /^3$/ }).first().boundingBox();
+  if (!fret) throw new Error('missing TAB fret text');
+  await page.mouse.move(fret.x + fret.width / 2, fret.y + fret.height / 2);
+  // The system decides what a double click is, and it may allow more time than the app did.
+  for (const clickCount of [1, 2]) {
+    await page.mouse.down({ clickCount });
+    await page.mouse.up({ clickCount });
+    if (clickCount === 1) await page.waitForTimeout(800);
+  }
+  await expect(page.getByLabel('Inline guitar fret')).toBeFocused();
+  await expect(page.getByLabel('Inline guitar fret')).toHaveValue('3');
+});
+
 const SEPARATE_PARTS_TAB_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0">
   <part-list>
