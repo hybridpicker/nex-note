@@ -45,6 +45,7 @@ All notable changes to nex-note are documented here.
 - A click with the mouse writes a value longer than the rest of the bar as tied notes over the barline, as the keys do; the preview shows it. A click made while the page is still being drawn is carried out afterwards instead of being lost.
 - Inside a triplet or another tuplet any value can be written, by keys, mouse, MIDI and touch: a quarter and an eighth, or a dotted eighth, a 16th and an eighth. A value longer than the rest of the tuplet goes on after it, tied. Before, the tuplet was removed or the note refused.
 - `R` in note input repeats the whole chord; it repeated its last note only.
+- More systems fit on a page: they move closer before a new page begins, as in MuseScore. Page view, print and PDF can have fewer pages than before.
 - Typing "guitar" or "violin" in the search for instruments puts the plain instrument first.
 
 - Notes on the iPad and other touch screens without a pencil: a piano under the score writes at the cursor, and a finger held on a staff places a note under a loupe. Tap moves the cursor, swipe scrolls, two fingers zoom. As soon as a pencil is used, only the pencil writes, as before.

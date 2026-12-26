@@ -8,7 +8,7 @@
 // Without --url it serves the production build itself. Default output: test-results/page-triptych/.
 // --from-musescore opens the files MuseScore exported instead of ours.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -83,7 +83,8 @@ async function drawInApp(job) {
       await page.evaluate(() => document.getElementById('page-picture').remove());
     }
 
-    await page.getByTitle('Open print view', { exact: true }).click();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: /print view/i }).click();
     await page.locator('.nex-print-preview .vf-stavenote').first().waitFor({ timeout: 120_000 });
     await page.waitForFunction(() => !/Rendering score\.\.\./.test(document.body.innerText));
     // The page as the printer gets it: A4 at 96 dots to the inch.
@@ -135,7 +136,12 @@ const report = {};
 try {
   const sources = Object.fromEntries(jobs.map((job) => [job.name, path.join(out, `${job.name}.source.musicxml`)]));
   jobs.forEach((job) => writeFileSync(sources[job.name], job.xml));
-  runMuseScore(jobs.flatMap((job) => [
+  // Without pictures the exports in the corpus will do; `build-page-corpus.mjs` writes them with the scores.
+  const inCorpus = (job) => path.join(corpus, `${job.name}.musescore.musicxml`);
+  const hasExport = (job) => !pictures && !single && !fromMuseScore && existsSync(inCorpus(job));
+  jobs.filter(hasExport).forEach((job) => copyFileSync(inCorpus(job), path.join(out, `${job.name}.export.musicxml`)));
+  const forMuseScore = jobs.filter((job) => !hasExport(job));
+  if (forMuseScore.length) runMuseScore(forMuseScore.flatMap((job) => [
     { in: sources[job.name], out: path.join(out, `${job.name}.export.musicxml`) },
     ...(pictures ? [{ in: sources[job.name], out: path.join(out, `${job.name}.musescore.png`) }] : []),
   ]));

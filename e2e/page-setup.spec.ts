@@ -52,6 +52,15 @@ test('a landscape letter page with small staves is the same on screen and in the
   for (const size of pages) expect(size).toEqual([279, 216]);
 });
 
+test('PG25: the systems of j2 move together and fill one page in the PDF, as in MuseScore', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: J2 });
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Print View/i }).click();
+  await expect(page.locator('.nex-print-page').first()).toBeVisible();
+  await expect(page.getByText('Rendering score...')).toHaveCount(0);
+  expect(pdfPages(await page.pdf({ preferCSSPageSize: true, printBackground: true }))).toEqual([[210, 297]]);
+});
+
 test('bar numbers stand over every bar when the page asks for it, and go again', async ({ page }, testInfo) => {
   const session = await EntrySession.boot(page, testInfo, { xml: TWELVE_BARS });
   const numbers = () => barNumbers(page.getByTestId('score-canvas'));

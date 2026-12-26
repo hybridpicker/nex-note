@@ -2,6 +2,7 @@ import type * as Engraver from 'opensheetmusicdisplay';
 import { patchBarlines } from './barline-patches';
 import { patchNoteMarks } from './note-mark-patches';
 import { patchForSplicing } from './splice-drawing';
+import { patchSystemDistance } from './system-distance';
 import type { GraphicalChordSymbolContainer, GraphicalMeasure } from 'opensheetmusicdisplay';
 
 type EngraverModule = typeof Engraver;
@@ -141,6 +142,7 @@ interface TupletMeasure {
  *   triplet took one and a half beats and moved the other staves;
  * - it writes "To" at a coda sign that has none, and naturals at every change of key;
  * - it draws a slur from the system before through the clef;
+ * - it keeps the systems of a page further apart than MuseScore: see `system-distance.ts`;
  * - it notes which part of a drawing belongs to which system: see `splice-drawing.ts`.
  */
 export function patchEngraver(engraver: EngraverModule) {
@@ -150,6 +152,7 @@ export function patchEngraver(engraver: EngraverModule) {
   marked.nexNotePatched = true;
   patchBarlines(engraver);
   patchNoteMarks(engraver);
+  patchSystemDistance(engraver);
   patchForSplicing(engraver);
   patchLoneTupletNotes(engraver);
   patchLoneCoda(engraver);

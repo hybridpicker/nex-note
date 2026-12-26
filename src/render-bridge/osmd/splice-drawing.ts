@@ -115,8 +115,11 @@ function placeSlice(engraver: typeof Engraver, osmd: OpenSheetMusicDisplay, slic
   const places = placesOf(engraver, osmd.GraphicSheet, systems) ?? refuse('a system without a place');
   const pageOf = osmd.GraphicSheet.MusicPages.flatMap((page, index) => page.MusicSystems.map(() => index));
   if (places.length !== systems.length || places.some((place, index) => place.page !== pageOf[index])) refuse('the pages break elsewhere');
-  // The systems above stand where they stood; if not, something else moves them.
-  if (old.slice(0, plan.firstSystem).some((system, index) => !same(system.PositionAndShape.RelativePosition.y, places[index]!.y))) refuse('the systems above move');
+  // On a full page the systems above make room (`system-distance.ts`). On the pages before, and on one
+  // long page, they stand where they stood; if not, something else moves them.
+  const { PageFormat } = osmd.EngravingRules;
+  const page = PageFormat && !PageFormat.IsUndefined ? pageOf[plan.firstSystem] : -1;
+  if (old.slice(0, plan.firstSystem).some((system, index) => pageOf[index] !== page && !same(system.PositionAndShape.RelativePosition.y, places[index]!.y))) refuse('the systems above move');
   return { systems, places, fresh };
 }
 
@@ -164,7 +167,7 @@ const bottomOf = (systems: MusicSystem[]) => {
   return RelativePosition.y + BorderBottom;
 };
 
-/** Puts the systems of the slice in the place of the old ones, and moves those below. True when any moved. */
+/** Puts the systems of the slice in the place of the old ones, and moves the others where they stand now. True when any moved. */
 export function putInPlace(engraver: typeof Engraver, osmd: OpenSheetMusicDisplay, slice: OpenSheetMusicDisplay, plan: SplicePlan, { systems, places, fresh }: Placed): boolean {
   const sheet = osmd.GraphicSheet;
   const old = systemsOf(sheet);
@@ -213,7 +216,7 @@ export function putInPlace(engraver: typeof Engraver, osmd: OpenSheetMusicDispla
 
   let moved = false;
   systems.forEach((system, index) => {
-    if (index < plan.firstSystem + fresh.length || same(system.PositionAndShape.RelativePosition.y, places[index]!.y)) return;
+    if (fresh.includes(system) || same(system.PositionAndShape.RelativePosition.y, places[index]!.y)) return;
     moved = true;
     putAt(engraver, system.PositionAndShape, places[index]!);
     for (const measure of system.StaffLines.flatMap((line) => line.Measures)) {

@@ -248,7 +248,7 @@ A clef typed with `Alt/Option+Shift+C` on a note inside a bar begins at that not
 
 A score with several instruments has parts. The list beside the view mode (`Score or part`) shows one of them alone: its own music, tempo and rehearsal marks of the score, long rests collected into one, its name at the head. It is the score itself, so a note corrected here is corrected there and the other way round. Page setup, system and page breaks made in a part belong to that part. In note input the collected rests open up. `File > Print all parts` prints every part one after another (in the desktop app, into one PDF).
 
-`File > Page Setup…` sets paper size, orientation, margins, staff size and bar numbers: at the start of each system, over every bar, or none. The page is part of the score and is written into MusicXML; a file from another program opens with its own page. Page view shows the same pages as the print view and the PDF.
+`File > Page Setup…` sets paper size, orientation, margins, staff size and bar numbers: at the start of each system, over every bar, or none. The page is part of the score and is written into MusicXML; a file from another program opens with its own page. Page view shows the same pages as the print view and the PDF. Systems move closer together before a new page begins; where there is room, they stand further apart.
 
 The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
 

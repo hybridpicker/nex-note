@@ -4,7 +4,8 @@ import { EntrySession } from './support/entry-session';
 
 /* DS6 to DS9 of docs/first-class-editor-ledger.md: navigator and layout, playback, settings. */
 
-const TWO_PAGES = readFileSync('test/fixtures/page-corpus/j2.musicxml', 'utf8');
+// Two pages by a written break, so that the number does not depend on how close the systems stand.
+const TWO_PAGES = readFileSync('test/fixtures/page-corpus/j2.musicxml', 'utf8').replace(/<measure number="9">/g, '$&<print new-page="yes"/>');
 const quarter = (step: string, tab = '') => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type>${tab}</note>`;
 const part = (id: string, notes: string) => `<part id="${id}"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><sound tempo="240"/>${notes}</measure><measure number="2">${notes}</measure></part>`;
 const TUNE = quarter('C') + quarter('D') + quarter('E') + quarter('F');

@@ -128,7 +128,7 @@ file with the app's options (engraver), and where the repair probably lies.
 | PG22 | Tablature under a staff showed beams over its eighths but no stems for the longer notes (j5). **Fixed:** the staff above has the rhythm, as in MuseScore's common tablature style; tablature on its own keeps its beams (`leaveRhythmToTheStaff`) | own choice of rule | picture | fixed |
 | PG23 | Instrument names were printed with a letter, "Clarinet in Bb" (j4). **Fixed:** the page shows ♭ and ♯, the document keeps the name (`instrumentNameOnPage`), with a page check | own loss | picture | fixed |
 | PG24 | "rit." that the file puts below the staff in italics is drawn above it and bold (j2 bar 23): the engraver takes the word for a tempo mark | engraver | picture. **Fixed:** Below the staff such words are passed on as plain text (`leaveTempoWordsBelow`) | fixed |
-| PG25 | The PDF of j2 needs a second page for its last two bars, where MuseScore fills one: our systems stand further apart, and the fifth just misses the foot of the page. The last system is also not stretched, as MuseScore does from 30 % of the width on | engraver; rules for distances | picture. **Reproduced:** The last system now goes to the margin when more than 30 % of the line is filled (`fillsLastSystem`). The distance of the systems, and with it the second page of j2, is open | reproduced |
+| PG25 | The PDF of j2 needs a second page for its last two bars, where MuseScore fills one: our systems stand further apart, and the fifth just misses the foot of the page. The last system is also not stretched, as MuseScore does from 30 % of the width on | engraver; rules for distances | picture. **Reproduced:** The last system now goes to the margin when more than 30 % of the line is filled (`fillsLastSystem`). The distance of the systems was left. **Cause:** the engraver keeps five spaces free between the outermost signs of two systems; MuseScore breaks pages by a least distance (8.5 between staves, 0.5 between signs) and spreads what is left. **Fixed:** `system-distance.ts` does the same in page view and print, up to the distance of the engraver. The PDF of j2 has 1 page (2 before), as has every corpus score that has 1 in MuseScore; page report 0 findings over 20 scores. `e2e/page-setup.spec.ts` "PG25…" (failed before), `test/system-distance.test.ts`; spliced and whole drawings equal, preview equals commit (45 of 45) | fixed |
 | PG26 | A bracket whose barlines run through all its staves (`<group-barline>yes`) is drawn, but the barlines stop at every staff | engraver | picture. **Fixed:** barlines go through a group unless the file says `no`, as MuseScore reads it (`barline-patches.ts`) | fixed |
 | PG27 | The author of the words (`<creator type="lyricist">`) is never drawn in a score (`drawLyricist: false` in `lib/musicxml-metadata-display.ts`) | own loss | code. **Fixed:** shown at the left above the first system when the file names one | fixed |
 | PG28 | Dashed, dotted, heavy, tick and short barlines are drawn as plain ones; they are kept in the file since MU21 | engraver (`addMeasureLine`) | code. **Fixed:** dashed, dotted, heavy, heavy-light, tick and short, also through grand staves and groups | fixed |
@@ -409,6 +409,7 @@ One line per change the owner may want to revert.
 - An import no longer runs the layout cleanup; the breaks and distances of the file stay (FB3).
 - 100 % is the size of the print: a staff of 7 mm is 26.5 px high, on an iPad 36.4 px. It was 40 px. Scores saved with a zoom keep the number and look a third smaller; the zoom now goes to 500 % (FB9).
 - The lines of a scanned page (PDF, image) are no breaks any more (FB3).
+- In page view and print, systems stand closer on a page that would otherwise overflow, so a score can take fewer pages than before (PG25).
 
 ## Assertion changes
 
@@ -449,6 +450,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/feedback-errors-electron.spec.ts`: the first message after opening a file is written down when it appears; the test looked for it and missed it in 3 of 11 runs. It must now be the first one (FB2).
 - `e2e/playback-sync.spec.ts` "…repeat structure…" and "start from a selected note…": no drift from a short run, as in the jumps test; the second plays 18 s instead of 5 s and must see more than 20 onsets. All other budgets are the same.
 - `e2e/work-is-safe.spec.ts` "a score of … keeps an edit before and an edit after a save": waited with `toBeVisible` for a message that stands 1.2 s, and looked once a second. It now reads in the log of the app that the message came after the key press and stood at least 1,150 ms, which asks for more than before (WF29).
+- `e2e/concept-panels.spec.ts` "the navigator shows every page…": still two pages, but by a written page break. It used j2 because that had two pages through the fault of PG25.
 
 ## Iteration log
 
@@ -500,4 +502,5 @@ Test, old assertion, new assertion, reason.
 | 44 | 2026-12-24 | FB20, round 4 | The assistant names the notes of a bar and pitches in the language of the question | `test/assistant-requests.test.ts`; the three sets again | `e622565` |
 | 45 | 2026-12-24 | FB23 | The note input of the iPad starts below the status bar | `e2e/tablet-entry.spec.ts`; simulator | this commit |
 | 46 | 2026-12-25 | FB24 | Rests stand for their own beats; long values from the piano and MIDI go over the barline | `test/entry-long-values.test.ts`, `e2e/finger-entry.spec.ts` | this commit |
-| 47 | 2026-12-26 | WF29 | "Saved …" keeps its whole time when the drawing message covers it first | `test/timed-status.test.ts`, `e2e/work-is-safe.spec.ts`; safety suite and desktop tests 16 of 16, unit tests 2,843 of 2,843 | this commit |
+| 47 | 2026-12-26 | WF29 | "Saved …" keeps its whole time when the drawing message covers it first | `test/timed-status.test.ts`, `e2e/work-is-safe.spec.ts`; safety suite and desktop tests 16 of 16, unit tests 2,843 of 2,843 | `fc2d564` |
+| 48 | 2026-12-26 | PG25 | Systems move closer before a new page begins, as in MuseScore; the page report opens the print view by the menu again | `e2e/page-setup.spec.ts` "PG25…"; page report 0 findings, page counts equal over 20 scores; print, part, break and panel suites; splice and mouse corpus 45 of 45; unit tests | this commit |
