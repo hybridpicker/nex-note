@@ -19,6 +19,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- The French and Spanish texts of the command search and the zoom buttons have their accents.
 - The parts of a new score, and parts added later, are named in the language of the app: "Klarinette in B" in German. A part named in any of the five languages is recognised as its instrument, so sound and transposition are right.
 - The menu bar and the dialogs of the desktop app speak the language chosen in the settings, on macOS and Linux. The app no longer goes back to English when it starts.
 - An artificial harmonic in tablature stays one when the score is saved. It became a natural harmonic before, also in files from Guitar Pro.

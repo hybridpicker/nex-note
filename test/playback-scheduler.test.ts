@@ -45,6 +45,9 @@ function installFakes() {
     AudioContext: class extends FakeAudioContext {
       constructor() { super(); lastContext = this; }
     },
+    // One clock for both (SP6): the player carries the audio time forward by this one between two steps of the audio, up to
+    // 100 ms. A real clock beside an audio time that stands still moved the position by whatever the machine was busy for.
+    performance: { now: () => (lastContext?.currentTime ?? 0) * 1000, mark() {}, measure() {} },
     __NEX_NOTE_E2E_INSTRUMENT_LOADER__: async () => ({
       start(note: number, when: number) { starts.push({ note, when }); return { stop() {} }; },
       stop() {},
@@ -128,18 +131,19 @@ test('starting from a note keeps the AudioContext and loaded instruments', async
   }
 });
 
-test('the scheduler ticker falls back to a main-thread interval without workers', async () => {
+test('the scheduler ticker falls back to a main-thread interval without workers', (t) => {
+  // The clock of the test, not of the machine: under a full load a real one ticked once in 40 ms (SP6).
+  t.mock.timers.enable({ apis: ['setInterval'] });
   let ticks = 0;
   const ticker = createPlaybackTicker(() => { ticks += 1; }, 5);
   assert.equal(ticker.kind, typeof Worker === 'function' ? 'worker' : 'interval');
   ticker.start();
-  await wait(40);
+  t.mock.timers.tick(40);
   ticker.stop();
-  const afterStop = ticks;
-  await wait(20);
+  assert.equal(ticks, 8);
+  t.mock.timers.tick(20);
   ticker.dispose();
-  assert.ok(afterStop >= 3, `ticked ${afterStop} times`);
-  assert.equal(ticks, afterStop);
+  assert.equal(ticks, 8);
 });
 
 test('the loop repeats the selected bars on the beat, and the heard position goes back with it', async () => {
