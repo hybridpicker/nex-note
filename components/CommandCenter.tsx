@@ -18,6 +18,7 @@ export interface CommandCenterAction {
   shortcut?: string;
   /** Set when somebody chose the key. */
   ownKey?: string;
+  literalKey?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   onRun: () => void;
@@ -131,7 +132,7 @@ function moveRunnableIndex(actions: CommandCenterAction[], currentIndex: number,
 function buildActionAssistiveLabel(action: CommandCenterAction, disabledLabel: string) {
   const parts = [action.title];
   if (action.shortcut) {
-    parts.push(formatShortcutHint(action.shortcut));
+    parts.push(formatShortcutHint(action.shortcut, undefined, action.literalKey));
   }
   if (action.disabled && action.disabledReason) {
     parts.push(`${disabledLabel}: ${action.disabledReason}`);
@@ -385,7 +386,7 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
                         )}
                         {action.shortcut && !shortcutsOnly && (
                           <kbd className={`shrink-0 rounded-md border border-nex-border bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600`}>
-                            {shortcutLabel(action.shortcut)}
+                            {shortcutLabel(action.shortcut, undefined, action.literalKey)}
                           </kbd>
                         )}
                         {active && !action.disabled && <kbd aria-hidden className={`${KEYCAP} h-7 w-8`}>↵</kbd>}

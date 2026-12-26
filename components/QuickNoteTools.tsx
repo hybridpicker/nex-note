@@ -143,7 +143,7 @@ export default function QuickNoteTools({
         {noteInputMode && (
           <>
             <div data-armed-field="mode" data-armed-value={entryMode}>
-              <button type="button" data-armed-set="mode:toggle" title={`${t('noteInputBar.modeTitle')}: ${modeLabel} (I)`} aria-pressed={entryMode === 'overwrite'}
+              <button type="button" data-armed-set="mode:toggle" title={formatShortcutHint(`${t('noteInputBar.modeTitle')}: ${modeLabel} (I)`)} aria-pressed={entryMode === 'overwrite'}
                 onMouseDown={(event) => event.preventDefault()} onClick={onToggleEntryMode}
                 className={`nex-toolbar-field ${entryMode === 'overwrite' ? 'nex-toolbar-field--on' : ''}`}>
                 {modeLabel}

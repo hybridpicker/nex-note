@@ -202,6 +202,12 @@ test('SW5: a first start asks for the keys of the former program, once', async (
   await expect(question).toHaveCount(0);
 });
 
+test('SW1: who comes from MuseScore gets the keys of MuseScore 4', async ({ page }) => {
+  await start(page, 0);
+  await page.getByTestId('start-keys-question').getByRole('button', { name: 'MuseScore', exact: true }).click();
+  await expectKeys(page, 'musescore');
+});
+
 test('SW5: the question can be skipped, and somebody with scores is not asked', async ({ page }) => {
   await start(page, 0, 'de');
   const question = page.getByTestId('start-keys-question');

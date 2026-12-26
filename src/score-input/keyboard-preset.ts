@@ -10,13 +10,14 @@
 
 export const KEYBOARD_PRESET_STORAGE_KEY = 'nex-note.keyboardPreset';
 
-export const KEYBOARD_PRESETS = ['nexnote', 'sibelius', 'sibelius-laptop', 'finale'] as const;
+export const KEYBOARD_PRESETS = ['nexnote', 'musescore', 'sibelius', 'sibelius-laptop', 'finale'] as const;
 export type KeyboardPresetId = (typeof KEYBOARD_PRESETS)[number];
 
 export const DEFAULT_KEYBOARD_PRESET: KeyboardPresetId = 'nexnote';
 
 export const KEYBOARD_PRESET_LABELS: Record<KeyboardPresetId, string> = {
-  nexnote: 'Nex Note / MuseScore',
+  nexnote: 'Nex Note',
+  musescore: 'MuseScore 4',
   sibelius: 'Sibelius (keypad)',
   'sibelius-laptop': 'Sibelius (laptop)',
   finale: 'Finale (Simple Entry)',
@@ -178,6 +179,28 @@ function translateFinale(event: PresetKeyEvent): PresetKeyEvent | null {
   return null;
 }
 
+// MuseScore 4.6 (src/app/configs/data/shortcuts.xml): add-dynamic and the second key of insert-b. The rest of what differs
+// from Nex Note's own keys are commands, below.
+function translateMuseScore(event: PresetKeyEvent): PresetKeyEvent | null {
+  if (!command(event) || event.altKey) return null;
+  const name = printedLetter(event);
+  if (name === 'D' && !event.shiftKey) return typed('D');
+  if (name === 'H' && event.shiftKey) return letter('B', { metaKey: true, shiftKey: true });
+  return null;
+}
+
+/** Keys of a preset for commands of the Command Center, by the name `chordOf` gives the key (src/score-input/own-keys.ts). */
+export const PRESET_COMMAND_KEYS: Record<KeyboardPresetId, Record<string, string>> = {
+  nexnote: {},
+  musescore: {
+    I: 'instruments', F7: 'instruments', F10: 'toggle-mixer', 'Shift+ArrowUp': 'select-staff-up', 'Shift+ArrowDown': 'select-staff-down',
+    'Alt+Shift+B': 'insert-bars', 'Cmd+Insert': 'insert-bars',
+  },
+  sibelius: {},
+  'sibelius-laptop': {},
+  finale: {},
+};
+
 /**
  * The Nex Note key for the pressed key, or null when the preset leaves the key as it is.
  */
@@ -191,6 +214,7 @@ export function translatePresetKey(preset: KeyboardPresetId, event: PresetKeyEve
     metaKey: Boolean(event.metaKey),
     ctrlKey: Boolean(event.ctrlKey),
   };
+  if (preset === 'musescore') return translateMuseScore(normalized);
   if (preset === 'sibelius') return translateSibelius(normalized, false);
   if (preset === 'sibelius-laptop') return translateSibelius(normalized, true);
   if (preset === 'finale') return translateFinale(normalized);
@@ -217,6 +241,14 @@ const SIBELIUS_KEYPAD_BINDINGS: KeyboardPresetBinding[] = [
 /** What each preset changes, for the settings tooltip and the documentation. */
 export const KEYBOARD_PRESET_BINDINGS: Record<KeyboardPresetId, KeyboardPresetBinding[]> = {
   nexnote: [],
+  musescore: [
+    { keys: 'I, F7', action: 'Instruments' },
+    { keys: 'Cmd/Ctrl+D', action: 'Dynamics' },
+    { keys: 'Shift+ArrowUp / ArrowDown', action: 'Extend the selection to the staff above / below' },
+    { keys: 'F10', action: 'Mixer' },
+    { keys: 'Alt/Option+Shift+B, Cmd/Ctrl+Insert', action: 'Insert or append several bars' },
+    { keys: 'Cmd/Ctrl+Shift+H', action: 'Insert the note B' },
+  ],
   sibelius: [
     ...SIBELIUS_KEYPAD_BINDINGS,
     { keys: '1 … 9', action: 'Add the interval above' },
@@ -284,6 +316,11 @@ const SIBELIUS_LABELS: Record<string, string> = {
 /** The key of a preset for an action, by the Nex Note key that a tooltip or a list would name. */
 const PRESET_LABELS: Record<KeyboardPresetId, Record<string, string>> = {
   nexnote: {},
+  musescore: {
+    'Alt+Shift+D': 'Cmd/Ctrl+D', 'Shift+ArrowUp': 'Cmd/Ctrl+ArrowUp', 'Shift+ArrowDown': 'Cmd/Ctrl+ArrowDown', 'Shift+ArrowUp / Cmd+ArrowUp': 'Cmd/Ctrl+ArrowUp', 'Shift+ArrowDown / Cmd+ArrowDown': 'Cmd/Ctrl+ArrowDown',
+    // Taken by the instruments and the dynamics; the two actions have no key there.
+    I: '', 'Cmd+D': '', 'Cmd+Shift+H': '',
+  },
   sibelius: {
     ...SIBELIUS_LABELS, 0: 'Keypad 0', '=': 'Keypad 7', '+': 'Keypad 8', '-': 'Keypad 9',
     ...range(2, 7, (digit) => [String(digit), `Keypad ${digit - 1}`]), ...range(1, 9, (digit) => [`Alt+${digit}`, String(digit)]), 'Alt+1–9': '1–9',
@@ -300,10 +337,10 @@ const PRESET_LABELS: Record<KeyboardPresetId, Record<string, string>> = {
 export function presetShortcutLabel(shortcut: string, preset: KeyboardPresetId = getActiveKeyboardPreset()): string {
   const labels = PRESET_LABELS[preset];
   const named = (text: string) => labels[
-    text.replace(/Cmd\/Ctrl|Ctrl\/Cmd/g, 'Cmd').replace(/Alt\/Option|Option\/Alt|\bOption\b/g, 'Alt').replace(/(?<=\w) (?=\S)/g, '+')
+    text.replace(/Cmd\/Ctrl|Ctrl\/Cmd/g, 'Cmd').replace(/Alt\/Option|Option\/Alt|\bOption\b/g, 'Alt').replace(/(?<=\w) (?=[^\s/])/g, '+')
   ];
   return named(shortcut)
-    ?? shortcut.replace(/(?<=\()[^()]+(?=\))|(?<=: )\S+$/g, (text) => named(text) ?? text);
+    ?? shortcut.replace(/(?<=\()[^()]+(?=\))|(?<=: )\S+$/g, (text) => named(text) ?? text).replace(/\s*\(\)$/, '');
 }
 
 /** Calls back when another preset is chosen; returns how to stop. */

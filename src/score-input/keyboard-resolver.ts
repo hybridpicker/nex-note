@@ -195,8 +195,9 @@ export function resolveKeyboardIntervalShortcut(
   // With Shift the interval is counted down; the caller asks for that itself.
   if (!input.altKey || input.metaKey || input.ctrlKey) return null;
   const digit = resolveKeyboardDigit(input);
-  const interval = digit ? Number(digit) : 0;
-  return interval >= 1 && interval <= 9 ? interval as DiatonicIntervalNumber : null;
+  // 0 is the tenth, as in MuseScore.
+  const interval = digit === '0' ? 10 : digit ? Number(digit) : 0;
+  return interval >= 1 && interval <= 10 ? interval as DiatonicIntervalNumber : null;
 }
 
 /**

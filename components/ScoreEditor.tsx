@@ -16304,13 +16304,14 @@ export default function ScoreEditor({
       }
       if (event.key === 'Home') {
         event.preventDefault();
-        if (event.ctrlKey || event.metaKey) return;
+        // With Shift or Cmd/Ctrl the key belongs to the selection.
+        if (event.ctrlKey || event.metaKey || event.shiftKey) return;
         viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
         return;
       }
       if (event.key === 'End') {
         event.preventDefault();
-        if (event.ctrlKey || event.metaKey) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey) return;
         viewport.scrollTo({
           left: viewport.scrollLeft,
           top: Math.max(viewport.scrollHeight - viewport.clientHeight, 0),

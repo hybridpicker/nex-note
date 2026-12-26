@@ -3,7 +3,7 @@ import type { ScoreDocumentModel } from '../score-core/model/types';
 
 const STEP_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
 export type Step = typeof STEP_ORDER[number];
-export type DiatonicIntervalNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type DiatonicIntervalNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type PitchNamePlacement = 'closest' | 'above';
 
 const STEP_SEMITONES: Record<Step, number> = {
@@ -275,7 +275,7 @@ export function resolveDiatonicIntervalAbove(
   keyFifths: number,
   below = false,
 ) {
-  const diatonicSteps = Math.max(0, Math.min(8, interval - 1)) * (below ? -1 : 1);
+  const diatonicSteps = Math.max(0, Math.min(9, interval - 1)) * (below ? -1 : 1);
   if (diatonicSteps === 0) return { ...pitch };
   const targetIndex = Math.max(diatonicPitchIndex('C', 0), Math.min(diatonicPitchIndex('B', 9), diatonicPitchIndex(pitch.step, pitch.octave) + diatonicSteps));
   const target = pitchFromDiatonicIndex(targetIndex);

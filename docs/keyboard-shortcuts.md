@@ -73,6 +73,8 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | zur vorherigen/nächsten Taktgrenze springen | Noteneditor |
 | `Cmd/Ctrl+Home` / `Cmd/Ctrl+End` | zum Anfang/Ende der Partitur springen | Noteneditor |
 | `Cmd/Ctrl+Shift+Home` / `Cmd/Ctrl+Shift+End` | Auswahl bis zum Anfang/Ende der Stimme erweitern (wie MuseScore) | Noteneditor |
+| `Shift+Home` / `Shift+End` | Auswahl bis zum Anfang/Ende der Zeile erweitern (wie MuseScore) | Noteneditor |
+| `Cmd/Ctrl+Alt/Option+ArrowUp` / `Cmd/Ctrl+Alt/Option+ArrowDown` | höchster/tiefster Ton des Akkords (wie MuseScore) | Noteneditor |
 | `Alt/Option+ArrowUp` / `Alt/Option+ArrowDown` | vertikal navigieren: Akkordton, Stimme, System und Stimme/Part darüber bzw. darunter (über Part-Grenzen hinweg, wie MuseScore); ohne Ereignis am selben Zeitpunkt das, was dort klingt | Noteneditor |
 | `ArrowUp` / `ArrowDown` | ausgewählte Note chromatisch um einen Halbton transponieren | Noteneditor |
 | `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | ausgewählte Noten, Akkorde und Pausen auf die Notenzeile darüber/darunter setzen (wie MuseScore): Stimme, Zeichen und Balken bleiben, der Balken geht dann über beide Zeilen. Ein einzelner Akkordton geht allein; eine reine Pausen-Auswahl springt auf die passende Pause der Nachbarzeile | Noteneditor |
@@ -125,8 +127,8 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Cmd/Ctrl+Shift+H` | Chord Input Mode ein-/ausschalten | Noteneingabe |
 | `P` | QWERTY-Step-Keyboard ein-/ausblenden; aktiviert bei Bedarf zugleich die Noteneingabe | Noteneditor |
 | `Shift+A` ... `Shift+G` | Akkordton oberhalb des höchsten Tons zur zuletzt eingegebenen Note hinzufügen (wie MuseScore); der Eingabecursor bleibt auf dem nächsten Einsatz. Ohne vorherige Eingabe gilt die ausgewählte Note | Noteneingabe |
-| `Alt/Option+Shift+1` ... `9` | dasselbe Intervall unter der aktiven Note | wie `Alt/Option+1` ... `9` |
-| `Alt/Option+1` ... `9` | diatonisches Intervall (Prime bis None) über der aktiven Note als Akkordton hinzufügen; Tonart und physische Zifferntaste werden berücksichtigt | Noteneditor oder Noteneingabe, Tonhöhe ausgewählt |
+| `Alt/Option+Shift+1` ... `9`, `0` | dasselbe Intervall unter der aktiven Note | wie `Alt/Option+1` ... `9` |
+| `Alt/Option+1` ... `9`, `0` | diatonisches Intervall (Prime bis None, `0` Dezime) über der aktiven Note als Akkordton hinzufügen; Tonart und physische Zifferntaste werden berücksichtigt | Noteneditor oder Noteneingabe, Tonhöhe ausgewählt |
 | `Cmd/Ctrl+Shift+A` ... `G` | Note explizit am Cursor einfügen | Noteneingabe |
 | `Z` `S` `X` `D` `C` `V` `G` `B` `H` `N` `J` `M` | QWERTY-Piano: `C4` bis `B4` eingeben | Noteneingabe, QWERTY-Step-Keyboard aktiv |
 | `Q` `2` `W` `3` `E` `R` `5` `T` `6` `Y` `7` `U` | QWERTY-Piano: `C5` bis `B5` eingeben | Noteneingabe, QWERTY-Step-Keyboard aktiv |
@@ -225,7 +227,7 @@ Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. 
 | `Alt/Option+Shift+O` | Linien über die Auswahl | `8va`, `8vb`, `15ma`, `15mb`, `ped`; `rit.`, `accel.`, `cresc.`, `dim.` oder beliebiger Text mit `--` dahinter ergeben den Text mit gestrichelter Linie, Tempowörter wirken bis zum Ende der Linie auf das Playback |
 | `Alt/Option+Shift+F` | Fingersatz | `3` oder `p`, `1,3,5` für einen Akkord von unten nach oben; `Space` nächste Note, `Enter` fertig |
 
-MuseScore hat für Schlüssel, Wiederholungen und Linien keinen Standard-Shortcut (Palettensuche `Ctrl+F9`); nex-note folgt hier dem Muster von MuseScores Tempo-Taste `Alt+Shift+T`. Ohne Auswahl öffnen `Cmd/Ctrl+T` und `Cmd/Ctrl+M` weiterhin das Inspector-Feld. MuseScores `Ctrl+D` (Dynamik) bleibt in nex-note „Auswahl duplizieren“ (siehe „Dynamics from the keyboard“); das Dynamikfeld liegt deshalb auf `Alt/Option+Shift+D`.
+MuseScore hat für Schlüssel, Wiederholungen und Linien keinen Standard-Shortcut (Palettensuche `Ctrl+F9`); nex-note folgt hier dem Muster von MuseScores Tempo-Taste `Alt+Shift+T`. Ohne Auswahl öffnen `Cmd/Ctrl+T` und `Cmd/Ctrl+M` weiterhin das Inspector-Feld. MuseScores `Ctrl+D` (Dynamik) bleibt in nex-note „Auswahl duplizieren“ (siehe „Dynamics from the keyboard“); das Dynamikfeld liegt deshalb auf `Alt/Option+Shift+D`. Mit der Tastaturbelegung „MuseScore 4“ öffnet `Cmd/Ctrl+D` es ebenfalls.
 
 ## Mouse Modifier
 
@@ -241,22 +243,21 @@ Bis November 2026 hing die Platzierung davon ab, ob der Zeiger links, auf oder r
 
 ## Unterschiede zu den Standardtasten von MuseScore 4
 
-Verglichen am 2026-12-24 mit [`shortcuts.xml` von MuseScore 4.6.0](https://github.com/musescore/MuseScore/blob/v4.6.0/src/app/configs/data/shortcuts.xml). Was hier nicht steht und in der Noteneingabe vorkommt, stimmt überein.
+Verglichen am 2026-12-24 und 2026-12-26 mit [`shortcuts.xml` von MuseScore 4.6.0](https://github.com/musescore/MuseScore/blob/v4.6.0/src/app/configs/data/shortcuts.xml). Was hier nicht steht und in der Noteneingabe vorkommt, stimmt überein. Die letzte Spalte gilt mit der Tastaturbelegung „MuseScore 4“.
 
-| MuseScore | dort | in Nex Note |
-| --- | --- | --- |
-| `I` | Instrumente | Insert/Overwrite umschalten; Instrumente über `Bearbeiten` und die Befehlssuche |
-| `Cmd/Ctrl+D` | Dynamik | Auswahl duplizieren; Dynamik mit `Alt/Option+Shift+D` |
-| `Shift+ArrowUp` / `Shift+ArrowDown` | Auswahl auf das System darüber/darunter erweitern | Oktave höher/tiefer |
-| `Cmd/Ctrl+Shift+H`, `Cmd/Ctrl+Shift+I` | Note H einfügen, Re-pitch | Akkordeingabe, Overwrite |
-| `Alt/Option+0`, `Alt/Option+Shift+0` | Dezime darüber/darunter | keine Taste |
-| `Shift+Home` / `Shift+End` | Auswahl bis zum Anfang/Ende der Zeile | keine Taste |
-| `Alt/Option+ArrowLeft` / `ArrowRight` | nächstes Element (auch Zeichen) | keine Taste |
-| `Cmd/Ctrl+Alt+ArrowUp` / `ArrowDown` | oberster/unterster Ton des Akkords | keine Taste |
-| `Cmd/Ctrl+R`, `{` / `}` | Zurücksetzen, Takt enger/weiter | keine Taste |
-| `F7`, `F10` bis `F12` | Fenster für Instrumente, Mixer und andere | andere Tasten, siehe „Workspace“ |
-| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte anhängen/einfügen | keine Taste |
-| `Cmd/Ctrl+G`, `Z`, `Cmd/Ctrl+Shift+X` | Generalbass, Symbole, Tauschen mit der Zwischenablage | nicht vorhanden |
+| MuseScore | dort | in Nex Note (Standard) | mit „MuseScore 4“ |
+| --- | --- | --- | --- |
+| `I` | Instrumente | Insert/Overwrite umschalten; Instrumente über `Bearbeiten` und die Befehlssuche | wie MuseScore; Insert/Overwrite über den Knopf in der Notenleiste |
+| `Cmd/Ctrl+D` | Dynamik | Auswahl duplizieren; Dynamik mit `Alt/Option+Shift+D` | wie MuseScore; Duplizieren über die Befehlssuche, `R` wiederholt die Auswahl |
+| `Shift+ArrowUp` / `Shift+ArrowDown` | Auswahl auf das System darüber/darunter erweitern | Oktave höher/tiefer | wie MuseScore; Oktave mit `Cmd/Ctrl+ArrowUp` / `ArrowDown` |
+| `Cmd/Ctrl+Shift+H` | Note H einfügen | Akkordeingabe | wie MuseScore; Akkordeingabe über den Knopf |
+| `Cmd/Ctrl+Shift+I` | Re-pitch | Overwrite | Overwrite |
+| `Alt/Option+ArrowLeft` / `ArrowRight` | nächstes Element (auch Zeichen) | keine Taste | keine Taste |
+| `Cmd/Ctrl+R`, `{` / `}` | Zurücksetzen, Takt enger/weiter | keine Taste | keine Taste |
+| `F7`, `F10` | Instrumente, Mixer | andere Tasten, siehe „Workspace“ | wie MuseScore; `F7` öffnet das Fenster „Instrumente“ |
+| `F11`, `F12` | Vollbild, Zeitleiste | keine Taste | keine Taste |
+| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte anhängen/einfügen | keine Taste | beide öffnen „Takte einfügen“ mit der Wahl der Stelle |
+| `Cmd/Ctrl+G`, `Z`, `Cmd/Ctrl+Shift+X` | Generalbass, Symbole, Tauschen mit der Zwischenablage | nicht vorhanden | nicht vorhanden |
 
 ## Eigene Tasten
 
@@ -267,6 +268,19 @@ Verglichen am 2026-12-24 mit [`shortcuts.xml` von MuseScore 4.6.0](https://githu
 Im Kopfbereich neben der Sprachauswahl steht die Auswahl `Tastaturbelegung`. Sie wird pro Gerät gespeichert (`nex-note.keyboardPreset`). Ein Preset ändert nur die unten genannten Tasten der Noteneingabe; alle übrigen Tasten dieser Datei gelten weiter. Tooltips und Kurzbefehl-Anzeigen nennen die Taste des gewählten Presets.
 
 Technisch übersetzt ein Preset die gedrückte Taste in die Nex-Note-Taste derselben Aktion, bevor die bestehenden Handler sie sehen (`src/score-input/keyboard-preset.ts`, Test: `test/keyboard-preset.test.ts`). In Eingabefeldern und Menüs greift es nicht.
+
+### MuseScore 4
+
+| Taste | Aktion |
+| --- | --- |
+| `I`, `F7` | Instrumente |
+| `Cmd/Ctrl+D` | Dynamik |
+| `Shift+ArrowUp` / `Shift+ArrowDown` | Auswahl auf die Notenzeile darüber/darunter erweitern, über dieselbe Zeit |
+| `F10` | Mixer |
+| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte einfügen |
+| `Cmd/Ctrl+Shift+H` | Note H am Cursor einfügen |
+
+Alle übrigen Tasten von Nex Note sind ohnehin die von MuseScore; was fehlt, steht in der Tabelle oben. Tasten, die einen Befehl der Befehlssuche öffnen (`PRESET_COMMAND_KEYS`), weichen einer eigenen Taste.
 
 ### Sibelius (Keypad)
 

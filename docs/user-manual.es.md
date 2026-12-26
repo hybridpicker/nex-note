@@ -56,7 +56,7 @@ El selector de idioma esta en los ajustes, en **General**. nex-note admite Deuts
 
 Todas las ventanas, indicaciones y mensajes del editor aparecen en el idioma elegido. Tambien la barra de menus de la app de escritorio y los nombres de las partes de una partitura nueva. Una partitura abierta conserva sus nombres.
 
-En el mismo lugar esta el selector **Atajos de teclado** para quien viene de otro programa: `Nex Note / MuseScore` (por defecto), `Sibelius (keypad)`, `Sibelius (laptop)` y `Finale (Simple Entry)`. Un preset solo cambia las teclas principales de la entrada de notas (valores, alteraciones, silencio, ligadura, intervalos, voces). La eleccion se guarda por dispositivo; los tooltips muestran las teclas del preset elegido. Detalle: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+En el mismo lugar esta el selector **Atajos de teclado** para quien viene de otro programa: `Nex Note` (por defecto, cercano a MuseScore), `MuseScore 4`, `Sibelius (keypad)`, `Sibelius (laptop)` y `Finale (Simple Entry)`. Un preset solo cambia las teclas principales de la entrada de notas (valores, alteraciones, silencio, ligadura, intervalos, voces). `MuseScore 4` da a `I` (instrumentos), `Cmd/Ctrl+D` (dinamica), `Shift+ArrowUp/ArrowDown` (seleccion al pentagrama siguiente) y `F10` (mezclador) el significado que tienen alli. La eleccion se guarda por dispositivo; los tooltips muestran las teclas del preset elegido. Detalle: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 ## Seleccion y navegacion
 

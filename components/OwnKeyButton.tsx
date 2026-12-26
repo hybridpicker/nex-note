@@ -61,7 +61,7 @@ export default function OwnKeyButton({ command, commands }: Props) {
         )}
         <button type="button" data-testid={`own-key-${command.id}`} className={`${BUTTON} ${command.ownKey ? '!border-nex-accent !text-nex-accent' : ''}`}
           title={t('ownKeys.change')} aria-label={`${command.title}: ${t('ownKeys.change')}`} onClick={() => setAsking(true)}>
-          {command.shortcut ? shortcutLabel(command.shortcut) : t('ownKeys.none')}
+          {command.shortcut ? shortcutLabel(command.shortcut, undefined, command.literalKey) : t('ownKeys.none')}
         </button>
       </span>
     );
@@ -70,8 +70,8 @@ export default function OwnKeyButton({ command, commands }: Props) {
     <span className="flex max-w-[55%] shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs text-slate-700" role="status" data-testid="own-key-question">
       <span>
         {!pressed ? t('ownKeys.press')
-          : pressed.reserved ? t('ownKeys.reserved', { key: shortcutLabel(pressed.chord) })
-            : t('ownKeys.used', { key: shortcutLabel(pressed.chord), command: pressed.usedBy === 'note' ? t('ownKeys.note') : pressed.usedBy! })}
+          : pressed.reserved ? t('ownKeys.reserved', { key: shortcutLabel(pressed.chord, undefined, true) })
+            : t('ownKeys.used', { key: shortcutLabel(pressed.chord, undefined, true), command: pressed.usedBy === 'note' ? t('ownKeys.note') : pressed.usedBy! })}
       </span>
       {pressed?.usedBy && (
         <button type="button" className={BUTTON} onClick={() => { setOwnKeys(assignKey(getOwnKeys(), command.id, pressed.chord)); setAsking(false); }}>{t('ownKeys.useAnyway')}</button>

@@ -22,4 +22,8 @@ export const KEY_COMMANDS = [
   letter('repeat', 'command.key.repeat', 'R'),
   command('octave-up', 'insp.octaveUp', 'Cmd+ArrowUp', 'ArrowUp', 'ArrowUp', { metaKey: true }),
   command('octave-down', 'insp.octaveDown', 'Cmd+ArrowDown', 'ArrowDown', 'ArrowDown', { metaKey: true }),
+  command('row-start', 'command.key.rowStart', 'Shift+Home', 'Home', 'Home', { shiftKey: true }),
+  command('row-end', 'command.key.rowEnd', 'Shift+End', 'End', 'End', { shiftKey: true }),
+  command('chord-top', 'command.key.chordTop', 'Cmd+Alt+ArrowUp', 'ArrowUp', 'ArrowUp', { metaKey: true, altKey: true }),
+  command('chord-bottom', 'command.key.chordBottom', 'Cmd+Alt+ArrowDown', 'ArrowDown', 'ArrowDown', { metaKey: true, altKey: true }),
 ];

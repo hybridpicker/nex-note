@@ -58,7 +58,7 @@ Le selecteur de langue se trouve dans les reglages, sous **General**. nex-note p
 
 Toutes les fenetres, les infobulles et les messages de l'editeur s'affichent dans la langue choisie. C'est aussi le cas de la barre de menus de l'app de bureau et des noms des parties d'une nouvelle partition. Une partition ouverte garde ses noms.
 
-Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note / MuseScore` (par defaut), `Sibelius (keypad)`, `Sibelius (laptop)` et `Finale (Simple Entry)`. Un preset ne change que les touches principales de la saisie (valeurs, alterations, silence, liaison, intervalles, voix). Le choix est enregistre par appareil; les infobulles affichent les touches du preset choisi. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note` (par defaut, proche de MuseScore), `MuseScore 4`, `Sibelius (keypad)`, `Sibelius (laptop)` et `Finale (Simple Entry)`. Un preset ne change que les touches principales de la saisie (valeurs, alterations, silence, liaison, intervalles, voix). `MuseScore 4` donne a `I` (instruments), `Cmd/Ctrl+D` (nuances), `Shift+ArrowUp/ArrowDown` (selection vers la portee voisine) et `F10` (mixage) le sens qu'ils y ont. Le choix est enregistre par appareil; les infobulles affichent les touches du preset choisi. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 ## Selection et navigation
 

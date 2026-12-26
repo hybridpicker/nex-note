@@ -47,7 +47,7 @@ import { IMPORT_FILE_ACCEPT } from '@/lib/score-import-formats';
 import { applyKeyboardPreset, KEYBOARD_PRESET_EVENT } from '@/src/score-input/keyboard-preset';
 import { drumKeyOfNote, drumStaffAt } from '@/src/score-core/drums';
 import { stavesInOrder } from '@/src/score-core/spread-staves';
-import { chordOf, getOwnKeys, isCapturingKey, withOwnKeys } from '@/src/score-input/own-keys';
+import { chordOf, commandOfChord, getOwnKeys, isCapturingKey, withOwnKeys } from '@/src/score-input/own-keys';
 import { KEY_COMMANDS } from '@/src/score-input/key-commands';
 import { getActiveKeyboardLayoutContext } from '@/src/score-input/keyboard-layout';
 import type { ProviderName } from '@/lib/ai-provider-config';
@@ -1284,7 +1284,7 @@ export default function Home({ searchParams }: HomeProps) {
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
     changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
-    transposeSemitones, moveSelectedNoteToAdjacentStaff, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
+    transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
   } = useNoteEditor(
     xml,
     coreDocument,
@@ -1700,13 +1700,12 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     const onKeyDown = (nativeEvent: KeyboardEvent) => {
       if (isCapturingKey()) return;
-      // A key somebody chose goes before everything else, except where text is typed or a dialog is open.
+      // A key somebody chose, or one the preset has for a command, goes before everything else, except where text is typed or a dialog is open.
       const fromCommand = keyCommandRef.current;
       const typing = isTextEntryTarget(nativeEvent.target as HTMLElement | null);
-      const ownKeys = Object.entries(getOwnKeys());
-      if (!fromCommand && ownKeys.length > 0 && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      if (!fromCommand && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
         const chord = chordOf(nativeEvent, getActiveKeyboardLayoutContext());
-        const own = chord && ownKeys.find(([, key]) => key === chord)?.[0];
+        const own = chord && commandOfChord(chord, getOwnKeys());
         const action = own ? commandCenterActionsRef.current.find((entry) => entry.id === own) : undefined;
         // With Cmd/Ctrl a key is a command in a text field too; without it, it is a letter there, and a note on the piano keys.
         const command = nativeEvent.metaKey || nativeEvent.ctrlKey || /^F\d+$/.test(nativeEvent.key);
@@ -4948,6 +4947,27 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => setPageSetupOpen(true),
       },
       {
+        id: 'toggle-mixer',
+        title: t('mixer.title'),
+        group: viewGroup,
+        keywords: ['mixer volume pan mute solo sound'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => {
+          setMixerOpen((open) => workspaceMode !== 'playback' || !open);
+          handleWorkspaceMode('playback');
+        },
+      },
+      ...(['up', 'down'] as const).map((direction) => ({
+        id: `select-staff-${direction}`,
+        title: t(`command.selectStaff.${direction}`),
+        group: t('command.group.selectionEdits'),
+        keywords: ['extend range selection staff staves'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => extendSelection(direction),
+      })),
+      {
         id: 'instruments',
         title: t('instruments.menu'),
         description: t('instruments.changed'),
@@ -5554,6 +5574,9 @@ export default function Home({ searchParams }: HomeProps) {
     rearrangeStaves,
     exchangeSelectedVoices,
     moveSelectedNoteToAdjacentStaff,
+    extendSelection,
+    handleWorkspaceMode,
+    workspaceMode,
     reshapeBars,
     repeatBarsBefore,
     toggleNoteInput,
@@ -5584,7 +5607,7 @@ export default function Home({ searchParams }: HomeProps) {
       ['structure-insert-measure-after', 'structure-delete-measure', 'structure-system-break'],
     ].map((ids) => ids.flatMap((id) => {
       const action = byId.get(id);
-      return action ? [{ id, label: id.startsWith('inline-entry-') ? `${t(`entry.label.${id.slice(13) as 'chord'}`)}…` : action.title, shortcut: action.shortcut, disabled: action.disabled, onRun: () => { void action.onRun(); } }] : [];
+      return action ? [{ id, label: id.startsWith('inline-entry-') ? `${t(`entry.label.${id.slice(13) as 'chord'}`)}…` : action.title, shortcut: action.shortcut, literalKey: action.literalKey, disabled: action.disabled, onRun: () => { void action.onRun(); } }] : [];
     }));
   }, [commandCenterActions, contextMenuAt, selectedNote, t]);
 

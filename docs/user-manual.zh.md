@@ -56,7 +56,7 @@ nex-note 是面向 MuseScore 类工作流的 MusicXML 编辑器。你可以导�
 
 编辑器的所有窗口、提示和消息都以所选语言显示。桌面应用的菜单栏和新乐谱的声部名称也是如此。打开的乐谱保留原有名称。
 
-同一处还有 **键盘快捷键** 选择器，方便从其他软件转来的用户：`Nex Note / MuseScore`（默认）、`Sibelius (keypad)`、`Sibelius (laptop)` 和 `Finale (Simple Entry)`。预设只改变音符输入的核心按键（时值、变音记号、休止符、延音线、音程、声部）。选择按设备保存；工具提示显示所选预设的按键。具体按键见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
+同一处还有 **键盘快捷键** 选择器，方便从其他软件转来的用户：`Nex Note`（默认，接近 MuseScore）、`MuseScore 4`、`Sibelius (keypad)`、`Sibelius (laptop)` 和 `Finale (Simple Entry)`。预设只改变音符输入的核心按键（时值、变音记号、休止符、延音线、音程、声部）。`MuseScore 4` 使 `I`（乐器）、`Cmd/Ctrl+D`（力度）、`Shift+ArrowUp/ArrowDown`（将选区扩展到相邻谱表）和 `F10`（混音器）与 MuseScore 中的含义相同。选择按设备保存；工具提示显示所选预设的按键。具体按键见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
 
 ## 选择和导航
 

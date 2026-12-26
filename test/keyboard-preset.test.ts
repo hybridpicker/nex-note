@@ -12,14 +12,17 @@ import {
   KEYBOARD_PRESETS,
   KEYBOARD_PRESET_BINDINGS,
   KEYBOARD_PRESET_LABELS,
+  PRESET_COMMAND_KEYS,
   applyKeyboardPreset,
   describeKeyboardPreset,
   isKeyboardPreset,
   presetShortcutLabel,
+  setActiveKeyboardPreset,
   translatePresetKey,
   type KeyboardPresetId,
   type PresetKeyEvent,
 } from '../src/score-input/keyboard-preset.ts';
+import { commandOfChord, commandWithKey, withOwnKeys } from '../src/score-input/own-keys.ts';
 
 const EMPTY = scoreXml({ beats: 4, beatType: 4, measures: 2, parts: [{ ...TREBLE }] });
 
@@ -245,6 +248,47 @@ test('WF24: after an interval the next letter goes on, as after Shift and a lett
   assert.deepEqual(onsets('N 6 g Alt+3 Alt+3 d Alt+5 e'), ['0 G4', '0 +B4', '0 +D5', '2 D4', '2 +A4', '0 E4']);
   assert.deepEqual(onsets('N 5 g Alt+Shift+3 a'), ['0 G4', '0 +E4', '1 A4']);
   assert.equal(typeNexNote('N 5 g Alt+3 Alt+3 c'), typeNexNote('N 5 g Shift+B Shift+D c'));
+});
+
+test('SW1: the MuseScore preset gives the keys of MuseScore 4 and names them', () => {
+  assert.equal(translatePresetKey('musescore', pressed('Cmd+KeyD'))?.code, 'KeyD');
+  assert.equal(translatePresetKey('musescore', pressed('Cmd+KeyD'))?.altKey, true);
+  assert.equal(typeWithPreset('musescore', ['KeyN', 'Digit5', 'KeyC', 'KeyD', 'ArrowLeft', 'Cmd+Shift+KeyH']), typeNexNote('N 5 c d ArrowLeft Cmd+Shift+B'));
+  for (const token of ['KeyD', 'Alt+KeyD', 'Cmd+Shift+KeyD', 'KeyI', 'Digit5', 'Cmd+ArrowUp']) assert.equal(translatePresetKey('musescore', pressed(token)), null, token);
+  assert.equal(presetShortcutLabel('Alt/Option+Shift+D', 'musescore'), 'Cmd/Ctrl+D');
+  assert.equal(presetShortcutLabel('Lower octave (Shift+ArrowDown / Cmd/Ctrl+ArrowDown)', 'musescore'), 'Lower octave (Cmd/Ctrl+ArrowDown)');
+  assert.equal(presetShortcutLabel('Shift ArrowUp', 'musescore'), 'Cmd/Ctrl+ArrowUp');
+  assert.equal(presetShortcutLabel('Mode: Insert (I)', 'musescore'), 'Mode: Insert', 'a key that means something else is not named');
+  assert.equal(presetShortcutLabel('Mode: Insert (I)', 'nexnote'), 'Mode: Insert (I)');
+
+  const commands = [{ id: 'instruments', title: 'Instruments' }, { id: 'duplicate', title: 'Duplicate', shortcut: 'Cmd/Ctrl+D' }, { id: 'tie', title: 'Tie', shortcut: 'T' }];
+  assert.equal(commandOfChord('I', {}), null, 'the default keeps its keys');
+  assert.deepEqual(withOwnKeys(commands, {}), commands);
+  try {
+    setActiveKeyboardPreset('musescore');
+    assert.equal(commandOfChord('I', {}), 'instruments');
+    assert.equal(commandOfChord('Shift+ArrowUp', {}), 'select-staff-up');
+    assert.equal(commandOfChord('I', { tie: 'I' }), 'tie', 'an own key goes before the one of the preset');
+    assert.equal(commandOfChord('I', { instruments: 'Alt+I' }), null, 'a command with an own key gives the other back');
+    assert.deepEqual(withOwnKeys(commands, {}).map((command) => command.shortcut), ['I / F7', undefined, 'T'], 'Cmd+D is the dynamics there');
+    assert.equal(commandWithKey('F7', withOwnKeys(commands, {}), {}), 'Instruments');
+    assert.equal(commandWithKey('T', withOwnKeys(commands, {}), {}), 'Tie');
+  } finally {
+    setActiveKeyboardPreset('nexnote');
+  }
+});
+
+test('SW1: every key a preset has for a command belongs to one the Command Center has', () => {
+  const app = readFileSync(new URL('../components/NexNoteApp.tsx', import.meta.url), 'utf8');
+  for (const id of Object.values(PRESET_COMMAND_KEYS).flatMap((keys) => Object.values(keys))) {
+    assert.ok(app.includes(`id: '${id}'`) || (id.startsWith('select-staff-') && app.includes('id: `select-staff-${direction}`')), id);
+  }
+});
+
+test('SW1: Alt+0 is the tenth', () => {
+  const onsets = (script: string) => summarizeScore(typeNexNote(script)).flatMap((line) => / v1 @([\d.]+ \+?[A-G]\d)/.exec(line)?.[1] ?? []);
+  assert.deepEqual(onsets('N 6 c Alt+0 d'), ['0 C5', '0 +E6', '2 D5']);
+  assert.deepEqual(onsets('N 6 c Alt+Shift+0 d'), ['0 C5', '0 +A3', '2 D4']);
 });
 
 test('SW1: H is the German name of B', () => {

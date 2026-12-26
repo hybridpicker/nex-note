@@ -1,4 +1,4 @@
-import { KEYBOARD_PRESET_EVENT, presetShortcutLabel, type PresetKeyEvent } from '@/src/score-input/keyboard-preset';
+import { getActiveKeyboardPreset, KEYBOARD_PRESET_EVENT, PRESET_COMMAND_KEYS, presetShortcutLabel, type KeyboardPresetId, type PresetKeyEvent } from '@/src/score-input/keyboard-preset';
 import { shortcutCharacter, shortcutLetter, type KeyboardLayoutContext } from '@/src/score-input/keyboard-layout';
 
 /**
@@ -53,27 +53,49 @@ export function chordsOfLabel(label: string): string[] {
     }).filter(Boolean);
 }
 
-export interface KeyedCommand { id: string; title: string; shortcut?: string }
+export interface KeyedCommand {
+  id: string;
+  title: string;
+  shortcut?: string;
+  /** The shortcut is the key itself, somebody's own or one of the preset, and not Nex Note's key for the action. */
+  literalKey?: boolean;
+}
+
+const keysOf = (command: KeyedCommand) => chordsOfLabel(command.literalKey ? command.shortcut ?? '' : presetShortcutLabel(command.shortcut ?? ''));
+
+/** The command a key belongs to: the one somebody gave it to, else the one the preset has it for. */
+export function commandOfChord(chord: string, own: OwnKeys, preset: KeyboardPresetId = getActiveKeyboardPreset()): string | null {
+  const mine = Object.entries(own).find(([, key]) => key === chord)?.[0];
+  if (mine) return mine;
+  // A command that got another key gives the one of the preset back.
+  const given = PRESET_COMMAND_KEYS[preset][chord];
+  return given && !own[given] ? given : null;
+}
 
 /** What a key does now: the title of the command that has it, or 'note' for the letters of the notes. */
 export function commandWithKey(chord: string, commands: KeyedCommand[], own: OwnKeys, except?: string): string | null {
   const mine = Object.entries(own).find(([id, key]) => key === chord && id !== except);
   if (mine) return commands.find((command) => command.id === mine[0])?.title ?? mine[0];
-  if (/^(Shift\+)?[A-H]$/.test(chord) && !commands.some((command) => chordsOfLabel(presetShortcutLabel(command.shortcut ?? '')).includes(chord))) return 'note';
+  if (/^(Shift\+)?[A-H]$/.test(chord) && !commands.some((command) => keysOf(command).includes(chord))) return 'note';
   return commands.find((command) => (
-    command.id !== except && !own[command.id] && command.shortcut && chordsOfLabel(presetShortcutLabel(command.shortcut)).includes(chord)
+    command.id !== except && !own[command.id] && keysOf(command).includes(chord)
   ))?.title ?? null;
 }
 
 /** The commands with the keys that work now: an own key replaces the printed one, and a key given away is no longer named. */
 export function withOwnKeys<T extends KeyedCommand>(commands: T[], own: OwnKeys): Array<T & { ownKey?: string }> {
-  const taken = new Set(Object.values(own));
+  const ownChords = new Set(Object.values(own));
+  const presetKeys = Object.entries(PRESET_COMMAND_KEYS[getActiveKeyboardPreset()]).filter(([chord, id]) => !ownChords.has(chord) && !own[id]);
+  const taken = new Set([...ownChords, ...presetKeys.map(([chord]) => chord)]);
   if (taken.size === 0) return commands;
   return commands.map((command) => {
     const ownKey = own[command.id];
-    if (ownKey) return { ...command, shortcut: ownKey, ownKey };
+    if (ownKey) return { ...command, shortcut: ownKey, ownKey, literalKey: true };
+    const given = presetKeys.filter(([, id]) => id === command.id).map(([chord]) => chord);
+    if (given.length > 0) return { ...command, shortcut: given.join(' / '), literalKey: true };
     if (!command.shortcut) return command;
-    const lost = chordsOfLabel(presetShortcutLabel(command.shortcut)).every((chord) => taken.has(chord));
+    const keys = keysOf(command);
+    const lost = keys.length > 0 ? keys.every((chord) => taken.has(chord)) : !presetShortcutLabel(command.shortcut);
     return lost ? { ...command, shortcut: undefined } : command;
   });
 }

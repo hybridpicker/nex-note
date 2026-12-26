@@ -35,3 +35,50 @@ test('Shift+K and Shift+T open the key and the meter, Cmd+Shift+End selects to t
   await session.keys('Cmd+Shift+End');
   expect((await session.state()).selectionCount).toBeGreaterThan(20);
 });
+
+test('the preset MuseScore 4 gives I, Cmd+D, F10 and Shift+Arrow their meaning there', async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem('nex-note.keyboardPreset', 'musescore'));
+  const session = await EntrySession.boot(page, testInfo, { xml: J4 });
+  await session.clickNotehead(0);
+  await session.keys('Shift+ArrowRight');
+  const before = (await session.state()).selectionCount;
+  await session.keys('Shift+ArrowDown');
+  expect((await session.state()).selectionCount, 'the staff below belongs to the range').toBeGreaterThan(before);
+  await session.keys('Shift+ArrowUp');
+  expect((await session.state()).selectionCount).toBe(before);
+
+  await session.clickNotehead(0);
+  const marks = async () => (await session.xml()).match(/<sfz\s*\/>/g)?.length ?? 0;
+  const written = await marks();
+  await session.keys('Cmd+d');
+  await expect(page.getByTestId('inline-entry-popover')).toBeVisible();
+  await page.keyboard.type('sfz');
+  await page.keyboard.press('Enter');
+  await expect.poll(marks).toBe(written + 1);
+
+  await session.keys('F10');
+  await expect(page.getByTestId('playback-panel')).toBeVisible();
+  await session.keys('F10');
+  await expect(page.getByTestId('playback-panel')).toHaveCount(0);
+  await session.keys('I');
+  await expect(page.getByTestId('instruments-dialog')).toBeVisible();
+});
+
+test('Shift+End and Shift+Home select to the ends of the row', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: J4 });
+  await session.clickNotehead(0);
+  await session.keys('ArrowRight Shift+End');
+  const row = await session.state();
+  expect(row.selectionCount).toBeGreaterThan(2);
+  await session.keys('Shift+End');
+  expect((await session.state()).selectionCount, 'the row has one end').toBe(row.selectionCount);
+  // The next note after the end stands lower on the page: the row was selected, neither less nor more.
+  await session.keys('ArrowRight');
+  const next = (await session.state()).selectedNote!;
+  expect(next.measureNumber).toBeGreaterThan(row.selectedNote!.measureNumber);
+  const [last, first] = [await session.measureBox(row.selectedNote!.measureNumber), await session.measureBox(next.measureNumber)];
+  expect(first.y).toBeGreaterThan(last.y + 20);
+  await session.keys('Shift+Home');
+  const back = await session.state();
+  expect(back.selectedNote!.measureNumber).toBe(next.measureNumber);
+});

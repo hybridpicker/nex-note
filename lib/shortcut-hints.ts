@@ -11,15 +11,17 @@ function browserPlatform() {
   return platformOfBrowser ??= navigator.platform;
 }
 
+// Someone who works with the keys of another program is told those.
 // The lists of commands ask for the same few hundred hints with every edit.
 const knownHints = new Map<string, string>();
 
-export function formatShortcutHint(shortcut: string, platform = browserPlatform()) {
-  const key = `${getActiveKeyboardPreset()}|${platform}|${shortcut}`;
+/** `literal`: the keys as they are pressed, somebody's own or those of the preset, and not Nex Note's key for an action. */
+export function formatShortcutHint(shortcut: string, platform = browserPlatform(), literal = false) {
+  const key = `${literal ? '' : getActiveKeyboardPreset()}|${platform}|${shortcut}`;
   let hint = knownHints.get(key);
   if (hint === undefined) {
     if (knownHints.size > 2000) knownHints.clear();
-    knownHints.set(key, hint = writeShortcutHint(shortcut, platform));
+    knownHints.set(key, hint = writeShortcutHint(literal ? shortcut : presetShortcutLabel(shortcut), platform));
   }
   return hint;
 }
@@ -28,8 +30,7 @@ function writeShortcutHint(shortcut: string, platform: string | undefined) {
   const commandLabel = isMacPlatform(platform) ? 'Cmd' : 'Ctrl';
   const optionLabel = isMacPlatform(platform) ? 'Option' : 'Alt';
 
-  // Someone who works with the keys of another program is told those.
-  return presetShortcutLabel(shortcut)
+  return shortcut
     .replace(/\bCmd\/Ctrl\b/g, commandLabel)
     .replace(/\bCtrl\/Cmd\b/g, commandLabel)
     .replace(/\bCmd\b/g, commandLabel)
@@ -41,8 +42,8 @@ function writeShortcutHint(shortcut: string, platform: string | undefined) {
 const MAC_KEYS: Record<string, string> = { ctrl: '⌃', option: '⌥', alt: '⌥', shift: '⇧', cmd: '⌘' };
 
 /** The keys as the menus of the platform write them: ⇧⌘S on a Mac, Ctrl+Shift+S elsewhere. */
-export function shortcutLabel(shortcut: string, platform = browserPlatform()) {
-  const hint = formatShortcutHint(shortcut, platform);
+export function shortcutLabel(shortcut: string, platform = browserPlatform(), literal = false) {
+  const hint = formatShortcutHint(shortcut, platform, literal);
   if (!isMacPlatform(platform)) return hint;
   const keys = hint.split(/[+\s]+(?=\S)/);
   const held = Object.keys(MAC_KEYS).filter((name) => keys.some((key) => key.toLowerCase() === name));

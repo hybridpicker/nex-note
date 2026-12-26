@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { hasChosenKeyboardPreset, onKeyboardPresetChange, setActiveKeyboardPreset, type KeyboardPresetId } from '@/src/score-input/keyboard-preset';
 
 const PROGRAMS: Array<[name: string, preset: KeyboardPresetId]> = [
-  ['MuseScore', 'nexnote'], ['Sibelius', 'sibelius'], ['Sibelius (Laptop)', 'sibelius-laptop'], ['Finale', 'finale'],
+  ['MuseScore', 'musescore'], ['Sibelius', 'sibelius'], ['Sibelius (Laptop)', 'sibelius-laptop'], ['Finale', 'finale'],
 ];
 
 /** Asked once on a device, before the first score: the keys of the program somebody comes from. */
