@@ -914,11 +914,6 @@ summary {
   min-width: 0;
 }
 
-/* The name of the open score never gives way to a tool. */
-.nex-brand-toolbar > .nex-score-name {
-  min-width: 5.5rem;
-}
-
 .nex-brand-toolbar > .shrink-0,
 .nex-brand-toolbar > button,
 .nex-brand-toolbar > [role="menubar"],
@@ -965,6 +960,22 @@ summary {
   grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 1rem;
+}
+
+/* With the modes in the exact middle the longer menus of German, French and Spanish leave no room for
+   the name of the score. Here the left side takes what the right one does not need. */
+@media (max-width: 1499px) {
+  .nex-header-zones {
+    display: flex;
+  }
+
+  .nex-header-zones > :first-child {
+    flex: 1 1 auto;
+  }
+
+  .nex-header-zones > :last-child {
+    flex: 1 0 auto;
+  }
 }
 
 @media (max-width: 1199px) {

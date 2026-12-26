@@ -253,8 +253,8 @@ Verglichen am 2026-12-24 mit [`shortcuts.xml` von MuseScore 4.6.0](https://githu
 | `Shift+Home` / `Shift+End` | Auswahl bis zum Anfang/Ende der Zeile | keine Taste |
 | `Alt/Option+ArrowLeft` / `ArrowRight` | nächstes Element (auch Zeichen) | keine Taste |
 | `Cmd/Ctrl+Alt+ArrowUp` / `ArrowDown` | oberster/unterster Ton des Akkords | keine Taste |
-| `V`, `Cmd/Ctrl+R`, `{` / `}` | unsichtbar, Zurücksetzen, Takt enger/weiter | keine Taste |
-| `F7` bis `F12` | Fenster für Instrumente, Eigenschaften, Paletten, Mixer | andere Tasten, siehe „Workspace“ |
+| `Cmd/Ctrl+R`, `{` / `}` | Zurücksetzen, Takt enger/weiter | keine Taste |
+| `F7`, `F10` bis `F12` | Fenster für Instrumente, Mixer und andere | andere Tasten, siehe „Workspace“ |
 | `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte anhängen/einfügen | keine Taste |
 | `Cmd/Ctrl+G`, `Z`, `Cmd/Ctrl+Shift+X` | Generalbass, Symbole, Tauschen mit der Zwischenablage | nicht vorhanden |
 

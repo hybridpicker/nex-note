@@ -157,7 +157,7 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
   };
 
   return (
-    <div ref={menuRef} className={`relative ${isName ? 'min-w-0' : ''}`}>
+    <div ref={menuRef} className={`relative ${isName ? 'min-w-24' : ''}`}>
       <button
         ref={triggerRef}
         type="button"
@@ -219,7 +219,7 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
             }
           }
         }}
-        className={isName ? `nex-score-name flex h-9 max-w-[260px] items-center gap-2 rounded-md px-2 text-[15px] font-semibold text-nex-ink hover:bg-nex-surface ${open ? 'bg-nex-surface' : ''}` : `h-9 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm font-medium transition-colors ${
+        className={isName ? `nex-score-name flex h-9 max-w-[min(260px,100%)] items-center gap-2 rounded-md px-2 text-[15px] font-semibold text-nex-ink hover:bg-nex-surface ${open ? 'bg-nex-surface' : ''}` : `h-9 shrink-0 whitespace-nowrap rounded-md border px-3 text-sm font-medium transition-colors ${
           open
             ? 'border-transparent bg-nex-accent-muted text-nex-accent'
             : standalone

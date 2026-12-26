@@ -20,6 +20,7 @@ All notable changes to nex-note are documented here.
 ### Fixed
 
 - An artificial harmonic in tablature stays one when the score is saved. It became a natural harmonic before, also in files from Guitar Pro.
+- The dot for "saved" and the menus no longer lie on the name of the score in a window up to 1440 px wide.
 - A slow double click on a fret number opens its field too.
 - A click on the bar at the foot of the window no longer reaches a note hidden behind it. With note input on it could write into a bar out of sight.
 - When an edit is refused, the message says why in a sentence, without the name of an internal function before it.

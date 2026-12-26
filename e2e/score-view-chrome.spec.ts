@@ -75,3 +75,36 @@ test('the playback mode shows the mixer, and the toolbar opens and closes it', a
   await button.click();
   await expect(mute).toHaveAttribute('aria-pressed', 'true');
 });
+
+for (const locale of ['de', 'en', 'fr', 'es', 'zh']) {
+  test(`DS14: nothing in the header touches anything else in ${locale} at 1024, 1120, 1280 and 1440 px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const session = await EntrySession.boot(page, testInfo, { xml: TUNE, url: `/nex-note-app/?locale=${locale}`, name: 'Evening Song for Flute.musicxml', screenshots: false });
+    // The dot for "saved" appears with the first edit.
+    await session.clickNotehead(1);
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('save-state')).toHaveAttribute('data-save-state', 'saved');
+    const found: string[] = [];
+    for (const width of [1024, 1120, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      found.push(...await page.getByTestId('app-header').evaluate((header, at) => {
+        const frame = header.getBoundingClientRect();
+        const parts = [...header.querySelectorAll<HTMLElement>('button, [data-testid="save-state"], img')]
+          .filter((element) => element.checkVisibility())
+          .map((element) => ({ name: element.dataset.testid ?? element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, box: element.getBoundingClientRect(), clipped: element.scrollWidth - element.clientWidth, element }))
+          .sort((a, b) => a.box.left - b.box.left);
+        const faults: string[] = [];
+        parts.forEach((part, index) => {
+          if (part.box.left < frame.left || part.box.right > frame.right) faults.push(`${at}: ${part.name} leaves the header`);
+          const next = parts[index + 1];
+          if (next && next.box.left - part.box.right < 2) faults.push(`${at}: ${part.name} and ${next.name} are ${Math.round(next.box.left - part.box.right)} px apart`);
+        });
+        const name = header.querySelector<HTMLElement>('.nex-score-name .truncate');
+        if (!name || name.clientWidth < 64) faults.push(`${at}: ${name?.clientWidth ?? 0} px are left for the name of the score`);
+        return faults;
+      }, width));
+      if (process.env.NEX_E2E_PICTURES) await page.getByTestId('app-header').screenshot({ path: `${process.env.NEX_E2E_PICTURES}/header-${locale}-${width}.png` });
+    }
+    expect(found).toEqual([]);
+  });
+}
