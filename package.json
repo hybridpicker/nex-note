@@ -61,7 +61,7 @@
     "@anthropic-ai/sdk": "^0.95.2",
     "@capacitor/core": "^8.4.2",
     "@capacitor/ios": "^8.4.2",
-    "@coderline/alphatab": "^1.8.2",
+    "@coderline/alphatab": "^1.9.0",
     "@google/generative-ai": "^0.24.1",
     "@tonejs/midi": "^2.0.28",
     "@xmldom/xmldom": "^0.9.10",
