@@ -96,6 +96,7 @@ diagnosis. Evidence labels:
 | MU22 | "Delete" from the Edit menu or the Command Center emptied the whole bar when several notes in it were selected; the Delete key removed only the notes | found while building the context menu. **Fixed:** both do the same; `e2e/context-menu.spec.ts` | fixed |
 | MU23 | Rehearsal marks were written into every part and staff, and a new score or `setTempo` put a tempo into every part: MuseScore showed each of them over every staff of an exported quartet | J4 | run. **Fixed:** they stand once, over the top staff; a typed tempo replaces the silent ones of older files; a part that is printed or taken out gets them | fixed |
 | MU24 | Typing a second voice moved every pedal line, hairpin, octave line and dynamic after it by the typed values, in some cases by several bars | J2 | run. **Fixed:** marks move only with the first voice that has notes there; the same when a second voice is deleted (`marksFollowVoice`) | fixed |
+| MU25 | A click on an empty place of the bar at the foot of the window reached the note hidden behind it: it was selected, and with note input on a click there could write into a bar nobody sees | found by `e2e/system-splice.spec.ts` when the button "Keyboard" took such a place | `e2e/click-outside-view.spec.ts`, red before (bar 40 was selected). **Fixed:** The score goes on below the edge of its view, and the handler of the whole window asked only whether the point lies inside the drawing. Now the press has to be in the view | fixed |
 
 ### PG: the page
 
@@ -476,6 +477,7 @@ Test, old assertion, new assertion, reason.
 - `e2e/system-splice.spec.ts`: a path without any content is no longer compared. It draws nothing; the engraver leaves one at the origin, and it moves with its system. `test/system-splice.test.ts`: the systems of a slice are read by `readLines` instead of being compared with a fixed list.
 - `e2e/playback-sync.spec.ts` "dense score stays in sync while the main thread is busy": plays 24 bars instead of 8, and the probe reads from a change in which frame it was made instead of guessing it from the time. The budgets are the same (WF12).
 - `test/guitar-pro-import-contract.test.ts` "…preserves advanced TAB techniques…": the pinch harmonic of the file must come out as `<artificial/>`. The test asked for `<natural/>`, which was the fault: the import had read `<artificial/>` (PG34).
+- `e2e/system-splice.spec.ts` "SP1: when a system grows, the pointer finds…": the window is 900 px high instead of 720. The last system had moved behind the bar at the foot, and the test clicked it through the bar, which was MU25. "SP1: … where the lines break elsewhere" scrolls a note into the view before the click, for the same reason. The assertions are the same.
 
 ## Iteration log
 
@@ -535,3 +537,4 @@ Test, old assertion, new assertion, reason.
 | 52 | 2026-12-26 | WF21 | The rest of the texts and all messages in five languages | `test/visible-texts.test.ts` (5; 164 texts missing before), `test/i18n.test.ts`; the app looked at in German and Chinese; unit tests 2,858 of 2,858; browser suites on Linux | this commit |
 | 53 | 2026-12-26 | DS3 | Note input panel, piano and MIDI state after the board | `e2e/note-entry-panel.spec.ts` (3), `test/finger-entry.test.ts`; both screens looked at beside the board at 1586 and 1280 px; unit tests | this commit |
 | 54 | 2026-12-26 | DS4 | Two pages side by side, distance of the systems as a field | `e2e/page-layout-mode.spec.ts` (2): the gaps are the chosen ones within 0.3 mm on screen and in print, a click on the second page finds its note; `test/page-setup.test.ts`; looked at beside the board; unit tests | this commit |
+| 55 | 2026-12-26 | MU25 | A press outside the view of the score is not for the score | `e2e/click-outside-view.spec.ts`; the pointer suites on Linux | this commit |

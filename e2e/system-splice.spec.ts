@@ -124,7 +124,10 @@ for (const [view, parts] of [['continuous-vertical', 1], ['page', 1], ['page', 4
     for (let index = 0; index < 24 && moved < 3; index += 1) {
       const count = await canvas.locator('.vf-notehead').count();
       await page.keyboard.press('Escape');
-      const { x, y } = await session.noteheadCenter(Math.floor(count * (((index + 1) * 0.381966) % 1)));
+      const head = Math.floor(count * (((index + 1) * 0.381966) % 1));
+      // A note outside the view takes no click (MU25).
+      await canvas.locator('.vf-notehead').nth(head).scrollIntoViewIfNeeded();
+      const { x, y } = await session.noteheadCenter(head);
       await session.click(x, y);
       await session.keys(index % 2 ? '3' : '5');
       await session.settle();
@@ -143,6 +146,8 @@ for (const [view, parts] of [['continuous-vertical', 1], ['page', 1], ['page', 4
 }
 
 test('SP1: when a system grows, the pointer finds the notes of the systems below where they are now', async ({ page }, testInfo) => {
+  // High enough that the last system stays in the view after it has moved.
+  await page.setViewportSize({ width: 1280, height: 900 });
   const session = await EntrySession.boot(page, testInfo, { xml: syntheticScore(40), screenshots: false });
   const canvas = page.getByTestId('score-canvas');
   const last = await canvas.locator('.vf-notehead').count() - 3;

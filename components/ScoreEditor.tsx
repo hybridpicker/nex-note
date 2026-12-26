@@ -13529,8 +13529,11 @@ export default function ScoreEditor({
     // Non-interactive score overlays can be siblings of the OSMD container, so
     // geometry inside the score remains valid there. Controls and dialogs that
     // happen to sit above the same rectangle must never become score clicks.
+    // The score goes on below the edge of its view: a press on the bar at the foot or on a panel is not for it.
+    const outsideView = !!targetElement && !!viewportRef.current && !viewportRef.current.contains(targetElement);
     if (
-      (!landedInsideContainer && !pathIncludesContainer && !targetInsideContainer)
+      outsideView
+      || (!landedInsideContainer && !pathIncludesContainer && !targetInsideContainer)
       || (interactiveOverlayTarget && !container.contains(interactiveOverlayTarget))
     ) {
       dbg.score('pointerdown ignored — outside score container');
