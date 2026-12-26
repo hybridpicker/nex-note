@@ -5,6 +5,8 @@ export interface PageSetup {
   margins: { top: number; right: number; bottom: number; left: number };
   /** Height of a staff of five lines. */
   staffSize: number;
+  /** Bar numbers over every bar or over none; without it they stand at the beginning of each system. */
+  barNumbers?: 'bar' | 'none';
 }
 
 /** What MuseScore Studio 4 gives a new score. */
@@ -35,6 +37,7 @@ export function paperOf(setup: PageSetup) {
 /** Why a page cannot be used, or null: there has to be room for music between the margins. */
 export function pageSetupProblem(setup: PageSetup): string | null {
   const { width, height, margins, staffSize } = setup;
+  if (setup.barNumbers != null && !['bar', 'none'].includes(setup.barNumbers)) return 'Bar numbers are written over every bar (bar) or over none (none).';
   const values = [width, height, staffSize, margins?.top, margins?.right, margins?.bottom, margins?.left];
   if (values.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) return 'The page needs a size and margins in millimetres.';
   if (width < 70 || height < 70 || width > 1200 || height > 1200) return 'The paper must be between 70 and 1200 mm.';

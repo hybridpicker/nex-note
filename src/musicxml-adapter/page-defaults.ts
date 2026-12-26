@@ -7,6 +7,15 @@ const number = (node: XmlTag | null | undefined, name: string) => Number.parseFl
 /** Files give their sizes in rounded tenths: 209.99 mm is A4. */
 const round = (value: number) => Math.round(value * 10) / 10;
 
+const BAR_NUMBERS = { bar: 'measure', none: 'none' } as const;
+/** Where the first bar of a file wants its bar numbers. */
+function readBarNumbers(root: XmlTag | null): PageSetup['barNumbers'] {
+  const bar = tags(tags(root, 'part')[0], 'measure')[0];
+  const written = tags(bar, 'print').flatMap((print) => tags(print, 'measure-numbering'))[0]?.textContent?.trim();
+  return (Object.keys(BAR_NUMBERS) as Array<keyof typeof BAR_NUMBERS>).find((key) => BAR_NUMBERS[key] === written);
+}
+export const barNumbersInFile = (setup: PageSetup) => (setup.barNumbers ? BAR_NUMBERS[setup.barNumbers] : 'system');
+
 /** Paper, margins and staff size of a file, or undefined when it does not state them all. */
 export function readPageSetup(doc: { documentElement: unknown }): PageSetup | undefined {
   const defaults = tags(doc.documentElement as XmlTag | null, 'defaults')[0];
@@ -25,7 +34,8 @@ export function readPageSetup(doc: { documentElement: unknown }): PageSetup | un
   if (pageSetupProblem(setup)) return undefined;
   const paper = paperOf(setup);
   if (paper) Object.assign(setup, isLandscape(setup) ? { width: paper.height, height: paper.width } : { width: paper.width, height: paper.height });
-  return setup;
+  const barNumbers = readBarNumbers(doc.documentElement as XmlTag | null);
+  return barNumbers ? { ...setup, barNumbers } : setup;
 }
 
 export interface PageDefaults { millimeters: string; tenths: string; width: string; height: string; margins: Record<'left' | 'right' | 'top' | 'bottom', string> }

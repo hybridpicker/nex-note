@@ -2,7 +2,7 @@ import test from 'node:test';
 import { normalizeScoreCommands } from '../src/shared/schemas/score-command.ts';
 import assert from 'node:assert/strict';
 
-import { applyDocumentCommands } from '../src/score-core/commands/apply-document-commands.ts';
+import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { applyCoreCommands } from '../src/score-core/commands/core-command-executor.ts';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score.ts';
 import { exportCoreToMusicXml } from '../src/musicxml-adapter/export/export-core-to-musicxml.ts';
@@ -312,7 +312,7 @@ test('setGuitarFret keeps Guitar Pro style staff-details TAB imports paired with
   const tabNote = imported?.score.parts[0]!.staves[1]!.measures[0]!.voices[0]!.events[0];
   assert.deepEqual(notationNote?.kind === 'note' ? notationNote.pitch : null, { step: 'G', alter: 0, octave: 3 });
   assert.deepEqual(tabNote?.kind === 'note' ? tabNote.pitch : null, { step: 'G', alter: 0, octave: 2 });
-  assert.deepEqual(tabNote?.kind === 'note' ? tabNote.guitar : null, { string: 6, fret: 3, techniques: [] });
+  assert.deepEqual(tabNote?.kind === 'note' ? tabNote.guitar : null, { string: 6, fret: 3, tuning: 'standard', techniques: [] });
   assert.match(result.xml, /<staff-details number="2"><staff-type>tab<\/staff-type><staff-lines>6<\/staff-lines><\/staff-details>/);
   assert.match(result.xml, /<staff>1<\/staff>/);
   assert.match(result.xml, /<staff>2<\/staff>/);
@@ -942,4 +942,16 @@ test('document deletion preserves staff details and removes the paired TAB note 
   assert.match(next.xml, /<staff-lines>6<\/staff-lines>/);
   const reopened = importMusicXmlToCore(next.xml);
   for (const staff of reopened.score.parts[0]!.staves) assert.equal(staff.measures[0]!.voices[0]!.events.some(e => e.kind === 'note'), false);
+});
+
+test('changing the octave of a note moves its tablature note along, also with the staff details every TAB part has', () => {
+  const xml = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['guitar-tab'] } as never);
+  let state = buildDocumentState(xml);
+  const corePartId = state.coreDocument!.score.parts[0]!.id;
+  const at = { corePartId, measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4 };
+  state = { ...state, ...applyDocumentCommands(state, [{ type: 'insertNoteAt', ...at, step: 'E', octave: 4, alter: 0, durationType: 'eighth', isDotted: false }]) };
+  const result = applyDocumentCommands(state, [{ type: 'changeNotePitch', ...at, step: 'E', octave: 3, alter: 0 }]);
+  const first = result.coreDocument!.score.parts[0]!.staves.map((staff) => staff.measures[0]!.voices[0]!.events[0]!);
+  assert.deepEqual(first.map((event) => event.kind === 'note' && event.pitch.octave), [3, 3]);
+  assert.deepEqual(first[1]!.kind === 'note' && [first[1]!.guitar?.string, first[1]!.guitar?.fret], [4, 2]);
 });

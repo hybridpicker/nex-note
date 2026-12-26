@@ -2,6 +2,7 @@
 
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  byNameMatch,
   createDefaultNewScoreDraft,
   INSTRUMENT_DEFINITIONS,
   KEY_SIGNATURE_OPTIONS,
@@ -116,7 +117,7 @@ export default function NewScoreDialog({
       if (family !== 'All' && instrument.family !== family) return false;
       if (!normalized) return true;
       return instrument.name.toLowerCase().includes(normalized);
-    });
+    }).sort(byNameMatch(normalized));
   }, [family, search]);
 
   const selectedInstruments = useMemo(

@@ -1,7 +1,8 @@
 import { getInstrumentDefinition, type InstrumentDefinition } from '@/lib/new-score';
 import { buildEffectiveMeasureTimingsFromStaff, type EffectiveTimeSignature } from './measure-timing';
+import { newDrumInstruments } from './drums';
 import { concertKey, writtenKey } from './part-key';
-import { partTransposition, transposePitchByInterval } from './query/clipboard';
+import { partTransposition, transpositionIn, transposePitchByInterval } from './query/clipboard';
 import type { DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, StaffNode, TimedEvent } from './model/types';
 import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
 
@@ -32,16 +33,18 @@ function dress(part: PartNode, instrument: InstrumentDefinition, name?: string) 
   part.abbreviation = instrument.shortName ?? '';
   part.instrumentName = instrument.name;
   part.instrumentId = instrument.id;
+  part.soundId = undefined;
   part.chromaticTranspose = instrument.chromaticTranspose;
   part.diatonicTranspose = instrument.diatonicTranspose;
   part.transposeOctaveChange = instrument.transposeOctaveChange;
+  part.drums = instrument.drums ? newDrumInstruments(part.sourcePartId) : undefined;
   part.playerPart = undefined;
   part.tabTunings = instrument.staffDetails?.map((details) => ({ staffIndex: details.staffIndex, strings: details.tuning.map(openString) }));
 }
 
 const clefOf = (instrument: InstrumentDefinition, staffIndex: number) => {
   const clef = instrument.clefs[staffIndex - 1] ?? instrument.clefs.at(-1)!;
-  return { staffIndex, sign: clef.sign, line: clef.line, ...(clef.octaveChange ? { octaveChange: clef.octaveChange } : {}) };
+  return { staffIndex, sign: clef.sign, ...(clef.sign === 'percussion' ? {} : { line: clef.line }), ...(clef.octaveChange ? { octaveChange: clef.octaveChange } : {}) };
 };
 
 /** In a score every staff of a part states the clefs of all its staves, as `<attributes>` does in the file. */
@@ -99,7 +102,7 @@ function newPart(document: ScoreDocumentModel, reference: PartNode, instrument: 
   return part;
 }
 
-const hasMusic = (staff: StaffNode) => staff.measures.some((measure) => measure.voices.some((voice) => voice.events.some((event) => event.kind === 'note' || event.unpitched)));
+const hasMusic = (staff: StaffNode) => staff.measures.some((measure) => measure.voices.some((voice) => voice.events.some((event) => event.kind === 'note')));
 const isTab = (staff: StaffNode) => staff.measures.some((measure) => measure.attributes.some((attribute) => attribute.clefs.some((clef) => clef.staffIndex === staff.staffIndex && clef.sign === 'TAB')));
 
 /** Another instrument takes over a part: the music keeps its sound and is written for the new instrument. */
@@ -107,25 +110,31 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
   if (part.staves.some(isTab) || instrument.staffDetails) {
     return `${part.name}: a part with tablature cannot change its instrument. Add the new instrument and copy the music.`;
   }
+  if (Boolean(part.drums) !== Boolean(instrument.drums) && part.staves.some(hasMusic)) {
+    return `${part.name}: drums have no pitches, so a part with music cannot change between drums and another instrument. Add the new instrument instead.`;
+  }
   const dropped = part.staves.slice(instrument.staves);
   if (dropped.some(hasMusic)) return `${part.name}: ${instrument.name} has ${instrument.staves === 1 ? 'one staff' : `${instrument.staves} staves`}, and there is music on the others.`;
   const before = { ...part };
-  const from = partTransposition(part);
   dress(part, instrument, name);
   const to = partTransposition(part);
-  const semitones = from.chromatic - to.chromatic;
-  const steps = from.diatonic - to.diatonic;
   part.staves = part.staves.slice(0, instrument.staves);
   for (const staff of part.staves) {
     let key = 0;
     staff.measures.forEach((measure, index) => {
+      const from = transpositionIn(before, measure);
+      const semitones = from.chromatic - to.chromatic;
+      const steps = from.diatonic - to.diatonic;
+      const own = measure.transposition;
+      delete measure.transposition;
       for (const attribute of measure.attributes) {
         if (attribute.keyFifths == null) continue;
-        attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, before), part);
+        attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, own ? { chromaticTranspose: own.chromatic, diatonicTranspose: own.diatonic, transposeOctaveChange: own.octaveChange } : before), part);
         key = attribute.keyFifths;
       }
       // Later changes of clef were made for the range of the old instrument.
       for (const attribute of measure.attributes) attribute.clefs = [];
+      delete measure.clefChanges;
       if (index === 0) {
         if (measure.attributes.length === 0) measure.attributes.push({ id: `${measure.id}:attr:0`, clefs: [] });
         measure.attributes[0]!.clefs = clefsOf(instrument);
@@ -136,7 +145,7 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
       }
       for (const voice of measure.voices) {
         for (const event of voice.events) {
-          if (event.kind !== 'note') continue;
+          if (event.kind !== 'note' || event.unpitched) continue;
           event.pitch = transposePitchByInterval(event.pitch, steps, semitones);
           event.writtenAccidental = undefined;
           event.accidentalCautionary = undefined;

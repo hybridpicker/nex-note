@@ -110,7 +110,6 @@ export function analyzeMidiBuffer(buffer: Buffer | ArrayBuffer | Uint8Array): Mi
   const timeSignature = midi.header.timeSignatures[0]?.timeSignature;
   const allowTuplets = quantization !== '1/8' && noteCount > 0;
   const warnings: string[] = [];
-  if (profile === 'drums') warnings.push('Drum/percussion MIDI is imported as pitched notation until a dedicated drum-staff mapper exists.');
   if (noteCount > 4000) warnings.push('Large MIDI file; reconstruction and rendering may take longer.');
   if (tracks.filter((track) => track.noteCount > 0).length > 12) warnings.push('Many active tracks; ensemble layout may need manual part cleanup.');
 

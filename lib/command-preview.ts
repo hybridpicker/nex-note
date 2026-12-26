@@ -81,6 +81,7 @@ export function describeCommandChanges(xml: string, commands: readonly ScoreComm
       case 'setComposer': add('composer', null, doc ? creator(doc, 'composer') : '', command.composer); break;
       case 'setArranger': add('arranger', null, doc ? creator(doc, 'arranger') : '', command.arranger); break;
       case 'transposeDocumentChromatic': add('transpose', null, '', `${command.semitones > 0 ? '+' : '−'}${Math.abs(command.semitones)}`); break;
+      case 'transposeByInterval': add('transpose', null, '', command.chromatic == null ? `${command.diatonic > 0 ? '+' : '−'}${Math.abs(command.diatonic)}` : `${command.chromatic > 0 ? '+' : '−'}${Math.abs(command.chromatic)}`); break;
       default: otherCount += 1;
     }
   }

@@ -9,7 +9,7 @@ import { PendingNoteGlyph } from '@/components/PendingNoteGlyph';
 import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
-import { applyEngravingRules, applyPageSetup, applyStaffSpacing, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { applyEngravingRules, applyPageSetup, applyStaffSpacing, uniformStaffSpacing, keepBreaksOfXml, leaveGapsEmpty, leaveRhythmToTheStaff, showHiddenNotes } from '@/src/render-bridge/osmd/engraving-rules';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
 import { DEFAULT_PAGE_SETUP, pageWidthInUnits, unitsPerMillimetre } from '@/src/layout/page-setup';
@@ -40,10 +40,14 @@ import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-disp
 import { buildPlaybackGeometry, type PlaybackGeometry, type PlaybackPlayheadPlacement } from '@/lib/playback-geometry';
 import { probeGeometry, probeVisual, selectedNoteMidi, syncProbe } from '@/lib/playback-sync-probe';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
-import { projectOsmdLayoutXml } from '@/src/render-bridge/osmd/layout-render-xml';
+import { readScoreBars, type ScoreBars } from '@/src/render-bridge/osmd/score-bars';
+import { barsOfSystems, drawSlice, putInPlace, SpliceRefused } from '@/src/render-bridge/osmd/splice-drawing';
+import { LazyRef } from '@/src/render-bridge/osmd/lazy-ref';
+import { planSplice, sliceXml } from '@/src/render-bridge/osmd/system-splice';
 import { installOsmdGlyphBoundsCache } from '@/src/render-bridge/osmd/glyph-bounds-cache';
 import {
   collectRenderedNotes as bridgeCollectRenderedNotes,
+  type DrawnNoteGeometry,
   eventToSvgPoint as bridgeEventToSvgPoint,
   findNearestRenderedNote as bridgeFindNearestRenderedNote,
   normalizeSelectedNote as bridgeNormalizeSelectedNote,
@@ -80,6 +84,10 @@ import type { ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/type
 import type { DocumentDiagnostic } from '@/src/score-core/commands/apply-document-commands';
 import type { ScoreViewMode } from '@/src/score-session/types';
 import { buildInteractiveEditMap, createEmptyInteractiveEditMap } from '@/src/score-input/edit-map';
+import { keepClick, MAX_WAITING_CLICKS, pointOfWaitingClick, type WaitingClick } from '@/src/score-input/waiting-click';
+import SpanHandles, { type SpanGeometry } from '@/components/SpanHandles';
+import type { SpanEnd, SpanPlace } from '@/src/score-core/span-ends';
+import { acceptLongPointerValue } from '@/src/score-input/long-values';
 import { inspectResolvedEditTarget } from '@/src/score-input/note-entry-validator';
 import { resolvePointerEditTarget } from '@/src/score-input/pointer-resolver';
 import {
@@ -96,12 +104,15 @@ import {
   type GhostPlacementMode,
 } from '@/src/score-input/smart-ghost-note';
 import { fretForMidiOnString } from '@/src/score-input/guitar-fretboard';
+import { drumName } from '@/components/DrumPads';
+import { drumPitchAt, drumSound } from '@/src/score-core/drums';
 import { tuningForPart } from '@/src/score-core/tab-tuning';
 import { resolveDragTransposePitch, type DragTransposeMode } from '@/src/score-input/transpose-logic';
 import { captureZoomAnchor, readZoomWheel, resolveZoomScroll, widerSheet, type ZoomAnchor } from '@/src/score-input/zoom-anchor';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 import {
   formatPitchLabel,
+  clefChangesInMeasure,
   resolveClefAtMeasure,
   resolveStaffStepPitch,
   resolveMeasureAccidentalAlter,
@@ -151,6 +162,7 @@ const INPUT_DURATION_TO_TYPE: Record<string, string> = {
   '16': '16th',
   '32': '32nd',
   '64': '64th',
+  '128': '128th',
   breve: 'breve',
   long: 'long',
 };
@@ -216,10 +228,14 @@ interface Props {
   followPlayback?: boolean;
   /** The mark of the page that is selected instead of a note. */
   selectedMark?: ScoreMark | null;
+  /** An end of the selected hairpin or slur was moved to another beat. */
+  onMoveSpanEnd?: (mark: ScoreMark, end: SpanEnd, place: SpanPlace) => void;
   onNoteClick: (note: SelectedNote | null, options?: {
     additive?: boolean;
     range?: boolean;
     selectionNotes?: SelectedNote[];
+    /** The notes are those of whole bars. */
+    bars?: boolean;
     singleSelectionOnly?: boolean;
     visualOnly?: boolean;
     visualText?: string | null;
@@ -2298,6 +2314,26 @@ export function constrainMouseEntryPitchResolution(input: {
   };
 }
 
+/** On a drum staff the preview stands where the drum of that place is written. */
+function atDrumPlace(
+  resolution: ReturnType<typeof resolveGhostPitchFromCalibration>,
+  coreDocument: ScoreDocumentModel | null | undefined,
+  place: { corePartId?: string | null; staffIndex: number },
+  halfStep: number,
+): ReturnType<typeof resolveGhostPitchFromCalibration> {
+  const drum = drumPitchAt(coreDocument, place, resolution.targetPitch);
+  if (!drum) return resolution;
+  const diatonicIndex = drum.octave * 7 + 'CDEFGAB'.indexOf(drum.step);
+  const lower = resolution.targetPitch.octave * 7 + 'CDEFGAB'.indexOf(resolution.targetPitch.step) - diatonicIndex;
+  if (!lower) return resolution;
+  return {
+    ...resolution,
+    targetPitch: { step: drum.step as typeof resolution.targetPitch.step, octave: drum.octave, diatonicIndex: resolution.targetPitch.diatonicIndex - lower },
+    staffStep: resolution.staffStep + lower,
+    snappedY: resolution.snappedY + lower * halfStep,
+  };
+}
+
 function lowerEmptyBassRestPitchResolution(
   resolution: ReturnType<typeof resolveGhostPitchFromCalibration>,
   clef: Clef,
@@ -2567,13 +2603,50 @@ function harmonyEditPosition(document: ScoreDocumentModel | null, mark: ScoreMar
   };
 }
 
+/** Every note and rest of these bars of single staves, in the order of the score. */
+export function notesOfBars(document: ScoreDocumentModel | null | undefined, measureIds: string[]): SelectedNote[] {
+  const wanted = new Set(measureIds);
+  if (!document || wanted.size === 0) return [];
+  return document.score.parts.flatMap((part) => part.staves.flatMap((staff) => staff.measures.filter((measure) => wanted.has(measure.id)).flatMap((measure) => (
+    measure.voices.flatMap((voice) => voice.events.filter((event) => !(event.hidden && event.gap)).map((event) => ({
+      coreEntityId: event.id, corePartId: part.id, coreMeasureId: measure.id, coreVoiceId: voice.id,
+      measureNumber: measure.measureNumber, staffIndex: staff.staffIndex, voiceId: voice.voiceId,
+      timestampNum: event.timestampNum, timestampDen: event.timestampDen,
+      ...(event.kind === 'note' ? event.pitch : { step: 'C', octave: 4, alter: 0 }),
+      isRest: event.kind === 'rest', durationType: event.durationType, isDotted: event.isDotted ?? false, graphicalNote: null,
+    })))
+  ))));
+}
+
+/** From one bar to another: every bar between them on the staves from the one to the other. */
+export function barsBetween(document: ScoreDocumentModel | null | undefined, fromId: string, toId: string): string[] {
+  const staves = (document?.score.parts ?? []).flatMap((part) => part.staves.map((staff) => staff.measures.map((measure) => measure.id)));
+  const placeOf = (id: string) => {
+    const staff = staves.findIndex((bars) => bars.includes(id));
+    return staff < 0 ? null : { staff, bar: staves[staff]!.indexOf(id) };
+  };
+  const [from, to] = [placeOf(fromId), placeOf(toId)];
+  if (!from || !to) return [];
+  return staves.slice(Math.min(from.staff, to.staff), Math.max(from.staff, to.staff) + 1)
+    .flatMap((bars) => bars.slice(Math.min(from.bar, to.bar), Math.max(from.bar, to.bar) + 1));
+}
+
+/** Bars that were clicked hold their notes as the selection: then both are marked. */
+function areNotesOfBars(document: ScoreDocumentModel | null | undefined, measureIds: string[], notes: SelectedNote[]) {
+  const inBars = notesOfBars(document, measureIds);
+  const ids = new Set(notes.map((note) => note.coreEntityId));
+  return inBars.length > 0 && inBars.length === notes.length && inBars.every((note) => ids.has(note.coreEntityId));
+}
+
 export function getVisibleMeasureSelectionIds(
   selectedMeasureIds: string[],
   selectedNote: SelectedNote | null,
   selectedNotes: SelectedNote[],
   noteInputMode = false,
+  areBarNotes = false,
 ) {
   if (noteInputMode) return [];
+  if (areBarNotes) return selectedMeasureIds;
   if (selectedNote && selectedNotes.length <= 1) return [];
   return selectedMeasureIds;
 }
@@ -2915,6 +2988,10 @@ export function bindResolvedEditTargetToGhost(
         ? ['replace', 'chord', 'insert']
         : ['insert', 'replace', 'chord'];
 
+  const acceptLong = (target: ResolvedEditTarget, inspected: ReturnType<typeof inspectResolvedEditTarget>) => {
+    const accepted = acceptLongPointerValue(coreDocument, { ...target, ...drumPitchAt(coreDocument, target, target) }, inspected.rejectionReason, durationType, isDotted);
+    return accepted ? { target: accepted, rejectionReason: null, diagnostics: accepted.diagnostics } : inspected;
+  };
   const inspectTargetWithMeasureNumberFallback = (target: ResolvedEditTarget) => {
     const inspected = inspectResolvedEditTarget({
       coreDocument,
@@ -2922,7 +2999,8 @@ export function bindResolvedEditTargetToGhost(
       durationType,
       isDotted,
     });
-    if (inspected.target || !target.measureId) return inspected;
+    if (inspected.target) return inspected;
+    if (!target.measureId) return acceptLong(target, inspected);
     const retry = inspectResolvedEditTarget({
       coreDocument,
       target: {
@@ -2934,7 +3012,8 @@ export function bindResolvedEditTargetToGhost(
       durationType,
       isDotted,
     });
-    return retry.target ? retry : inspected;
+    if (retry.target) return retry;
+    return acceptLong(target, inspected);
   };
 
   let resolvedTarget: ResolvedEditTarget | null = null;
@@ -10001,6 +10080,8 @@ function resolveGhostNoteTargetLegacy(
   const clef = resolveClefAtMeasure(coreDocument, overlay.measureNumber, reference.semantic.staffIndex, {
     corePartId: reference.semantic.corePartId,
     measureId: overlay.measureId,
+    timestampNum: reference.semantic.timestampNum,
+    timestampDen: reference.semantic.timestampDen,
   });
   const referenceStaffStep = Math.round((referenceCenter.y - reference.rendered.domRect.y) / halfStep) - 2;
   const pointerStaffStepFromReference = Math.round((domPoint.y - referenceCenter.y) / halfStep);
@@ -10027,6 +10108,7 @@ function resolveGhostNoteTargetLegacy(
   if (pitchedInMeasure.length === 0) {
     pitchResolution = resolveRestMeasureOverlayPitch({ clef, overlay, pointerY: domPoint.y }) ?? pitchResolution;
   }
+  pitchResolution = atDrumPlace(pitchResolution, coreDocument, reference.semantic, halfStep);
   const targetPitch = pitchResolution.targetPitch;
 
   const safePointer = clampPointerToMeasureInterior({
@@ -10307,13 +10389,16 @@ function resolveSemanticAnchorGhostTarget(
   const clef = resolveClefAtMeasure(coreDocument, overlay.measureNumber, targetStaffIndex, {
     corePartId: anchorPartId,
     measureId: overlay.measureId,
+    timestampNum: anchor.entry.semantic.timestampNum,
+    timestampDen: anchor.entry.semantic.timestampDen,
   });
   const fallbackStaffStep = clampMouseEntryStaffStep(staffStep);
   const fallbackSnappedY = staff.topLineDomY + (fallbackStaffStep * (staff.lineDistanceDom / 2));
-  const pitchCalibrationSamples = pitchedInMeasure.length > 0
+  // Heights of notes on both sides of a clef inside the bar do not belong to one scale.
+  const pitchCalibrationSamples = pitchedInMeasure.length > 0 && !clefChangesInMeasure(coreDocument, overlay.measureId)
     ? buildGhostPitchCalibrationSamples(pitchReferenceNotes, containerRect)
     : [];
-  const pitchResolution = constrainMouseEntryPitchResolution({
+  const pitchResolution = atDrumPlace(constrainMouseEntryPitchResolution({
     resolution: resolveGhostPitchFromCalibration({
       pointerY: domPoint.y,
       clef,
@@ -10325,7 +10410,7 @@ function resolveSemanticAnchorGhostTarget(
     fallbackStaffStep,
     fallbackSnappedY,
     lineCount: staff.lineCount,
-  });
+  }), coreDocument, { corePartId: anchorPartId, staffIndex: targetStaffIndex }, staff.lineDistanceDom / 2);
   const targetPitch = pitchResolution.targetPitch;
   const timestamp = normalizeFraction(
     anchor.entry.semantic.timestampNum,
@@ -10733,6 +10818,8 @@ function mapProxyContextToGhostTarget(
   const clef = resolveClefAtMeasure(coreDocument, overlay.measureNumber, targetStaffIndex, {
     corePartId: preferredPartId,
     measureId: overlay.measureId,
+    timestampNum: reference?.semantic.timestampNum,
+    timestampDen: reference?.semantic.timestampDen,
   });
   const insideStaffCapture = Boolean(staffCaptureRect && isPointInsideNoteRect(domPoint, staffCaptureRect));
   if (!isMouseEntryStaffStepVisible(staffStep, staff.lineCount) && !insideStaffCapture) return null;
@@ -10752,6 +10839,7 @@ function mapProxyContextToGhostTarget(
     fallbackSnappedY,
     lineCount: staff.lineCount,
   });
+  pitchResolution = atDrumPlace(pitchResolution, coreDocument, { corePartId: preferredPartId, staffIndex: targetStaffIndex }, staff.lineDistanceDom / 2);
   const targetPitch = pitchResolution.targetPitch;
   if (dbg.enabled()) {
     const pitchSignature = [
@@ -11219,13 +11307,15 @@ function resolveRestOnlyGhostTarget(
   const clef = resolveClefAtMeasure(coreDocument, overlay.measureNumber, staff.staffIndex, {
     corePartId: restPoint.corePartId,
     measureId: overlay.measureId,
+    timestampNum: restPoint.timestampNum,
+    timestampDen: restPoint.timestampDen,
   });
   const directStaffStep = staff.lineDistanceDom > 0
     ? Math.round((domPoint.y - staff.topLineDomY) / (staff.lineDistanceDom / 2))
     : resolvedStaffContext.staffStep;
   const fallbackStaffStep = clampMouseEntryStaffStep(directStaffStep ?? resolvedStaffContext.staffStep ?? 4);
   const fallbackSnappedY = staff.topLineDomY + (fallbackStaffStep * (staff.lineDistanceDom / 2));
-  const pitchResolution = constrainMouseEntryPitchResolution({
+  const pitchResolution = atDrumPlace(constrainMouseEntryPitchResolution({
     resolution: resolveGhostPitchFromCalibration({
       pointerY: domPoint.y,
       clef,
@@ -11237,7 +11327,7 @@ function resolveRestOnlyGhostTarget(
     fallbackStaffStep,
     fallbackSnappedY,
     lineCount: staff.lineCount,
-  });
+  }), coreDocument, { corePartId: restPoint.corePartId, staffIndex: staff.staffIndex }, staff.lineDistanceDom / 2);
   const targetPitch = pitchResolution.targetPitch;
   const snappedX = visiblePoint.domX;
   const snappedY = pitchResolution.snappedY;
@@ -11443,8 +11533,10 @@ export function resolveClickedRestAnchorGhostTarget(
   const clef = resolveClefAtMeasure(coreDocument, overlay.measureNumber, anchor.staffIndex, {
     corePartId: anchor.corePartId,
     measureId: overlay.measureId,
+    timestampNum: anchor.timestampNum,
+    timestampDen: anchor.timestampDen,
   });
-  const pitchResolution = constrainMouseEntryPitchResolution({
+  const pitchResolution = atDrumPlace(constrainMouseEntryPitchResolution({
     resolution: resolveGhostPitchFromCalibration({
       pointerY: domPoint.y,
       clef,
@@ -11456,7 +11548,7 @@ export function resolveClickedRestAnchorGhostTarget(
     fallbackStaffStep,
     fallbackSnappedY,
     lineCount: staff.lineCount,
-  });
+  }), coreDocument, { corePartId: anchor.corePartId, staffIndex: anchor.staffIndex }, staff.lineDistanceDom / 2);
   const targetPitch = pitchResolution.targetPitch;
   const snappedX = anchorPoint.domX;
   const snappedY = pitchResolution.snappedY;
@@ -11873,29 +11965,11 @@ function renderedMapDurationKey(selectedDuration: NoteDuration | null | undefine
   return `${String(selectedDuration ?? '')}:${isDotted ? 'dotted' : 'plain'}`;
 }
 
-/**
- * The XML texts OSMD is asked to draw, in order, until one draws. A generator: the source-XML
- * fallbacks (another DOM parse and serialization of the whole score) are built only after the
- * projected XML failed, not on every drawing.
- */
-function* buildOsmdRenderAttempts(projectedXml: string, sourceXml: string) {
-  const sanitizedProjectedXml = engravedXml(projectedXml);
-  const projectedNeedsSanitization = sanitizedProjectedXml !== projectedXml;
-  yield projectedNeedsSanitization
-    ? { xml: sanitizedProjectedXml, label: 'sanitized projected render xml' }
-    : { xml: projectedXml, label: 'projected render xml' };
-  yield projectedNeedsSanitization
-    ? { xml: projectedXml, label: 'projected render xml' }
-    : { xml: sanitizedProjectedXml, label: 'sanitized projected render xml' };
-
-  const sanitizedSourceXml = engravedXml(sourceXml);
-  const sourceNeedsSanitization = sanitizedSourceXml !== sourceXml;
-  yield sourceNeedsSanitization
-    ? { xml: sanitizedSourceXml, label: 'sanitized source xml' }
-    : { xml: sourceXml, label: 'source xml' };
-  yield sourceNeedsSanitization
-    ? { xml: sourceXml, label: 'source xml' }
-    : { xml: sanitizedSourceXml, label: 'sanitized source xml' };
+/** The XML texts OSMD is asked to draw, in order, until one draws. */
+function* buildOsmdRenderAttempts(xml: string) {
+  const engraved = engravedXml(xml);
+  yield { xml: engraved, label: 'engraved xml' };
+  if (engraved !== xml) yield { xml, label: 'source xml' };
 }
 
 export default function ScoreEditor({
@@ -11931,6 +12005,7 @@ export default function ScoreEditor({
   playbackTransport = null,
   followPlayback = true,
   selectedMark = null,
+  onMoveSpanEnd,
   onNoteClick,
   onPlaceNoteAt,
   latestDocumentRevision,
@@ -11966,8 +12041,8 @@ export default function ScoreEditor({
   const osmdRef = useRef<any>(null);
   const renderedNotesRef = useRef<RenderedNote[]>([]);
   const playheadElementRef = useRef<HTMLDivElement | null>(null);
-  const ghostNoteIndexRef = useRef<GhostNoteSpatialIndex>({ byMeasureId: new Map(), bySystemStaff: new Map() });
-  const geometryProxyRef = useRef(new GeometryProxy());
+  const [ghostNoteIndexRef] = useState(() => new LazyRef<GhostNoteSpatialIndex>({ byMeasureId: new Map(), bySystemStaff: new Map() }));
+  const [geometryProxyRef] = useState(() => new LazyRef(new GeometryProxy()));
   const activeVisualTargetsRef = useRef<SVGElement[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -12054,7 +12129,7 @@ export default function ScoreEditor({
   });
   const layoutBridgeRef = useRef<ReturnType<typeof buildOsmdLayoutBridge> | null>(null);
   const renderedGhostGridRef = useRef<RenderedGhostGrid>(createEmptyRenderedGhostGrid());
-  const interactiveEditMapRef = useRef(createEmptyInteractiveEditMap());
+  const [interactiveEditMapRef] = useState(() => new LazyRef(createEmptyInteractiveEditMap()));
   const selectedMeasureIdsRef = useRef<string[]>([]);
   const lastSelectedMeasureIdRef = useRef<string | null>(null);
   const measureLayoutOverlaysRef = useRef<RenderedMeasureLayoutOverlay[]>([]);
@@ -12116,6 +12191,13 @@ export default function ScoreEditor({
     pointerMapsDescribeDocument(renderedRevisionRef.current, latestDocumentRevisionRef.current)
   ), []);
   const handlePointerDownRef = useRef<((event: PointerEvent, holdsNote?: boolean) => void) | null>(null);
+  /** The score as it is drawn, for the next edit to redraw only what it changes. */
+  const drawnScoreRef = useRef<{ xml: string; bars: ScoreBars | null; layoutKey: string; settings: string } | null>(null);
+  const drawingReasonRef = useRef('');
+  /** Where the notes of the drawing stand; the notes of a system that stays keep it. */
+  const noteGeometryRef = useRef<DrawnNoteGeometry>(new WeakMap());
+  const spanGeometry = useCallback((): SpanGeometry => ({ notes: renderedNotesRef.current, bars: measureLayoutOverlaysRef.current }), []);
+  const waitingClicksRef = useRef<Array<{ click: WaitingClick; keys: Pick<PointerEventInit, 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'> }>>([]);
   const cancelGesturesRef = useRef<(() => void) | null>(null);
   const handleDoubleClickRef = useRef<((event: MouseEvent) => void) | null>(null);
   const lastEmittedMeasureSelectionRef = useRef<{ measureIds: string[]; measureNumbers: number[] }>({
@@ -12219,8 +12301,8 @@ export default function ScoreEditor({
   }, [renderedNoteDebugMarkers, visualDebugEnabled]);
 
   const visibleMeasureSelectionIds = useMemo(
-    () => getVisibleMeasureSelectionIds(selectedMeasureIds, selectedNote, selectedNotes, noteInputMode),
-    [noteInputMode, selectedMeasureIds, selectedNote, selectedNotes],
+    () => getVisibleMeasureSelectionIds(selectedMeasureIds, selectedNote, selectedNotes, noteInputMode, areNotesOfBars(coreDocument, selectedMeasureIds, selectedNotes)),
+    [coreDocument, noteInputMode, selectedMeasureIds, selectedNote, selectedNotes],
   );
 
   useEffect(() => {
@@ -12440,27 +12522,31 @@ export default function ScoreEditor({
       exposeRestMeasureSlots: true,
     });
     renderedGhostGridRef.current = renderedGhostGrid;
-    interactiveEditMapRef.current = buildInteractiveEditMap({
+    // The pointer reads these, and may be long in coming.
+    interactiveEditMapRef.later(() => buildInteractiveEditMap({
       renderedGhostGrid,
       measureOverlays: base.measureOverlays,
       renderedNotes: base.renderedNotes,
-    });
-    container.dataset.editMapMeasureCount = String(interactiveEditMapRef.current.measureOrder.length);
-    container.dataset.editMapDiagnostics = String(interactiveEditMapRef.current.diagnostics.length);
-    ghostNoteIndexRef.current = buildGhostNoteSpatialIndex(
+    }));
+    ghostNoteIndexRef.later(() => buildGhostNoteSpatialIndex(
       base.renderedNotes,
       base.coreDocument,
       base.measureOverlays,
       renderedGhostGrid,
-    );
-    geometryProxyRef.current.update({
-      osmd: base.osmd,
-      container,
-      coreDocument: base.coreDocument,
-      measureOverlays: base.measureOverlays,
-      renderedGhostGrid,
-      staffDetailsByMeasure: base.staffDetailsByMeasure,
+    ));
+    const proxy = geometryProxyRef.forget();
+    geometryProxyRef.later(() => {
+      proxy.update({
+        osmd: base.osmd,
+        container,
+        coreDocument: base.coreDocument,
+        measureOverlays: base.measureOverlays,
+        renderedGhostGrid,
+        staffDetailsByMeasure: base.staffDetailsByMeasure,
+      });
+      return proxy;
     });
+    container.dataset.editMapMeasureCount = String(renderedGhostGrid.byMeasureId.size);
     base.durationKey = durationKey;
   }, []);
 
@@ -12498,7 +12584,7 @@ export default function ScoreEditor({
     );
     // The augmented measures do not depend on the snap grid: the grid of this first pass is
     // replaced below before anything reads it.
-    geometryProxyRef.current.update({
+    geometryProxyRef.forget().update({
       osmd,
       container,
       coreDocument: documentForMaps,
@@ -12618,18 +12704,10 @@ export default function ScoreEditor({
     return moved;
   }, [coreDocument, onNoteClick, pageCount, scrollToMeasureNumber, scrollToPageNumber, selectedNote]);
 
+  /** An engraver for this view of the score, in any container. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const initializeOsmd = useCallback((OpenSheetMusicDisplay: any, candidateXml: string) => {
-    if (!containerRef.current) return null;
-    showDrawingUnscaled();
-    containerRef.current.innerHTML = '';
-    // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
-    const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
-    const wide = viewMode === 'continuous-vertical' ? widerSheet(viewportRef.current?.clientWidth ?? 0, zoomPercent, unitPx) : null;
-    if (setup) containerRef.current.style.width = `${pageWidthInUnits(setup) * unitPx}px`;
-    else if (wide) containerRef.current.style.width = `${wide}px`;
-    else containerRef.current.style.removeProperty('width');
-    const osmd = new OpenSheetMusicDisplay(containerRef.current, {
+  const createOsmd = useCallback((OpenSheetMusicDisplay: any, container: HTMLElement, candidateXml: string) => {
+    const osmd = new OpenSheetMusicDisplay(container, {
       autoResize: false,
       ...resolveMusicXmlMetadataDrawOptions(candidateXml, coreDocument),
       ...(coreDocument?.viewOfPart ? { drawPartNames: false, drawPartAbbreviations: false, drawLyricist: true } : {}),
@@ -12640,12 +12718,93 @@ export default function ScoreEditor({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
     applyNotationFont(osmd);
-    if (setup) applyPageSetup(osmd, setup);
-    applyEngravingRules(osmd);
+    // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
+    if (viewMode === 'page') applyPageSetup(osmd, coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP);
+    applyEngravingRules(osmd, coreDocument?.pageSetup);
+    showHiddenNotes(osmd);
+    return osmd;
+  }, [coreDocument, unitPx, viewMode]);
+
+  /** Between loading a file and drawing it. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const prepareLoadedOsmd = useCallback((osmd: any, drawnXml: string) => {
+    keepBreaksOfXml(osmd, drawnXml);
+    leaveGapsEmpty(osmd);
+    leaveRhythmToTheStaff(osmd);
+    applyStaffSpacing(osmd, coreDocument);
+    if (hasNestedTuplets(coreDocument)) {
+      osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;
+      osmd.EngravingRules.TupletsBracketedUseXMLValue = true;
+    }
+    installOsmdGlyphBoundsCache(osmd);
+    // OSMD ignores `zoom` as a constructor option and load() resets its zoom to 1,
+    // so the scale must be set after load and before render.
+    osmd.Zoom = unitPx;
+  }, [coreDocument, unitPx]);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const initializeOsmd = useCallback((OpenSheetMusicDisplay: any, candidateXml: string) => {
+    if (!containerRef.current) return null;
+    showDrawingUnscaled();
+    drawnScoreRef.current = null;
+    containerRef.current.innerHTML = '';
+    const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
+    const wide = viewMode === 'continuous-vertical' ? widerSheet(viewportRef.current?.clientWidth ?? 0, zoomPercent, unitPx) : null;
+    if (setup) containerRef.current.style.width = `${pageWidthInUnits(setup) * unitPx}px`;
+    else if (wide) containerRef.current.style.width = `${wide}px`;
+    else containerRef.current.style.removeProperty('width');
+    const osmd = createOsmd(OpenSheetMusicDisplay, containerRef.current, candidateXml);
     osmdRef.current = osmd;
     publishEngraver('screen', osmd, containerRef.current);
     return osmd;
-  }, [coreDocument, showDrawingUnscaled, unitPx, viewMode, zoomPercent]);
+  }, [coreDocument, createOsmd, showDrawingUnscaled, unitPx, viewMode, zoomPercent]);
+
+  /** What a drawing depends on besides the bars. Null when the score is always drawn as a whole. */
+  const drawingSettings = useMemo(() => (viewMode === 'continuous-horizontal' || !coreDocument || hasNestedTuplets(coreDocument) ? null : JSON.stringify([
+    coreDocument.viewOfPart ?? null, viewMode === 'page' ? coreDocument.pageSetup ?? null : coreDocument.pageSetup?.barNumbers ?? null, uniformStaffSpacing(coreDocument),
+    coreDocument.metadata.title, coreDocument.metadata.subtitle, coreDocument.metadata.composer,
+  ])), [coreDocument, viewMode]);
+
+  /** Draws only the systems an edit touches (SP1). False when the whole score has to be drawn. */
+  const redrawSystems = useCallback(async (engraver: typeof import('opensheetmusicdisplay'), score: string, layoutKey: string, signal: AbortSignal) => {
+    const drawn = drawnScoreRef.current;
+    const osmd = osmdRef.current;
+    if (!drawn || !osmd || !drawingSettings || drawn.layoutKey !== layoutKey || drawn.settings !== drawingSettings) return false;
+    if ((window as typeof window & { __NEX_NOTE_WHOLE_DRAWINGS__?: boolean }).__NEX_NOTE_WHOLE_DRAWINGS__) return false;
+    drawn.bars ??= readScoreBars(drawn.xml);
+    const bars = drawn.bars && readScoreBars(score, drawn.bars);
+    const view = { pages: viewMode === 'page' };
+    const plan = bars && planSplice(drawn.bars!, bars, barsOfSystems(osmd), view);
+    if (typeof plan !== 'object' || !plan) { dbg.score(`whole score drawn: ${plan ?? 'no bars'}`); drawingReasonRef.current = plan ?? 'no bars'; return false; }
+    const host = document.createElement('div');
+    host.setAttribute('aria-hidden', 'true');
+    host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
+    document.body.append(host);
+    try {
+      const loadStarted = performance.now();
+      const part = engravedXml(sliceXml(bars, plan, view));
+      const slice = createOsmd(engraver.OpenSheetMusicDisplay, host, part);
+      await slice.load(part);
+      if (signal.aborted) return false;
+      prepareLoadedOsmd(slice, part);
+      recordInputMetric('osmd-load', performance.now() - loadStarted);
+      const renderStarted = performance.now();
+      const placed = drawSlice(engraver, osmd, slice, plan);
+      showDrawingUnscaled();
+      if (putInPlace(engraver, osmd, slice, plan, placed)) noteGeometryRef.current = new WeakMap();
+      if (containerRef.current) touchUpPage(containerRef.current);
+      if (containerRef.current && musicXmlHasTabClef(score)) postProcessTabClefs(containerRef.current, true);
+      drawnScoreRef.current = { ...drawn, xml: score, bars };
+      recordInputMetric('osmd-render', performance.now() - renderStarted);
+      return true;
+    } catch (error) {
+      drawingReasonRef.current = String((error as Error).message);
+      if (!(error instanceof SpliceRefused)) dbg.warn('score', 'Drawing single systems failed; the whole score is drawn:', error);
+      return false;
+    } finally {
+      host.remove();
+    }
+  }, [createOsmd, drawingSettings, prepareLoadedOsmd, showDrawingUnscaled, viewMode]);
 
   const loadAndRenderOsmd = useCallback(async (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12658,19 +12817,9 @@ export default function ScoreEditor({
     const loadStarted = performance.now();
     const drawnXml = nestedTupletRenderXml(candidateXml, coreDocument);
     await osmd.load(drawnXml);
-    keepBreaksOfXml(osmd, drawnXml);
-    leaveRhythmToTheStaff(osmd);
-    applyStaffSpacing(osmd, coreDocument);
-    if (hasNestedTuplets(coreDocument)) {
-      osmd.EngravingRules.TupletNumberUseShowNoneXMLValue = true;
-      osmd.EngravingRules.TupletsBracketedUseXMLValue = true;
-    }
     if (signal?.aborted) return null;
-    installOsmdGlyphBoundsCache(osmd);
+    prepareLoadedOsmd(osmd, drawnXml);
     recordInputMetric('osmd-load', performance.now() - loadStarted);
-    // OSMD ignores `zoom` as a constructor option and load() resets its zoom to 1,
-    // so the scale must be set after load and before render.
-    osmd.Zoom = unitPx;
     const renderStarted = performance.now();
     osmd.render();
     if (containerRef.current) touchUpPage(containerRef.current);
@@ -12679,7 +12828,7 @@ export default function ScoreEditor({
     recordInputMetric('osmd-render', performance.now() - renderStarted);
     if (containerRef.current) postProcessTabClefs(containerRef.current, musicXmlHasTabClef(candidateXml));
     return osmd;
-  }, [initializeOsmd, coreDocument, unitPx]);
+  }, [initializeOsmd, coreDocument, prepareLoadedOsmd]);
 
   const processPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     // A finger that has not taken hold of a note yet taps, scrolls or zooms (`useFingerEntry`).
@@ -13330,7 +13479,19 @@ export default function ScoreEditor({
     }
     if (noteInputMode && !pointerMapsAreCurrent()) {
       // Same rule as the preview: a click is never placed with the geometry of the drawing of an
-      // older document. It shows no preview either, so preview and commit stay equal.
+      // older document. It waits as a place in the music until the new drawing is there.
+      const drawn = lastRenderGeometryRef.current;
+      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const bar = drawn && e.pointerType !== 'touch' && e.pointerType !== 'pen' ? findMeasureOverlayForPoint(drawn.overlays, point) : null;
+      const staff = bar && findNearestStaffDetail(drawn!.staffDetails.get(bar.measureNumber) ?? [], null, point.y);
+      const click = bar?.measureId && staff ? keepClick(point, { measureId: bar.measureId, measureNumber: bar.measureNumber }, {
+        beats: getRenderedGhostStaffPoints(drawn!.grid, bar.measureId, staff.staffIndex, { includeSynthetic: true }), staff,
+      }) : null;
+      if (click && waitingClicksRef.current.length < MAX_WAITING_CLICKS) {
+        waitingClicksRef.current.push({ click, keys: { shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey } });
+        dbg.score('pointerdown waits — the drawing of the newest document is not on screen yet');
+        return;
+      }
       dbg.score('pointerdown ignored — the drawing of the newest document is not on screen yet');
       recordBugReportEvent('input-doctor', 'note-input-commit-miss', { reason: 'drawing-pending' });
       return;
@@ -14358,7 +14519,6 @@ export default function ScoreEditor({
           const rangeMeasureSelection = e.shiftKey;
           const currentSelection = selectedMeasureIdsRef.current;
           const currentAnchor = lastSelectedMeasureIdRef.current;
-          const renderedMeasureIds = measureLayoutOverlaysRef.current.map((overlay) => overlay.measureId);
           const clickedMeasureId = measureBridge.measureId;
           dbg.score(
             `measure selection mode → clicked=${clickedMeasureId} additive=${String(additiveMeasureSelection)} `
@@ -14372,19 +14532,15 @@ export default function ScoreEditor({
           if (extendsNotes) {
             dbg.score('measure selection skipped → Shift extends the selected notes');
           } else if (rangeMeasureSelection && currentAnchor) {
-            const start = renderedMeasureIds.indexOf(currentAnchor);
-            const end = renderedMeasureIds.indexOf(clickedMeasureId);
-            dbg.score(`measure range indices → start=${start} end=${end}`);
-            if (start >= 0 && end >= 0) {
-              const [from, to] = start < end ? [start, end] : [end, start];
-              const rangeIds = renderedMeasureIds.slice(from, to + 1);
+            const rangeIds = barsBetween(coreDocument, currentAnchor, clickedMeasureId);
+            if (rangeIds.length > 0) {
               dbg.score(`measure range ids → [${rangeIds.join(', ')}]`);
               applyMeasureSelection(
                 additiveMeasureSelection ? Array.from(new Set([...currentSelection, ...rangeIds])) : rangeIds,
-                clickedMeasureId,
+                currentAnchor,
               );
             } else {
-              dbg.score('measure range fallback → anchor missing in rendered order, using single selection');
+              dbg.score('measure range fallback → anchor missing in the score, using single selection');
               applyMeasureSelection([clickedMeasureId], clickedMeasureId);
             }
           } else if (additiveMeasureSelection) {
@@ -14431,6 +14587,14 @@ export default function ScoreEditor({
       } else {
         dbg.score('measure clear → no measure or overlay hit inside container');
         applyMeasureSelection([], null);
+      }
+
+      // A click on a bar selects what is in it, so that it can be copied, moved, deleted or written over.
+      const barNotes = measureSelectionApplied && !nearest ? notesOfBars(coreDocument, selectedMeasureIdsRef.current) : [];
+      if (barNotes.length > 0 && clickedVisualTargets.length === 0) {
+        setVisualSelectionOnly(false);
+        onNoteClick(barNotes[0]!, { selectionNotes: barNotes, bars: true });
+        return;
       }
 
       // Fallback for visual targets (e.g. lyrics, dynamics, text)
@@ -14636,7 +14800,7 @@ export default function ScoreEditor({
     if (lastRenderGeometryRef.current?.layoutKey !== layoutKey) lastRenderGeometryRef.current = null;
     if (pendingForThisRender.length === 0 && getPendingEntries().length > 0
       && getPendingEntries().at(-1)!.revision !== (coreDocument?.revision ?? 0)) clearPendingEntries();
-    geometryProxyRef.current.invalidate();
+    geometryProxyRef.forget().invalidate();
     clearActiveScoreTints();
     renderedNotesRef.current = [];
     renderedGhostGridRef.current = createEmptyRenderedGhostGrid();
@@ -14688,14 +14852,13 @@ export default function ScoreEditor({
 
         const layoutStarted = performance.now();
         layoutBridgeRef.current = coreDocument ? buildOsmdLayoutBridge(coreDocument, RENDER_LAYOUT_OPTIONS) : null;
-        const projectedXml = coreDocument && layoutBridgeRef.current
-          ? projectOsmdLayoutXml(xml, coreDocument, layoutBridgeRef.current)
-          : xml;
         recordInputMetric('layout-projection', performance.now() - layoutStarted);
         dbg.score('OSMD loading XML …');
         if (!cancelled) {
-          let activeOsmd = null;
-          const attempts = buildOsmdRenderAttempts(projectedXml, xml);
+          let activeOsmd = await redrawSystems(engraver, xml, layoutKey, abortController.signal) ? osmdRef.current : null;
+          if (cancelled || abortController.signal.aborted) return;
+          const spliced = activeOsmd != null;
+          const attempts = spliced ? [] : buildOsmdRenderAttempts(xml);
 
           let lastRenderError: unknown = null;
           let attemptIndex = 0;
@@ -14703,6 +14866,7 @@ export default function ScoreEditor({
             try {
               activeOsmd = await loadAndRenderOsmd(OpenSheetMusicDisplay, attempt.xml, abortController.signal);
               if (cancelled || abortController.signal.aborted) return;
+              if (attemptIndex === 0) drawnScoreRef.current = drawingSettings ? { xml, bars: null, layoutKey, settings: drawingSettings } : null;
               if (attemptIndex > 0) {
                 dbg.warn('score', `OSMD fallback succeeded with ${attempt.label}.`);
               }
@@ -14718,6 +14882,9 @@ export default function ScoreEditor({
           if (containerRef.current && layoutBridgeRef.current) {
             containerRef.current.dataset.layoutSystems = String(layoutBridgeRef.current.systems.length);
             containerRef.current.dataset.layoutPages = String(layoutBridgeRef.current.plan.pages.length);
+            containerRef.current.dataset.drawing = spliced ? 'systems' : 'whole';
+            containerRef.current.dataset.drawingReason = spliced ? '' : drawingReasonRef.current;
+            drawingReasonRef.current = '';
             containerRef.current.dataset.layoutRevision = String(layoutBridgeRef.current.revision);
           }
           const renderedContainer = containerRef.current;
@@ -14725,7 +14892,8 @@ export default function ScoreEditor({
           // Fingers that moved on meanwhile: everything below measures the drawing on the page.
           showDrawingUnscaled();
           setOverlayLayerOffset(resolveOverlayLayerOffset(renderedContainer));
-          renderedNotesRef.current = bridgeCollectRenderedNotes(activeOsmd, renderedContainer, coreDocument);
+          if (!spliced) noteGeometryRef.current = new WeakMap();
+          renderedNotesRef.current = bridgeCollectRenderedNotes(activeOsmd, renderedContainer, coreDocument, noteGeometryRef.current);
           drawNestedTupletBrackets(renderedContainer, coreDocument, renderedNotesRef.current);
           setRenderedNoteDebugMarkers(buildRenderedNoteDebugMarkers(renderedNotesRef.current, selectedNote, selectionConfidence));
           // Every map is built here from the new drawing; the map sync after the resize
@@ -14792,9 +14960,9 @@ export default function ScoreEditor({
     return () => {
       cancelled = true;
       abortController.abort();
-      geometryProxyRef.current.invalidate();
+      geometryProxyRef.forget().invalidate();
     };
-  }, [clearActiveScoreTints, coreDocument, loadAndRenderOsmd, onOsmdReady, onRenderError, onRenderStart, rebuildRenderedMaps, renderViewportRevision, showDrawingUnscaled, viewMode, xml, zoomPercent]);
+  }, [clearActiveScoreTints, coreDocument, loadAndRenderOsmd, onOsmdReady, onRenderError, onRenderStart, rebuildRenderedMaps, redrawSystems, drawingSettings, renderViewportRevision, showDrawingUnscaled, viewMode, xml, zoomPercent]);
 
   useEffect(() => {
     if (ghostNoteTarget) markInputFeedback('input-to-preview-frame');
@@ -15076,7 +15244,7 @@ export default function ScoreEditor({
       if (nextWidth <= 0 || nextWidth === lastObservedViewportWidthRef.current) return;
       lastObservedViewportWidthRef.current = nextWidth;
       cancelAnimationFrame(frame);
-      geometryProxyRef.current.invalidate();
+      geometryProxyRef.forget().invalidate();
       // The drawing on screen was laid out for another width and is drawn again a frame later:
       // the canvas is busy from now on, not only once that drawing has started (render effect), so
       // a reader that waits for the canvas to be idle never takes a bar from the outgoing layout.
@@ -15162,7 +15330,7 @@ export default function ScoreEditor({
       return;
     }
     markIsShownRef.current = true;
-    const elements = drawnMarks(osmdRef.current).find((entry) => scoreMarkOf(coreDocument, entry)?.directionId === selectedMark.directionId)?.elements ?? [];
+    const elements = drawnMarks(osmdRef.current).filter((entry) => scoreMarkOf(coreDocument, entry)?.directionId === selectedMark.directionId).flatMap((entry) => entry.elements);
     setActiveVisualTargets((current) => (current.length === elements.length && current.every((element, index) => element === elements[index]) ? current : elements));
   }, [coreDocument, measureLayoutOverlays, selectedMark]);
 
@@ -15930,17 +16098,17 @@ export default function ScoreEditor({
 
   // Selected notes are marked themselves: the bars around them are not selected with them (FB13).
   useEffect(() => {
-    if (selectedNotes.length <= 1 || selectedMeasureIdsRef.current.length === 0) return;
+    if (selectedNotes.length <= 1 || selectedMeasureIdsRef.current.length === 0 || areNotesOfBars(coreDocument, selectedMeasureIdsRef.current, selectedNotes)) return;
     dbg.score('measure selection clear → a selection of notes suppresses the measure overlay');
     applyMeasureSelection([], null);
-  }, [applyMeasureSelection, selectedNotes]);
+  }, [applyMeasureSelection, coreDocument, selectedNotes]);
 
   useEffect(() => {
     if (!selectedNote || selectedNotes.length > 1) return;
-    if (selectedMeasureIdsRef.current.length === 0) return;
+    if (selectedMeasureIdsRef.current.length === 0 || areNotesOfBars(coreDocument, selectedMeasureIdsRef.current, [selectedNote])) return;
     dbg.score('measure selection clear → focused single note suppresses measure overlay');
     applyMeasureSelection([], null);
-  }, [applyMeasureSelection, selectedNote, selectedNotes.length]);
+  }, [applyMeasureSelection, coreDocument, selectedNote, selectedNotes.length]);
 
   useEffect(() => {
     const validMeasureIds = new Set(measureLayoutOverlays.map((overlay) => overlay.measureId));
@@ -16141,6 +16309,8 @@ export default function ScoreEditor({
     const clef = resolveClefAtMeasure(coreDocument, noteInputAnchor.measureNumber, noteInputAnchor.staffIndex, {
       corePartId: noteInputAnchor.corePartId,
       measureId: noteInputAnchor.coreMeasureId,
+      timestampNum: noteInputAnchor.timestampNum,
+      timestampDen: noteInputAnchor.timestampDen,
     });
     const staffStep = topLineDiatonicIndex(clef)
       - diatonicPitchIndex(preparedDurationActivePitch.step, preparedDurationActivePitch.octave);
@@ -16280,6 +16450,8 @@ export default function ScoreEditor({
       const clef = resolveClefAtMeasure(coreDocument, note.measureNumber, note.staffIndex, {
         corePartId: note.corePartId,
         measureId: note.coreMeasureId,
+        timestampNum: note.timestampNum,
+        timestampDen: note.timestampDen,
       });
       const staffStep = topLineDiatonicIndex(clef) - diatonicPitchIndex(note.step, note.octave);
       const centerY = staff.topLineDomY + (staffStep * (staff.lineDistanceDom / 2));
@@ -16307,6 +16479,41 @@ export default function ScoreEditor({
     // A drawing on its way since then has set it again (render effect).
     if (renderedRevisionRef.current === renderedRevision) containerRef.current.removeAttribute('aria-busy');
   }, [drawingSerial, renderedRevision]);
+  // A key pressed after a waiting click would act before it; the click is given up then, and also
+  // when note input ends or the page is laid out differently.
+  useEffect(() => {
+    const giveUp = () => { waitingClicksRef.current = []; };
+    window.addEventListener('keydown', giveUp, true);
+    return () => {
+      window.removeEventListener('keydown', giveUp, true);
+      giveUp();
+    };
+  }, [noteInputMode, viewMode, zoomPercent]);
+  // One waiting click per drawing: it changes the score, and the next one waits for that drawing.
+  useEffect(() => {
+    const container = containerRef.current;
+    const drawn = lastRenderGeometryRef.current;
+    if (!container || !drawn || !pointerMapsAreCurrent()) return;
+    while (waitingClicksRef.current.length > 0 && pointerMapsAreCurrent()) {
+      const { click, keys } = waitingClicksRef.current.shift()!;
+      const point = pointOfWaitingClick(click, {
+        beats: getRenderedGhostStaffPoints(drawn.grid, click.measureId, click.staffIndex, { includeSynthetic: true }),
+        staff: findNearestStaffDetail(drawn.staffDetails.get(click.measureNumber) ?? [], click.staffIndex, null),
+      });
+      if (!point) {
+        recordBugReportEvent('input-doctor', 'note-input-commit-miss', { reason: 'drawing-pending' });
+        continue;
+      }
+      const rect = container.getBoundingClientRect();
+      const init: PointerEventInit = {
+        ...keys, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: rect.left + point.x, clientY: rect.top + point.y, bubbles: true, cancelable: true,
+      };
+      handlePointerDownRef.current?.(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
+      window.dispatchEvent(new PointerEvent('pointerup', init));
+      // The entry changed the score, and its drawing is on the way only after React has seen it.
+      if (mouseCommitAwaitingDrawingRef.current) break;
+    }
+  }, [drawingSerial, pointerMapsAreCurrent, renderedRevision]);
   const newestPendingKey = pendingNotes.at(-1)?.key ?? null;
   useLayoutEffect(() => {
     if (!newestPendingKey) return;
@@ -17382,6 +17589,10 @@ export default function ScoreEditor({
   }, [activeSemanticAnchorTarget, diagnostics, editorError, semanticAnchorDebugBoxes, semanticGridDebugEnabled, semanticGridReady, semanticPitchDebugBands, semanticSnapDebugPoints]);
 
   // A tone that joins a chord takes the value of the chord, whatever is armed: the preview says so (FB1).
+  const drumAtPointer = visibleScoreInputTarget
+    ? drumPitchAt(coreDocument, { corePartId: visibleScoreInputTarget.corePartId, staffIndex: visibleScoreInputTarget.staffIndex }, visibleScoreInputTarget)
+    : null;
+  const drumUnderPointer = drumAtPointer ? { name: drumName(drumAtPointer.drumKey, text), notehead: drumSound(drumAtPointer.drumKey)?.notehead } : null;
   const joinedChord = visibleScoreInputTarget?.placementMode === 'chord'
     ? anchorChordAt(visibleScoreInputTarget, visibleScoreInputTarget.voiceId, coreDocument, selectedDuration, isDotted)
     : null;
@@ -17398,7 +17609,7 @@ export default function ScoreEditor({
     if (!holdingFinger || !target) return null;
     const scope = { corePartId: target.corePartId, measureId: target.measureId };
     const staff = findNearestStaffDetail(staffDetailsByMeasureRef.current.get(target.measureNumber) ?? [], target.staffIndex, null, target.corePartId);
-    const clef = resolveClefAtMeasure(coreDocument, target.measureNumber, target.staffIndex, scope);
+    const clef = resolveClefAtMeasure(coreDocument, target.measureNumber, target.staffIndex, { ...scope, timestampNum: target.timestampNum, timestampDen: target.timestampDen });
     return {
       finger: holdingFinger,
       pitch: formatPitchLabel(target.step, target.alter, target.octave, { showNatural: selectedAccidental === 'natural' && target.alter === 0 }),
@@ -17685,7 +17896,7 @@ export default function ScoreEditor({
             <div ref={sheetRef} className={`relative ${viewMode === 'page' ? 'mx-auto w-max' : 'min-w-full'}`}>
               <div
                 ref={containerRef}
-                className={`bg-white ${viewMode === 'page' ? 'nex-page-canvas shadow-[0_1px_3px_rgba(15,23,42,0.12),0_8px_24px_-12px_rgba(15,23,42,0.25)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}
+                className={`select-none bg-white ${viewMode === 'page' ? 'nex-page-canvas shadow-[0_1px_3px_rgba(15,23,42,0.12),0_8px_24px_-12px_rgba(15,23,42,0.25)]' : 'w-full'} ${viewMode === 'continuous-horizontal' ? 'inline-block min-w-max' : ''}`}
           data-testid="score-canvas"
           // The newest document of the app, not the deferred copy the editor holds: a reader that
           // waits for it to equal `data-rendered-revision` waits for the drawing of the last edit.
@@ -17711,6 +17922,18 @@ export default function ScoreEditor({
                   />
                 )}
                 {pageGuides}
+                {onMoveSpanEnd && !noteInputMode && !playbackActive && (selectedMark?.kind === 'wedge' || selectedMark?.kind === 'slur') && (
+                  <SpanHandles
+                    mark={selectedMark}
+                    coreDocument={coreDocument}
+                    osmdRef={osmdRef}
+                    containerRef={containerRef}
+                    geometry={spanGeometry}
+                    drawing={drawingSerial}
+                    offset={overlayLayerOffset}
+                    onMove={onMoveSpanEnd}
+                  />
+                )}
                 {marquee && <div data-testid="selection-rectangle" className="absolute border border-nex-accent bg-indigo-500/10" style={{ ...marquee, left: marquee.left + overlayLayerOffset.x, top: marquee.top + overlayLayerOffset.y }} />}
                 {measureLayoutOverlays.map((overlay) => {
                   const staffIndex = staffIndexForMeasureId(coreDocument, overlay.measureId);
@@ -18170,6 +18393,7 @@ export default function ScoreEditor({
                 )}
                 <ScoreInputOverlay
                   target={visibleScoreInputTarget}
+                  drum={drumUnderPointer}
                   enabled={noteInputMode || Boolean(dragPreviewTarget)}
                   duration={noteUnderPreview ? selectedDuration : joinedChord?.duration ?? selectedDuration}
                   isDotted={joinedChord && !noteUnderPreview ? joinedChord.isDotted : isDotted}

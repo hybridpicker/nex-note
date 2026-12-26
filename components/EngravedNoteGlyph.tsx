@@ -50,6 +50,7 @@ const VEXFLOW_DURATION: Partial<Record<NoteDuration, string>> = {
   '16': '16',
   '32': '32',
   '64': '64',
+  '128': '128',
 };
 
 const VEXFLOW_ACCIDENTAL: Record<number, string | undefined> = {
@@ -77,6 +78,9 @@ function colorizeEngraving(svg: SVGSVGElement) {
   });
 }
 
+/** The engraver's code of a head that is not the usual one, black from the quarter note on. */
+const headCode = (notehead: string | undefined, black: boolean) => ({ x: `/X${black ? 2 : 1}`, 'circle-x': '/X3', diamond: `/D${black ? 2 : 1}` }[notehead ?? ''] ?? '');
+
 export interface EngravedNoteGlyphProps {
   duration: NoteDuration;
   className?: string;
@@ -86,6 +90,8 @@ export interface EngravedNoteGlyphProps {
   rest?: boolean;
   stemDirection?: GhostStemDirection;
   accidentalAlter?: number;
+  /** The head of a drum, as MusicXML names it. */
+  notehead?: string;
   noteheadCenterX?: number;
   noteheadCenterY?: number;
   fallback?: ReactNode;
@@ -104,6 +110,7 @@ export function EngravedNoteGlyph({
   rest = false,
   stemDirection = 'up',
   accidentalAlter = 0,
+  notehead,
   noteheadCenterX,
   noteheadCenterY = 28,
   fallback = null,
@@ -142,7 +149,7 @@ export function EngravedNoteGlyph({
       const denominator = vexDuration === '1/2' ? 1 : Number.parseInt(vexDuration, 10);
       const beats = vexDuration === '1/2' ? 2 : 1;
       const note = new VF.StaveNote({
-        keys: ['b/4'],
+        keys: [`b/4${headCode(notehead, Number.parseInt(vexDuration, 10) >= 4)}`],
         duration: rest ? `${vexDuration}r` : vexDuration,
         stem_direction: stemDirection === 'down' ? VF.Stem.DOWN : VF.Stem.UP,
       });
@@ -156,8 +163,7 @@ export function EngravedNoteGlyph({
       staveElements.forEach((element) => element.remove());
 
       const engraving = svg.querySelector<SVGGElement>('.vf-stavenote');
-      const notehead = svg.querySelector<SVGGElement>('.vf-notehead');
-      if (!engraving || !notehead) return;
+      if (!engraving || !svg.querySelector('.vf-notehead')) return;
       colorizeEngraving(svg);
       svg.setAttribute('aria-hidden', 'true');
       svg.style.display = 'block';
@@ -194,6 +200,7 @@ export function EngravedNoteGlyph({
     };
   }, [
     accidentalAlter,
+    notehead,
     dotted,
     duration,
     noteheadCenterX,

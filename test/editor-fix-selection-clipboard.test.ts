@@ -261,7 +261,7 @@ test('a failed copy keeps the music on Cut (keyboard and menu)', () => {
     if (via === 'keyboard') h.press('Cmd+x');
     else { act(() => h.current.cutSelection()); h.rerender(); }
     assert.equal(h.current.clipboardCount, 0);
-    assert.match(h.current.editorError ?? '', /Copy requires complete tuplets/);
+    assert.match(h.current.editorError ?? '', /Copy needs whole tuplets/);
     assert.equal(h.xml, before, `${via}: the notes stay`);
     h.unmount();
   }

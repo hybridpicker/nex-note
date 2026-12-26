@@ -11,10 +11,10 @@ import { partTransposition, transposePitchByInterval } from './query/clipboard';
 
 const ACCIDENTALS: WrittenAccidental[] = ['double-flat', 'flat', 'natural', 'sharp', 'double-sharp'];
 const isTab = (staff: StaffNode) => staff.measures.some((measure) => measure.attributes.some((attribute) => attribute.clefs.some((clef) => clef.sign === 'TAB')));
-const clefsOf = (part: PartNode) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.attributes.flatMap((attribute) => attribute.clefs)));
+const clefsOf = (part: PartNode) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => [...measure.attributes.flatMap((attribute) => attribute.clefs), ...(measure.clefChanges ?? [])]));
 
 /** Root and bass of "Bb7/D" moved by an interval, so that the way back gives the same letters. */
-function chordSymbol(value: string | undefined, diatonic: number, chromatic: number) {
+export function chordSymbol(value: string | undefined, diatonic: number, chromatic: number) {
   return value?.replace(/(^\s*|\/\s*)([A-Ga-g])([#b]?)/g, (_, before: string, step: string, sign: string) => {
     const pitch = transposePitchByInterval({ step: step.toUpperCase(), alter: sign === '#' ? 1 : sign === 'b' ? -1 : 0, octave: 4 }, diatonic, chromatic);
     const simple = Math.abs(pitch.alter) > 1 ? respelled(pitch) : pitch;
@@ -35,7 +35,7 @@ function rewrite(part: PartNode, chromatic: number, diatonic: number, keyOf: (fi
       }
       for (const voice of measure.voices) {
         for (const event of voice.events) {
-          if (event.kind !== 'note') continue;
+          if (event.kind !== 'note' || event.unpitched) continue;
           event.pitch = transposePitchByInterval(event.pitch, diatonic, chromatic);
           // The engraver sets the accidentals the new key asks for; one the user wants to see stays.
           const wanted = event.accidentalCautionary || event.accidentalEnclosure;
@@ -47,7 +47,8 @@ function rewrite(part: PartNode, chromatic: number, diatonic: number, keyOf: (fi
 }
 
 function toConcert(part: PartNode) {
-  if (!part.chromaticTranspose || part.staves.some(isTab)) return;
+  // A part whose player changes the instrument has no one interval to go by: it stays as it is written.
+  if (!part.chromaticTranspose || part.staves.some(isTab) || part.staves.some((staff) => staff.measures.some((measure) => measure.transposition))) return;
   const { chromatic, diatonic } = partTransposition(part);
   const player = { ...part };
   rewrite(part, chromatic, diatonic, (fifths) => concertKey(fifths, player));

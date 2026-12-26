@@ -16,7 +16,7 @@ const REACH_IN_BARS = 8;
 
 type Mark =
   | { at: number; bar: number; kind: 'tempo'; bpm: number }
-  | { at: number; bar: number; kind: 'gradual'; factor: number }
+  | { at: number; bar: number; kind: 'gradual'; factor: number; /** Where its dashed line ends. */ to?: number }
   | { at: number; bar: number; kind: 'restore' | 'first' };
 export interface TempoStep { at: number; bpm: number }
 
@@ -50,7 +50,8 @@ export function gradualTempoSteps(marks: Mark[], bars: number[]): TempoStep[] {
     }
     const next = marks.slice(index + 1).find((entry) => entry.at > mark.at);
     const lastBar = bars.length - 2;
-    const until = next && next.bar - mark.bar <= REACH_IN_BARS ? next.at
+    const until = mark.to !== undefined && mark.to > mark.at ? Math.min(mark.to, next?.at ?? end)
+      : next && next.bar - mark.bar <= REACH_IN_BARS ? next.at
       : !next && lastBar - mark.bar < REACH_IN_BARS ? end
         : null;
     const stop = until ?? Math.min(end, bars[mark.bar + 2] ?? end);
@@ -130,8 +131,8 @@ function tempoDirection(doc: Document, bpm: number) {
 export function writeOutTempoChanges(doc: Document, xml: string): number {
   if (!MAY_CHANGE.test(xml)) return 0;
   const parts = Array.from(doc.getElementsByTagName('part'));
-  const found: Array<{ bar: number; inBar: number; mark: Omit<Mark, 'at' | 'bar'> }> = [];
-  const walked = parts.map((part) => walk(part, (direction, bar, inBar) => {
+  const found: Array<{ bar: number; inBar: number; mark: Omit<Mark, 'at' | 'bar'>; end?: { bar: number; inBar: number } }> = [];
+  const walked = parts.map((part) => { const open = new Map<string, typeof found[number]>(); return walk(part, (direction, bar, inBar) => {
     const bpm = readTempo(direction);
     if (bpm) {
       found.push({ bar, inBar, mark: { kind: 'tempo', bpm } as Omit<Mark, 'at' | 'bar'> });
@@ -144,17 +145,28 @@ export function writeOutTempoChanges(doc: Document, xml: string): number {
       else if (RESTORE.test(words)) found.push({ bar, inBar, mark: { kind: 'restore' } });
       else if (FIRST_TEMPO.test(words)) found.push({ bar, inBar, mark: { kind: 'first' } });
     }
-  }));
+    for (const dashes of Array.from(direction.getElementsByTagName('dashes'))) {
+      const number = dashes.getAttribute('number') ?? '1';
+      const last = found[found.length - 1];
+      if (dashes.getAttribute('type') === 'start') {
+        if (last?.mark.kind === 'gradual' && last.bar === bar && last.inBar === inBar) open.set(number, last);
+      } else if (dashes.getAttribute('type') === 'stop') {
+        const words = open.get(number);
+        if (words) words.end = { bar, inBar };
+        open.delete(number);
+      }
+    }
+  }); });
   const lead = walked[0] ?? [];
   if (!found.some((entry) => entry.mark.kind === 'gradual')) return 0;
 
   const starts = [0];
   lead.forEach((_, bar) => starts.push(starts[bar]! + Math.max(...walked.map((bars) => bars[bar]?.length ?? 0))));
   const marks: Mark[] = [];
-  for (const { bar, inBar, mark } of found) {
+  for (const { bar, inBar, mark, end } of found) {
     const at = (starts[bar] ?? 0) + inBar;
     // The same word over several parts is one change.
-    if (!marks.some((entry) => entry.at === at && entry.kind === mark.kind)) marks.push({ ...mark, at, bar } as Mark);
+    if (!marks.some((entry) => entry.at === at && entry.kind === mark.kind)) marks.push({ ...mark, at, bar, ...(end ? { to: (starts[end.bar] ?? 0) + end.inBar } : {}) } as Mark);
   }
   marks.sort((a, b) => a.at - b.at || (a.kind === 'tempo' ? -1 : b.kind === 'tempo' ? 1 : 0));
 

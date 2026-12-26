@@ -55,6 +55,7 @@ export interface EntryArmedState {
 }
 
 export interface EntryCursor {
+  corePartId?: string | null;
   measureNumber: number;
   staffIndex: number;
   voiceId: number;

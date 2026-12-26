@@ -17,7 +17,7 @@ export function NoteDurationGlyph({
   const durationNum = duration === 'breve' ? 0.5 : duration === 'long' ? 0.25 : Number.parseInt(duration, 10);
   const wholeNote = durationNum === 1 || isBreve || isLong;
   const openHead = durationNum <= 2 || isBreve || isLong;
-  const flags = !isBreve && !isLong && durationNum >= 64 ? 4 : durationNum >= 32 ? 3 : durationNum >= 16 ? 2 : durationNum >= 8 ? 1 : 0;
+  const flags = !isBreve && !isLong && durationNum >= 128 ? 5 : !isBreve && !isLong && durationNum >= 64 ? 4 : durationNum >= 32 ? 3 : durationNum >= 16 ? 2 : durationNum >= 8 ? 1 : 0;
   const hasStem = (durationNum > 1 && !isBreve && !isLong) || isLong;
 
   const fallback = (

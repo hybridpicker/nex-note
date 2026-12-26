@@ -20,6 +20,14 @@ const numberIn = (element: Element, tag: string, fallback: number) => {
 /** What a direction shows: the elements inside its direction-types. */
 const shownBy = (direction: Element) => childrenOf(direction).filter((child) => child.tagName === 'direction-type').flatMap(childrenOf);
 
+/** A gap of the file has no rest of its own on the page; the engraver reads the mark in `leaveGapsEmpty`. */
+export const NOT_SHOWN = '#00000000';
+function markGaps(doc: Document) {
+  for (const note of Array.from(doc.getElementsByTagName('note'))) {
+    if (note.getAttribute('print-spacing') === 'no' && note.getAttribute('print-object') === 'no') note.setAttribute('color', NOT_SHOWN);
+  }
+}
+
 function dropWhatCannotBeDrawn(doc: Document) {
   for (const sound of Array.from(doc.getElementsByTagName('sound'))) {
     sound.removeAttribute('tempo');
@@ -33,7 +41,7 @@ function dropWhatCannotBeDrawn(doc: Document) {
   }
   for (const note of Array.from(doc.getElementsByTagName('note'))) {
     const pitch = childOf(note, 'pitch');
-    if (pitch && childOf(pitch, 'step') && childOf(pitch, 'octave')) continue;
+    if (childOf(note, 'unpitched') || (pitch && childOf(pitch, 'step') && childOf(pitch, 'octave'))) continue;
     childrenOf(note).filter((child) => child.tagName === 'chord').forEach((chord) => note.removeChild(chord));
   }
 }
@@ -43,6 +51,32 @@ function dropWhatCannotBeDrawn(doc: Document) {
  * right in either order in the file, so the dynamic goes first unless the words modify it.
  */
 const TEMPO_CHANGE = /^(rit|ritard|ritardando|riten|ritenuto|rall|rallentando|accel|accelerando|string|stringendo|allarg|allargando|stretto|calando|a tempo|tempo i|tempo primo)\b/i;
+
+const NOTE_SIGNS: Record<string, string> = { whole: '𝅝', half: '𝅗𝅥', quarter: '♩', eighth: '♪', '16th': '𝅘𝅥𝅯' };
+
+/** "♩ = ♪.": the engraver knows a note value with a number only, so the two values go in as text. */
+function writeModulationsAsText(doc: Document) {
+  for (const metronome of Array.from(doc.getElementsByTagName('metronome'))) {
+    if (childrenOf(metronome).filter((child) => child.tagName === 'beat-unit').length !== 2) continue;
+    const text = childrenOf(metronome).reduce((sofar, child) => {
+      if (child.tagName === 'beat-unit-dot') return `${sofar}.`;
+      return child.tagName === 'beat-unit' ? `${sofar && `${sofar} = `}${NOTE_SIGNS[child.textContent?.trim() ?? ''] ?? child.textContent}` : sofar;
+    }, '');
+    const type = metronome.parentNode as Element;
+    const direction = type.parentNode as Element;
+    const before = childrenOf(direction).filter((child) => child !== type && child.tagName === 'direction-type').flatMap(childrenOf).find((child) => child.tagName === 'words');
+    if (before) {
+      before.textContent = `${before.textContent} ${text}`;
+      direction.removeChild(type);
+    } else {
+      const words = doc.createElement('words');
+      words.setAttribute('font-weight', 'bold');
+      words.appendChild(doc.createTextNode(text));
+      type.replaceChild(words, metronome);
+    }
+    direction.setAttribute('placement', 'above');
+  }
+}
 
 /** The engraver knows some tempo words and puts others, such as "Più mosso", below unless it is told. */
 function putTempoMarksAbove(measure: Element) {
@@ -130,21 +164,38 @@ function putLineEndsBehindTheirNotes({ events, directions }: MeasureContent, bef
   }
 }
 
+function writeStem(note: Element, direction: 'up' | 'down') {
+  if (childOf(note, 'rest') || childOf(note, 'stem') || note.getElementsByTagName('fret').length > 0) return;
+  const stem = note.ownerDocument.createElement('stem');
+  stem.textContent = direction;
+  note.insertBefore(stem, childrenOf(note).find((child) => AFTER_STEM.has(child.tagName)) ?? null);
+}
+
+/** A beam with notes on two staves lies between them, so the stems of the upper ones go down and of the lower ones up. */
+function pointStemsAtBeamBetweenStaves(events: Sounding[]) {
+  for (const voice of new Set(events.map((event) => event.voice))) {
+    let beam: Sounding[] = [];
+    for (const event of events) {
+      if (event.voice !== voice) continue;
+      const mark = childrenOf(event.notes[0]!).find((child) => child.tagName === 'beam' && (child.getAttribute('number') ?? '1') === '1')?.textContent?.trim();
+      if (mark === 'begin') beam = [];
+      if (mark) beam.push(event);
+      if (mark !== 'end') continue;
+      const upper = Math.min(...beam.map((entry) => entry.staff));
+      if (beam.some((entry) => entry.staff !== upper)) for (const entry of beam) for (const note of entry.notes) writeStem(note, entry.staff === upper ? 'down' : 'up');
+    }
+  }
+}
+
 /** Where two voices sound together, the upper one has its stems up and the lower one down. */
-function pointStemsApart(measure: Element, events: Sounding[]) {
-  const document = measure.ownerDocument;
+function pointStemsApart(events: Sounding[]) {
   for (const staff of new Set(events.map((event) => event.staff))) {
     const own = events.filter((event) => event.staff === staff && !event.hidden);
     const voices = [...new Set(own.map((event) => event.voice))].sort((left, right) => left - right);
     if (voices.length < 2) continue;
     for (const event of own) {
       if (!own.some((other) => other.voice !== event.voice && other.start < event.end - 1e-6 && other.end > event.start + 1e-6)) continue;
-      for (const note of event.notes) {
-        if (childOf(note, 'rest') || childOf(note, 'stem') || note.getElementsByTagName('fret').length > 0) continue;
-        const stem = document.createElement('stem');
-        stem.textContent = voices.indexOf(event.voice) % 2 === 0 ? 'up' : 'down';
-        note.insertBefore(stem, childrenOf(note).find((child) => AFTER_STEM.has(child.tagName)) ?? null);
-      }
+      for (const note of event.notes) writeStem(note, voices.indexOf(event.voice) % 2 === 0 ? 'up' : 'down');
     }
   }
 }
@@ -204,6 +255,8 @@ export function engravedXml(xml: string) {
   try {
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     dropWhatCannotBeDrawn(doc);
+    markGaps(doc);
+    writeModulationsAsText(doc);
     writeChordsOut(doc);
     writeInstrumentNamesOut(doc);
     for (const part of Array.from(doc.getElementsByTagName('part'))) {
@@ -215,7 +268,8 @@ export function engravedXml(xml: string) {
         putDynamicsBeforeWords(measure);
         leaveTempoWordsBelow(measure);
         putTempoMarksAbove(measure);
-        pointStemsApart(measure, read.events);
+        pointStemsAtBeamBetweenStaves(read.events);
+        pointStemsApart(read.events);
         before = read;
       }
     }

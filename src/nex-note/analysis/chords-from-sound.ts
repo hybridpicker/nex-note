@@ -1,5 +1,5 @@
 import type { NoteEvent, ScoreDocumentModel } from '@/src/score-core/model/types';
-import { partTransposition } from '@/src/score-core/query/clipboard';
+import { transpositionIn } from '@/src/score-core/query/clipboard';
 
 /*
  * The chords of a score in which more sounds than one line: what is played names them, the bass first. A
@@ -50,16 +50,16 @@ export function chordsFromSound(document: ScoreDocumentModel, keyFifths: number)
   const lanes = new Map<string, { sum: number; count: number }>();
   let chordal = false;
   for (const part of document.score.parts) {
-    const { chromatic } = partTransposition(part);
     for (const staff of part.staves) {
       let length = 1;
       for (const measure of staff.measures) {
+        const { chromatic } = transpositionIn(part, measure);
         const time = measure.attributes.find((entry) => entry.time)?.time;
         if (time) length = time.beats / time.beatType;
         const bar = bars.get(measure.measureNumber) ?? { sounds: [], length };
         bars.set(measure.measureNumber, bar);
         for (const voice of measure.voices) {
-          const notes = voice.events.filter((event): event is NoteEvent => event.kind === 'note');
+          const notes = voice.events.filter((event): event is NoteEvent => event.kind === 'note' && !event.unpitched);
           const lane = `${part.id}:${staff.staffIndex}:${voice.voiceId}`;
           chordal ||= notes.some((note) => note.isChord);
           const onsets = voice.events.map((event) => event.timestampNum / event.timestampDen).concat(length);

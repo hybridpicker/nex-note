@@ -86,3 +86,16 @@ test('discard drops the unwritten changes of one score', async () => {
   assert.deepEqual(written, []);
   assert.equal(saver.hasUnwrittenMusic, false);
 });
+
+test('a flush also waits for music that was handed over while it waited', async () => {
+  const finish: Array<() => void> = [];
+  const autosave = new ScoreAutosave({ minGapMs: 0, write: () => new Promise<void>((resolve) => { finish.push(resolve); }) });
+  autosave.offer({ id: 'a', name: 'a.musicxml', xml: '<first/>' });
+  const flushed = autosave.flush();
+  autosave.offer({ id: 'a', name: 'a.musicxml', xml: '<second/>' });
+  while (finish.length < 2) await new Promise((resolve) => { setTimeout(resolve, 1); });
+  finish[0]!();
+  setTimeout(() => finish[1]!(), 5);
+  assert.equal(await flushed, true, 'everything is written, so the save is reported');
+  autosave.dispose();
+});

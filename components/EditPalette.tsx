@@ -5,7 +5,7 @@ import { PaletteGroup } from '@/components/PaletteGroup';
 import type { SelectedNote, ArticulationKind, DynamicKind, BarlineKind } from '@/hooks/useNoteEditor';
 import { ARTICULATION_GLYPHS, BarlineGlyph, HairpinGlyph } from '@/components/NotationGlyphs';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
-import { NOTE_MARKS, noteMarkTitleKey, type NoteMark } from '@/lib/note-marks';
+import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey, type NoteMark } from '@/lib/note-marks';
 import type { BeamMode } from '@/src/score-core/beaming';
 import NoteMarkGlyph from './NoteMarkGlyph';
 import BeamGlyph, { BEAM_MODES } from './BeamGlyph';
@@ -43,7 +43,7 @@ interface Props {
   openFirst?: readonly EditPaletteSectionId[];
 }
 
-export type EditPaletteSectionId = 'selection' | 'transpose' | 'accidentals' | 'articulations' | 'ornaments' | 'dynamics' | 'ties' | 'beams' | 'barlines';
+export type EditPaletteSectionId = 'selection' | 'transpose' | 'accidentals' | 'articulations' | 'ornaments' | 'playing' | 'dynamics' | 'ties' | 'beams' | 'barlines';
 
 type SectionId = EditPaletteSectionId;
 
@@ -53,6 +53,7 @@ const SECTION_TITLES: Record<SectionId, TranslationKey> = {
   accidentals: 'palette.accidentals',
   articulations: 'palette.articulations',
   ornaments: 'palette.ornaments',
+  playing: 'palette.playing',
   dynamics: 'palette.dynamics',
   ties: 'palette.ties',
   beams: 'palette.beams',
@@ -305,10 +306,10 @@ function PanelSectionContent({
     );
   }
 
-  if (section === 'ornaments') {
+  if (section === 'ornaments' || section === 'playing') {
     return (
       <div className="grid grid-cols-4 gap-1">
-        {NOTE_MARKS.map((mark) => (
+        {(section === 'ornaments' ? NOTE_MARKS : PLAYING_MARKS).map((mark) => (
           <PaletteButton key={mark} title={t(noteMarkTitleKey(mark))} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleNoteMark(mark)}>
             <NoteMarkGlyph mark={mark} />
           </PaletteButton>

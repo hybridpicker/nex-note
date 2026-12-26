@@ -1,6 +1,6 @@
 import type {
   AbstractGraphicalExpression, GraphicalContinuousDynamicExpression, GraphicalInstantaneousDynamicExpression, GraphicalMeasure,
-  GraphicalUnknownExpression, OpenSheetMusicDisplay, Staff,
+  GraphicalUnknownExpression, Note, OpenSheetMusicDisplay, Staff,
 } from 'opensheetmusicdisplay';
 
 import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/types';
@@ -12,7 +12,7 @@ import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/t
  * comparing what is written there: the page shows `B♭7` where the document holds `Bb7`.
  */
 
-export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony';
+export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony' | 'slur';
 /** The lines of the heading that the document holds and the page draws. */
 export type HeadingField = 'title' | 'subtitle' | 'composer';
 
@@ -36,6 +36,8 @@ export interface DrawnMark {
   onset: number;
   text: string;
   elements: SVGElement[];
+  /** Of a slur: the voice of its first note, and where its last note stands. */
+  slur?: { voiceId: number; stopMeasureNumber: number; stopOnset: number };
 }
 
 interface Box { left: number; top: number; right: number; bottom: number }
@@ -71,6 +73,16 @@ function ofExpression(expression: AbstractGraphicalExpression, staff: Staff): Dr
   return place && { kind: 'words', ...place, text: expression.Label?.Label?.text ?? '', elements: elementOf(expression.Label?.SVGNode) };
 }
 
+/** A slur over a line break is drawn in pieces; each of them stands for the whole slur. */
+function ofSlur(start: Note | undefined, stop: Note | undefined, elements: SVGElement[]): DrawnMark | null {
+  if (!start || !stop || !elements.length || start.IsGraceNote || stop.IsGraceNote) return null;
+  const onset = (note: Note) => note.ParentVoiceEntry.Timestamp.RealValue;
+  return {
+    kind: 'slur', ...staffOf(start.ParentStaff), measureNumber: barNumber(start.SourceMeasure), onset: onset(start), text: 'slur', elements,
+    slur: { voiceId: start.ParentVoiceEntry.ParentVoice.VoiceId, stopMeasureNumber: barNumber(stop.SourceMeasure), stopOnset: onset(stop) },
+  };
+}
+
 /** Every mark of the drawing that stands for a direction of the document. */
 export function drawnMarks(osmd: OpenSheetMusicDisplay | null | undefined): DrawnMark[] {
   const sheet = osmd?.GraphicSheet;
@@ -82,6 +94,10 @@ export function drawnMarks(osmd: OpenSheetMusicDisplay | null | undefined): Draw
         for (const expression of line.AbstractExpressions ?? []) {
           const mark = ofExpression(expression, line.ParentStaff);
           if (mark?.elements.length) marks.push(mark);
+        }
+        for (const drawn of line.GraphicalSlurs ?? []) {
+          const mark = ofSlur(drawn.slur?.StartNote, drawn.slur?.EndNote, elementOf(drawn.SVGElement));
+          if (mark) marks.push(mark);
         }
         for (const measure of line.Measures as GraphicalMeasure[]) {
           for (const entry of measure.staffEntries ?? []) {
@@ -99,6 +115,19 @@ export function drawnMarks(osmd: OpenSheetMusicDisplay | null | undefined): Draw
     }
   }
   return marks;
+}
+
+/** Points along what is drawn, in the coordinates of the window. */
+export function outlineOf(elements: SVGElement[], steps = 40): Array<{ x: number; y: number }> {
+  return elements.flatMap((element) => (element instanceof SVGGeometryElement ? [element] : [...element.querySelectorAll<SVGGeometryElement>('path, line')])).flatMap((shape) => {
+    const matrix = shape.getScreenCTM();
+    const length = shape.getTotalLength();
+    if (!matrix || !(length > 0)) return [];
+    return Array.from({ length: steps + 1 }, (_, index) => {
+      const { x, y } = shape.getPointAtLength((length * index) / steps).matrixTransform(matrix);
+      return { x, y };
+    });
+  });
 }
 
 function boxOf(elements: SVGElement[]): Box | null {
@@ -122,7 +151,11 @@ export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: 
     if (!box) continue;
     const dx = Math.max(box.left - point.clientX, 0, point.clientX - box.right);
     const dy = Math.max(box.top - point.clientY, 0, point.clientY - box.bottom);
-    const distance = Math.hypot(dx, dy);
+    const near = Math.hypot(dx, dy);
+    // The box of a slur is mostly empty, and full of notes: only its line counts.
+    const distance = mark.kind === 'slur' && near <= tolerance
+      ? Math.min(...outlineOf(mark.elements).map((entry) => Math.hypot(entry.x - point.clientX, entry.y - point.clientY)))
+      : near;
     if (distance <= tolerance && (!best || distance < best.distance)) best = { mark, distance };
   }
   return best && { mark: best.mark, exact: false };
@@ -130,23 +163,40 @@ export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: 
 
 const bare = (id: string | null | undefined) => (id ?? '').replace(/^part:/, '');
 const onsetOf = (direction: DirectionNode) => (direction.timestampNum ?? 0) / Math.max(direction.timestampDen ?? 1, 1);
-const KINDS: Record<DrawnMarkKind, (direction: DirectionNode) => boolean> = {
+const KINDS: Record<Exclude<DrawnMarkKind, 'slur'>, (direction: DirectionNode) => boolean> = {
   dynamics: (direction) => direction.kind === 'dynamics',
   wedge: (direction) => direction.kind === 'wedge' && direction.value !== 'stop',
-  words: (direction) => !['dynamics', 'wedge', 'harmony', 'pedal', 'octave-shift'].includes(direction.kind),
+  words: (direction) => !['dynamics', 'wedge', 'harmony', 'pedal', 'dashes', 'octave-shift'].includes(direction.kind),
   harmony: (direction) => direction.kind === 'harmony',
 };
 const letters = (text: string | undefined) => (text ?? '').replace(/\s+/g, '').toLowerCase();
+
+function slurMarkOf(document: ScoreDocumentModel, part: ScoreDocumentModel['score']['parts'][number], drawn: DrawnMark): ScoreMark | null {
+  const staff = part.staves.find((entry) => entry.staffIndex === drawn.staffIndex);
+  const eventsAt = (measureNumber: number, onset: number, staves = part.staves) => staves.flatMap((entry) => (
+    entry.measures.find((measure) => measure.measureNumber === measureNumber)?.voices ?? []
+  )).flatMap((voice) => voice.events.filter((event) => Math.abs(event.timestampNum / Math.max(event.timestampDen, 1) - onset) < 1e-6).map((event) => ({ id: event.id, voiceId: voice.voiceId })));
+  const starts = new Map(eventsAt(drawn.measureNumber, drawn.onset, staff ? [staff] : []).map((event) => [event.id, event.voiceId]));
+  const stops = new Set(eventsAt(drawn.slur!.stopMeasureNumber, drawn.slur!.stopOnset).map((event) => event.id));
+  const fitting = document.slurs.filter((slur) => starts.has(slur.startEventId ?? '') && stops.has(slur.stopEventId ?? ''));
+  const slur = fitting.find((entry) => starts.get(entry.startEventId!) === drawn.slur!.voiceId) ?? fitting[0];
+  const measure = staff?.measures.find((entry) => entry.measureNumber === drawn.measureNumber);
+  return slur && measure ? {
+    kind: 'slur', directionId: slur.id, text: 'slur', corePartId: part.id, measureId: measure.id, measureNumber: drawn.measureNumber, staffIndex: drawn.staffIndex,
+  } : null;
+}
 
 /** The direction of the document behind a drawn mark: same kind, part, bar and staff, nearest in time. */
 export function scoreMarkOf(document: ScoreDocumentModel | null, drawn: DrawnMark): ScoreMark | null {
   const part = document?.score.parts.find((entry) => bare(entry.sourcePartId) === bare(drawn.partId) || bare(entry.id) === bare(drawn.partId));
   if (!part) return null;
+  if (drawn.kind === 'slur') return slurMarkOf(document!, part, drawn);
+  const says = KINDS[drawn.kind];
   let best: { mark: ScoreMark; cost: number } | null = null;
   for (const staff of part.staves) {
     const measure = staff.measures.find((entry) => entry.measureNumber === drawn.measureNumber);
     for (const direction of measure?.directions ?? []) {
-      if (!KINDS[drawn.kind](direction)) continue;
+      if (!says(direction)) continue;
       const sameText = letters(direction.value) === letters(drawn.text) || letters(direction.text) === letters(drawn.text);
       if (drawn.kind === 'words' && !sameText) continue;
       const cost = Math.abs(onsetOf(direction) - drawn.onset)

@@ -25,7 +25,7 @@ interface Props {
 }
 export function AdvancedNoteInput({ view, onClose, microphone, xml, document, selected, selection, apply, midi, recording }: Props) {
   const { t: text } = useI18n();
-  const valueName = (value: '1' | '2' | '4' | '8' | '16' | '32' | '64') => text(`note.duration.${value}`).replace(/\s*\([^)]*\)\s*$/, '');
+  const valueName = (value: '1' | '2' | '4' | '8' | '16' | '32' | '64' | '128') => text(`note.duration.${value}`).replace(/\s*\([^)]*\)\s*$/, '');
   const [actual, setActual] = useState(3);
   const [normal, setNormal] = useState(2);
   const [unitPitch, setUnitPitch] = useState('C');
@@ -115,7 +115,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     {section('duration', text('adv.rhythm'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
       <label className={row}>{text('adv.scope')}<select className={`${field} w-44`} aria-label={text('adv.rhythmScope')} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="voice">{text('adv.scopeVoice')}</option><option value="instrument">{text('adv.scopeInstrument')}</option><option value="score">{text('adv.scopeScore')}</option></select></label>
       <label className={row}>{text('adv.stopAfter')}<input className={`${field} w-44`} aria-label={text('adv.stopBar')} type="number" min={selected?.measureNumber ?? 1} value={endMeasure} onChange={e => setStopBar(Number(e.target.value))}/></label>
-      <label className={row}>{text('adv.value')}<select className={`${field} w-44`} aria-label={text('adv.rhythmDuration')} value={durationType} onChange={e => setDurationType(e.target.value)}>{([['whole','1'],['half','2'],['quarter','4'],['eighth','8'],['16th','16'],['32nd','32'],['64th','64']] as const).map(([type, value]) => <option key={type} value={type}>{valueName(value)}</option>)}</select></label>
+      <label className={row}>{text('adv.value')}<select className={`${field} w-44`} aria-label={text('adv.rhythmDuration')} value={durationType} onChange={e => setDurationType(e.target.value)}>{([['whole','1'],['half','2'],['quarter','4'],['eighth','8'],['16th','16'],['32nd','32'],['64th','64'],['128th','128']] as const).map(([type, value]) => <option key={type} value={type}>{valueName(value)}</option>)}</select></label>
       {(['resize','insert','delete'] as const).map(operation => <button type="button" className={`${button} w-full`} key={operation} onClick={() => run([{ type: 'editRhythm', ...locator(), operation, scope, endMeasureNumber: endMeasure, durationType }])}>{operation === 'insert' ? text('adv.insertTime') : operation === 'delete' ? text('adv.deleteTime') : text('adv.resize')}</button>)}
       <p className="text-xs leading-5 text-slate-600">{text('adv.shiftEnds', { bar: endMeasure })}</p>
     </fieldset>)}

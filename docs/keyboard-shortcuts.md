@@ -75,16 +75,17 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Cmd/Ctrl+Shift+Home` / `Cmd/Ctrl+Shift+End` | Auswahl bis zum Anfang/Ende der Stimme erweitern (wie MuseScore) | Noteneditor |
 | `Alt/Option+ArrowUp` / `Alt/Option+ArrowDown` | vertikal navigieren: Akkordton, Stimme, System und Stimme/Part darüber bzw. darunter (über Part-Grenzen hinweg, wie MuseScore); ohne Ereignis am selben Zeitpunkt das, was dort klingt | Noteneditor |
 | `ArrowUp` / `ArrowDown` | ausgewählte Note chromatisch um einen Halbton transponieren | Noteneditor |
-| `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | ausgewählte Note, Akkorde oder gemischte Note/Rest-Bereiche auf den Staff darüber/darunter verschieben, wenn dort passende Rest-Slots liegen; reine Rest-Auswahl springt auf den passenden Rest im Nachbarstaff | Noteneditor |
+| `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | ausgewählte Noten, Akkorde und Pausen auf die Notenzeile darüber/darunter setzen (wie MuseScore): Stimme, Zeichen und Balken bleiben, der Balken geht dann über beide Zeilen. Ein einzelner Akkordton geht allein; eine reine Pausen-Auswahl springt auf die passende Pause der Nachbarzeile | Noteneditor |
 | `Cmd/Ctrl+ArrowUp` / `Cmd/Ctrl+ArrowDown` | ausgewählte oder zuletzt eingegebene Note eine Oktave höher/tiefer setzen | Noteneditor |
 | `Shift+ArrowUp` / `Shift+ArrowDown` | ausgewählte oder zuletzt eingegebene Note eine Oktave höher/tiefer setzen | Noteneditor |
 | `Alt/Option+Shift+ArrowUp` / `Alt/Option+Shift+ArrowDown` | ausgewählte oder zuletzt eingegebene Note um eine Stufe der Tonart höher/tiefer setzen (wie MuseScore) | Noteneditor |
+| `Shift+ArrowLeft` / `Shift+ArrowRight` bei ausgewählter Gabel, Bindebogen oder Linie | das Ende der Linie auf die vorige/nächste Note setzen; mit dem Fokus auf einem Griff (`Tab`) bewegen `ArrowLeft`/`ArrowRight` diesen Anfang bzw. dieses Ende. Die Griffe lassen sich auch ziehen | Linie ausgewählt |
 | `Cmd/Ctrl+A` | alle Noten der aktiven Stimme auswählen | Noteneditor |
 | `Cmd/Ctrl+D` | Auswahl duplizieren | Noteneditor |
 | `Alt/Option+.` / `Alt/Option+,` | Dynamik der gerade eingegebenen Note bzw. der Auswahl um eine Stufe lauter / leiser (`pp p mp mf f ff fff`); ohne Dynamik beginnt die Stufe bei `mf` (`.` ergibt `f`, `,` ergibt `mp`). Gilt nur im Part der Note | Noteneditor oder Noteneingabe |
 | `Cmd/Ctrl+X` | Auswahl ausschneiden; schlägt das Kopieren fehl (z. B. unvollständige Tuole), bleibt die Musik stehen und die Fehlermeldung erscheint | Noteneditor |
-| `Cmd/Ctrl+C` | Auswahl kopieren, auf dem gemeinsamen Raster (`<divisions>`) der kopierten Takte; andere Takte der Zeile spielen keine Rolle | Noteneditor |
-| `Cmd/Ctrl+V` | Clipboard an aktiver Auswahl einfügen; überschreibt die folgende Musik wie in MuseScore, unabhängig vom Insert/Overwrite-Modus | Noteneditor |
+| `Cmd/Ctrl+C` | Auswahl kopieren, auf dem gemeinsamen Raster (`<divisions>`) der kopierten Takte; andere Takte der Zeile spielen keine Rolle; auch über mehrere Instrumente, mit Akkordsymbolen, Texten, Dynamik und den Zeichen der Noten | Noteneditor |
+| `Cmd/Ctrl+V` | Clipboard an aktiver Auswahl einfügen; überschreibt die folgende Musik wie in MuseScore, unabhängig vom Insert/Overwrite-Modus; mehrere kopierte Instrumente gehen in die Instrumente darunter, bei Gitarre mit Tabulatur in beide Zeilen | Noteneditor |
 | `Delete` / `Backspace` | Auswahl löschen; mit der Maus ausgewählte Takte werden geleert (Pausen bleiben stehen); bei Akkorden nur den gewählten Akkordton entfernen und verbleibenden Ton als Root erhalten. In der Noteneingabe nimmt `Backspace` die gerade eingegebene Note zurück: sie wird wieder zur Pause und der Cursor steht an ihrer Stelle (wie MuseScore), jeder weitere Druck geht eine Note weiter zurück | Noteneditor oder Noteneingabe |
 | `Shift+Delete` / `Shift+Backspace` | Ripple delete | Noteneditor oder Noteneingabe |
 | `Cmd/Ctrl+Backspace` | Ripple delete | Noteneditor oder Noteneingabe |
@@ -137,6 +138,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Alt/Option+-` | Double-flat fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
 | `Alt/Option+=` | Double-sharp fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
 | `X` | Halsrichtung der ausgewählten Note flippen | Auswahl erforderlich |
+| `V` | ausgewählte Noten und Pausen aus- oder wieder einblenden (wie MuseScore); im Editor grau, im Druck weg | Auswahl erforderlich |
 | `Shift+X` | Slash-Notehead der ausgewählten Note toggeln | Auswahl erforderlich |
 | `T` | In der Noteneingabe den nächsten Ton bzw. kompletten Akkord mit aktiver Dauer erzeugen, alle Tonhöhen binden und einmal weiterschalten; außerhalb der Noteneingabe Tie auf der Auswahl toggeln | Noteneingabe oder Auswahl |
 | `S` | Slur toggeln | Auswahl erforderlich |
@@ -145,9 +147,9 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Shift+O` / `Shift+6` | Marcato/Strong Accent toggeln (`Shift+O` wie MuseScore) | Auswahl erforderlich |
 | `Shift+N` / `Shift+-` | Tenuto toggeln (`Shift+N` wie MuseScore) | Auswahl erforderlich |
 | `<` / `>` | Crescendo- bzw. Decrescendo-Gabel über die Auswahl (wie MuseScore), bei einer Note bis zu deren Ende; in der Noteneingabe an der gerade eingegebenen Note bzw. dem `Shift+Arrow`-Bereich | Auswahl erforderlich |
-| `Cmd/Ctrl+2` ... `9` | In der Noteneingabe (wie MuseScore): die aktive Dauer ist die Gesamtlänge des neuen Tuplets am Cursor (Viertel + `Cmd/Ctrl+3` = Achteltriole); der Cursor springt in die Gruppe, die Eingabedauer wird zur Einheit, getippte Tonhöhen füllen die Einheiten. Außerhalb der Noteneingabe: Dauer genau einer ausgewaehlten Note, eines Akkords oder einer Pause in ein Tuplet 2:3 bis 9:8 teilen; dieselben Aktionen sind als Toolbar-Buttons verfuegbar | Genau ein rhythmischer Anker; nicht darstellbare Dauern, Bereiche, Ties und bereits verschachtelte Tuplets werden sichtbar abgelehnt |
+| `Cmd/Ctrl+2` ... `9` | In der Noteneingabe (wie MuseScore): die aktive Dauer ist die Gesamtlänge des neuen Tuplets am Cursor (Viertel + `Cmd/Ctrl+3` = Achteltriole); der Cursor springt in die Gruppe, die Eingabedauer wird zur Einheit, getippte Tonhöhen füllen die Einheiten; andere Werte zählen in der Zeit des Tuplets (Viertel und Achtel in einer Achteltriole). Außerhalb der Noteneingabe: Dauer genau einer ausgewaehlten Note, eines Akkords oder einer Pause in ein Tuplet 2:3 bis 9:8 teilen; dieselben Aktionen sind als Toolbar-Buttons verfuegbar | Genau ein rhythmischer Anker; nicht darstellbare Dauern, Bereiche, Ties und bereits verschachtelte Tuplets werden sichtbar abgelehnt |
 | `/` | Eigene zeitlose Grace Note vor dem ausgewaehlten Anker einfuegen | Auswahl erforderlich; Hauptnote bleibt unveraendert |
-| `Cmd/Ctrl+/` | aktuellen Takt mit rhythmischen Slashes füllen | Auswahl erforderlich |
+| `Cmd/Ctrl+/` | ausgewählte Takte mit rhythmischen Slashes füllen | Auswahl erforderlich |
 | `Cmd/Ctrl+K` | Inline-Akkordcursor an der ausgewählten Note öffnen und vorhandenes Symbol zum Direktbearbeiten laden | Auswahl erforderlich |
 
 Solange das QWERTY-Step-Keyboard aktiv ist, haben seine Pitch-Tasten Vorrang vor den gleichnamigen Einzelbuchstaben-Shortcuts; `P` oder `Escape` verlassen diesen Modus wieder.
@@ -155,6 +157,18 @@ Solange das QWERTY-Step-Keyboard aktiv ist, haben seine Pitch-Tasten Vorrang vor
 Ein in Note Input gesetztes Vorzeichen ist wie in MuseScore ein Einmal-Werkzeug: Der aktive Toolbar-Button erlischt nach der naechsten erfolgreichen Note. Der klingende Alter-Wert gilt danach fuer denselben Notennamen in derselben Oktave und auf demselben Staff bis zum Taktstrich, auch ueber Stimmen hinweg. Ein anderer Oktavraum oder der naechste Takt faellt auf seinen eigenen Taktkontext beziehungsweise die Tonart zurueck. `J` deutet die aktuelle semantische Auswahl enharmonisch um, erhaelt MIDI-Tonhoehe, Entity-Identitaet, Ties und TAB-Fingering und fasst eine Mehrfachauswahl in einer Undo-Transaktion zusammen. Solange das QWERTY-Step-Keyboard aktiv ist, bleibt `J` absichtlich dessen A-Sharp-Taste.
 
 Courtesy/Cautionary hat derzeit keinen Tastaturkurzbefehl. Fuer ein explizit geschriebenes Vorzeichen stehen in Edit Palette → Accidentals und im Inspector die pitch-neutralen Optionen Cautionary sowie keine/runde/eckige Klammer bereit; jede Aenderung ist eine Undo-Transaktion.
+
+## Schlagzeug
+
+Auf einem Schlagzeugsystem ist jede Stelle eine Trommel. Buchstaben, Stellen und Notenköpfe sind die von MuseScore Studio 4 (`src/score-core/drums.ts`). Vorzeichen gibt es dort nicht.
+
+| Shortcut | Aktion | Kontext |
+| --- | --- | --- |
+| `F` `C` `G` `A` | große Trommel, kleine Trommel, geschlossene Hi-Hat, Crash-Becken | Noteneingabe oder ausgewählte Note |
+| `B` `D` `E` | tiefes, mittleres, hohes Tom | Noteneingabe oder ausgewählte Note |
+| `Shift` mit einem dieser Buchstaben | die Trommel zum selben Schlag dazu | Noteneingabe |
+| `ArrowUp` / `ArrowDown` | nächste Trommel des Sets nach oben/unten | Note auf einem Schlagzeugsystem |
+| Pads unter den Noten | jede der 18 Trommeln am Cursor schreiben, mit `Shift` zum selben Schlag; außerhalb der Noteneingabe die Trommel der ausgewählten Noten ändern | Cursor oder Auswahl auf einem Schlagzeugsystem |
 
 ## Guitar TAB Input
 
@@ -203,12 +217,13 @@ Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. 
 | `Cmd/Ctrl+Shift+T` oder `Alt/Option+Shift+S` | Systemtext (wie MuseScore) | beliebiger Text |
 | `Cmd/Ctrl+E` | Vortragsbezeichnung (wie MuseScore) | z. B. `dolce` |
 | `Cmd/Ctrl+M` | Studierzeichen (wie MuseScore) | Buchstabe oder Zahl |
-| `Alt/Option+Shift+T` | Tempo (wie MuseScore) | `Allegro`, `q=96`, `Allegro q.=60`; Notenwerte `w` `h` `q` `e` `s`, mit Punkt; steht an der gewählten Note |
+| `Alt/Option+Shift+T` | Tempo (wie MuseScore) | `Allegro`, `q=96`, `Allegro q.=60`; Notenwerte `w` `h` `q` `e` `s`, mit Punkt; `q=e.` schreibt ♩ = ♪. und rechnet das Tempo um; steht an der gewählten Note |
 | `Shift+K` (wie MuseScore) oder `Alt/Option+Shift+K` | Tonart ab dem Takt der Auswahl | `D`, `Bb`, `f#m`, `2#`, `3b`, `0` |
-| `Shift+T` (wie MuseScore) oder `Alt/Option+Shift+M` | Taktart ab dem Takt | `3/4`, `6/8`, `c`, `3+2/8` |
-| `Alt/Option+Shift+C` | Schlüssel ab dem Takt, nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor` (auch `g`, `f`, `c3`, `c4`) |
-| `Alt/Option+Shift+R` | Wiederholungen, Taktstriche, Voltenklammern | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (Klammern über die gewählten Takte; `2.-` bleibt am Ende offen), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (auch `al Fine`) |
-| `Alt/Option+Shift+O` | Linien über die Auswahl | `8va`, `8vb`, `15ma`, `15mb`, `ped` |
+| `Shift+T` (wie MuseScore) oder `Alt/Option+Shift+M` | Taktart ab dem Takt | `3/4`, `6/8`, `c`, `c\|`, `3+2/8` |
+| `Alt/Option+Shift+C` | Schlüssel ab dem Takt, bei einer Note im Takt ab dieser Note; nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor` (auch `g`, `f`, `c3`, `c4`) |
+| `Alt/Option+Shift+R` | Wiederholungen, Taktstriche, Voltenklammern | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (Klammern über die gewählten Takte; `2.-` bleibt am Ende offen), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (auch `al Fine`), `%1`, `%2`, `%4` (die gewählten Takte wiederholen den Takt oder die zwei, vier Takte davor) |
+| `Alt/Option+Shift+O` | Linien über die Auswahl | `8va`, `8vb`, `15ma`, `15mb`, `ped`; `rit.`, `accel.`, `cresc.`, `dim.` oder beliebiger Text mit `--` dahinter ergeben den Text mit gestrichelter Linie, Tempowörter wirken bis zum Ende der Linie auf das Playback |
+| `Alt/Option+Shift+F` | Fingersatz | `3` oder `p`, `1,3,5` für einen Akkord von unten nach oben; `Space` nächste Note, `Enter` fertig |
 
 MuseScore hat für Schlüssel, Wiederholungen und Linien keinen Standard-Shortcut (Palettensuche `Ctrl+F9`); nex-note folgt hier dem Muster von MuseScores Tempo-Taste `Alt+Shift+T`. Ohne Auswahl öffnen `Cmd/Ctrl+T` und `Cmd/Ctrl+M` weiterhin das Inspector-Feld. MuseScores `Ctrl+D` (Dynamik) bleibt in nex-note „Auswahl duplizieren“ (siehe „Dynamics from the keyboard“); das Dynamikfeld liegt deshalb auf `Alt/Option+Shift+D`.
 
@@ -242,6 +257,10 @@ Verglichen am 2026-12-24 mit [`shortcuts.xml` von MuseScore 4.6.0](https://githu
 | `F7` bis `F12` | Fenster für Instrumente, Eigenschaften, Paletten, Mixer | andere Tasten, siehe „Workspace“ |
 | `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte anhängen/einfügen | keine Taste |
 | `Cmd/Ctrl+G`, `Z`, `Cmd/Ctrl+Shift+X` | Generalbass, Symbole, Tauschen mit der Zwischenablage | nicht vorhanden |
+
+## Eigene Tasten
+
+`Tastenkürzel` (Zahnrad oder Command Center) zeigt alle Befehle mit Taste; die Suche findet auch die übrigen. Ein Klick auf die Taste und ein Tastendruck ändern sie. Ist die Taste schon vergeben, nennt die Zeile den bisherigen Befehl und fragt; Tasten des Systems werden abgelehnt. Eigene Tasten gelten zusätzlich zum gewählten Preset, lassen sich einzeln oder alle zurücksetzen und als Datei (`nex-note-keys.json`) speichern und laden.
 
 ## Tastatur-Presets für Umsteiger (November 2026)
 

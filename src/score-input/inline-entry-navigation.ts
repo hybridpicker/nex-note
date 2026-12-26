@@ -24,7 +24,7 @@ export interface EntryPosition {
 
 export type ChordAdvance = 'next' | 'previous' | 'nextBar' | 'previousBar' | 'nextBeat' | 'previousBeat' | { value: string };
 
-const VALUE_WHOLES: Record<string, number> = { '64': 1 / 64, '32': 1 / 32, '16': 1 / 16, '8': 1 / 8, '4': 1 / 4, '2': 1 / 2, '1': 1 };
+const VALUE_WHOLES: Record<string, number> = { '128': 1 / 128, '64': 1 / 64, '32': 1 / 32, '16': 1 / 16, '8': 1 / 8, '4': 1 / 4, '2': 1 / 2, '1': 1 };
 const EPSILON = 1e-9;
 
 function findStaff(document: ScoreDocumentModel, position: Pick<EntryPosition, 'corePartId' | 'staffIndex'>): StaffNode | null {

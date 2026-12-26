@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react';
 import InstrumentIcon from '@/components/InstrumentIcon';
 import { PanelHeader } from '@/components/PanelSection';
-import { useI18n } from '@/lib/i18n';
-import { resolvePartInstrumentId } from '@/lib/midi-instruments';
+import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { resolvePartInstrumentId, SOUND_CHOICES, soundChoiceOf } from '@/lib/midi-instruments';
 import type { PartNode } from '@/src/score-core/model/types';
 import {
   MAX_CHANNEL_VOLUME,
@@ -22,6 +22,8 @@ interface PlaybackMixerProps {
   onChange: (state: MixerState) => void;
   masterVolume?: number;
   onMasterVolumeChange?: (volume: number) => void;
+  /** Another instrument is to play the part. */
+  onSoundChange?: (part: PartNode, soundId: string) => void;
   /** Peaks of a part, left and right, while it plays. */
   readLevels?: (partId: string) => [number, number] | null;
 }
@@ -76,7 +78,7 @@ function LevelMeter({ partId, readLevels }: { partId: string; readLevels: NonNul
   );
 }
 
-function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterVolumeChange }: PlaybackMixerProps) {
+function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterVolumeChange, onSoundChange }: PlaybackMixerProps) {
   const { t } = useI18n();
   const patch = (partId: string, change: Partial<MixerChannel>) => onChange(updateChannel(state, partId, change));
   return (
@@ -94,6 +96,17 @@ function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterV
               <button type="button" aria-pressed={channel.solo} aria-label={t('mixer.soloOf', { part: name })} title={t('mixer.solo')} onClick={() => patch(part.id, { solo: !channel.solo })}
                 className={`${SWITCH} ${channel.solo ? 'border-amber-200 bg-amber-100 text-amber-800' : 'border-nex-border text-nex-ink hover:bg-nex-surface'}`}>S</button>
             </div>
+            {onSoundChange && !part.drums && (
+              <select
+                value={part.soundId ?? soundChoiceOf(resolvePartInstrumentId(part, { siblings: parts }))}
+                aria-label={t('mixer.soundOf', { part: name })}
+                title={t('mixer.sound')}
+                onChange={(event) => onSoundChange(part, event.target.value)}
+                className="mb-2 h-9 w-full rounded-lg border border-nex-border bg-white px-2 text-sm text-nex-ink"
+              >
+                {SOUND_CHOICES.map(({ id }) => <option key={id} value={id}>{t(`sound.${id}` as TranslationKey)}</option>)}
+              </select>
+            )}
             <VolumeSlider value={channel.volume} max={MAX_CHANNEL_VOLUME} label={t('mixer.volumeOf', { part: name })} onChange={(volume) => patch(part.id, { volume })} />
             {readLevels && <LevelMeter partId={part.id} readLevels={readLevels} />}
           </section>

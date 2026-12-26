@@ -32,6 +32,8 @@ interface Props {
   onChord: () => void;
   onStep: (direction: 'prev' | 'next') => void;
   onTakeBack: () => void;
+  /** On a drum staff: the pads in place of the piano. */
+  pads?: ReactNode;
 }
 
 function Tool({ name, title, active, wide, onClick, children }: {
@@ -62,7 +64,7 @@ function Tool({ name, title, active, wide, onClick, children }: {
  */
 export default function TouchKeyboard({
   duration, dotted, accidental, chord, preferFlats, homeOctave,
-  onKey, onDuration, onDotted, onRest, onAccidental, onChord, onStep, onTakeBack,
+  onKey, onDuration, onDotted, onRest, onAccidental, onChord, onStep, onTakeBack, pads,
 }: Props) {
   const { t } = useI18n();
   const pianoRef = useRef<HTMLDivElement | null>(null);
@@ -82,7 +84,7 @@ export default function TouchKeyboard({
     const observer = new ResizeObserver(measure);
     observer.observe(piano);
     return () => observer.disconnect();
-  }, []);
+  }, [Boolean(pads)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // On the window: a finger may leave the key, and the key may be drawn anew under it.
     const release = (event: PointerEvent) => setDown((current) => {
@@ -140,7 +142,7 @@ export default function TouchKeyboard({
           <span className="hidden whitespace-nowrap min-[900px]:inline">{t('touch.takeBack')}</span>
         </Tool>
       </div>
-      <div className="nex-touch-piano-row flex gap-1 px-2 pb-2">
+      {pads ? <div className="nex-touch-piano-row flex px-2 pb-2">{pads}</div> : <div className="nex-touch-piano-row flex gap-1 px-2 pb-2">
         <button type="button" data-touch-tool="octave-down" title={t('touch.octaveDown')} aria-label={t('touch.octaveDown')} disabled={octave <= LOWEST_OCTAVE}
           onMouseDown={(event) => event.preventDefault()} onClick={() => shift(-1)}
           className="flex w-11 shrink-0 items-center justify-center rounded-lg border border-nex-border bg-white text-nex-ink disabled:text-slate-300">{arrow('M15 5l-7 7 7 7')}</button>
@@ -182,7 +184,7 @@ export default function TouchKeyboard({
         <button type="button" data-touch-tool="octave-up" title={t('touch.octaveUp')} aria-label={t('touch.octaveUp')} disabled={octave >= HIGHEST_OCTAVE - 1}
           onMouseDown={(event) => event.preventDefault()} onClick={() => shift(1)}
           className="flex w-11 shrink-0 items-center justify-center rounded-lg border border-nex-border bg-white text-nex-ink disabled:text-slate-300">{arrow('M9 5l7 7-7 7')}</button>
-      </div>
+      </div>}
     </section>
   );
 }

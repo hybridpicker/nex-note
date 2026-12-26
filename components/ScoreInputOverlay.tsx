@@ -78,6 +78,8 @@ export interface ScoreInputOverlayProps {
   enabled: boolean;
   duration: string | number;
   isDotted: boolean;
+  /** On a drum staff: the drum of the place, in words, and its head. */
+  drum?: { name: string; notehead?: string } | null;
   /** What the click does, in words, when it does not enter a note. */
   action?: string;
   showNaturalAccidental?: boolean;
@@ -163,6 +165,7 @@ const STEP_TO_SEMITONE: Record<string, number> = {
 
 const DURATION_I18N_KEYS = {
   '64': 'note.duration.64',
+  '128': 'note.duration.128',
   '32': 'note.duration.32',
   '16': 'note.duration.16',
   '8': 'note.duration.8',
@@ -197,6 +200,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
     enabled,
     duration,
     isDotted,
+    drum = null,
     action,
     showNaturalAccidental = false,
     leadingGuardRightX = null,
@@ -411,6 +415,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
             dotted={isDotted}
             stemDirection={target.stemDirection}
             accidentalAlter={alter}
+            notehead={drum?.notehead}
             noteheadCenterX={target.noteheadCenterX}
             noteheadCenterY={28}
             color={palette.notehead}
@@ -429,7 +434,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
             top: '-28px',
           }}
         >
-          {pitch}
+          {drum?.name ?? pitch}
         </div>
       )}
       {showPianoRoll && (
@@ -547,6 +552,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
                 dotted={isDotted}
                 stemDirection={target.stemDirection}
                 accidentalAlter={alter}
+                notehead={drum?.notehead}
                 noteheadCenterX={target.noteheadCenterX}
                 noteheadCenterY={28}
                 color={palette.notehead}

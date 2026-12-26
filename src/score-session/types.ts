@@ -16,7 +16,7 @@ export interface ScoreDocumentSelectionAnchor {
 }
 
 export type ScoreViewMode = 'page' | 'continuous-vertical' | 'continuous-horizontal';
-export type ScoreDocumentSelectedDuration = 'breve' | 'long' | '1' | '2' | '4' | '8' | '16' | '32' | '64';
+export type ScoreDocumentSelectedDuration = 'breve' | 'long' | '1' | '2' | '4' | '8' | '16' | '32' | '64' | '128';
 
 export interface ScoreDocumentSessionState {
   selectionAnchor: ScoreDocumentSelectionAnchor | null;

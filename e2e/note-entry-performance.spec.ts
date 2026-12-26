@@ -62,6 +62,12 @@ for (const [size, measures, parts] of SIZES) {
     await page.mouse.move(0, 0);
     await reset();
     await page.evaluate(() => { (window as any).syntheticAudioStarts = []; });
+    // How often an entry had only its own systems drawn again, and why not (SP1).
+    await page.evaluate(() => {
+      const drawings: string[] = (window as any).drawings = [];
+      const canvas = document.querySelector<HTMLElement>('[data-testid=score-canvas]')!;
+      new MutationObserver(() => drawings.push(canvas.dataset.drawingReason || canvas.dataset.drawing!)).observe(canvas, { attributeFilter: ['data-drawing-reason'] });
+    });
     const client = process.env.NEX_QUALITY_PROFILE ? await page.context().newCDPSession(page) : null;
     await client?.send('Profiler.enable'); await client?.send('Profiler.start');
     for (let i = 0; i < sampleCount + 4; i++) {
@@ -74,6 +80,7 @@ for (const [size, measures, parts] of SIZES) {
     const retained = Object.fromEntries(Object.entries(values).map(([stage, samples]) => [stage, (samples as number[]).slice(4)]));
     retained['input-to-preview-frame'] = preview;
     retained['input-to-audio-scheduled'] = await page.evaluate(() => (window as any).syntheticAudioStarts.slice(4));
+    const drawings = (await page.evaluate(() => (window as any).drawings as string[])).slice(4);
     const summary = Object.fromEntries(Object.entries(retained).map(([stage, samples]) => {
       const sorted = [...samples].sort((a, b) => a - b);
       return [stage, { count: sorted.length, median: (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.floor(sorted.length / 2)]!) / 2, p95: sorted[Math.ceil(sorted.length * .95) - 1], max: sorted.at(-1) }];
@@ -81,7 +88,7 @@ for (const [size, measures, parts] of SIZES) {
     const out = process.env.NEX_QUALITY_OUTPUT ?? '.nex/note-entry-quality/finalization';
     fs.mkdirSync(out, { recursive: true });
     if (client) fs.writeFileSync(`${out}/profile-${size}.json`, JSON.stringify((await client.send('Profiler.stop')).profile));
-    fs.writeFileSync(`${out}/stages-${size}.json`, JSON.stringify({ size, measures, parts, instrument: 'preloaded synthetic WebAudio buffer; scheduling only', userAgent: await page.evaluate(() => navigator.userAgent), retained, summary }, null, 2));
+    fs.writeFileSync(`${out}/stages-${size}.json`, JSON.stringify({ size, measures, parts, instrument: 'preloaded synthetic WebAudio buffer; scheduling only', userAgent: await page.evaluate(() => navigator.userAgent), drawings, retained, summary }, null, 2));
     if (process.env.NEX_QUALITY_EXPECT_CACHE) await expect(page.getByTestId('score-canvas')).toHaveAttribute('data-glyph-bounds-cache', 'true');
     for (const stage of ['input-to-preview-frame', 'input-to-note-frame', 'input-to-audio-scheduled', 'layout-projection', 'osmd-load', 'osmd-render']) expect(retained[stage]?.length, stage).toBeGreaterThanOrEqual(sampleCount);
     // A note typed into a bar that its own entry appends has no place on the old drawing and so no

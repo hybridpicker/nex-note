@@ -126,12 +126,13 @@ function eventDurationLabel(event: TimedEvent) {
 
 function noteLabel(event: TimedEvent) {
   if (event.kind === 'rest') return `R/${eventDurationLabel(event)}`;
+  if (event.unpitched) return `drum@${event.pitch.step}${event.pitch.octave}/${eventDurationLabel(event)}`;
   const accidental = event.pitch.alter === 1 ? '#' : event.pitch.alter === -1 ? 'b' : '';
   return `${event.pitch.step}${accidental}${event.pitch.octave}/${eventDurationLabel(event)}`;
 }
 
 function noteToMidi(event: TimedEvent) {
-  if (event.kind !== 'note') return null;
+  if (event.kind !== 'note' || event.unpitched) return null;
   const stepToSemitone: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   return (stepToSemitone[event.pitch.step] ?? 0) + event.pitch.alter + (event.pitch.octave + 1) * 12;
 }

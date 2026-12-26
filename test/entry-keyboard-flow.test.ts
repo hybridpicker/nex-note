@@ -387,3 +387,11 @@ test('K17: in note input the arrow keys move the cursor and keep the chosen voic
   assert.equal(notes(app.xml).filter((line) => /^m2 v1 /.test(line)).length, 4, 'voice 1 of bar 2 is untouched');
   app.unmount();
 });
+
+test('R in note input repeats the whole chord', () => {
+  const app = mountApp(TUNE());
+  select(app, 0);
+  app.press('N 5 c Shift+e r');
+  assert.deepEqual(notes(app.xml).slice(0, 4), ['m1 v1 @0 C4 quarter', 'm1 v1 @0 +E4 quarter', 'm1 v1 @1 C4 quarter', 'm1 v1 @1 +E4 quarter']);
+  app.unmount();
+});

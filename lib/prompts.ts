@@ -1,3 +1,4 @@
+import { SOUND_CHOICES } from '@/lib/midi-instruments';
 import type { ResolvedAiWorkflow } from '@/src/nex-note/workflows/ai-workflows';
 import type { ArrangementSpec, CriticIssue, HarmonicPlanCandidate, VoicingCandidate } from '@/src/nex-note/arrangement/spec';
 import type { MidiImportAnalysis } from '@/src/nex-note/midi/analyze-midi';
@@ -52,17 +53,20 @@ Commands:
 - {"type":"setArticulationPlacement","articulation":"accent","placement":"below","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — places an existing selected articulation or fermata above/below
 - {"type":"setKey","fifths":N} — key: 0=C,1=G,2=D,3=A,-1=F,-2=Bb,-3=Eb
 - {"type":"transposeDocumentChromatic","semitones":N} — transpose all written notes in the whole score
+- {"type":"transposeByInterval","diatonic":2,"chromatic":4,"keys":true,"chordSymbols":true} — the whole score by a named interval (letters and semitones, negative goes down; a major third up is 2 and 4, an octave 7 and 12), with its keys and chord symbols; without "chromatic" the notes move by that many letters within their key
 - {"type":"setTempo","bpm":N}
 - {"type":"setTitle","title":"..."}
 - {"type":"setSubtitle","subtitle":"..."}
 - {"type":"setArranger","arranger":"..."}
 - {"type":"setComposer","composer":"..."}
+- {"type":"setLyricist","lyricist":"..."} (author of the words)
 - {"type":"addStartRepeat","measureNumber":1}
 - {"type":"addEndRepeat","measureNumber":8}
 - {"type":"addVolta2"}
 - {"type":"setEnding","measureNumber":8,"number":"1","endingType":"start"}
 - {"type":"addChords","chords":"1:G,2:D,3:C"}
-- {"type":"setTimeSignature","beats":4,"beatType":4,"measureNumber":1}
+- {"type":"setTimeSignature","beats":4,"beatType":4,"measureNumber":1} — with "symbol":"common" (C, 4/4) or "cut" (cut C, 2/2) the sign is drawn in place of the numbers
+- {"type":"setMeasureRepeat","measureNumber":3,"endMeasureNumber":4,"repeatCount":1,"corePartId":"…","staffIndex":1} — the sign % in these bars; repeatCount is how many bars before it repeats (1, 2 or 4), 0 takes it away
 - {"type":"setClef","sign":"G","line":2,"measureNumber":1,"staffIndex":1}
 - {"type":"removeClefChange","measureNumber":2,"staffIndex":1} — remove an explicit clef change so the previous clef continues
 - {"type":"insertMeasureAfter","measureNumber":4}
@@ -82,6 +86,7 @@ Commands:
 - {"type":"setPartAbbreviation","partId":"P1","abbreviation":"Cl."}
 - {"type":"setInstrumentName","partId":"P1","instrumentName":"Clarinet"}
 - {"type":"setPartTranspose","partId":"P1","chromatic":2,"diatonic":1}
+- {"type":"setPartSound","partId":"P1","soundId":"violin"} — another instrument plays the part; the notes and the name stay. soundId: ${SOUND_CHOICES.map((choice) => choice.id).join(', ')}; null gives back its own sound
 - {"type":"fitPartToInstrument","partId":"P1","instrument":"clarinet-bb"}
 - {"type":"transposeRangeChromatic","semitones":2,"range":{"start":{"measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4},"end":{"measureNumber":2,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4}}}
 - {"type":"insertNoteAt","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4,"step":"C","octave":5,"alter":0,"durationType":"quarter"}
@@ -101,6 +106,7 @@ Commands:
 - {"type":"setHarmonyAt","value":"G7","measureNumber":2,"timestampNum":2,"timestampDen":4} — one chord symbol on a beat
 - {"type":"setSwing","ratio":0.667} — swung eighths in playback, the share of the first eighth: 0.5 is straight, 0.667 a triplet feel, 0.75 hard swing
 - {"type":"addTempoText","text":"Andante","measureNumber":1,"bpm":76}
+- {"type":"addTempoText","text":"♩ = ♪.","measureNumber":9,"equals":[{"unit":"quarter","dots":0},{"unit":"eighth","dots":1}]} — metric modulation: the old quarter lasts as long as the new dotted eighth
 - {"type":"insertMeasureBefore","measureNumber":1}
 - {"type":"deleteNote","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4}
 - {"type":"changeNotePitch","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4,"step":"D","octave":5,"alter":0}
@@ -112,10 +118,21 @@ Commands:
 - {"type":"addOrnament","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4,"ornament":"trill-mark"}
 - {"type":"addWedge","kind":"crescendo","staffIndex":1,"startMeasureNumber":1,"startTimestampNum":0,"startTimestampDen":4,"stopMeasureNumber":2,"stopTimestampNum":0,"stopTimestampDen":4,"placement":"below"}
 - {"type":"addPedalSpan","staffIndex":1,"startMeasureNumber":1,"startTimestampNum":0,"startTimestampDen":4,"stopMeasureNumber":2,"stopTimestampNum":0,"stopTimestampDen":4}
+- {"type":"addTextLine","text":"rit.","staffIndex":1,"startMeasureNumber":3,"startTimestampNum":0,"startTimestampDen":4,"stopMeasureNumber":4,"stopTimestampNum":0,"stopTimestampDen":4,"placement":"above"} — words with a dashed line behind them ("rit. - - -", "cresc. - - -")
+- {"type":"setCapo","partId":"part:P1","fret":2} — the part sounds that many semitones higher, the notes stay; 0 takes the capo away
+- {"type":"spreadStaff","partId":"part:P1","staffIndex":1,"startMeasureNumber":1,"stopMeasureNumber":8} — each voice, or each note of the chords, goes to a staff of its own from this one down; the staves must exist
+- {"type":"joinStaves","staves":[{"partId":"part:P1","staffIndex":1},{"partId":"part:P2","staffIndex":1}],"startMeasureNumber":1,"stopMeasureNumber":8,"as":"voices"} — brings several staves onto the first; "as" is "voices" or "chords"
+- {"type":"setNoteHidden","hidden":true,"corePartId":"part:P1","staffIndex":1,"voiceId":2,"measureNumber":1,"timestampNum":0,"timestampDen":4} — a note or rest leaves the paper (false brings it back); it still sounds
+- {"type":"exchangeVoices","partId":"part:P1","staffIndex":1,"voices":[1,2],"startMeasureNumber":1,"stopMeasureNumber":4} — two voices of a staff change places in whole bars
+- {"type":"moveToStaff","eventIds":["…"],"direction":1} — these notes go to the staff below (1) or above (-1) of the same part (a piano); a beam then goes across both staves
+- {"type":"setNoteColor","eventIds":["…"],"color":"#D32F2F"} — the colour of notes and rests on the page and in print; null is black again
+- {"type":"setTupletStyle","eventIds":["…"],"bracket":false,"showNumber":"both"} — how the tuplet of these notes is written: bracket true, false, or null (only without a beam); showNumber "actual" (3), "both" (3:2) or "none"
 - {"type":"addOttava","kind":"8va","staffIndex":1,"startMeasureNumber":1,"startTimestampNum":0,"startTimestampDen":4,"stopMeasureNumber":2,"stopTimestampNum":0,"stopTimestampDen":4,"placement":"above"} — kind is "8va", "8vb", "15ma" or "15mb"; placement defaults to above for 8va/15ma and below for 8vb/15mb
 - {"type":"addRehearsalMarksEvery","interval":4,"style":"letters"}
 - {"type":"fitRangeOctaves","minMidi":60,"maxMidi":84,"staffIndex":1,"voiceId":1}
 - {"type":"applyPracticeProfile","profile":"rehearsal","startMeasureNumber":1}
+
+On a drum staff (notes listed as drum@place) step and octave are the place, alter is 0, and "drumKey" on insertNoteAt or changeNotePitch names the General MIDI drum: 36 bass drum F4, 38 snare C5, 42 closed hi-hat G5, 46 open hi-hat G5, 44 pedal hi-hat D4, 49 crash A5, 51 ride F5, 45 low tom B4, 47 middle tom D5, 48 high tom E5, 43 floor tom A4. Hands go to voice 1, feet to voice 2.
 
 Every command with a note position works on the first part unless it carries "corePartId" with the id of another part from the score context, for example "corePartId":"P3".
 timestampNum/timestampDen is the onset inside the bar in fractions of a whole note: beat 1 is 0/4, beat 3 is 2/4.

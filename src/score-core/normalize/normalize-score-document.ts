@@ -17,7 +17,7 @@ function normalizeAttributes(attributes: MeasureAttributes[]): MeasureAttributes
   }));
 }
 
-type NormalizedTimeSignature = { beats: number; beatType: number; beatGroups?: number[] } | null;
+type NormalizedTimeSignature = NonNullable<MeasureAttributes['time']> | null;
 
 function restChunksForMeter(event: TimedEvent, offset: number, divisions: number, time: NormalizedTimeSignature) {
   if (resolveRestSpellingGrid(divisions, time).compound) {
@@ -103,7 +103,7 @@ function rebuildIndex(document: ScoreDocumentModel): ScoreDocumentModel['index']
 
 function findPartEffectiveTiming(part: PartNode, measureNumber: number) {
   let divisions: number | null = null;
-  let time: { beats: number; beatType: number; beatGroups?: number[] } | null = null;
+  let time: NonNullable<MeasureAttributes['time']> | null = null;
 
   for (const staff of part.staves) {
     const measureIndex = staff.measures.findIndex((measure) => measure.measureNumber === measureNumber);
@@ -121,6 +121,7 @@ function findPartEffectiveTiming(part: PartNode, measureNumber: number) {
             beats: attribute.time.beats,
             beatType: attribute.time.beatType,
             ...(attribute.time.beatGroups ? { beatGroups: [...attribute.time.beatGroups] } : {}),
+            ...(attribute.time.symbol ? { symbol: attribute.time.symbol } : {}),
           };
         }
         if (divisions != null && time != null) return { divisions, time };
@@ -151,6 +152,7 @@ export function normalizeScoreDocumentInPlace(document: ScoreDocumentModel): Sco
     title: next.metadata.title?.trim() || undefined,
     subtitle: next.metadata.subtitle?.trim() || undefined,
     arranger: next.metadata.arranger?.trim() || undefined,
+    lyricist: next.metadata.lyricist?.trim() || undefined,
     composer: next.metadata.composer?.trim() || undefined,
   };
 

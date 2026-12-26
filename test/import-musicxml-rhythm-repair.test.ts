@@ -78,7 +78,7 @@ test('MusicXML import repairs sparse voices with hidden rests while preserving c
   ].includes(diagnostic.code)).length, 0);
 
   const exported = exportCoreToMusicXml(SPARSE_VOICE_XML, core);
-  assert.match(exported, /<note print-object="no">/);
+  assert.match(exported, /<note print-object="no" print-spacing="no">/);
 });
 
 test('MusicXML import clamps overlong full-measure rests to the active meter', () => {

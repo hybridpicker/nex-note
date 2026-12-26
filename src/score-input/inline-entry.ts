@@ -1,3 +1,6 @@
+import type { NoteValueName } from '@/src/score-core/model/direction-source';
+import { gradualTempoFactor } from '@/lib/playback-tempo-changes';
+import { capoFret } from '@/src/score-core/capo';
 import type { NoteLocatorLike, ScoreCommand } from '@/src/shared/schemas/score-command';
 
 /*
@@ -11,13 +14,14 @@ import type { NoteLocatorLike, ScoreCommand } from '@/src/shared/schemas/score-c
  *   time        3/4, 6/8, c (4/4), 3+2/8
  *   clef        treble, bass, alto, tenor (or g, f, c3, c4)
  *   repeat      |: start repeat, :| end repeat, || double, |] final, 1. 2. endings over the range
- *   line        8va, 8vb, 15ma, 15mb, ped over the selected range
- *   staffText, systemText, expression, rehearsal, tempo (Allegro, q=96, Allegro q.=60)
+ *   line        8va, 8vb, 15ma, 15mb, ped, rit. or cresc. (or any text with `--`) over the selected range
+ *   fingering   3, or 1,3,5 for a chord from its lowest note up; Space goes to the next note
+ *   staffText ("Capo 2" also raises the sound), systemText, expression, rehearsal, tempo (Allegro, q=96, Allegro q.=60, q=e.)
  */
 
 export type InlineEntryKind =
   | 'dynamic' | 'key' | 'time' | 'clef' | 'repeat' | 'line'
-  | 'staffText' | 'systemText' | 'expression' | 'rehearsal' | 'tempo';
+  | 'staffText' | 'systemText' | 'expression' | 'rehearsal' | 'tempo' | 'fingering';
 
 export interface InlineEntryContext {
   /** The note, rest or cursor position the entry is anchored at. */
@@ -68,10 +72,10 @@ export function parseKeyText(text: string): { fifths: number; name: string } | n
   return { fifths, name: `${tonic.replace('#', '♯').replace(/b$/, '♭')} ${minor ? 'minor' : 'major'}` };
 }
 
-export function parseTimeText(text: string): { beats: number; beatType: number; beatGroups?: number[] } | null {
+export function parseTimeText(text: string): { beats: number; beatType: number; beatGroups?: number[]; symbol?: 'common' | 'cut' } | null {
   const trimmed = text.trim().toLowerCase();
-  if (trimmed === 'c') return { beats: 4, beatType: 4 };
-  if (trimmed === 'c|' || trimmed === '¢') return { beats: 2, beatType: 2 };
+  if (trimmed === 'c') return { beats: 4, beatType: 4, symbol: 'common' };
+  if (trimmed === 'c|' || trimmed === '¢') return { beats: 2, beatType: 2, symbol: 'cut' };
   const match = /^(\d{1,2}(?:\+\d{1,2})*)\s*\/\s*(\d{1,2})$/.exec(trimmed);
   if (!match) return null;
   const groups = match[1]!.split('+').map(Number);
@@ -97,13 +101,21 @@ const BEAT_UNITS: Record<string, { unit: string; sign: string }> = {
   '♩': { unit: 'quarter', sign: '♩' }, '♪': { unit: 'eighth', sign: '♪' },
 };
 
-export interface TempoText { text: string; bpm?: number; beatUnit?: string; beatUnitDots?: number }
+export interface TempoText { text: string; bpm?: number; beatUnit?: string; beatUnitDots?: number; equals?: [NoteValueName, NoteValueName] }
 
-/** "Allegro", "q=96", "Lively q.=60", "96": a word, a note value with its number, or both. */
+/** "Allegro", "q=96", "Lively q.=60", "96", "q=e.": a word, a note value with its number or with another note value, or both. */
 export function parseTempoText(text: string): TempoText | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   const metronome = /(?:^|\s)(?:(w|h|q|e|s|whole|half|quarter|eighth|16th|♩|♪)(\.{0,2}))?\s*=\s*(\d{2,3})$/.exec(trimmed);
+  const modulation = /(?:^|\s)(w|h|q|e|s|whole|half|quarter|eighth|16th|♩|♪)(\.{0,2})\s*=\s*(w|h|q|e|s|whole|half|quarter|eighth|16th|♩|♪)(\.{0,2})$/.exec(trimmed);
+  if (modulation) {
+    const [from, to] = [BEAT_UNITS[modulation[1]!]!, BEAT_UNITS[modulation[3]!]!];
+    return {
+      text: `${trimmed.slice(0, modulation.index).trim()} ${from.sign}${modulation[2]} = ${to.sign}${modulation[4]}`.trim(),
+      equals: [{ unit: from.unit, dots: modulation[2]!.length }, { unit: to.unit, dots: modulation[4]!.length }],
+    };
+  }
   const plainNumber = /^(\d{2,3})$/.exec(trimmed);
   if (plainNumber) return { text: `♩ = ${plainNumber[1]}`, bpm: Number(plainNumber[1]) };
   if (!metronome) return { text: trimmed };
@@ -179,12 +191,14 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
     case 'time': {
       const time = parseTimeText(value);
       if (!time) return fail(`"${value}" is not a time signature. Try 3/4, 6/8 or c.`);
-      return { ok: true, summary: `${time.beatGroups ? time.beatGroups.join('+') : time.beats}/${time.beatType} from bar ${anchor.measureNumber}`, commands: [{ type: 'setTimeSignature', ...time, measureNumber: anchor.measureNumber }] };
+      return { ok: true, summary: `${time.symbol ? (time.symbol === 'cut' ? 'Cut time ' : 'Common time ') : ''}${time.beatGroups ? time.beatGroups.join('+') : time.beats}/${time.beatType} from bar ${anchor.measureNumber}`, commands: [{ type: 'setTimeSignature', ...time, measureNumber: anchor.measureNumber }] };
     }
     case 'clef': {
       const clef = parseClefText(value);
       if (!clef) return fail(`"${value}" is not a clef. Try treble, bass, alto or tenor.`);
-      return { ok: true, summary: `${clef.name} from bar ${anchor.measureNumber}`, commands: [{ type: 'setClef', sign: clef.sign, line: clef.line, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, ...partScope(anchor) } as ScoreCommand] };
+      // On a note inside a bar the clef begins at that note.
+      const inside = anchor.timestampNum ? { timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } : {};
+      return { ok: true, summary: `${clef.name} from ${anchor.timestampNum ? 'the selected note in ' : ''}bar ${anchor.measureNumber}`, commands: [{ type: 'setClef', sign: clef.sign, line: clef.line, ...inside, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, ...partScope(anchor) } as ScoreCommand] };
     }
     case 'repeat': {
       if (value === '|:') return { ok: true, summary: `Start repeat at bar ${anchor.measureNumber}`, commands: [{ type: 'addStartRepeat', measureNumber: anchor.measureNumber } as ScoreCommand] };
@@ -207,6 +221,12 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
           ],
         };
       }
+      // % alone is the segno, as it was before.
+      const simile = /^(?:simile|\.?\/\.?|%([124]))$/i.exec(value);
+      if (simile) {
+        const bars = Number(simile[1] ?? 1);
+        return { ok: true, summary: bars === 1 ? `Repeat the bar before in bar${lastMeasure > anchor.measureNumber ? `s ${anchor.measureNumber} to ${lastMeasure}` : ` ${anchor.measureNumber}`}` : `Repeat the ${bars} bars before`, commands: [{ type: 'setMeasureRepeat', measureNumber: anchor.measureNumber, endMeasureNumber: lastMeasure, repeatCount: bars, ...partScope(anchor), staffIndex: anchor.staffIndex }] };
+      }
       const jump = jumpFromText(value);
       if (jump) return { ok: true, summary: `${jump.name} at bar ${jump.atEnd ? lastMeasure : anchor.measureNumber}`, commands: [{ ...jump.command, measureNumber: jump.atEnd ? lastMeasure : anchor.measureNumber } as ScoreCommand] };
       return fail(`"${value}" is not a repeat or barline. Try |: :| || |] 1. or 2., segno, coda, D.S. al Coda or Fine.`);
@@ -216,12 +236,32 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
       if (!span) return fail('A line needs a note to start from.');
       const lower = value.toLowerCase();
       if (lower === 'ped' || lower === 'ped.' || lower === 'pedal') return { ok: true, summary: 'Pedal line', commands: [{ type: 'addPedalSpan', ...span }] };
+      // Words with a dashed line: the changes of tempo and loudness, and any text that is typed with dashes.
+      const dashed = /^(.*?\S)\s*(?:[-–—_]\s*){2,}$/.exec(value)?.[1] ?? null;
+      const louder = /^(?:(?:poco|molto) )?(?:poco a poco )?(?:cresc|dim|decresc)/i.test(value);
+      if (dashed || louder || gradualTempoFactor(value) !== null) {
+        const words = dashed ?? value;
+        return { ok: true, summary: `"${words}" with a line`, commands: [{ type: 'addTextLine', text: words, ...span, placement: louder ? 'below' : 'above' }] };
+      }
       const ottava = ({ '8va': '8va', '8': '8va', '8vb': '8vb', '8ba': '8vb', '15ma': '15ma', '15': '15ma', '15mb': '15mb' } as const)[lower as '8va'];
-      if (!ottava) return fail(`"${value}" is not a line. Try 8va, 8vb, 15ma or ped.`);
+      if (!ottava) return fail(`"${value}" is not a line. Try 8va, 8vb, 15ma, ped., rit. or cresc.`);
       return { ok: true, summary: `${ottava} line`, commands: [{ type: 'addOttava', kind: ottava, ...span, placement: ottava.endsWith('b') ? 'below' : 'above' }] };
     }
-    case 'staffText':
+    case 'fingering': {
+      const fingers = value.split(',').map((finger) => finger.trim());
+      if (fingers.some((finger) => !/^[0-9a-zA-Z*]{1,3}$/.test(finger))) return fail('A finger, such as 3 or p, or 1,3,5 for a chord from its lowest note up.');
+      return { ok: true, summary: `Fingering ${fingers.join(' ')}`, commands: [{ type: 'addFingering', fingering: fingers.join(','), ...anchor } as ScoreCommand] };
+    }
+    case 'staffText': {
+      const fret = capoFret(value);
+      if (fret != null && anchor.corePartId) {
+        return { ok: true, summary: fret ? `"${value}", sounds ${fret} semitone${fret === 1 ? '' : 's'} higher` : `"${value}", sounds as written`, commands: [
+          { type: 'addWords', text: value, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, placement: 'above', ...partScope(anchor), timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } as ScoreCommand,
+          { type: 'setCapo', partId: anchor.corePartId, fret },
+        ] };
+      }
       return { ok: true, summary: `Staff text "${value}"`, commands: [{ type: 'addWords', text: value, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, placement: 'above', ...partScope(anchor), timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } as ScoreCommand] };
+    }
     case 'systemText':
       return { ok: true, summary: `System text "${value}"`, commands: [{ type: 'addWords', text: value, measureNumber: anchor.measureNumber, staffIndex: 1, placement: 'above', system: true, timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } as ScoreCommand] };
     case 'expression':
@@ -231,7 +271,7 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
     case 'tempo': {
       const tempo = parseTempoText(value);
       if (!tempo) return fail('Type a tempo word, a metronome mark such as q=96, or both.');
-      return { ok: true, summary: `Tempo ${tempo.text} at bar ${anchor.measureNumber}`, commands: [{ type: 'addTempoText', text: tempo.text, measureNumber: anchor.measureNumber, timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen, ...(tempo.bpm ? { bpm: tempo.bpm } : {}), ...(tempo.beatUnit ? { beatUnit: tempo.beatUnit } : {}), ...(tempo.beatUnitDots ? { beatUnitDots: tempo.beatUnitDots } : {}) }] };
+      return { ok: true, summary: `Tempo ${tempo.text} at bar ${anchor.measureNumber}`, commands: [{ type: 'addTempoText', text: tempo.text, measureNumber: anchor.measureNumber, timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen, ...(tempo.equals ? { equals: tempo.equals } : {}), ...(tempo.bpm ? { bpm: tempo.bpm } : {}), ...(tempo.beatUnit ? { beatUnit: tempo.beatUnit } : {}), ...(tempo.beatUnitDots ? { beatUnitDots: tempo.beatUnitDots } : {}) }] };
     }
     default:
       return fail('Unknown entry.');
@@ -267,7 +307,7 @@ export function resolveInlineEntryShortcut(
   // MuseScore 4 opens its palettes of keys and time signatures with these.
   if (!meta && !event.altKey && event.shiftKey) return ({ K: 'key', T: 'time' } as const)[letter as 'K'] ?? null;
   if (!meta && event.altKey && event.shiftKey) {
-    return ({ T: 'tempo', D: 'dynamic', K: 'key', M: 'time', C: 'clef', R: 'repeat', O: 'line', X: 'staffText', S: 'systemText' } as const)[letter as 'T'] ?? null;
+    return ({ T: 'tempo', D: 'dynamic', K: 'key', M: 'time', C: 'clef', R: 'repeat', O: 'line', F: 'fingering', X: 'staffText', S: 'systemText' } as const)[letter as 'T'] ?? null;
   }
   return null;
 }
@@ -286,4 +326,5 @@ export const INLINE_ENTRY_SHORTCUT_LABELS = {
   clef: 'Alt Shift C',
   repeat: 'Alt Shift R',
   line: 'Alt Shift O',
+  fingering: 'Alt Shift F',
 } as const;

@@ -6,6 +6,8 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import InlineEntryPopover, { type InlineEntryAdvance } from '@/components/InlineEntryPopover';
 import type { SelectedNote } from '@/hooks/useNoteEditor';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
+import { findEventReference } from '@/src/score-core/query/note-editor';
+import { pitchToMidi } from '@/src/shared/music/accidentals';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { lyricSyllabic, parseInlineEntry, type InlineEntryKind } from '@/src/score-input/inline-entry';
 import {
@@ -123,6 +125,17 @@ function harmonyDirectionAt(document: ScoreDocumentModel | null, position: Entry
 
 const harmonyAt = (document: ScoreDocumentModel | null, position: EntryPosition) => harmonyDirectionAt(document, position)?.harmony.value ?? '';
 
+/** The fingers written at a note or chord, from its lowest note up. */
+function fingeringAt(document: ScoreDocumentModel | null, position: EntryPosition) {
+  const found = document && position.coreEntityId ? findEventReference(document, position as never) : null;
+  if (!found) return '';
+  const { event, voice } = found;
+  const fingers = voice.events.filter((entry) => entry.kind === 'note' && entry.durationDivisions > 0 && entry.timestampNum * event.timestampDen === event.timestampNum * entry.timestampDen)
+    .sort((left, right) => (left.kind === 'note' && right.kind === 'note' ? pitchToMidi(left.pitch) - pitchToMidi(right.pitch) : 0))
+    .map((entry) => /<fingering[^>]*>([^<]*)</.exec(entry.preservedXml?.notationChildren?.join('') ?? '')?.[1] ?? '');
+  return fingers.some(Boolean) ? fingers.join(',').replace(/,+$/, '') : '';
+}
+
 /** What a syllable (or the end of a line) at the place of the entry writes, and the state it leaves behind. */
 function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance | null) {
   const { position } = entry;
@@ -188,14 +201,15 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     let position = toPosition(anchorNote);
     let verse = 1;
     let value = '';
-    if (request.kind === 'lyrics') {
+    if (request.kind === 'lyrics' || request.kind === 'fingering') {
       // Lyrics stand under notes: from a rest the entry starts at the next note.
       if (position.isRest) {
         const next = lyricNeighbour(coreDocument, position, 1);
         if (!next) { onClose(); return; }
         position = next;
       }
-      verse = firstFreeVerse(coreDocument, position.coreEntityId);
+      if (request.kind === 'lyrics') verse = firstFreeVerse(coreDocument, position.coreEntityId);
+      else value = fingeringAt(coreDocument, position);
     } else if (request.kind === 'chord') {
       value = harmonyAt(coreDocument, position);
     }
@@ -251,7 +265,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
 
   if (!entry) return null;
   const { kind, position } = entry;
-  const flow = kind === 'chord' ? 'chord' : kind === 'lyrics' ? 'lyrics' : 'single';
+  const flow = kind === 'chord' ? 'chord' : kind === 'lyrics' || kind === 'fingering' ? 'lyrics' : 'single';
   const where = t('status.position', describePosition(coreDocument, position));
   const positionLabel = kind === 'lyrics' ? `${where} · ${t('entry.verse', { verse: entry.verse })}` : where;
 
@@ -293,6 +307,18 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
       const next = lyricNeighbour(coreDocument, position, direction);
       if (!next) { close(); return true; }
       moveTo(next, { lyricContinues, melisma }, direction < 0 ? lyricAt(coreDocument, next.coreEntityId, entry.verse)?.text ?? '' : '');
+      return true;
+    }
+
+    if (kind === 'fingering') {
+      const value = text.trim();
+      if (value !== entry.value.trim()) {
+        const result = value ? parse(entry, value) : { ok: true as const, commands: [{ type: 'addFingering', fingering: '', ...toLocator(position) } as ScoreCommand] };
+        if (!result.ok || !(onApplyInlineEntry?.(result.commands) ?? { ok: false }).ok) return false;
+      }
+      const next = advance == null ? null : lyricNeighbour(coreDocument, position, String(advance).startsWith('previous') ? -1 : 1);
+      if (next) moveTo(next, {}, fingeringAt(coreDocument, next));
+      else close();
       return true;
     }
 

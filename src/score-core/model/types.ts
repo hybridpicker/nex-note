@@ -35,6 +35,7 @@ export interface ScoreMetadata {
   title?: string;
   subtitle?: string;
   arranger?: string;
+  lyricist?: string;
   composer?: string;
 }
 
@@ -64,6 +65,8 @@ export interface PartNode {
   instrumentName?: string;
   /** Set when the instrument was chosen in the app (`lib/new-score.ts`); the file then gets its sound. */
   instrumentId?: string;
+  /** Set when the part sounds like another instrument than the one it is named after (`<instrument-sound>`). */
+  soundId?: string;
   chromaticTranspose?: number;
   diatonicTranspose?: number;
   /** MusicXML `<transpose><octave-change>`: whole octaves between written and sounding pitch. */
@@ -72,6 +75,10 @@ export interface PartNode {
   playerPart?: { chromatic: number; diatonic: number; octaveChange?: number; clef?: { sign: string; line: number } };
   /** Open strings of a tablature staff (`<staff-tuning>`) as MIDI keys, from the lowest line up. */
   tabTunings?: Array<{ staffIndex: number; strings: number[] }>;
+  /** The drums of a percussion part (`<score-instrument>` with its `<midi-unpitched>`); set for no other part. */
+  drums?: Array<{ id: string; name: string; key: number | null }>;
+  /** Fret of the capo (`<capo>`): the part sounds this many semitones higher than it is written. */
+  capo?: number;
   staves: StaffNode[];
 }
 
@@ -96,6 +103,8 @@ export interface MeasureNode {
   voices: VoiceNode[];
   directions: DirectionNode[];
   attributes: MeasureAttributes[];
+  /** Clefs of this staff that begin inside the bar; `attributes` holds what stands at its start. */
+  clefChanges?: Array<ClefState & { timestampNum: number; timestampDen: number }>;
   print?: {
     newSystem?: boolean;
     newPage?: boolean;
@@ -104,7 +113,10 @@ export interface MeasureNode {
   rightBarline?: string;
   leftEnding?: EndingMark;
   rightEnding?: EndingMark;
-  measureRepeat?: number; // positive = repeat N previous measures (1 = % sign)
+  /** The bar stands under a sign that repeats this many bars before it: 1 is %. See `measure-repeat.ts`. */
+  measureRepeat?: number;
+  /** How the bar sounds against its written pitches where the player has taken another instrument than the part began with. */
+  transposition?: { chromatic: number; diatonic?: number; octaveChange?: number };
   /** Empty bars collected into one rest from here on: how many, or true for all that follow. */
   multiMeasureRest?: boolean | number;
 }
@@ -149,7 +161,12 @@ export interface BaseTimedEvent {
   isChord: boolean;
   notehead?: 'slash';
   stem?: 'none' | 'up' | 'down';
+  /** Not on the paper; the editor shows it in grey. */
   hidden?: boolean;
+  /** A hidden rest that only fills a gap of the file. The editor does not show it. */
+  gap?: boolean;
+  /** `#RRGGBB`; without it a note is black. */
+  color?: string;
   /** Written but not played, as rhythm slashes often are (MusicXML `dynamics="0"` on the note). */
   silent?: boolean;
   articulations?: string[];
@@ -161,12 +178,21 @@ export interface BaseTimedEvent {
     text: string;
     syllabic?: 'single' | 'begin' | 'middle' | 'end';
   }>;
+  /**
+   * A drum note (MusicXML `<unpitched>`): `pitch` is its place on the staff, `at` the place it got its drum for
+   * ("C5"), and `key` a drum a command asked for (General MIDI). See `drums.ts`.
+   */
+  unpitched?: { at?: string; key?: number };
   preservedXml?: {
     beforePitch?: string[];
     /** Serialized siblings that follow `<duration>` (for example `<instrument>`). */
     afterDuration?: string[];
     afterType?: string[];
     notationChildren?: string[];
+    /** Attributes of `<note>` the model does not know (loudness, attack and release of the playback). */
+    attributes?: Record<string, string>;
+    /** A fermata or an articulation of a special form, by its tag; it is written while the note has that mark. */
+    marks?: Record<string, string>;
   };
 }
 
@@ -176,6 +202,8 @@ export interface NoteEvent extends BaseTimedEvent {
     step: string;
     alter: number;
     octave: number;
+    /** A quarter tone (0.5 or -0.5) on top of `alter`. It is kept and drawn; the playback has none. */
+    quarter?: number;
   };
   writtenAccidental?: WrittenAccidental;
   /** Pitch-neutral presentation metadata for an explicitly written accidental. */
@@ -195,12 +223,6 @@ export interface RestEvent extends BaseTimedEvent {
   kind: 'rest';
   /** A rest for the whole bar (MusicXML `measure="yes"`), written with or without its `<type>`. */
   measureRest?: 'typed' | 'untyped';
-  /**
-   * Set when the source note was a MusicXML `<unpitched>` (percussion) note.
-   * Such notes are kept as opaque rest-kind events so import/export stays
-   * lossless; they are not pitched notes and are silent in playback.
-   */
-  unpitched?: { displayStep: string; displayOctave: number };
 }
 
 export interface DirectionNode {
@@ -223,6 +245,8 @@ export interface DirectionNode {
   timestampDen?: number;
 }
 
+export type TimeSymbol = 'common' | 'cut';
+
 export interface MeasureAttributes {
   id: string;
   divisions?: number;
@@ -232,14 +256,18 @@ export interface MeasureAttributes {
     beatType: number;
     /** Additive numerator grouping, for example [3, 2] for 3+2/8. */
     beatGroups?: number[];
+    /** Drawn as C (4/4) or as C with a stroke (2/2). */
+    symbol?: TimeSymbol;
   };
-  clefs: Array<{
-    staffIndex: number;
-    sign?: string;
-    line?: number;
-    /** MusicXML clef-octave-change (-1 = 8vb, +1 = 8va); omitted when 0. */
-    octaveChange?: number;
-  }>;
+  clefs: ClefState[];
+}
+
+export interface ClefState {
+  staffIndex: number;
+  sign?: string;
+  line?: number;
+  /** MusicXML clef-octave-change (-1 = 8vb, +1 = 8va); omitted when 0. */
+  octaveChange?: number;
 }
 
 export interface ScoreIndex {
@@ -254,12 +282,15 @@ export interface SlurSpan {
   startEventId?: string;
   stopEventId?: string;
   placement?: string;
+  lineType?: string;
 }
 
 export interface BeamGroup {
   id: string;
   number: number;
   eventIds: string[];
+  /** A feathered beam: `accel` or `rit`. */
+  fan?: string;
   hook?: 'forward' | 'backward';
 }
 
@@ -271,6 +302,7 @@ export interface TupletSpan {
   normalNotes?: number;
   bracket?: boolean;
   showNumber?: 'actual' | 'both' | 'none';
+  placement?: 'above' | 'below';
 }
 
 export interface ChordGroup {

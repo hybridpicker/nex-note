@@ -144,8 +144,8 @@ export function chooseGuitarFingeringForPitch(
   return candidates.sort((left, right) => (
     (preferredFret == null
       ? left.fret - right.fret
-      : contextualFingeringScore(left, preferredString, preferredFret)
-        - contextualFingeringScore(right, preferredString, preferredFret))
+      : contextualFingeringScore(left, preferredString, preferredFret, true)
+        - contextualFingeringScore(right, preferredString, preferredFret, true))
     || left.string - right.string
   ))[0] ?? null;
 }
@@ -154,9 +154,13 @@ function contextualFingeringScore(
   candidate: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number },
   preferredString: 1 | 2 | 3 | 4 | 5 | 6 | undefined,
   preferredFret: number,
+  singleNote = false,
 ) {
-  const distanceFromHandPosition = Math.abs(candidate.fret - preferredFret) * 8;
-  const openStringPenalty = preferredFret > 0 && candidate.fret === 0 ? 4 : 0;
+  // In a line, the first position reaches the open strings and four frets without a move of the hand;
+  // a chord keeps the shape of the one before.
+  const inFirstPosition = singleNote && preferredFret <= 4;
+  const distanceFromHandPosition = (inFirstPosition ? Math.max(0, candidate.fret - 4) : Math.abs(candidate.fret - preferredFret)) * 8;
+  const openStringPenalty = !inFirstPosition && candidate.fret === 0 ? 4 : 0;
   const existingStringBonus = preferredString === candidate.string ? -1.5 : 0;
   return distanceFromHandPosition + openStringPenalty + (candidate.fret * 0.1) + existingStringBonus;
 }

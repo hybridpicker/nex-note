@@ -59,7 +59,8 @@ export class ScoreAutosave {
     do {
       this.handOver();
       await Promise.all(this.inFlight);
-    } while (this.pending.size > 0 && this.current !== 'failed');
+      // Music handed over by the timer meanwhile is still on its way: wait for that too.
+    } while (this.hasUnwrittenMusic && this.current !== 'failed');
     return !this.hasUnwrittenMusic;
   }
 

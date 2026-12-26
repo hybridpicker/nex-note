@@ -1,3 +1,5 @@
+import { namedSoundId } from '@/lib/midi-instruments';
+import { drumKeyFromInstrumentName } from '@/src/score-core/drums';
 import { barlineKind } from '@/src/score-core/barlines';
 import { readPageSetup } from '../page-defaults';
 import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
@@ -14,6 +16,7 @@ import type {
   GuitarTechniqueKind,
   LayoutHint,
   LyricLine,
+  ClefState,
   MeasureAttributes,
   MeasureNode,
   PartNode,
@@ -21,18 +24,23 @@ import type {
   SlurSpan,
   StaffNode,
   TimedEvent,
+  TimeSymbol,
   TremoloSpan,
   TupletSpan,
   VoiceNode,
 } from '@/src/score-core/model/types';
 import { addDefaultBeams } from '@/src/score-core/beaming';
 import { describeDirection } from '@/src/score-core/model/direction-source';
+import { spreadMeasureRepeats } from '@/src/score-core/measure-repeat';
+import { timeSymbol } from '@/src/score-core/measure-timing';
 import { chordSuffixText, type ChordDegree } from '../chord-symbol';
 import { musicXmlToWrittenAccidental } from '@/src/shared/music/accidentals';
 
 type XmlElement = ReturnType<XmlDocument['createElement']>;
 
 interface SemanticCollectors {
+  /** Which event a `<note>` became. */
+  noteEvents: Map<XmlElement, string>;
   slurs: SlurSpan[];
   /** Slurs that have started and not stopped yet, per part: a slur may cross a barline. */
   openSlursByPart: Map<string, Map<string, SlurSpan>>;
@@ -165,11 +173,34 @@ function modeledOtherTechnicalText(element: XmlElement) {
     || text.includes('vib');
 }
 
+/** `#RRGGBB` of a coloured note, or of its head; other programs write black out, and an alpha before or behind. */
+function noteColor(note: XmlElement) {
+  const written = note.getAttribute('color') || note.getElementsByTagName('notehead')[0]?.getAttribute('color') || '';
+  const digits = /^#(?:[0-9a-f]{2})?([0-9a-f]{6})$/i.exec(written.trim())?.[1]?.toUpperCase();
+  return digits && digits !== '000000' ? `#${digits}` : undefined;
+}
+
+/** Semitones, and the quarter tone on top of them. */
+function readAlter(text: string | null | undefined) {
+  const value = Number.parseFloat(text ?? '');
+  if (!Number.isFinite(value)) return { alter: 0 };
+  const alter = Math.trunc(value);
+  return Math.abs(value - alter) === 0.5 ? { alter, quarter: value - alter } : { alter: parseIntSafe(text, 0) };
+}
+
 function collectPreservedNoteXml(note: XmlElement, options?: { omitSlashNotehead?: boolean; omitStem?: string; omitAccidental?: boolean; omitGuitarTechnical?: boolean; omitGuitarSlide?: boolean; omitGuitarVibrato?: boolean }) {
   const beforePitch: string[] = [];
   const afterDuration: string[] = [];
   const afterType: string[] = [];
   const notationChildren: string[] = [];
+  const attributes = Object.fromEntries(['dynamics', 'end-dynamics', 'attack', 'release'].flatMap((name) => {
+    const value = note.getAttribute(name);
+    return value && !(name === 'dynamics' && Number(value) === 0) ? [[name, value]] : [];
+  }));
+  const marks = Object.fromEntries(['fermata', 'strong-accent'].flatMap((tag) => {
+    const mark = note.getElementsByTagName(tag)[0];
+    return mark && (mark.getAttribute('type') || (mark.textContent?.trim() || 'normal') !== 'normal') ? [[tag, serializeElement(mark)]] : [];
+  }));
 
   for (let i = 0; i < note.childNodes.length; i += 1) {
     const child = note.childNodes[i];
@@ -203,6 +234,10 @@ function collectPreservedNoteXml(note: XmlElement, options?: { omitSlashNotehead
       const notationChild = element.childNodes[notationIndex];
       if (notationChild.nodeType !== 1) continue;
       const notationElement = notationChild as XmlElement;
+      if (notationElement.tagName === 'tied' && notationElement.getAttribute('type') === 'let-ring') {
+        notationChildren.push(serializeElement(notationElement));
+        continue;
+      }
       if (['articulations', 'tied', 'slur', 'tuplet', 'fermata', 'tremolo', 'glissando', 'arpeggiate'].includes(notationElement.tagName)) continue;
       if (notationElement.tagName === 'slide' && options?.omitGuitarSlide) continue;
       // The tremolo is part of the model, and so is the vibrato of a guitar.
@@ -243,8 +278,9 @@ function collectPreservedNoteXml(note: XmlElement, options?: { omitSlashNotehead
     }
   }
 
-  if (beforePitch.length === 0 && afterDuration.length === 0 && afterType.length === 0 && notationChildren.length === 0) return undefined;
-  return { beforePitch, ...(afterDuration.length > 0 ? { afterDuration } : {}), afterType, notationChildren };
+  const kept = { ...(Object.keys(attributes).length ? { attributes } : {}), ...(Object.keys(marks).length ? { marks } : {}) };
+  if (beforePitch.length === 0 && afterDuration.length === 0 && afterType.length === 0 && notationChildren.length === 0 && !Object.keys(kept).length) return undefined;
+  return { beforePitch, ...(afterDuration.length > 0 ? { afterDuration } : {}), afterType, notationChildren, ...kept };
 }
 
 function readGuitarTechnical(note: XmlElement): { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: GuitarTechniqueKind[] } | undefined {
@@ -315,6 +351,7 @@ function parseTimeSignatureElement(time: XmlElement | null | undefined): {
   beats: number;
   beatType: number;
   beatGroups?: number[];
+  symbol?: TimeSymbol;
 } | null {
   if (!time) return null;
   const beatsText = directChildrenByTag(time, 'beats')[0]?.textContent?.trim() ?? '';
@@ -327,6 +364,7 @@ function parseTimeSignatureElement(time: XmlElement | null | undefined): {
     beats,
     beatType,
     ...(beatGroups.length > 1 ? { beatGroups } : {}),
+    ...timeSymbol(time.getAttribute('symbol'), beats, beatType),
   };
 }
 
@@ -356,18 +394,24 @@ function readMetadata(doc: XmlDocument) {
 
   let arranger: string | undefined;
   let composer: string | undefined;
+  let lyricist: string | undefined;
   const creators = Array.from(doc.getElementsByTagName('creator'));
   for (const creator of creators) {
     const type = creator.getAttribute('type');
     if (type === 'arranger' && !arranger) arranger = readConcreteMetadataText(creator.textContent);
+    if (type === 'lyricist' && !lyricist) lyricist = readConcreteMetadataText(creator.textContent);
     if (type === 'composer' && !composer) composer = readConcreteMetadataText(creator.textContent);
   }
 
-  return { title, subtitle, arranger, composer };
+  return { title, subtitle, arranger, composer, lyricist };
 }
 
-function buildMeasureAttributes(measure: XmlElement, measureNumber: number): MeasureAttributes[] {
-  return directChildrenByTag(measure, 'attributes').map((attributesEl, index) => {
+/** What a bar says at its start, and the clefs that begin inside it (`positions` in divisions). */
+function buildMeasureAttributes(measure: XmlElement, measureNumber: number): { attributes: MeasureAttributes[]; inside: Array<ClefState & { position: number }> } {
+  const positions = measureChildCursorPositions(measure);
+  const inside: Array<ClefState & { position: number }> = [];
+  const attributes = directChildrenByTag(measure, 'attributes').map((attributesEl, index) => {
+    const position = positions.get(attributesEl) ?? 0;
     const keyFifths = parseIntSafe(attributesEl.getElementsByTagName('fifths')[0]?.textContent, 0);
     const parsedTime = parseTimeSignatureElement(directChildrenByTag(attributesEl, 'time')[0]);
     const hasKey = attributesEl.getElementsByTagName('key').length > 0;
@@ -380,14 +424,32 @@ function buildMeasureAttributes(measure: XmlElement, measureNumber: number): Mea
         ...(octaveChange !== 0 ? { octaveChange } : {}),
       };
     });
+    if (position > 0) inside.push(...clefs.map((clef) => ({ ...clef, position })));
 
     return {
       id: makeId('attr', measureNumber, index),
       divisions: parseIntSafe(attributesEl.getElementsByTagName('divisions')[0]?.textContent, 0) || undefined,
       keyFifths: hasKey ? keyFifths : undefined,
       time: parsedTime ?? undefined,
-      clefs,
+      clefs: position > 0 ? [] : clefs,
     };
+  });
+  return { attributes, inside };
+}
+
+/** A clef written after the last note of a bar is the clef of the next bar. */
+function carryClefsOverBarlines(measures: MeasureNode[], staffIndex: number) {
+  measures.forEach((measure, index) => {
+    const end = Math.max(0, ...measure.voices.flatMap((voice) => voice.events.map((event) => event.timestampNum + (event.isChord ? 0 : event.durationDivisions))));
+    const last = measure.clefChanges?.filter((change) => change.timestampNum >= end).at(-1);
+    if (!last) return;
+    measure.clefChanges = measure.clefChanges!.filter((change) => change.timestampNum < end);
+    if (measure.clefChanges.length === 0) delete measure.clefChanges;
+    const next = measures[index + 1];
+    if (!next || next.attributes.some((attribute) => attribute.clefs.some((clef) => clef.staffIndex === staffIndex))) return;
+    const { timestampNum: _num, timestampDen: _den, ...clef } = last;
+    if (next.attributes[0]) next.attributes[0].clefs.push(clef);
+    else next.attributes.push({ id: makeId('attr', next.measureNumber, 0), clefs: [clef] });
   });
 }
 
@@ -442,7 +504,7 @@ function measureChildCursorPositions(measure: XmlElement) {
       const isChord = element.getElementsByTagName('chord').length > 0;
       const isGrace = element.getElementsByTagName('grace').length > 0;
       if (!isChord && !isGrace) cursor += duration();
-    } else if (element.tagName === 'direction' || element.tagName === 'harmony') {
+    } else if (element.tagName === 'direction' || element.tagName === 'harmony' || element.tagName === 'attributes') {
       positions.set(element, cursor);
     }
   }
@@ -524,7 +586,7 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       const shiftSize = firstChild?.getAttribute('size') ?? '8';
       value = `${shiftType}:${shiftSize}`;
       spanNumber = parseIntSafe(firstChild?.getAttribute('number'), 0) || undefined;
-    } else if (kind === 'pedal') {
+    } else if (kind === 'pedal' || kind === 'dashes') {
       // value carries the MusicXML pedal type: start, stop, change, continue, ...
       value = firstChild?.getAttribute('type') ?? 'start';
       spanNumber = parseIntSafe(firstChild?.getAttribute('number'), 0) || undefined;
@@ -576,6 +638,127 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
   });
 
   return [...directions, ...harmonies];
+}
+
+/** The beams and tuplets a note belongs to. */
+function collectGroups(
+  note: XmlElement,
+  eventId: string,
+  measureNumber: number,
+  staffIndex: number,
+  voiceId: number,
+  collectors: Pick<SemanticCollectors, 'beams' | 'tuplets'>,
+  state: { beamGroups: Map<string, BeamGroup>; tupletGroups: Map<string, TupletSpan> },
+) {
+  const notations = note.getElementsByTagName('notations')[0];
+  for (const beamEl of Array.from(note.getElementsByTagName('beam'))) {
+    const number = parseIntSafe(beamEl.getAttribute('number'), 1) || 1;
+    const type = (beamEl.textContent ?? '').trim();
+    const key = `${measureNumber}:${staffIndex}:${voiceId}:${number}`;
+    let group = state.beamGroups.get(key);
+    if (!group) {
+      group = { id: makeId('beam', measureNumber, staffIndex, voiceId, number), number, eventIds: [] };
+      state.beamGroups.set(key, group);
+      collectors.beams.push(group);
+    }
+    if (!group.eventIds.includes(eventId)) group.eventIds.push(eventId);
+    const fan = beamEl.getAttribute('fan');
+    if (fan && fan !== 'none') group.fan ??= fan;
+    if (type === 'forward hook') group.hook = 'forward';
+    if (type === 'backward hook') group.hook = 'backward';
+    if (['end', 'forward hook', 'backward hook'].includes(type)) state.beamGroups.delete(key);
+  }
+
+  const timeModification = note.getElementsByTagName('time-modification')[0];
+  const tupletElements = Array.from(notations?.getElementsByTagName('tuplet') ?? []);
+  const lanePrefix = `${measureNumber}:${staffIndex}:${voiceId}:`;
+  const starts = tupletElements.filter(element => element.getAttribute('type') === 'start');
+  // Explicit nested brackets carry their individual ratio; time-modification is the product.
+  for (const element of starts) {
+    const number = parseIntSafe(element.getAttribute('number'), 1) || 1;
+    const actual = element.getElementsByTagName('tuplet-actual')[0]?.getElementsByTagName('tuplet-number')[0];
+    const normal = element.getElementsByTagName('tuplet-normal')[0]?.getElementsByTagName('tuplet-number')[0];
+    const group: TupletSpan = {
+      id: makeId('tuplet', measureNumber, staffIndex, voiceId, number, eventId), number, eventIds: [],
+      actualNotes: parseIntSafe(actual?.textContent ?? timeModification?.getElementsByTagName('actual-notes')[0]?.textContent, 0) || undefined,
+      normalNotes: parseIntSafe(normal?.textContent ?? timeModification?.getElementsByTagName('normal-notes')[0]?.textContent, 0) || undefined,
+      bracket: { yes: true, no: false }[element.getAttribute('bracket') ?? ''],
+      showNumber: (element.getAttribute('show-number') as TupletSpan['showNumber']) ?? undefined,
+      placement: { above: 'above' as const, below: 'below' as const }[element.getAttribute('placement') ?? ''],
+    };
+    state.tupletGroups.set(`${lanePrefix}${number}`, group);
+    collectors.tuplets.push(group);
+  }
+  if (timeModification && ![...state.tupletGroups.keys()].some(key => key.startsWith(lanePrefix))) {
+    const number = parseIntSafe(tupletElements[0]?.getAttribute('number'), 1) || 1;
+    const group: TupletSpan = {
+      id: makeId('tuplet', measureNumber, staffIndex, voiceId, number, eventId), number, eventIds: [],
+      actualNotes: parseIntSafe(timeModification.getElementsByTagName('actual-notes')[0]?.textContent, 0) || undefined,
+      normalNotes: parseIntSafe(timeModification.getElementsByTagName('normal-notes')[0]?.textContent, 0) || undefined,
+    };
+    state.tupletGroups.set(`${lanePrefix}${number}`, group);
+    collectors.tuplets.push(group);
+  }
+  for (const [key, group] of state.tupletGroups) {
+    if (timeModification && key.startsWith(lanePrefix) && !group.eventIds.includes(eventId)) group.eventIds.push(eventId);
+  }
+  for (const element of tupletElements.filter(element => element.getAttribute('type') === 'stop')) {
+    state.tupletGroups.delete(`${lanePrefix}${parseIntSafe(element.getAttribute('number'), 1) || 1}`);
+  }
+}
+
+/**
+ * A voice may go from one staff of a part to another. The staves are read one by one, so what holds such a line
+ * together (beams, tuplets and slurs) is put together here, in the order of the file.
+ */
+function joinAcrossStaves(document: ScoreDocumentModel, collectors: SemanticCollectors, doc: XmlDocument) {
+  const staffOf = new Map<string, number>();
+  const timeOf = new Map<string, number>();
+  for (const part of document.score.parts) if (part.staves.length > 1) for (const staff of part.staves) for (const measure of staff.measures) for (const voice of measure.voices) for (const event of voice.events) {
+    staffOf.set(event.id, staff.staffIndex);
+    timeOf.set(event.id, measure.measureNumber + (event.timestampNum / Math.max(event.timestampDen, 1)) / 100);
+  }
+  if (!staffOf.size) return;
+  for (const measure of Array.from(doc.getElementsByTagName('measure'))) {
+    const voices = new Map<number, Array<{ note: XmlElement; id: string }>>();
+    for (const note of Array.from(measure.getElementsByTagName('note'))) {
+      const id = collectors.noteEvents.get(note);
+      if (!id || !staffOf.has(id)) continue;
+      const voiceId = parseIntSafe(note.getElementsByTagName('voice')[0]?.textContent, 1);
+      voices.set(voiceId, [...(voices.get(voiceId) ?? []), { note, id }]);
+    }
+    for (const [voiceId, notes] of voices) {
+      if (new Set(notes.map(({ id }) => staffOf.get(id))).size < 2) continue;
+      const here = new Set(notes.map(({ id }) => id));
+      const joined: Pick<SemanticCollectors, 'beams' | 'tuplets'> = { beams: [], tuplets: [] };
+      const state = { beamGroups: new Map<string, BeamGroup>(), tupletGroups: new Map<string, TupletSpan>() };
+      const measureNumber = Math.floor(timeOf.get(notes[0]!.id)!);
+      for (const { note, id } of notes) collectGroups(note, id, measureNumber, 0, voiceId, joined, state);
+      // Without a beam in the file the default ones stand.
+      if (joined.beams.length) document.beams = [...document.beams.filter((beam) => !beam.eventIds.some((id) => here.has(id))), ...joined.beams.map((beam) => ({ ...beam, id: `${beam.id}:${beam.eventIds[0]}` }))];
+      document.tuplets = [...document.tuplets.filter((tuplet) => !tuplet.eventIds.some((id) => here.has(id))), ...joined.tuplets];
+    }
+  }
+
+  // A slur from one hand to the other.
+  for (const part of document.score.parts) {
+    if (part.staves.length < 2) continue;
+    const own = new Set(part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.map((event) => event.id)))));
+    const slurs = document.slurs.filter((slur) => own.has(slur.startEventId ?? slur.stopEventId ?? ''));
+    for (const number of new Set(slurs.map((slur) => slur.number))) {
+      const ofNumber = slurs.filter((slur) => slur.number === number);
+      if (!ofNumber.some((slur) => !slur.startEventId) || !ofNumber.some((slur) => !slur.stopEventId)) continue;
+      const ends = ofNumber.flatMap((slur) => (slur.stopEventId ? [{ id: slur.stopEventId, slur }] : [])).sort((left, right) => timeOf.get(left.id)! - timeOf.get(right.id)!);
+      const open = ofNumber.filter((slur) => slur.startEventId).sort((left, right) => timeOf.get(left.startEventId!)! - timeOf.get(right.startEventId!)!);
+      open.forEach((slur) => { slur.stopEventId = undefined; });
+      for (const end of ends) {
+        const start = open.filter((slur) => !slur.stopEventId && timeOf.get(slur.startEventId!)! < timeOf.get(end.id)!).at(-1);
+        if (!start) continue;
+        start.stopEventId = end.id;
+        if (!end.slur.startEventId) document.slurs = document.slurs.filter((slur) => slur !== end.slur);
+      }
+    }
+  }
 }
 
 function collectNotationSemantics(
@@ -638,6 +821,7 @@ function collectNotationSemantics(
         number,
         startEventId: eventId,
         placement: slurEl.getAttribute('placement') ?? undefined,
+        ...(slurEl.getAttribute('line-type') ? { lineType: slurEl.getAttribute('line-type')! } : {}),
       };
       state.openSlurs.set(key, span);
       collectors.slurs.push(span);
@@ -657,57 +841,7 @@ function collectNotationSemantics(
     }
   }
 
-  for (const beamEl of Array.from(note.getElementsByTagName('beam'))) {
-    const number = parseIntSafe(beamEl.getAttribute('number'), 1) || 1;
-    const type = (beamEl.textContent ?? '').trim();
-    const key = `${measureNumber}:${staffIndex}:${voiceId}:${number}`;
-    let group = state.beamGroups.get(key);
-    if (!group) {
-      group = { id: makeId('beam', measureNumber, staffIndex, voiceId, number), number, eventIds: [] };
-      state.beamGroups.set(key, group);
-      collectors.beams.push(group);
-    }
-    if (!group.eventIds.includes(eventId)) group.eventIds.push(eventId);
-    if (type === 'forward hook') group.hook = 'forward';
-    if (type === 'backward hook') group.hook = 'backward';
-    if (['end', 'forward hook', 'backward hook'].includes(type)) state.beamGroups.delete(key);
-  }
-
-  const timeModification = note.getElementsByTagName('time-modification')[0];
-  const tupletElements = Array.from(notations?.getElementsByTagName('tuplet') ?? []);
-  const lanePrefix = `${measureNumber}:${staffIndex}:${voiceId}:`;
-  const starts = tupletElements.filter(element => element.getAttribute('type') === 'start');
-  // Explicit nested brackets carry their individual ratio; time-modification is the product.
-  for (const element of starts) {
-    const number = parseIntSafe(element.getAttribute('number'), 1) || 1;
-    const actual = element.getElementsByTagName('tuplet-actual')[0]?.getElementsByTagName('tuplet-number')[0];
-    const normal = element.getElementsByTagName('tuplet-normal')[0]?.getElementsByTagName('tuplet-number')[0];
-    const group: TupletSpan = {
-      id: makeId('tuplet', measureNumber, staffIndex, voiceId, number, eventId), number, eventIds: [],
-      actualNotes: parseIntSafe(actual?.textContent ?? timeModification?.getElementsByTagName('actual-notes')[0]?.textContent, 0) || undefined,
-      normalNotes: parseIntSafe(normal?.textContent ?? timeModification?.getElementsByTagName('normal-notes')[0]?.textContent, 0) || undefined,
-      bracket: element.getAttribute('bracket') === 'yes' || undefined,
-      showNumber: (element.getAttribute('show-number') as TupletSpan['showNumber']) ?? undefined,
-    };
-    state.tupletGroups.set(`${lanePrefix}${number}`, group);
-    collectors.tuplets.push(group);
-  }
-  if (timeModification && ![...state.tupletGroups.keys()].some(key => key.startsWith(lanePrefix))) {
-    const number = parseIntSafe(tupletElements[0]?.getAttribute('number'), 1) || 1;
-    const group: TupletSpan = {
-      id: makeId('tuplet', measureNumber, staffIndex, voiceId, number, eventId), number, eventIds: [],
-      actualNotes: parseIntSafe(timeModification.getElementsByTagName('actual-notes')[0]?.textContent, 0) || undefined,
-      normalNotes: parseIntSafe(timeModification.getElementsByTagName('normal-notes')[0]?.textContent, 0) || undefined,
-    };
-    state.tupletGroups.set(`${lanePrefix}${number}`, group);
-    collectors.tuplets.push(group);
-  }
-  for (const [key, group] of state.tupletGroups) {
-    if (timeModification && key.startsWith(lanePrefix) && !group.eventIds.includes(eventId)) group.eventIds.push(eventId);
-  }
-  for (const element of tupletElements.filter(element => element.getAttribute('type') === 'stop')) {
-    state.tupletGroups.delete(`${lanePrefix}${parseIntSafe(element.getAttribute('number'), 1) || 1}`);
-  }
+  collectGroups(note, eventId, measureNumber, staffIndex, voiceId, collectors, state);
 
   const grace = note.getElementsByTagName('grace')[0];
   if (grace) {
@@ -738,9 +872,10 @@ function collectNotationSemantics(
     });
   }
 
-  // Parse glissando
-  const glissandoEl = Array.from(notations?.getElementsByTagName('glissando') ?? [])[0];
-  if (glissandoEl) {
+  // A note can end one glissando and begin the next: the ends first, so that they find their own line.
+  const glissandoEls = Array.from(notations?.getElementsByTagName('glissando') ?? []);
+  const isStop = (element: XmlElement) => element.getAttribute('type') === 'stop';
+  for (const glissandoEl of [...glissandoEls.filter(isStop), ...glissandoEls.filter((element) => !isStop(element))]) {
     const number = parseIntSafe(glissandoEl.getAttribute('number'), 1) || 1;
     const lineType = (glissandoEl.getAttribute('line-type') ?? undefined) as GlissandoLine['lineType'];
     const type = glissandoEl.getAttribute('type') ?? 'start';
@@ -781,6 +916,42 @@ function collectNotationSemantics(
       nonArpeggiate: arpeggiateEl.getAttribute('non-arpeggiate') === 'yes' || undefined,
     });
   }
+}
+
+/** How far the running cursor of a bar gets. */
+function cursorLength(children: XmlElement[]) {
+  let [cursor, longest] = [0, 0];
+  for (const element of children) {
+    const length = parseIntSafe(element.getElementsByTagName('duration')[0]?.textContent, 0);
+    if (element.tagName === 'backup') cursor = Math.max(0, cursor - length);
+    else if (element.tagName === 'forward' || (element.tagName === 'note' && !element.getElementsByTagName('chord').length)) cursor += length;
+    longest = Math.max(longest, cursor);
+  }
+  return longest;
+}
+
+/**
+ * Whether a note of the bar begins later than the end of its voice in its staff: a voice that comes from
+ * the other staff (a piano run through both hands), or one that starts inside the bar after a short
+ * `<backup>`. Its place is then the running cursor. A file whose cursor runs past the bar (a missing
+ * `<backup>`) is no guide; there a voice keeps following its own notes.
+ */
+function cursorPlacesNotes(children: XmlElement[], barLength: number) {
+  const ends = new Map<string, number>();
+  let cursor = 0;
+  let later = false;
+  for (const element of children) {
+    const length = parseIntSafe(element.getElementsByTagName('duration')[0]?.textContent, 0);
+    if (element.tagName === 'backup') cursor = Math.max(0, cursor - length);
+    if (element.tagName === 'forward') cursor += length;
+    if (element.tagName !== 'note' || element.getElementsByTagName('chord').length || element.getElementsByTagName('grace').length) continue;
+    const lane = `${element.getElementsByTagName('staff')[0]?.textContent ?? 1} ${element.getElementsByTagName('voice')[0]?.textContent ?? 1}`;
+    if (cursor !== (ends.get(lane) ?? 0)) later = true;
+    cursor += length;
+    if (cursor > barLength) return false;
+    ends.set(lane, cursor);
+  }
+  return later;
 }
 
 function buildVoices(
@@ -825,6 +996,7 @@ function buildVoices(
       isDotted: representableDuration ? duration.dotted : undefined,
       isChord: false,
       hidden: true,
+      gap: true,
     };
     const existing = eventsByVoice.get(voiceId) ?? [];
     existing.push(rest);
@@ -832,8 +1004,10 @@ function buildVoices(
   };
 
   const measureChildren = Array.from(measure.childNodes).filter((child): child is XmlElement => child.nodeType === 1);
-  const shouldRepairCursorGaps = expectedDuration != null
-    && measureChildren.some((element) => element.tagName === 'forward');
+  // A pickup lasts as long as its music.
+  const barLength = expectedDuration ?? cursorLength(measureChildren);
+  const shouldRepairCursorGaps = (expectedDuration != null && measureChildren.some((element) => element.tagName === 'forward'))
+    || cursorPlacesNotes(measureChildren, barLength);
   for (const element of measureChildren) {
     if (element.tagName === 'backup') {
       cursor = Math.max(0, cursor - parseIntSafe(element.getElementsByTagName('duration')[0]?.textContent, 0));
@@ -882,7 +1056,7 @@ function buildVoices(
       ? expectedDuration - currentOffset
       : rawDurationDivisions;
     if (shouldRepairCursorGaps && !isChord) {
-      addHiddenRest(voiceId, voiceEnd(voiceId), Math.min(currentOffset, expectedDuration ?? currentOffset));
+      addHiddenRest(voiceId, voiceEnd(voiceId), Math.min(currentOffset, barLength));
     }
 
     const { timestampNum, timestampDen } = fractionFromOffset(currentOffset, divisions);
@@ -937,7 +1111,9 @@ function buildVoices(
         : {}),
       isChord,
       hidden: note.getAttribute('print-object') === 'no' || undefined,
+      gap: (note.getElementsByTagName('rest').length > 0 && note.getAttribute('print-object') === 'no' && note.getAttribute('print-spacing') === 'no') || undefined,
       silent: note.hasAttribute('dynamics') && Number(note.getAttribute('dynamics')) === 0 || undefined,
+      ...(noteColor(note) ? { color: noteColor(note) } : {}),
       notehead: noteheadText === 'slash' ? 'slash' : undefined,
       stem: modeledStem,
       articulations: articulationInfo.articulations,
@@ -965,8 +1141,8 @@ function buildVoices(
     const unpitchedEl = pitch ? undefined : note.getElementsByTagName('unpitched')[0];
     const unpitchedDisplay = unpitchedEl
       ? {
-        displayStep: unpitchedEl.getElementsByTagName('display-step')[0]?.textContent ?? 'C',
-        displayOctave: parseIntSafe(unpitchedEl.getElementsByTagName('display-octave')[0]?.textContent, 4),
+        step: (unpitchedEl.getElementsByTagName('display-step')[0]?.textContent ?? 'C').trim().toUpperCase(),
+        octave: parseIntSafe(unpitchedEl.getElementsByTagName('display-octave')[0]?.textContent, 4),
       }
       : undefined;
     const event: TimedEvent = pitch
@@ -975,7 +1151,7 @@ function buildVoices(
         kind: 'note',
         pitch: {
           step: pitch.getElementsByTagName('step')[0]?.textContent ?? 'C',
-          alter: parseIntSafe(pitch.getElementsByTagName('alter')[0]?.textContent, 0),
+          ...readAlter(pitch.getElementsByTagName('alter')[0]?.textContent),
           octave: parseIntSafe(pitch.getElementsByTagName('octave')[0]?.textContent, 4),
         },
         writtenAccidental,
@@ -983,10 +1159,15 @@ function buildVoices(
         accidentalEnclosure,
         guitar,
       }
+      : unpitchedDisplay ? {
+        ...baseEvent,
+        kind: 'note',
+        pitch: { ...unpitchedDisplay, alter: 0 },
+        unpitched: { at: `${unpitchedDisplay.step}${unpitchedDisplay.octave}` },
+      }
       : {
         ...baseEvent,
         kind: 'rest',
-        ...(unpitchedDisplay ? { unpitched: unpitchedDisplay } : {}),
         ...(wholeBarRest ? { measureRest: durationType ? 'typed' as const : 'untyped' as const } : {}),
         ...(filledValue ? { durationType: filledValue.type, isDotted: filledValue.dotted } : {}),
       };
@@ -995,6 +1176,7 @@ function buildVoices(
     existing.push(event);
     eventsByVoice.set(voiceId, existing);
 
+    collectors.noteEvents.set(note, eventId);
     collectNotationSemantics(note, eventId, measureNumber, staffIndex, voiceId, collectors, {
       openSlurs,
       beamGroups,
@@ -1006,7 +1188,7 @@ function buildVoices(
 
   if (shouldRepairCursorGaps) {
     for (const voiceId of eventsByVoice.keys()) {
-      addHiddenRest(voiceId, voiceEnd(voiceId), expectedDuration!);
+      addHiddenRest(voiceId, voiceEnd(voiceId), barLength);
     }
   }
 
@@ -1052,10 +1234,10 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
   }, 1);
   const effectiveTimingByMeasure = new Map<XmlElement, {
     divisions: number;
-    time?: { beats: number; beatType: number; beatGroups?: number[] };
+    time?: MeasureAttributes['time'];
   }>();
   let currentDivisions = 1;
-  let currentTime: { beats: number; beatType: number; beatGroups?: number[] } | undefined;
+  let currentTime: MeasureAttributes['time'];
   for (const measure of measures) {
     const attributes = directChildrenByTag(measure, 'attributes');
     const explicitDivisions = attributes.reduce((value, attribute) => (
@@ -1120,6 +1302,9 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
         });
       }
 
+      const { attributes, inside } = buildMeasureAttributes(measure, measureNumber);
+      const clefChanges = inside.filter((clef) => clef.staffIndex === staffIndex)
+        .map(({ position, ...clef }) => ({ ...clef, ...fractionFromOffset(position, divisions) }));
       return {
         id: makeId('measure', part.getAttribute('id') ?? 'P?', staffIndex, measureNumber),
         measureNumber,
@@ -1127,15 +1312,8 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
         implicit,
         voices: buildVoices(measure, part.getAttribute('id') ?? 'P?', measureNumber, staffIndex, divisions, collectors, expectedDuration),
         directions: buildDirections(measure, measureNumber, divisions, offsetsRepeatCursor).filter((direction) => !direction.staffIndex || direction.staffIndex === staffIndex),
-        attributes: buildMeasureAttributes(measure, measureNumber),
-        measureRepeat: (() => {
-          const measureStyleEls = measure.getElementsByTagName('measure-style');
-          if (measureStyleEls.length === 0) return undefined;
-          const measureRepeatEl = measureStyleEls[0]?.getElementsByTagName('measure-repeat')[0];
-          if (!measureRepeatEl) return undefined;
-          const repeatCount = parseIntSafe(measureRepeatEl.textContent, 0);
-          return repeatCount > 0 ? repeatCount : undefined;
-        })(),
+        attributes,
+        ...(clefChanges.length > 0 ? { clefChanges } : {}),
         multiMeasureRest: directChildrenByTag(measure, 'attributes')
           .flatMap((attributes) => Array.from(attributes.getElementsByTagName('multiple-rest')))
           .map((entry) => parseIntSafe(entry.textContent, 0)).find((bars) => bars > 1),
@@ -1183,6 +1361,14 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
       };
     });
 
+    carryClefsOverBarlines(measureNodes, staffIndex);
+    spreadMeasureRepeats(measures.map((measure) => {
+      const signs = Array.from(measure.getElementsByTagName('measure-style'))
+        .filter((style) => !style.getAttribute('number') || parseIntSafe(style.getAttribute('number'), 1) === staffIndex)
+        .flatMap((style) => Array.from(style.getElementsByTagName('measure-repeat')));
+      const sign = signs.find((entry) => entry.getAttribute('type') !== 'stop') ?? signs[0];
+      return sign && { type: sign.getAttribute('type') ?? 'start', count: parseIntSafe(sign.textContent, 0) };
+    })).forEach((count, index) => { if (count) measureNodes[index]!.measureRepeat = count; });
     return {
       id: makeId('staff', part.getAttribute('id') ?? 'P?', staffIndex),
       staffIndex,
@@ -1211,6 +1397,20 @@ function readTransposition(transpose: XmlElement | undefined, names: string[]) {
   };
 }
 
+/** The `<transpose>` a bar begins with, rests before it included, and the last one after its first note. */
+function transpositionsOf(measure: XmlElement): { atStart?: XmlElement; later?: XmlElement } {
+  const found: { atStart?: XmlElement; later?: XmlElement } = {};
+  let played = false;
+  for (const child of Array.from(measure.childNodes) as XmlElement[]) {
+    if (child.nodeType !== 1) continue;
+    if (child.tagName === 'note' && child.getElementsByTagName('rest').length === 0) played = true;
+    const transpose = child.tagName === 'attributes' ? child.getElementsByTagName('transpose')[0] : undefined;
+    if (transpose && played) found.later = transpose;
+    else if (transpose) found.atStart = transpose;
+  }
+  return found;
+}
+
 /** How the player of a part in a concert score reads it: `<for-part>` in its first bar. */
 function readPlayerPart(part: XmlElement): Pick<PartNode, 'playerPart'> {
   const forPart = part.getElementsByTagName('for-part')[0];
@@ -1232,7 +1432,7 @@ const isConcertScore = (doc: XmlDocument | null) => Boolean(doc?.getElementsByTa
 const STEP_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 /** The open strings each tablature staff begins with. */
-function readTabTunings(part: XmlElement): Pick<PartNode, 'tabTunings'> {
+function readTabTunings(part: XmlElement): Pick<PartNode, 'tabTunings' | 'capo'> {
   const tunings = new Map<number, number[]>();
   for (const details of Array.from(part.getElementsByTagName('staff-details'))) {
     const staffIndex = parseIntSafe(details.getAttribute('number'), 1);
@@ -1244,7 +1444,11 @@ function readTabTunings(part: XmlElement): Pick<PartNode, 'tabTunings'> {
     }).sort((left, right) => left.line - right.line);
     if (strings.length > 0 && strings.every((string) => Number.isFinite(string.midi))) tunings.set(staffIndex, strings.map((string) => string.midi));
   }
-  return tunings.size > 0 ? { tabTunings: [...tunings].map(([staffIndex, strings]) => ({ staffIndex, strings })) } : {};
+  const capo = parseIntSafe(part.getElementsByTagName('capo')[0]?.textContent, 0);
+  return {
+    ...(tunings.size > 0 ? { tabTunings: [...tunings].map(([staffIndex, strings]) => ({ staffIndex, strings })) } : {}),
+    ...(capo > 0 ? { capo } : {}),
+  };
 }
 
 export const PART_LAYOUTS_FIELD = 'nex-note:part-layouts';
@@ -1262,28 +1466,76 @@ function readPartLayouts(doc: XmlDocument): Record<string, PartLayout> | undefin
   }
 }
 
+/** The instruments of a percussion part; the one name such a part would show is that of its first drum. */
+function readDrums(part: XmlElement, scorePart: XmlElement | undefined): Pick<PartNode, 'drums' | 'instrumentName'> {
+  const percussion = part.getElementsByTagName('unpitched').length > 0
+    || Array.from(part.getElementsByTagName('clef')).some((clef) => /percussion/i.test(clef.getElementsByTagName('sign')[0]?.textContent ?? ''));
+  if (!percussion) return {};
+  const keys = new Map(Array.from(scorePart?.getElementsByTagName('midi-instrument') ?? []).map((element) => [
+    element.getAttribute('id') ?? '', parseIntSafe(element.getElementsByTagName('midi-unpitched')[0]?.textContent, 0) - 1] as const));
+  const drums = Array.from(scorePart?.getElementsByTagName('score-instrument') ?? []).map((element) => {
+    const id = element.getAttribute('id') ?? '';
+    const name = element.getElementsByTagName('instrument-name')[0]?.textContent?.trim() ?? '';
+    const key = keys.get(id) ?? -1;
+    return { id, name, key: key >= 0 ? key : drumKeyFromInstrumentName(name) };
+  });
+  return { drums, ...(drums.length > 1 ? { instrumentName: undefined } : {}) };
+}
+
 function buildParts(doc: XmlDocument, collectors: SemanticCollectors): PartNode[] {
   const scoreParts = Array.from(doc.getElementsByTagName('score-part'));
   const parts = Array.from(doc.getElementsByTagName('part'));
   const offsetsRepeatCursor = offsetsRepeatTheCursor(doc);
 
-  return parts.map((part) => {
+  const partNames = (sourcePartId: string) => {
+    const scorePart = scoreParts.find((entry) => entry.getAttribute('id') === sourcePartId);
+    return ['part-name', 'instrument-name'].map((tag) => scorePart?.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '');
+  };
+
+  const nodes = parts.map((part): PartNode => {
     const sourcePartId = part.getAttribute('id') ?? 'P?';
     const scorePart = scoreParts.find((entry) => entry.getAttribute('id') === sourcePartId);
-    const transpose = part.getElementsByTagName('transpose')[0];
-    const names = ['part-name', 'instrument-name'].map((tag) => scorePart?.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '');
+    const firstBar = directChildrenByTag(part, 'measure')[0];
+    const transpose = firstBar && transpositionsOf(firstBar).atStart;
+    const names = partNames(sourcePartId);
     return {
       id: makeId('part', sourcePartId),
       sourcePartId,
       name: scorePart?.getElementsByTagName('part-name')[0]?.textContent ?? sourcePartId,
       abbreviation: scorePart?.getElementsByTagName('part-abbreviation')[0]?.textContent ?? undefined,
       instrumentName: scorePart?.getElementsByTagName('instrument-name')[0]?.textContent ?? undefined,
+      ...readDrums(part, scorePart),
       ...readTransposition(transpose, names),
       ...readPlayerPart(part),
       ...readTabTunings(part),
       staves: buildStaffs(part, collectors, offsetsRepeatCursor),
     };
   });
+  parts.forEach((part, index) => {
+    if (part.getElementsByTagName('transpose').length === 0) return;
+    const node = nodes[index]!;
+    let own: MeasureNode['transposition'];
+    directChildrenByTag(part, 'measure').forEach((measure, bar) => {
+      const { atStart, later } = transpositionsOf(measure);
+      const change = (transpose: XmlElement | undefined) => {
+        if (!transpose) return;
+        const read = readTransposition(transpose, partNames(node.sourcePartId));
+        const { chromaticTranspose: chromatic = 0, diatonicTranspose: diatonic, transposeOctaveChange: octaveChange } = read;
+        const asBefore = chromatic === (node.chromaticTranspose ?? 0) && (diatonic ?? 0) === (node.diatonicTranspose ?? 0) && octaveChange === node.transposeOctaveChange;
+        own = asBefore ? undefined : { chromatic, ...(diatonic || !chromatic ? { diatonic: diatonic ?? 0 } : {}), ...(octaveChange ? { octaveChange } : {}) };
+      };
+      if (bar > 0) change(atStart);
+      if (own) for (const staff of node.staves) if (staff.measures[bar]) staff.measures[bar]!.transposition = { ...own };
+      // A change inside a bar holds from the next bar on; the rest of this one keeps the instrument it began with.
+      change(later);
+    });
+  });
+  for (const node of nodes) {
+    const scorePart = scoreParts.find((entry) => entry.getAttribute('id') === node.sourcePartId);
+    const soundId = node.drums ? undefined : namedSoundId(node, scorePart?.getElementsByTagName('instrument-sound')[0]?.textContent, nodes);
+    if (soundId) node.soundId = soundId;
+  }
+  return nodes;
 }
 
 export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
@@ -1291,6 +1543,7 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
   const doc = parser.parseFromString(xml, 'application/xml');
   const metadata = readMetadata(doc);
   const collectors: SemanticCollectors = {
+    noteEvents: new Map(),
     slurs: [],
     openSlursByPart: new Map(),
     beams: [],
@@ -1353,5 +1606,6 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
   };
   // A program that writes beams leaves a note without one on purpose; a file without any says nothing.
   if (doc.getElementsByTagName('beam').length === 0) addDefaultBeams(document);
+  joinAcrossStaves(document, collectors, doc);
   return document;
 }

@@ -298,7 +298,7 @@ test('rests: 4/4, 3/4 and 2/2 keep their simple-meter spelling', () => {
   assert.deepEqual(restsAfterFirstNote(2, 2, 'quarter'), ['G4 quarter', 'r quarter', 'r half']);
 });
 
-test('rests: a 6/8 whole-bar rest stays one dotted-half rest', () => {
+test('rests: a cleared 6/8 bar rests as a whole', () => {
   const state = buildDocumentState(scoreXml({ beats: 6, beatType: 8, measures: 1, parts: [{
     ...TREBLE,
     content: { '1:1': quarter('C', 5) + quarter('D', 5) + quarter('E', 5) },
@@ -312,7 +312,17 @@ test('rests: a 6/8 whole-bar rest stays one dotted-half rest', () => {
     coreMeasureId: measure.id,
   } as unknown as ValidatedScoreCommand]);
   const events = result.coreDocument.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events;
-  assert.deepEqual(events.map((event) => `${event.kind} ${event.durationType}${event.isDotted ? '.' : ''}`), ['rest half.']);
+  assert.deepEqual(events.map((event) => [event.kind, event.durationDivisions / event.timestampDen, event.kind === 'rest' && event.measureRest]), [['rest', 0.75, 'untyped']]);
+});
+
+test('rests: a range that takes everything out of a bar leaves one rest for the bar, and what is left of another bar stays as it is', () => {
+  const bar = quarter('C', 5) + quarter('D', 5) + quarter('E', 5);
+  const state = buildDocumentState(scoreXml({ beats: 3, beatType: 4, measures: 2, parts: [{ ...TREBLE, content: { '1:1': bar, '2:1': bar } }] }));
+  const document = state.coreDocument!;
+  const voices = document.score.parts[0]!.staves[0]!.measures.map((measure) => measure.voices[0]!.events);
+  const locate = (event: (typeof voices)[number][number]) => ({ coreEntityId: event.id, measureNumber: event.measureNumber, staffIndex: 1, voiceId: 1, timestampNum: event.timestampNum, timestampDen: event.timestampDen });
+  const result = applyDocumentCommands(state, [{ type: 'deleteRange', range: { start: locate(voices[0]![0]!), end: locate(voices[1]![0]!) } }]);
+  assert.deepEqual(result.coreDocument!.score.parts[0]!.staves[0]!.measures.map((measure) => measure.voices[0]!.events.map((event) => `${event.kind}${event.kind === 'rest' && event.measureRest ? ' bar' : ''}`)), [['rest bar'], ['rest', 'note', 'note']]);
 });
 
 test('setTimeSignature 4/4 -> 6/8 respells re-barred notes for the dotted-quarter beat', () => {
@@ -478,4 +488,23 @@ test('beams: a beam without events is dropped, not copied into every unchanged v
     current = executeCoreCommands(current, [{ type: 'setPartName', partId: current.score.parts[0]!.id, name: `Flute ${round}` } as unknown as ValidatedScoreCommand]).coreDocument;
   }
   assert.equal(current.beams.filter((beam) => beam.eventIds.length === 0).length, 0);
+});
+
+test('rests: a cleared pickup bar keeps its length', () => {
+  const xml = scoreXml({ beats: 4, beatType: 4, measures: 2, parts: [{ ...TREBLE, content: { '1:1': quarter('C', 5), '2:1': quarter('D', 5).repeat(4) } }] }).replace('<measure number="1"', '<measure number="1" implicit="yes"');
+  const state = buildDocumentState(xml);
+  const lengthOf = (document: ScoreDocumentModel) => document.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events.reduce((sum, event) => sum + event.durationDivisions / event.timestampDen, 0);
+  const before = lengthOf(state.coreDocument!);
+  assert.equal(before, 0.25);
+  assert.equal(lengthOf(applyDocumentCommands(state, [{ type: 'clearMeasureVoice', measureNumber: 1, staffIndex: 1, voiceId: 1 }]).coreDocument!), before);
+});
+
+test('slashes over a bar leave no slur, tuplet or glissando of the notes that were there', () => {
+  const xml = scoreXml({ beats: 4, beatType: 4, measures: 1, parts: [{ ...TREBLE, content: { '1:1': quarter('C', 5) + quarter('D', 5) + quarter('E', 5) + quarter('F', 5) } }] });
+  const at = (timestampNum: number) => ({ measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum, timestampDen: 4 });
+  const marked = applyDocumentCommands(buildDocumentState(xml), [{ type: 'toggleNoteMark', mark: 'glissando', ...at(0) }, { type: 'toggleNoteMark', mark: 'tremolo-2', ...at(2) }]);
+  assert.equal(marked.coreDocument!.glissandos.length, 1);
+  const filled = applyDocumentCommands(marked, [{ type: 'fillSlashMeasure', measureNumber: 1, staffIndex: 1, voiceId: 1, stem: 'none' }]);
+  assert.deepEqual([filled.coreDocument!.glissandos.length, filled.coreDocument!.tremolos.length], [0, 0]);
+  assert.doesNotMatch(filled.xml, /<glissando|<tremolo/);
 });

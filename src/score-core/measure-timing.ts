@@ -4,12 +4,14 @@ import type {
   PartNode,
   ScoreDocumentModel,
   StaffNode,
+  TimeSymbol,
 } from '@/src/score-core/model/types';
 
 export interface EffectiveTimeSignature {
   beats: number;
   beatType: number;
   beatGroups?: number[];
+  symbol?: TimeSymbol;
 }
 
 export interface EffectiveMeasureTiming {
@@ -77,6 +79,7 @@ export function buildEffectiveMeasureTimingsFromStaff(staff: StaffNode): Effecti
           beats: attribute.time.beats,
           beatType: attribute.time.beatType,
           ...(attribute.time.beatGroups ? { beatGroups: [...attribute.time.beatGroups] } : {}),
+          ...(attribute.time.symbol ? { symbol: attribute.time.symbol } : {}),
         };
       }
     }
@@ -119,6 +122,7 @@ export function getEffectiveMeasureTimingFromStaff(
         beats: attribute.time.beats,
         beatType: attribute.time.beatType,
         ...(attribute.time.beatGroups ? { beatGroups: [...attribute.time.beatGroups] } : {}),
+          ...(attribute.time.symbol ? { symbol: attribute.time.symbol } : {}),
       }
       : null
   ));
@@ -167,4 +171,9 @@ export function getEffectiveMeasureTiming(
   }
 
   return null;
+}
+
+/** C stands for 4/4 and C with a stroke for 2/2 only. */
+export function timeSymbol(symbol: string | null | undefined, beats: number, beatType: number): { symbol?: TimeSymbol } {
+  return (symbol === 'common' && beats === 4 && beatType === 4) || (symbol === 'cut' && beats === 2 && beatType === 2) ? { symbol } : {};
 }

@@ -1,3 +1,4 @@
+import { newDrumInstruments } from '@/src/score-core/drums';
 import { writtenKey } from '@/src/score-core/part-key';
 import { resolveMidiInstrumentSound } from './midi-instruments';
 
@@ -7,7 +8,7 @@ export interface InstrumentDefinition {
   shortName?: string;
   family: string;
   staves: number;
-  clefs: Array<{ sign: 'G' | 'F' | 'C' | 'TAB'; line: number; octaveChange?: number }>;
+  clefs: Array<{ sign: 'G' | 'F' | 'C' | 'TAB' | 'percussion'; line: number; octaveChange?: number }>;
   staffDetails?: Array<{
     staffIndex: number;
     staffType: 'tab';
@@ -18,6 +19,8 @@ export interface InstrumentDefinition {
   /** From the written to the sounding pitch, as in MusicXML: a clarinet in B flat is -2. */
   chromaticTranspose?: number;
   diatonicTranspose?: number;
+  /** A drum staff: its notes are drums, not pitches (`src/score-core/drums.ts`). */
+  drums?: boolean;
   /** Whole octaves from the written to the sounding pitch: a double bass is -1. */
   transposeOctaveChange?: number;
 }
@@ -158,6 +161,7 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     staffDetails: [{ staffIndex: 2, staffType: 'tab', staffLines: 4, tuning: ['G4', 'C4', 'E4', 'A4'] }],
   },
   { id: 'mandolin', name: 'Mandolin', shortName: 'Mdn.', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'drum-set', name: 'Drum Set', shortName: 'Dr.', family: 'Percussion', staves: 1, clefs: [{ sign: 'percussion', line: 2 }], drums: true },
 ];
 
 export const NEW_SCORE_TEMPLATES: NewScoreTemplate[] = [
@@ -170,6 +174,7 @@ export const NEW_SCORE_TEMPLATES: NewScoreTemplate[] = [
   { id: 'wind-quintet', name: 'Wind Quintet', category: 'Ensemble', description: 'Flute, Oboe, Clarinet, Horn, Bassoon.', instrumentIds: ['flute', 'oboe', 'clarinet-bb', 'horn-f', 'bassoon'] },
   { id: 'brass-quartet', name: 'Brass Quartet', category: 'Ensemble', description: 'Two trumpets, horn, trombone.', instrumentIds: ['trumpet-bb', 'trumpet-bb', 'horn-f', 'trombone'] },
   { id: 'jazz-combo', name: 'Jazz Combo', category: 'Band', description: 'Alto sax, trumpet, piano, bass, guitar.', instrumentIds: ['sax-alto-eb', 'trumpet-bb', 'piano', 'double-bass', 'guitar'] },
+  { id: 'rhythm-section', name: 'Rhythm Section', category: 'Band', description: 'Piano, electric guitar, electric bass, drum set.', instrumentIds: ['piano', 'electric-guitar', 'electric-bass', 'drum-set'] },
   { id: 'guitar-tab', name: 'Guitar + TAB', category: 'Guitars', description: 'Six-string guitar score with standard notation and tablature staves.', instrumentIds: ['guitar-tab'] },
 ];
 
@@ -346,7 +351,7 @@ function buildMeasureXml(params: {
       ...instrument.clefs.map((clef, index) => [
         `<clef${instrument.staves > 1 ? ` number="${index + 1}"` : ''}>`,
         `<sign>${clef.sign}</sign>`,
-        `<line>${clef.line}</line>`,
+        clef.sign === 'percussion' ? '' : `<line>${clef.line}</line>`,
         clef.octaveChange ? `<clef-octave-change>${clef.octaveChange}</clef-octave-change>` : '',
         '</clef>',
       ].join('')),
@@ -393,6 +398,14 @@ function buildMeasureXml(params: {
   return `<measure number="${measureNumber}"${implicit ? ' implicit="yes"' : ''}>${content.join('')}</measure>`;
 }
 
+function drumPartList(partId: string) {
+  const drums = newDrumInstruments(partId);
+  return [
+    ...drums.map((drum) => `<score-instrument id="${drum.id}"><instrument-name>${escapeXml(drum.name)}</instrument-name></score-instrument>`),
+    ...drums.map((drum) => `<midi-instrument id="${drum.id}"><midi-channel>10</midi-channel><midi-program>1</midi-program><midi-unpitched>${drum.key! + 1}</midi-unpitched></midi-instrument>`),
+  ];
+}
+
 export function createNewScoreXml(draft: NewScoreDraft) {
   const key = KEY_SIGNATURE_OPTIONS.find((option) => option.id === draft.keySignatureId) ?? KEY_SIGNATURE_OPTIONS[0];
   const instruments = draft.instrumentIds
@@ -434,8 +447,10 @@ export function createNewScoreXml(draft: NewScoreDraft) {
       `<score-part id="${partId}">`,
       `<part-name>${escapeXml(partName)}</part-name>`,
       instrument.shortName ? `<part-abbreviation>${escapeXml(instrument.shortName)}</part-abbreviation>` : '',
-      `<score-instrument id="${partId}-I1"><instrument-name>${escapeXml(instrument.name)}</instrument-name></score-instrument>`,
-      `<midi-instrument id="${partId}-I1">${midiSound.midiChannel ? `<midi-channel>${midiSound.midiChannel}</midi-channel>` : ''}<midi-program>${midiSound.midiProgram}</midi-program></midi-instrument>`,
+      ...(instrument.drums ? drumPartList(partId) : [
+        `<score-instrument id="${partId}-I1"><instrument-name>${escapeXml(instrument.name)}</instrument-name></score-instrument>`,
+        `<midi-instrument id="${partId}-I1">${midiSound.midiChannel ? `<midi-channel>${midiSound.midiChannel}</midi-channel>` : ''}<midi-program>${midiSound.midiProgram}</midi-program></midi-instrument>`,
+      ]),
       '</score-part>',
     ].filter(Boolean).join('');
   }).join('');
@@ -506,4 +521,13 @@ export function createNewScoreXml(draft: NewScoreDraft) {
     partsXml,
     '</score-partwise>',
   ].filter(Boolean).join('');
+}
+
+/** Order for a search: "bass" finds the singing Bass before the Double Bass. Names that match alike keep their place. */
+export function byNameMatch(query: string) {
+  const rank = ({ name }: InstrumentDefinition) => {
+    const plain = name.toLowerCase();
+    return !query || plain === query ? 0 : plain.startsWith(query) ? 1 : 2;
+  };
+  return (left: InstrumentDefinition, right: InstrumentDefinition) => rank(left) - rank(right);
 }

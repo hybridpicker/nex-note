@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
-import { getInstrumentDefinition, INSTRUMENT_DEFINITIONS } from '@/lib/new-score';
+import { byNameMatch, getInstrumentDefinition, INSTRUMENT_DEFINITIONS } from '@/lib/new-score';
 import { familyGroups, type ArrangedGroup, type ArrangedPart } from '@/src/score-core/part-arrangement';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -68,7 +68,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
 
   const found = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return INSTRUMENT_DEFINITIONS.filter((entry) => words.every((word) => `${entry.name} ${entry.family}`.toLowerCase().includes(word)));
+    return INSTRUMENT_DEFINITIONS.filter((entry) => words.every((word) => `${entry.name} ${entry.family}`.toLowerCase().includes(word))).sort(byNameMatch(words.join(' ')));
   }, [query]);
 
   const change = useCallback((next: Row[], select: number, until = select) => {

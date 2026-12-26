@@ -1,3 +1,4 @@
+import { drumKeyOf } from '@/src/score-core/drums';
 import type { NoteClipboardItem, NotePitchSnapshot } from '@/lib/note-editor';
 import type {
   DirectionNode,
@@ -38,6 +39,8 @@ export interface SemanticSelectionEntry extends ScoreEventLocator {
   durationType?: string;
   isDotted?: boolean;
   guitar?: Extract<TimedEvent, { kind: 'note' }>['guitar'];
+  /** What a drum note plays (General MIDI key); its step and octave are its place on the staff. */
+  drumKey?: number;
 }
 
 export interface ScoreEventReference {
@@ -90,6 +93,7 @@ function buildSemanticSelectionEntry(
     durationType: event.durationType,
     isDotted: event.isDotted,
     guitar: event.kind === 'note' ? event.guitar : undefined,
+    ...(event.kind === 'note' && event.unpitched ? { drumKey: drumKeyOf(event, part.drums) } : {}),
   };
 }
 

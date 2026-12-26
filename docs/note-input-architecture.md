@@ -189,7 +189,7 @@ the authoritative pointer-to-history pipeline are tracked in
 - `InteractiveEditMap` is intentionally visible-scope: unresolved offscreen regions are not commit targets until rendered.
 - keyboard insert timing is anchor-driven and deterministic; no heuristic cross-staff fallback is performed.
 - ambiguous voice targets are intentionally rejected rather than auto-corrected.
-- arbitrary overflow placement remains unsupported for note entry; unsupported overflow attempts are rejected instead of being auto-rewritten into a broken measure state.
+- a value longer than the rest of its bar is written as tied notes by every input (`src/score-input/long-values.ts`, since December 2026); inside a tuplet, or where no single or tied values fill the time, it is rejected.
 - rest-only internal slots are intentionally narrow: they require real split-rest structure, validator approval, and matching ghost/commit diagnostics before mutation. A single full-measure rest never qualifies.
 - broad editorial courtesy rules and view-specific concert/transposed `Cmd/Ctrl+J` respelling remain limited; the September previous-bar/always cautionary policy and explicit accidental glyph/enclosure intent use the semantic command path.
 
@@ -289,7 +289,7 @@ canvas to be idle with `data-rendered-revision` equal to `data-document-revision
 takes a bar or a note from an outgoing layout; during a sidebar width transition it also has to wait
 for the transition to end, since each step of it is drawn and idle in between.
 
-**Render window (built, not connected).** `src/render-bridge/osmd/render-window.ts` cuts the bars of
+**Render window (built, not connected; superseded by the system splice below).** `src/render-bridge/osmd/render-window.ts` cuts the bars of
 whole systems out of the stored MusicXML as text (`buildRenderWindowXml`): the bars keep their numbers
 and content, and the first is given the divisions, key, time signature (not printed), clefs, staves
 and transposition that hold there. `resolveRenderWindow` picks the systems around a focus with a
@@ -301,3 +301,19 @@ bar 1). After every export the document takes those numbers as its `sourceMeasur
 (`adoptExportedMeasureNumbers`), because the next export finds each bar of the file by it. A file
 read with a pickup numbered 0 otherwise builds every bar from the bar before it from the second
 export on (O5 in the ledger).
+
+## December 2026: long values, waiting clicks, system splice, drums
+
+**Long values.** `buildBarlineSplit` in `src/score-input/long-values.ts` is the one place that turns a value over the barline into commands: notes that fill the bar, tied to the rest of the value in the next one. Letters, MIDI, touch and the mouse call it. `acceptLongPointerValue` answers the preview and the click alike, so a click writes exactly where a preview was shown.
+
+**Waiting clicks.** While the page is being drawn, `src/score-input/waiting-click.ts` keeps the last click with the note it hit and carries it out on the finished drawing.
+
+**System splice.** After an edit `src/render-bridge/osmd/system-splice.ts` compares the bars of the old and the new score and plans which systems to draw. `splice-drawing.ts` draws them with a second engraver and puts them in place of the old ones, together with the engraver's objects, so that hit testing and the caret keep working. When the plan cannot hold (the lines break elsewhere, or a line runs across the edge), the whole score is drawn. `e2e/system-splice.spec.ts` compares every spliced page with a whole drawing.
+
+**Drums.** On a drum staff the pitch of a note is its place on the staff, and `NoteEvent.unpitched` marks it. `PartNode.drums` lists the instruments of the part with their General MIDI keys. `src/score-core/drums.ts` holds MuseScore's layout and answers every question about it:
+
+- `drumPitchAt(document, place, pitch)` is what an input at that place writes, or null where notes have a pitch. The validator applies it to every target, so the preview, the click and the keys agree.
+- `drumKey` on `insertNoteAt`, `insertNote` and `changeNotePitch` names the drum where two share a place (open and closed hi-hat).
+- `finishDrumNotes` runs after each batch of commands and gives new and moved notes the instrument, the notehead and the stem of their drum.
+
+Notes with a `<pitch>` under a percussion clef, as some programs write drums, stay what they are, and entry there is refused as before.

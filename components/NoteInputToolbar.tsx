@@ -26,6 +26,7 @@ const NOTE_ICONS: Record<NoteDuration, React.ReactNode> = {
   '16': <NoteDurationGlyph duration="16" />,
   '32': <NoteDurationGlyph duration="32" />,
   '64': <NoteDurationGlyph duration="64" />,
+  '128': <NoteDurationGlyph duration="128" />,
   breve: <NoteDurationGlyph duration="breve" className="h-[18px] w-[18px]" />,
   long: <NoteDurationGlyph duration="long" />,
 };
@@ -33,6 +34,7 @@ const NOTE_ICONS: Record<NoteDuration, React.ReactNode> = {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const DURATIONS: { key: NoteDuration; titleKey: TranslationKey }[] = [
+  { key: '128', titleKey: 'note.duration.128' },
   { key: '64', titleKey: 'note.duration.64' },
   { key: '32', titleKey: 'note.duration.32' },
   { key: '16', titleKey: 'note.duration.16' },
@@ -45,6 +47,8 @@ const DURATIONS: { key: NoteDuration; titleKey: TranslationKey }[] = [
 ];
 
 const DURATION_SHORTCUTS: Record<NoteDuration, string> = {
+  // No digit is left for it: half of a 64th.
+  '128': '1, Q',
   '64': '1',
   '32': '2',
   '16': '3',
@@ -100,7 +104,7 @@ const INTERVALS_QUICK: Array<{ interval: DiatonicIntervalNumber; label: string }
   { interval: 9, label: 'Ninth' },
 ];
 
-const GUITAR_TECHNIQUES: Array<{ kind: GuitarTechniqueKind; label: string; titleKey: TranslationKey }> = [
+export const GUITAR_TECHNIQUES: Array<{ kind: GuitarTechniqueKind; label: string; titleKey: TranslationKey }> = [
   { kind: 'hammer-on', label: 'H', titleKey: 'tool.hammerOn' },
   { kind: 'pull-off', label: 'P', titleKey: 'tool.pullOff' },
   { kind: 'slide', label: 'SL', titleKey: 'tool.slide' },
@@ -303,7 +307,9 @@ const KEYS = [
   [0, 'C', 'Am'], [1, 'G', 'Em'], [2, 'D', 'Bm'], [3, 'A', 'F♯m'], [4, 'E', 'C♯m'], [5, 'B', 'G♯m'], [6, 'F♯', 'D♯m'], [7, 'C♯', 'A♯m'],
   [-1, 'F', 'Dm'], [-2, 'B♭', 'Gm'], [-3, 'E♭', 'Cm'], [-4, 'A♭', 'Fm'], [-5, 'D♭', 'B♭m'], [-6, 'G♭', 'E♭m'], [-7, 'C♭', 'A♭m'],
 ] as const;
-const TIMES = ['2/4', '3/4', '4/4', '5/4', '3/8', '6/8', '9/8', '12/8', '2/2'];
+const TIMES = ['2/4', '3/4', '4/4', '5/4', '3/8', '6/8', '9/8', '12/8', '2/2', 'c', 'c|'];
+/** As the engraved signs look, close enough for a button. */
+const TIME_SIGNS: Record<string, string> = { c: 'C', 'c|': '¢' };
 const TEXT_ENTRIES = ['lyrics', 'staffText', 'systemText', 'expression', 'tempo', 'rehearsal', 'line', 'repeat'] as const;
 
 function withShortcut(label: string, shortcut: string) {
@@ -492,7 +498,7 @@ export default function NoteInputToolbar({
 
   const durationTools = (
     <Group>
-      {DURATIONS.map(d => (
+      {DURATIONS.filter((d) => d.key !== '128' || selectedDuration === '128').map(d => (
         <TBtn
           key={d.key}
           onClick={() => onDurationChange(d.key)}
@@ -1099,7 +1105,7 @@ export default function NoteInputToolbar({
             </Group>
           ))}
           {group('intervals', t('tool.intervals'), intervalTools)}
-          {editSections?.(['dynamics', 'articulations', 'ornaments', 'barlines'], ['dynamics', 'articulations'])}
+          {editSections?.(['dynamics', 'articulations', 'ornaments', 'playing', 'barlines'], ['dynamics', 'articulations'])}
           {group('clefs', t('palette.clefs'), <Group>{CLEFS.map(([clef, title]) => entryButton('clef', clef, t(title), <EngravedClefGlyph clef={clef === 'tenor' ? 'alto' : clef} />))}</Group>)}
           {group('keys', t('palette.keys'), (
             <div className="nex-palette-keys">
@@ -1108,7 +1114,7 @@ export default function NoteInputToolbar({
               ), true))}
             </div>
           ))}
-          {group('times', t('palette.times'), <Group>{TIMES.map((time) => entryButton('time', time, `${t('entry.label.time')} ${time}`, <span className="text-[13px] font-semibold tabular-nums">{time}</span>, true))}</Group>)}
+          {group('times', t('palette.times'), <Group>{TIMES.map((time) => entryButton('time', time, `${t('entry.label.time')} ${TIME_SIGNS[time] ?? time}`, <span className={TIME_SIGNS[time] ? 'font-serif text-lg font-bold leading-none' : 'text-[13px] font-semibold tabular-nums'}>{TIME_SIGNS[time] ?? time}</span>, true))}</Group>)}
           {group('text', t('palette.text'), (
             <>
               {chordTools}

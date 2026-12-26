@@ -201,7 +201,7 @@ export function readLocalScoreQuestion(message: string, document: ScoreDocumentM
   if ((topic === 'highest' || topic === 'lowest') && from === null) {
     // "The highest note of the melody" is meant for the first part, unless a player is named.
     const staves = (part ?? parts[0]!).staves;
-    const notes = (hand !== null ? staves.filter((staff) => staff.staffIndex === hand) : staves.slice(0, topic === 'highest' ? 1 : undefined)).flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.flatMap((event) => (event.kind === 'note' ? [event] : [])))));
+    const notes = (hand !== null ? staves.filter((staff) => staff.staffIndex === hand) : staves.slice(0, topic === 'highest' ? 1 : undefined)).flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.flatMap((event) => (event.kind === 'note' && !event.unpitched ? [event] : [])))));
     const wanted = notes.sort((left, right) => (topic === 'highest' ? semitone(right.pitch) - semitone(left.pitch) : semitone(left.pitch) - semitone(right.pitch)) || left.measureNumber - right.measureNumber)[0];
     if (!wanted) return null;
     const who = parts.length > 1 ? ` (${(part ?? parts[0]!).name})` : '';
@@ -248,7 +248,7 @@ export function readLocalScoreQuestion(message: string, document: ScoreDocumentM
   if (topic === 'range') {
     const wanted = part ? [part] : parts;
     const lines = wanted.flatMap((entry) => {
-      const notes = entry.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.flatMap((event) => (event.kind === 'note' ? [event] : [])))))
+      const notes = entry.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.flatMap((event) => (event.kind === 'note' && !event.unpitched ? [event] : [])))))
         .sort((left, right) => semitone(left.pitch) - semitone(right.pitch));
       const low = notes[0];
       const high = notes.at(-1);

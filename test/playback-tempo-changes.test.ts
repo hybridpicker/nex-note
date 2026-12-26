@@ -40,6 +40,11 @@ test('rit. ends at the next tempo mark, and Tempo I is the first tempo of the sc
   assert.deepEqual(marks.slice(-3), ['7:186', '8:160', '12:100']);
 });
 
+test('rit. with a dashed line ends where the line ends, and the tempo stays there', () => {
+  const dashes = (type: string) => `<direction><direction-type><dashes type="${type}" number="1"/></direction-type></direction>`;
+  assert.deepEqual(tempi(score({ 1: tempo(120), 2: words('rit.') + dashes('start'), 3: dashes('stop'), 6: words('a tempo') }, 7)), ['0:120', '4:120', '5:110', '6:100', '7:90', '20:120']);
+});
+
 test('at the end of the score it reaches the last note; far from it only the next bar', () => {
   assert.equal(tempi(score({ 1: tempo(120), 4: words('rit.') })).at(-1), '19:90');
   const far = tempi(score({ 1: tempo(120), 2: words('rit.') }, 20));

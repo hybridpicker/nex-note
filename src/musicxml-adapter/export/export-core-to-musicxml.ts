@@ -1,11 +1,14 @@
+import { measureRepeatMarks } from '@/src/score-core/measure-repeat';
+import { linkedLanes, mergedLane } from '@/src/score-core/cross-staff';
 import { DOMParser, XMLSerializer, type Document as XmlDocument } from '@xmldom/xmldom';
-import type { DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
+import { partTransposition } from '@/src/score-core/query/clipboard';
+import type { ClefState, DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
 import { parseChordSuffix } from '../chord-symbol';
-import { resolveMidiInstrumentSound } from '@/lib/midi-instruments';
+import { namedSoundId, resolveMidiInstrumentSound, resolvePartInstrumentId, SOUND_CHOICES } from '@/lib/midi-instruments';
 import { barStyleOf } from '@/src/score-core/barlines';
-import { pageDefaults, readPageSetup } from '../page-defaults';
+import { barNumbersInFile, pageDefaults, readPageSetup } from '../page-defaults';
 import { readPartGroups } from '../part-groups';
 import { openStringName } from '@/src/score-core/tab-tuning';
 import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
@@ -181,7 +184,7 @@ function removeDirectChildrenByTag(parent: XmlEl, tag: string) {
   for (const child of toRemove) parent.removeChild(child);
 }
 
-function setCreator(doc: XmlDocument, root: XmlEl, type: 'arranger' | 'composer', value?: string) {
+function setCreator(doc: XmlDocument, root: XmlEl, type: 'arranger' | 'composer' | 'lyricist', value?: string) {
   let identification = getDirectChild(root, 'identification');
   if (!identification && !value?.trim()) return;
   identification ??= getOrCreateRootChildInMusicXmlOrder(doc, root, 'identification');
@@ -408,7 +411,20 @@ function writeMiscellaneousField(doc: XmlDocument, name: string, value: string |
 /** Writes the page of the score where the file states another one. */
 function updatePageSetup(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   const { pageSetup } = coreDocument;
-  if (!pageSetup || !doc.documentElement || JSON.stringify(readPageSetup(doc)) === JSON.stringify(pageSetup)) return;
+  const written = readPageSetup(doc);
+  if (!pageSetup || !doc.documentElement || JSON.stringify(written) === JSON.stringify(pageSetup)) return;
+  if (written?.barNumbers !== pageSetup.barNumbers) {
+    for (const part of Array.from(doc.documentElement.childNodes).filter((child) => (child as XmlEl).tagName === 'part') as XmlEl[]) {
+      const bar = getDirectChild(part, 'measure');
+      if (!bar) continue;
+      const print = getDirectChild(bar, 'print') ?? bar.insertBefore(doc.createElement('print'), bar.firstChild) as XmlEl;
+      removeDirectChildrenByTag(print, 'measure-numbering');
+      const numbering = doc.createElement('measure-numbering');
+      numbering.appendChild(doc.createTextNode(barNumbersInFile(pageSetup)));
+      print.insertBefore(numbering, getDirectChild(print, 'part-name-display') ?? getDirectChild(print, 'part-abbreviation-display') ?? null);
+    }
+  }
+  if (written && JSON.stringify({ ...written, barNumbers: null }) === JSON.stringify({ ...pageSetup, barNumbers: null })) return;
   const defaults = getOrCreateRootChildInMusicXmlOrder(doc, doc.documentElement, 'defaults');
   const values = pageDefaults(pageSetup);
   for (const tag of ['scaling', 'page-layout']) removeDirectChildrenByTag(defaults, tag);
@@ -442,6 +458,7 @@ function syncParts(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   const sameGroups = JSON.stringify(readPartGroups(doc)) === JSON.stringify(partGroups);
 
   for (const part of parts) if (part.instrumentId) setInstrumentSound(doc, partList, scoreParts, part);
+  for (const part of parts) writeChosenSound(doc, scoreParts.get(part.sourcePartId), part, parts);
   if (sameParts && sameGroups) return;
 
   while (partList.firstChild) partList.removeChild(partList.firstChild);
@@ -477,10 +494,37 @@ function newScorePart(doc: XmlDocument, id: string) {
   return element;
 }
 
+/** Every drum of a percussion part is an instrument of its own in the file. */
+function writeDrums(doc: XmlDocument, scorePart: XmlEl, part: PartNode) {
+  const written = new Set(directChildren(scorePart, 'score-instrument').map((element) => element.getAttribute('id')));
+  for (const drum of part.drums ?? []) {
+    if (written.has(drum.id)) continue;
+    const instrument = doc.createElement('score-instrument');
+    instrument.setAttribute('id', drum.id);
+    setOrCreateTextElement(doc, instrument, 'instrument-name', drum.name);
+    scorePart.insertBefore(instrument, getDirectChild(scorePart, 'midi-device') ?? getDirectChild(scorePart, 'midi-instrument') ?? null);
+    if (drum.key == null) continue;
+    const midi = doc.createElement('midi-instrument');
+    midi.setAttribute('id', drum.id);
+    setOrCreateTextElement(doc, midi, 'midi-channel', '10');
+    setOrCreateTextElement(doc, midi, 'midi-program', '1');
+    setOrCreateTextElement(doc, midi, 'midi-unpitched', String(drum.key + 1));
+    scorePart.appendChild(midi);
+  }
+}
+
 /** The sound of an instrument chosen in the app, as `lib/new-score.ts` writes it. */
 function setInstrumentSound(doc: XmlDocument, partList: XmlEl, scoreParts: Map<string, XmlEl>, part: PartNode) {
   const scorePart = scoreParts.get(part.sourcePartId);
   if (!scorePart) return;
+  if (part.drums) {
+    if (scorePart.getElementsByTagName('midi-unpitched').length > 0) return;
+    for (const tag of ['part-abbreviation', 'part-abbreviation-display', 'part-name-display', 'score-instrument', 'midi-device', 'midi-instrument']) removeDirectChildrenByTag(scorePart, tag);
+    setOrCreateTextElement(doc, scorePart, 'part-name', part.name);
+    if (part.abbreviation) setOrCreateTextElement(doc, scorePart, 'part-abbreviation', part.abbreviation);
+    writeDrums(doc, scorePart, part);
+    return;
+  }
   const sound = resolveMidiInstrumentSound(part.instrumentId);
   const id = `${part.sourcePartId}-I1`;
   const written = getDirectChild(scorePart, 'midi-instrument');
@@ -498,6 +542,38 @@ function setInstrumentSound(doc: XmlDocument, partList: XmlEl, scoreParts: Map<s
   if (sound.midiChannel) setOrCreateTextElement(doc, midi, 'midi-channel', String(sound.midiChannel));
   setOrCreateTextElement(doc, midi, 'midi-program', String(sound.midiProgram));
   scorePart.appendChild(midi);
+}
+
+/** The sound chosen for a part in the mixer, where the file names another one. */
+function writeChosenSound(doc: XmlDocument, scorePart: XmlEl | undefined, part: PartNode, parts: PartNode[]) {
+  if (!scorePart || part.drums) return;
+  let instrument = getDirectChild(scorePart, 'score-instrument');
+  if (namedSoundId(part, instrument && getDirectChild(instrument, 'instrument-sound')?.textContent, parts) === part.soundId) return;
+  let midi = getDirectChild(scorePart, 'midi-instrument');
+  if (!instrument) {
+    instrument = doc.createElement('score-instrument');
+    instrument.setAttribute('id', `${part.sourcePartId}-I1`);
+    setOrCreateTextElement(doc, instrument, 'instrument-name', part.instrumentName ?? part.name);
+    scorePart.insertBefore(instrument, getDirectChild(scorePart, 'midi-device') ?? midi ?? null);
+  }
+  removeDirectChildrenByTag(instrument, 'instrument-sound');
+  const choice = SOUND_CHOICES.find((entry) => entry.id === part.soundId);
+  if (choice) {
+    const sound = doc.createElement('instrument-sound');
+    sound.appendChild(doc.createTextNode(choice.musicXml));
+    instrument.insertBefore(sound, getDirectChild(instrument, 'solo') ?? getDirectChild(instrument, 'ensemble') ?? getDirectChild(instrument, 'virtual-instrument') ?? null);
+  }
+  if (!midi) {
+    midi = doc.createElement('midi-instrument');
+    midi.setAttribute('id', instrument.getAttribute('id') ?? '');
+    scorePart.appendChild(midi);
+  }
+  const program = String(resolveMidiInstrumentSound(choice?.id ?? resolvePartInstrumentId(part, { siblings: parts })).midiProgram);
+  const written = getDirectChild(midi, 'midi-program');
+  if (written) { written.textContent = program; return; }
+  const element = doc.createElement('midi-program');
+  element.appendChild(doc.createTextNode(program));
+  midi.insertBefore(element, ['midi-unpitched', 'volume', 'pan', 'elevation'].map((tag) => getDirectChild(midi!, tag)).find(Boolean) ?? null);
 }
 
 /** A part whose instrument was chosen in the app says how many staves it has. */
@@ -525,7 +601,8 @@ function updatePartList(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     if (partNode.abbreviation) {
       setOrCreateTextElement(doc, scorePart as XmlEl, 'part-abbreviation', partNode.abbreviation);
     }
-    if (partNode.instrumentName) {
+    if (partNode.drums) writeDrums(doc, scorePart as XmlEl, partNode);
+    else if (partNode.instrumentName) {
       const scoreInstrument = getOrCreateDirectChild(doc, scorePart as XmlEl, 'score-instrument');
       if (!scoreInstrument.getAttribute('id')) scoreInstrument.setAttribute('id', `${partNode.sourcePartId}-I1`);
       setOrCreateTextElement(doc, scoreInstrument, 'instrument-name', partNode.instrumentName);
@@ -543,18 +620,25 @@ function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     if (!firstMeasure) continue;
     const attributes = getOrCreateDirectChild(doc, firstMeasure as XmlEl, 'attributes');
     writePlayerPart(doc, attributes, partNode);
+    writeChangedTranspositions(doc, xmlPart as XmlEl, partNode, canonicalMeasures);
+    if (firstMeasureRef?.transposition) {
+      writeTransposition(doc, attributes, firstMeasureRef.transposition);
+      continue;
+    }
     if (partNode.chromaticTranspose == null && partNode.diatonicTranspose == null && partNode.transposeOctaveChange == null) {
       // A part that no longer transposes must not say so any more.
-      const stale = partNode.instrumentId || partNode.playerPart ? getDirectChild(attributes, 'transpose') : null;
-      if (stale) attributes.removeChild(stale);
+      const written = getDirectChild(attributes, 'transpose');
+      const moves = ['chromatic', 'octave-change'].some((tag) => Number(written?.getElementsByTagName(tag)[0]?.textContent ?? 0) !== 0);
+      if (written && (moves || partNode.instrumentId || partNode.playerPart)) attributes.removeChild(written);
       continue;
     }
     const transpose = getOrCreateDirectChild(doc, attributes, 'transpose');
     // MusicXML order: diatonic?, chromatic, octave-change?, double?. Rebuild the modeled
     // children in that order and keep anything else (such as <double/>) after them.
     const readExisting = (tag: string) => transpose.getElementsByTagName(tag)[0]?.textContent ?? null;
+    const sameInterval = parseInt(readExisting('chromatic') ?? '0', 10) === (partNode.chromaticTranspose ?? 0);
     const values: Array<[string, string | null]> = [
-      ['diatonic', partNode.diatonicTranspose != null ? String(partNode.diatonicTranspose) : readExisting('diatonic')],
+      ['diatonic', partNode.diatonicTranspose != null ? String(partNode.diatonicTranspose) : sameInterval ? readExisting('diatonic') : String(partTransposition({ chromaticTranspose: partNode.chromaticTranspose }).diatonic)],
       ['chromatic', partNode.chromaticTranspose != null ? String(partNode.chromaticTranspose) : (readExisting('chromatic') ?? '0')],
       ['octave-change', partNode.transposeOctaveChange != null ? String(partNode.transposeOctaveChange) : readExisting('octave-change')],
     ];
@@ -570,6 +654,35 @@ function updateTranspose(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
     }
     others.forEach((child) => transpose.appendChild(child));
   }
+}
+
+type Transposition = NonNullable<MeasureNode['transposition']>;
+
+function writeTransposition(doc: XmlDocument, attributes: XmlEl, { diatonic, chromatic, octaveChange }: Transposition) {
+  const transpose = getOrCreateDirectChild(doc, attributes, 'transpose');
+  while (transpose.firstChild) transpose.removeChild(transpose.firstChild);
+  if (diatonic != null) setOrCreateTextElement(doc, transpose, 'diatonic', String(diatonic));
+  setOrCreateTextElement(doc, transpose, 'chromatic', String(chromatic));
+  if (octaveChange) setOrCreateTextElement(doc, transpose, 'octave-change', String(octaveChange));
+}
+
+/** Where the player takes another instrument, the bar says how it sounds; no other bar does. */
+function writeChangedTranspositions(doc: XmlDocument, xmlPart: XmlEl, part: PartNode, measures: MeasureNode[]) {
+  if (xmlPart.getElementsByTagName('transpose').length < 2 && !measures.some((measure) => measure.transposition)) return;
+  const own: Transposition = { chromatic: part.chromaticTranspose ?? 0, diatonic: part.diatonicTranspose ?? 0, ...(part.transposeOctaveChange ? { octaveChange: part.transposeOctaveChange } : {}) };
+  measures.forEach((measure, index) => {
+    const element = getMeasureForCoreMeasure(xmlPart, measure);
+    if (!element) return;
+    // One place says it. A change inside a bar is said by the bar after it, from where it counts.
+    for (const later of Array.from(element.childNodes).filter((child) => (child as XmlEl).tagName === 'attributes').slice(1)) removeDirectChildrenByTag(later as XmlEl, 'transpose');
+    if (index === 0) return;
+    const here = measure.transposition ?? own;
+    const changes = JSON.stringify(here) !== JSON.stringify(measures[index - 1]!.transposition ?? own);
+    const first = Array.from(element.childNodes).find((child) => ['attributes', 'note', 'forward'].includes((child as XmlEl).tagName)) as XmlEl | undefined;
+    const written = first?.tagName === 'attributes' ? first : null;
+    if (changes) writeTransposition(doc, written ?? element.insertBefore(doc.createElement('attributes'), element.firstChild) as XmlEl, here);
+    else if (written) removeDirectChildrenByTag(written, 'transpose');
+  });
 }
 
 /** The transposition and clef of the player's part, in the first bar of a part in concert pitch. */
@@ -599,6 +712,38 @@ function updateConcertScore(doc: XmlDocument, coreDocument: ScoreDocumentModel) 
   // MusicXML order: scaling, concert-score, page-layout.
   const scaling = getDirectChild(defaults, 'scaling');
   defaults.insertBefore(doc.createElement('concert-score'), scaling ? scaling.nextSibling : defaults.firstChild);
+}
+
+/** The fret of the capo, in the details of the tablature or, without one, of the first staff. */
+function updateCapo(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  for (const partNode of coreDocument.score.parts) {
+    const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
+    const old = Array.from(xmlPart?.getElementsByTagName('capo') ?? []) as XmlEl[];
+    if (!partNode.capo) {
+      old.forEach((capo) => capo.parentNode?.removeChild(capo));
+      continue;
+    }
+    if (old.length > 0) {
+      old.forEach((capo) => { capo.textContent = String(partNode.capo); });
+      continue;
+    }
+    const firstBar = findCanonicalMeasures(partNode)[0];
+    const measure = xmlPart && firstBar ? getMeasureForCoreMeasure(xmlPart, firstBar) : null;
+    if (!measure) continue;
+    const attributes = getOrCreateDirectChild(doc, measure as XmlEl, 'attributes');
+    let details = Array.from(attributes.getElementsByTagName('staff-details')) as XmlEl[];
+    if (details.length === 0) {
+      const own = doc.createElement('staff-details') as XmlEl;
+      insertAttributesChildInOrder(attributes, own);
+      details = [own];
+    }
+    for (const entry of details) {
+      const capo = doc.createElement('capo');
+      capo.textContent = String(partNode.capo);
+      entry.insertBefore(capo, getDirectChild(entry, 'staff-size'));
+    }
+  }
 }
 
 /** The open strings of the tablature; what the file says already stays as it is. */
@@ -685,6 +830,43 @@ function updateMetadata(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
 
   setCreator(doc, root, 'composer', coreDocument.metadata.composer);
   setCreator(doc, root, 'arranger', coreDocument.metadata.arranger);
+  setCreator(doc, root, 'lyricist', coreDocument.metadata.lyricist);
+}
+
+function buildClef(doc: XmlDocument, clefData: ClefState) {
+  const clef = doc.createElement('clef');
+  if (clefData.staffIndex >= 1) clef.setAttribute('number', String(clefData.staffIndex));
+  if (clefData.sign) setOrCreateTextElement(doc, clef, 'sign', clefData.sign);
+  if (clefData.line != null) setOrCreateTextElement(doc, clef, 'line', String(clefData.line));
+  if (clefData.octaveChange) setOrCreateTextElement(doc, clef, 'clef-octave-change', String(clefData.octaveChange));
+  return clef;
+}
+
+function directChildren(parent: XmlEl, tag: string) {
+  return Array.from(parent.childNodes).filter((child): child is XmlEl => child.nodeType === 1 && (child as XmlEl).tagName === tag);
+}
+
+/**
+ * The clefs of the start of the bar go into its first block, each from the staff it is for (the bars of the other
+ * staves only hold a copy); those inside the bar are written with its notes.
+ */
+function writeOpeningClefs(doc: XmlDocument, part: PartNode, first: MeasureNode, xmlMeasure: XmlEl) {
+  const clefs = new Map<number, ClefState>();
+  for (const staff of part.staves) {
+    const measure = staff === part.staves[0] ? first : staff.measures.find((entry) => entry.measureNumber === first.measureNumber);
+    for (const clef of measure?.attributes.flatMap((entry) => entry.clefs) ?? []) {
+      const known = part.staves.some((entry) => entry.staffIndex === clef.staffIndex);
+      if (clef.staffIndex === staff.staffIndex || !known) clefs.set(clef.staffIndex, clef);
+    }
+  }
+  for (const block of directChildren(xmlMeasure, 'attributes')) {
+    if (!directChildren(block, 'clef').length) continue;
+    removeDirectChildrenByTag(block, 'clef');
+    if (!Array.from(block.childNodes).some((child) => child.nodeType === 1)) xmlMeasure.removeChild(block);
+  }
+  if (!clefs.size) return;
+  const attributes = getOrCreateDirectChild(doc, xmlMeasure, 'attributes');
+  for (const clef of [...clefs.values()].sort((left, right) => left.staffIndex - right.staffIndex)) insertAttributesChildInOrder(attributes, buildClef(doc, clef));
 }
 
 function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
@@ -697,6 +879,7 @@ function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
       for (const measure of staff.measures) {
         const xmlMeasure = getMeasureForCoreMeasure(xmlPart as XmlEl, measure);
         if (!xmlMeasure) continue;
+        if (staff === partNode.staves[0]) writeOpeningClefs(doc, partNode, measure, xmlMeasure as XmlEl);
         // A collected rest is told in `<attributes>`, also in a bar that states nothing else.
         const attributeSource: MeasureNode['attributes'][number] | undefined = measure.attributes[0] ?? (collectedRestBars(partNode, measure) > 1 ? { id: '', clefs: [] } : undefined);
         if (!attributeSource) continue;
@@ -726,29 +909,12 @@ function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
             hasValidBeatGroups ? beatGroups!.join('+') : String(attributeSource.time.beats),
           );
           setOrCreateTextElement(doc, time, 'beat-type', String(attributeSource.time.beatType));
+          writeTimeSymbol(time, attributeSource.time);
         }
 
-        removeDirectChildrenByTag(attributes, 'clef');
-        if (attributeSource.clefs.length > 0) {
-          for (const clefData of attributeSource.clefs) {
-            const clef = doc.createElement('clef');
-            if (clefData.staffIndex >= 1) clef.setAttribute('number', String(clefData.staffIndex));
-            if (clefData.sign) setOrCreateTextElement(doc, clef, 'sign', clefData.sign);
-            if (clefData.line != null) setOrCreateTextElement(doc, clef, 'line', String(clefData.line));
-            if (clefData.octaveChange) setOrCreateTextElement(doc, clef, 'clef-octave-change', String(clefData.octaveChange));
-            insertAttributesChildInOrder(attributes, clef);
-          }
-        }
-
-        // Measure repeat (%)
-        removeDirectChildrenByTag(attributes, 'measure-style');
-        if (measure.measureRepeat != null && measure.measureRepeat > 0) {
-          const measureStyle = doc.createElement('measure-style');
-          const measureRepeat = doc.createElement('measure-repeat');
-          measureRepeat.setAttribute('type', 'start');
-          measureRepeat.textContent = String(measure.measureRepeat);
-          measureStyle.appendChild(measureRepeat);
-          attributes.appendChild(measureStyle);
+        // Slashes and beat repeats are not in the model: they stay as the file has them.
+        for (const style of directChildren(attributes, 'measure-style')) {
+          if (style.getElementsByTagName('multiple-rest').length) attributes.removeChild(style);
         }
         const collected = collectedRestBars(partNode, measure);
         if (collected > 1) {
@@ -768,7 +934,7 @@ function collectedRestBars(part: PartNode | undefined, measure: MeasureNode) {
   const first = part.staves[0]?.measures.findIndex((entry) => entry.measureNumber === measure.measureNumber) ?? -1;
   const empty = (index: number) => part.staves.every((staff) => {
     const bar = staff.measures[index];
-    return bar && bar.voices.every((voice) => voice.events.every((event) => event.kind === 'rest' && !event.unpitched));
+    return bar && bar.voices.every((voice) => voice.events.every((event) => event.kind === 'rest'));
   });
   let count = 0;
   while (first >= 0 && count < wanted && empty(first + count)) count += 1;
@@ -901,6 +1067,14 @@ function buildTieStopEventPlacements(partNode: ScoreDocumentModel['score']['part
   return stopPlacements;
 }
 
+/** A mark in the form the file gave it (an angled fermata, a marcato that points down), or the plain one. */
+function markElement(doc: XmlDocument, event: TimedEvent, tag: string) {
+  const kept = event.preservedXml?.marks?.[tag];
+  const mark = kept ? parseXmlFragment(doc, kept)[0] : undefined;
+  mark?.removeAttribute('placement');
+  return mark ?? doc.createElement(tag);
+}
+
 function buildEventElement(
   doc: XmlDocument,
   coreDocument: ScoreDocumentModel,
@@ -911,7 +1085,10 @@ function buildEventElement(
 ) {
   const note = doc.createElement('note');
   if (event.hidden) note.setAttribute('print-object', 'no');
+  if (event.hidden && event.gap) note.setAttribute('print-spacing', 'no');
+  for (const [name, value] of Object.entries(event.preservedXml?.attributes ?? {})) note.setAttribute(name, value);
   if (event.silent) note.setAttribute('dynamics', '0');
+  if (event.color) note.setAttribute('color', event.color);
   const grace = coreDocument.graceNotes.find((entry) => entry.eventId === event.id);
   if (grace) {
     const graceEl = doc.createElement('grace');
@@ -919,19 +1096,20 @@ function buildEventElement(
     note.appendChild(graceEl);
   }
   appendPreservedXmlFragments(doc, note, event.preservedXml?.beforePitch);
-  if (chord && (event.kind === 'note' || event.unpitched)) note.appendChild(doc.createElement('chord'));
+  if (chord && event.kind === 'note') note.appendChild(doc.createElement('chord'));
 
-  if (event.kind === 'note') {
+  if (event.kind === 'note' && event.unpitched) {
+    const unpitched = doc.createElement('unpitched');
+    setOrCreateTextElement(doc, unpitched, 'display-step', event.pitch.step);
+    setOrCreateTextElement(doc, unpitched, 'display-octave', String(event.pitch.octave));
+    note.appendChild(unpitched);
+  } else if (event.kind === 'note') {
     const pitch = doc.createElement('pitch');
     setOrCreateTextElement(doc, pitch, 'step', event.pitch.step);
-    if (event.pitch.alter !== 0) setOrCreateTextElement(doc, pitch, 'alter', String(event.pitch.alter));
+    const alter = event.pitch.alter + (event.pitch.quarter ?? 0);
+    if (alter !== 0) setOrCreateTextElement(doc, pitch, 'alter', String(alter));
     setOrCreateTextElement(doc, pitch, 'octave', String(event.pitch.octave));
     note.appendChild(pitch);
-  } else if (event.unpitched) {
-    const unpitched = doc.createElement('unpitched');
-    setOrCreateTextElement(doc, unpitched, 'display-step', event.unpitched.displayStep);
-    setOrCreateTextElement(doc, unpitched, 'display-octave', String(event.unpitched.displayOctave));
-    note.appendChild(unpitched);
   } else {
     const rest = doc.createElement('rest');
     if (wholeBarRest) rest.setAttribute('measure', 'yes');
@@ -955,11 +1133,14 @@ function buildEventElement(
   }
   if (event.notehead === 'slash') setOrCreateTextElement(doc, note, 'notehead', 'slash');
   if (event.stem) setOrCreateTextElement(doc, note, 'stem', event.stem);
-  appendPreservedXmlFragments(doc, note, event.preservedXml?.afterType);
+  // The sign of a quarter tone goes when the note gets another pitch.
+  const quarterTone = event.kind === 'note' && event.pitch.quarter;
+  appendPreservedXmlFragments(doc, note, event.preservedXml?.afterType?.filter((fragment) => quarterTone || !/^\s*<accidental[^>]*>[^<]*quarter/.test(fragment)));
   const beams = writtenBeamsForEvent(coreDocument, event.id);
   beams.forEach((beam) => {
     const beamEl = doc.createElement('beam');
     beamEl.setAttribute('number', String(beam.number));
+    if (beam.fan && beam.eventIds[0] === event.id) beamEl.setAttribute('fan', beam.fan);
     const index = beam.eventIds.indexOf(event.id);
     if (beam.eventIds.length === 1 && beam.hook) {
       beamEl.textContent = beam.hook === 'forward' ? 'forward hook' : 'backward hook';
@@ -1017,7 +1198,7 @@ function buildEventElement(
     if ((event.articulations?.length ?? 0) > 0) {
       const articulations = doc.createElement('articulations');
       event.articulations?.forEach((articulation) => {
-        const articulationEl = doc.createElement(articulation);
+        const articulationEl = markElement(doc, event, articulation);
         const placement = event.articulationPlacements?.[articulation];
         if (placement) articulationEl.setAttribute('placement', placement);
         articulations.appendChild(articulationEl);
@@ -1042,6 +1223,7 @@ function buildEventElement(
       slurEl.setAttribute('number', String(slur.number));
       slurEl.setAttribute('type', slur.startEventId === event.id ? 'start' : 'stop');
       if (slur.placement) slurEl.setAttribute('placement', slur.placement);
+      if (slur.lineType && slur.startEventId === event.id) slurEl.setAttribute('line-type', slur.lineType);
       notations.appendChild(slurEl);
     });
     for (const tuplet of boundaryTuplets) {
@@ -1052,6 +1234,7 @@ function buildEventElement(
         tupletEl.setAttribute('type', type);
         if (tuplet.bracket != null) tupletEl.setAttribute('bracket', tuplet.bracket ? 'yes' : 'no');
         if (tuplet.showNumber) tupletEl.setAttribute('show-number', tuplet.showNumber);
+        if (tuplet.placement) tupletEl.setAttribute('placement', tuplet.placement);
         if (type === 'start') {
           for (const [tag, count] of [['tuplet-actual', tuplet.actualNotes], ['tuplet-normal', tuplet.normalNotes]] as const) {
             const ratio = doc.createElement(tag);
@@ -1129,7 +1312,7 @@ function buildEventElement(
       notations.appendChild(technical);
     }
     if (hasFermata) {
-      const fermata = doc.createElement('fermata');
+      const fermata = markElement(doc, event, 'fermata');
       const placement = event.articulationPlacements?.fermata;
       if (placement) fermata.setAttribute('placement', placement);
       notations.appendChild(fermata);
@@ -1289,8 +1472,8 @@ function buildDirectionElement(
     return direction;
   }
 
-  if (kind === 'pedal') {
-    const pedal = doc.createElement('pedal');
+  if (kind === 'pedal' || kind === 'dashes') {
+    const pedal = doc.createElement(kind);
     pedal.setAttribute('type', value || 'start');
     if (spanNumber != null) pedal.setAttribute('number', String(spanNumber));
     directionType.appendChild(pedal);
@@ -1466,7 +1649,7 @@ function isGraceEvent(coreDocument: ScoreDocumentModel, eventId: string) {
 }
 
 function getRenderableEventsAtTimestamp(eventsAtTimestamp: TimedEvent[]) {
-  const notes = eventsAtTimestamp.filter((event) => event.kind === 'note' || Boolean(event.unpitched));
+  const notes = eventsAtTimestamp.filter((event) => event.kind === 'note');
   if (notes.length > 0) return notes;
   const primaryEvent = eventsAtTimestamp.find((event) => !event.isChord) ?? eventsAtTimestamp[0];
   return primaryEvent ? [primaryEvent] : [];
@@ -1474,14 +1657,14 @@ function getRenderableEventsAtTimestamp(eventsAtTimestamp: TimedEvent[]) {
 
 function shouldWriteChordMarker(eventsAtTimestamp: TimedEvent[], eventIndex: number, coreDocument: ScoreDocumentModel) {
   const event = eventsAtTimestamp[eventIndex];
-  if (!event || !(event.kind === 'note' || event.unpitched)) return false;
+  if (event?.kind !== 'note') return false;
   if (eventIndex === 0) return false;
   if (isGraceEvent(coreDocument, event.id)) return false;
 
   // Grace notes often share the same semantic timestamp as their anchor note,
   // but they must stay sequential in MusicXML rather than becoming a chord.
   return eventsAtTimestamp.slice(0, eventIndex).some((entry) => (
-    (entry.kind === 'note' || Boolean(entry.unpitched)) && !isGraceEvent(coreDocument, entry.id)
+    entry.kind === 'note' && !isGraceEvent(coreDocument, entry.id)
   ));
 }
 
@@ -1515,6 +1698,7 @@ function getMeasureLayoutHints(
 
 function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   const xmlParts = Array.from(doc.getElementsByTagName('part'));
+  const acrossStaves = linkedLanes(coreDocument);
   coreDocument.score.parts.forEach((partNode, partIndex) => {
     const xmlPart = xmlParts.find((part) => part.getAttribute('id') === partNode.sourcePartId) as XmlEl | undefined;
     if (!xmlPart) return;
@@ -1630,7 +1814,22 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
         const measure = staff.measures.find((entry) => entry.measureNumber === measureRef.measureNumber);
         if (!measure) return;
         const voices = [...measure.voices].sort((a, b) => a.voiceId - b.voiceId);
-        voices.forEach((voice) => {
+        // A clef inside the bar stands before a note of the staff that begins there, in the first voice that has one.
+        const clefsInside = (measure.clefChanges ?? []).map((change) => ({
+          change,
+          position: Math.round((change.timestampNum / Math.max(change.timestampDen, 1)) * measureDivisions * 4),
+        }));
+        const writeClef = (entry: typeof clefsInside[number]) => {
+          clefsInside.splice(clefsInside.indexOf(entry), 1);
+          const attributes = doc.createElement('attributes');
+          attributes.appendChild(buildClef(doc, entry.change));
+          xmlMeasure.appendChild(attributes);
+        };
+        voices.forEach((ownVoice) => {
+          const lane = acrossStaves.get(`${partNode.id}:${measureRef.measureNumber}:${ownVoice.voiceId}`);
+          // One line on two staves is one voice in the file; it is written with the first of them.
+          if (lane && lane[0]!.staff !== staff && lane.some((entry) => entry.staff === staff)) return;
+          const voice = lane?.[0]!.staff === staff ? mergedLane(lane) : ownVoice;
           // A voice that writes no event must leave nothing behind: its <backup> would stand alone at
           // the end of the measure and disappear on the next import (F14).
           const sequenceStart = xmlMeasure.lastChild;
@@ -1647,6 +1846,8 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
               xmlMeasure.appendChild(buildForward(doc, timestamp - cursor));
               cursor = timestamp;
             }
+            const clefHere = clefsInside.find((entry) => entry.position === timestamp);
+            if (clefHere) writeClef(clefHere);
 
             // A MusicXML grace note belongs to the note after it, so graces precede the main note
             // and its chord tones at the same onset (stable, keeping the grace order).
@@ -1681,8 +1882,16 @@ function updateMeasureContent(doc: XmlDocument, coreDocument: ScoreDocumentModel
             return;
           }
 
+          if (voice !== ownVoice && cursor < measureDuration) xmlMeasure.appendChild(buildForward(doc, measureDuration - cursor));
           firstSequence = false;
         });
+        // No note begins there any more: the clef keeps its place all the same.
+        for (const entry of [...clefsInside]) {
+          const end = firstSequence ? 0 : measureDuration;
+          if (entry.position < end) xmlMeasure.appendChild(buildBackup(doc, end - entry.position));
+          writeClef(entry);
+          if (entry.position < end) xmlMeasure.appendChild(buildForward(doc, end - entry.position));
+        }
       });
 
       const rightBarline = measureRef.rightBarline;
@@ -1865,14 +2074,52 @@ function reconcileWrittenTiming(doc: XmlDocument, coreDocument: ScoreDocumentMod
           if (`${beats}/${beatType}` !== wanted) {
             setOrCreateTextElement(doc, declaredTime, 'beats', beatsText);
             setOrCreateTextElement(doc, declaredTime, 'beat-type', String(time.beatType));
+            writeTimeSymbol(declaredTime, time);
           }
         } else if (readerTime !== wanted) {
           const created = getOrCreateAttributesChild(doc, ensureAttributes(), 'time');
           setOrCreateTextElement(doc, created, 'beats', beatsText);
           setOrCreateTextElement(doc, created, 'beat-type', String(time.beatType));
+          writeTimeSymbol(created, time);
         }
         readerTime = wanted;
       }
+    }
+  }
+}
+
+function writeTimeSymbol(time: XmlEl, { symbol }: { symbol?: string }) {
+  if (symbol) time.setAttribute('symbol', symbol);
+  else if (['common', 'cut'].includes(time.getAttribute('symbol') ?? '')) time.removeAttribute('symbol');
+}
+
+/** The signs that repeat bars (%), from where they begin to the first bar without them. */
+function updateMeasureRepeats(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
+  for (const sign of Array.from(doc.getElementsByTagName('measure-repeat'))) {
+    const style = sign.parentNode;
+    style?.parentNode?.removeChild(style);
+  }
+  for (const part of coreDocument.score.parts) {
+    const marks = part.staves.map((staff) => ({ staff, marks: measureRepeatMarks(staff) })).filter((entry) => entry.marks.size > 0);
+    if (marks.length === 0) continue;
+    const partNode = Array.from(doc.getElementsByTagName('part')).find((entry) => entry.getAttribute('id') === part.sourcePartId) as XmlEl | undefined;
+    if (!partNode) continue;
+    const bars = directChildren(partNode, 'measure');
+    for (const { staff, marks: signs } of marks) {
+      staff.measures.forEach((measure, index) => {
+        const mark = signs.get(measure);
+        if (!mark || !bars[index]) return;
+        const style = doc.createElement('measure-style');
+        if (part.staves.length > 1) style.setAttribute('number', String(staff.staffIndex));
+        const sign = doc.createElement('measure-repeat');
+        sign.setAttribute('type', mark.type);
+        if (mark.type === 'start') {
+          if (mark.count > 1) sign.setAttribute('slashes', String(mark.count));
+          sign.textContent = String(mark.count);
+        }
+        style.appendChild(sign);
+        insertAttributesChildInOrder(getOrCreateDirectChild(doc, bars[index]!, 'attributes'), style);
+      });
     }
   }
 }
@@ -1893,7 +2140,9 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   updatePartList(doc, coreDocument);
   updateTranspose(doc, coreDocument);
   updateTabTunings(doc, coreDocument);
+  updateCapo(doc, coreDocument);
   updateAttributes(doc, coreDocument);
+  updateMeasureRepeats(doc, coreDocument);
   updateStaveCount(doc, coreDocument);
   writtenBeamIndex = null;
   updateMeasureContent(doc, coreDocument);

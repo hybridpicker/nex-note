@@ -1,3 +1,4 @@
+import { clefInForce } from '@/src/score-core/clefs';
 import type { ScoreDocumentModel } from '../score-core/model/types';
 
 const STEP_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
@@ -85,7 +86,8 @@ export function topLineDiatonicIndex(clef: Clef): number {
   return anchorIndex + 2 * (5 - line) + 7 * octaveChange;
 }
 
-type ClefScope = { corePartId?: string | null; measureId?: string | null };
+/** With an onset, a clef that begins inside the bar counts from its place on. */
+type ClefScope = { corePartId?: string | null; measureId?: string | null; timestampNum?: number | null; timestampDen?: number | null };
 
 export function resolveClefAtMeasure(
   coreDocument: ScoreDocumentModel | null | undefined,
@@ -95,6 +97,13 @@ export function resolveClefAtMeasure(
 ): Clef {
   const clef = findLatestClef(coreDocument, measureNumber, staffIndex, scope, false);
   return clef && clef !== 'percussion' ? clef : { sign: 'G', line: 2 };
+}
+
+/** Whether a clef begins inside the bar. */
+export function clefChangesInMeasure(coreDocument: ScoreDocumentModel | null | undefined, measureId: string | null | undefined) {
+  return Boolean(measureId && coreDocument?.score.parts.some((part) => part.staves.some((staff) => (
+    staff.measures.some((measure) => measure.id === measureId && measure.clefChanges)
+  ))));
 }
 
 /**
@@ -136,22 +145,15 @@ function findLatestClef(
     ? matchingStaves
     : parts.flatMap((part) => part.staves.filter((staff) => staff.staffIndex === staffIndex));
   for (const staff of staves) {
-    const sorted = [...staff.measures]
-      .filter((measure) => measure.measureNumber <= measureNumber)
-      .sort((a, b) => b.measureNumber - a.measureNumber);
-    for (const measure of sorted) {
-      for (const attribute of measure.attributes) {
-        const clef = attribute.clefs?.find((entry) => entry.staffIndex === staffIndex);
-        if (!clef?.sign) continue;
-        const sign = clef.sign.toUpperCase();
-        if (detectPercussion && sign === 'PERCUSSION') return 'percussion';
-        if (typeof clef.line !== 'number') continue;
-        if (sign === 'G' || sign === 'F' || sign === 'C') {
-          return typeof clef.octaveChange === 'number' && clef.octaveChange !== 0
-            ? { sign, line: clef.line, octaveChange: clef.octaveChange }
-            : { sign, line: clef.line };
-        }
-      }
+    const clef = clefInForce(staff, measureNumber, scope);
+    const sign = clef?.sign?.toUpperCase();
+    if (!clef || !sign) continue;
+    if (sign === 'PERCUSSION') {
+      if (detectPercussion) return 'percussion';
+      continue;
+    }
+    if (typeof clef.line === 'number' && (sign === 'G' || sign === 'F' || sign === 'C')) {
+      return clef.octaveChange ? { sign, line: clef.line, octaveChange: clef.octaveChange } : { sign, line: clef.line };
     }
   }
   return null;

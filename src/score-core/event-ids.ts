@@ -22,12 +22,10 @@ function* staffEventIds(staff: StaffNode) {
   for (const measure of staff.measures) for (const voice of measure.voices) for (const event of voice.events) yield event.id;
 }
 
-export function eventIdsOfStaff(staff: StaffNode, also: Iterable<string> = []): EventIds {
-  return claimIn(function* collect() { yield* staffEventIds(staff); yield* also; });
-}
-
-export function eventIdsOfDocument(document: ScoreDocumentModel): EventIds {
+/** `also`: events of an edit in progress that are not in the document yet. A note may have come from another staff with its id, so one staff is not enough. */
+export function eventIdsOfDocument(document: ScoreDocumentModel, also: Iterable<string> = []): EventIds {
   return claimIn(function* collect() {
     for (const part of document.score.parts) for (const staff of part.staves) yield* staffEventIds(staff);
+    yield* also;
   });
 }

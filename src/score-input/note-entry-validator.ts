@@ -7,6 +7,7 @@ import type {
   TimedEvent,
   VoiceNode,
 } from '@/src/score-core/model/types';
+import { drumPitchAt } from '@/src/score-core/drums';
 import { isPercussionStaffAtMeasure } from '@/src/score-input/staff-pitch';
 import type { ResolvedEditTarget } from '@/src/score-input/types';
 
@@ -166,7 +167,10 @@ function isSingleFullMeasureEvent(
     && eventEndOffset(event, divisions) >= measureDurationDivisions;
 }
 
-export function inspectResolvedEditTarget(input: InspectResolvedEditTargetInput): InspectResolvedEditTargetResult {
+export function inspectResolvedEditTarget(request: InspectResolvedEditTargetInput): InspectResolvedEditTargetResult {
+  // On a drum staff a place is a drum: the preview and the note stand where that drum is written.
+  const drum = drumPitchAt(request.coreDocument, request.target, request.target);
+  const input = drum ? { ...request, target: { ...request.target, ...drum } } : request;
   const diagnostics = [...input.target.diagnostics];
   const context = findMeasureContext(input.coreDocument, input.target);
   if (!context) {
@@ -178,7 +182,8 @@ export function inspectResolvedEditTarget(input: InspectResolvedEditTargetInput)
     };
   }
 
-  if (isPercussionStaffAtMeasure(input.coreDocument, input.target.measureNumber, input.target.staffIndex, {
+  // A percussion clef over notes with a pitch, as some programs write drums: a place there says no drum.
+  if (!drum && isPercussionStaffAtMeasure(input.coreDocument, input.target.measureNumber, input.target.staffIndex, {
     corePartId: input.target.corePartId,
     measureId: input.target.measureId,
   })) {
@@ -239,7 +244,9 @@ export function inspectResolvedEditTarget(input: InspectResolvedEditTargetInput)
     };
   }
 
-  if (endOffset > context.measureDurationDivisions) {
+  // A note that joins a chord takes the length of the chord, whatever value is armed.
+  const joinsChord = input.target.mode === 'chord' && exactNotes.length > 0;
+  if (endOffset > context.measureDurationDivisions && !joinsChord) {
     diagnostics.push('validation:overflow-rejected');
     return {
       target: null,

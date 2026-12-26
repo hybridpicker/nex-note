@@ -33,6 +33,7 @@ export interface KeyboardPitchIntent {
   step: string;
   octave: number;
   alter: number;
+  drumKey?: number;
 }
 
 export interface KeyboardTimingContext {
@@ -311,6 +312,7 @@ export function resolveKeyboardEditTarget(input: ResolveKeyboardEditTargetInput)
     step,
     octave: Math.trunc(input.pitch.octave),
     alter: Math.trunc(input.pitch.alter),
+    ...(input.pitch.drumKey != null ? { drumKey: input.pitch.drumKey } : {}),
     diagnostics,
   };
 }

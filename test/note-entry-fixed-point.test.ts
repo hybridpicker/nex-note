@@ -103,13 +103,13 @@ test('F22: a letter on a selected triplet rest enters a triplet note and keeps t
   }
 });
 
-test('F22b: T with another value on the first note of a triplet removes the triplet as a whole', () => {
+test('K11, F22b: T with another value on the first note of a triplet writes it in the triplet', () => {
   const app = drive('tuplets and graces', ['3', 'N', 'T']);
   try {
-    assert.equal(importMusicXmlToCore(app.xml).tuplets.length, 0, 'no orphaned tuplet unit');
+    assert.deepEqual(importMusicXmlToCore(app.xml).tuplets.map((tuplet) => tuplet.eventIds.length), [4], 'no orphaned tuplet unit');
     assert.deepEqual(
       voiceSummary(app.xml, {}).filter((line) => line.startsWith('m1@') && !line.includes('B4')),
-      ['m1@0 E5 eighth', 'm1@0 D5 quarter~', 'm1@1 D5 16th', 'm1@1.25 r eighth.', 'm1@2 A5 half~'],
+      ['m1@0 E5 eighth', 'm1@0 D5 quarter~', 'm1@1 D5 16th', 'm1@1.167 r 16th', 'm1@1.333 F#5 eighth', 'm1@1.667 G5 eighth', 'm1@2 A5 half~'],
       'the grace note E5 is not tied and not copied into the tied note',
     );
   } finally {
@@ -117,21 +117,40 @@ test('F22b: T with another value on the first note of a triplet removes the trip
   }
 });
 
-test('F22b: a value that does not fit on a later tuplet note is rejected whole, with a sentence', () => {
-  const app = drive('tuplets and graces', ['3', 'N', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
-  const warn = console.warn;
-  console.warn = () => {};
+test('K11: a rest of another value on a later triplet note stays in the triplet', () => {
+  const app = drive('tuplets and graces', ['3', 'N', 'ArrowRight', 'ArrowRight', 'ArrowRight', '0']);
   try {
-    const cursor = app.editor.selectedNote!;
-    assert.ok(importMusicXmlToCore(app.xml).tuplets.some((tuplet) => tuplet.eventIds.includes(cursor.coreEntityId ?? '')), 'the cursor is on a later tuplet note');
-    const before = app.xml;
-    app.press('0');
-    assert.equal(app.xml, before, 'nothing is half applied');
-    assert.match(app.editor.editorError ?? '', /tuplet/i);
+    assert.deepEqual(voiceSummary(app.xml, {}).filter((line) => line.startsWith('m1@1.')), ['m1@1.333 r 16th', 'm1@1.5 r 16th', 'm1@1.667 G5 eighth']);
+    assert.deepEqual(importMusicXmlToCore(app.xml).tuplets.map((tuplet) => tuplet.eventIds.length), [4]);
   } finally {
-    console.warn = warn;
     app.unmount();
   }
+});
+
+/** A triplet of eighths on the first beat, then these keys. */
+const inTriplet = (keys: string[], expected: string[], units: number) => {
+  const app = drive('single staff', ['5', 'N', 'Cmd+3', ...keys]);
+  try {
+    assert.equal(app.editor.editorError, null);
+    const summary = voiceSummary(app.xml, {});
+    assert.deepEqual(summary.slice(0, expected.length), expected);
+    assert.deepEqual(importMusicXmlToCore(app.xml).tuplets.map((tuplet) => tuplet.eventIds.length), [units]);
+    assert.equal(buildDocumentState(app.xml).xml, app.xml);
+  } finally {
+    app.unmount();
+  }
+};
+
+test('K11: a quarter and an eighth make up a triplet, in either order', () => {
+  inTriplet(['5', 'c', '4', 'd'], ['m1@0 C5 quarter', 'm1@0.667 D5 eighth'], 2);
+  inTriplet(['4', 'c', '5', 'd'], ['m1@0 C5 eighth', 'm1@0.333 D5 quarter'], 2);
+  inTriplet(['4', '.', 'c', '3', 'd', '4', 'e'], ['m1@0 C5 eighth.', 'm1@0.5 D5 16th', 'm1@0.667 E5 eighth'], 3);
+});
+
+test('K11: a value longer than the rest of the triplet goes on after it, tied', () => {
+  inTriplet(['4', 'c', 'd', '5', 'e'], ['m1@0 C5 eighth', 'm1@0.333 D5 eighth', 'm1@0.667 E5 eighth~', 'm1@1 E5 eighth'], 3);
+  inTriplet(['4', 'c', 'd', '5', '0', 'f'], ['m1@0 C5 eighth', 'm1@0.333 D5 eighth', 'm1@0.667 r eighth', 'm1@1 r eighth', 'm1@1.5 F5 eighth~', 'm1@2 F5 eighth'], 3);
+  inTriplet(['6', 'c'], ['m1@0 C5 quarter.~', 'm1@1 C5 eighth'], 1);
 });
 
 test('F23: a tie into a note with a grace note of the same pitch stays on the main note', () => {
@@ -255,25 +274,18 @@ test('F30: a chord tone takes the value of its chord, not the armed value', () =
   }
 });
 
-test('F30: another value on the first unit of a triplet removes it; on a later unit it is rejected', () => {
-  const first = drive('single staff', ['6', 'N', 'Cmd+3', '4', 'f']);
-  try {
-    assert.equal(importMusicXmlToCore(first.xml).tuplets.length, 0);
-    assert.deepEqual(voiceSummary(first.xml, {}).slice(0, 3), ['m1@0 F4 eighth', 'm1@0.5 r eighth', 'm1@1 r quarter']);
-  } finally {
-    first.unmount();
-  }
-  const warn = console.warn;
-  console.warn = () => {};
-  const later = drive('single staff', ['6', 'N', 'Cmd+3', '4', 'ArrowRight']);
-  try {
-    const before = later.xml;
-    later.press('f');
-    assert.equal(later.xml, before);
-    assert.match(later.editor.editorError ?? '', /tuplet/i);
-  } finally {
-    console.warn = warn;
-    later.unmount();
+test('K11, F30: another value on a unit of a triplet of quarters stays in the triplet', () => {
+  for (const [keys, expected] of [
+    [['f'], ['m1@0 F4 eighth', 'm1@0.333 r eighth', 'm1@0.667 r quarter', 'm1@1.333 r quarter']],
+    [['ArrowRight', 'f'], ['m1@0 r quarter', 'm1@0.667 F4 eighth', 'm1@1 r eighth', 'm1@1.333 r quarter']],
+  ] as const) {
+    const app = drive('single staff', ['6', 'N', 'Cmd+3', '4', ...keys]);
+    try {
+      assert.deepEqual(voiceSummary(app.xml, {}).slice(0, 4), expected);
+      assert.deepEqual(importMusicXmlToCore(app.xml).tuplets.map((tuplet) => tuplet.eventIds.length), [4]);
+    } finally {
+      app.unmount();
+    }
   }
 });
 

@@ -233,7 +233,7 @@ const readSlashSound: Reader = (text, document) => {
   if (!words.every((word) => known.includes(word) || isOneOf(word, SLASHES))) return null;
   const staves = stavesFor(document, part, hand);
   const slashes = staves.flatMap(({ staff }) => staff.measures.filter((measure) => from == null || (measure.measureNumber >= from && measure.measureNumber <= to!))
-    .flatMap((measure) => measure.voices.flatMap((voice) => voice.events.filter((event) => event.notehead === 'slash' && (isNote(event) || event.unpitched)))));
+    .flatMap((measure) => measure.voices.flatMap((voice) => voice.events.filter((event) => event.notehead === 'slash' && isNote(event)))));
   const everywhere = say('in der Partitur', 'in the score', 'dans la partition', 'en la partitura', '乐谱中');
   const where = from == null || to == null ? everywhere : places(from, to);
   if (slashes.length === 0) return { commands: [], says: withPlace(say('Keine Slashes', 'No slashes', 'Pas de barres rythmiques', 'No hay barras rítmicas', '没有斜线'), where, part) };

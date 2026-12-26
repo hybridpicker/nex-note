@@ -29,7 +29,7 @@ test('K5: keys are typed by name or by number of accidentals', () => {
 
 test('K5: time signatures, clefs and tempo marks', () => {
   assert.deepEqual(parseTimeText('3/4'), { beats: 3, beatType: 4 });
-  assert.deepEqual(parseTimeText('c'), { beats: 4, beatType: 4 });
+  assert.deepEqual(parseTimeText('c'), { beats: 4, beatType: 4, symbol: 'common' });
   assert.deepEqual(parseTimeText('3+2/8'), { beats: 5, beatType: 8, beatGroups: [3, 2] });
   assert.equal(parseTimeText('3/5'), null);
   assert.deepEqual(parseClefText('bass'), { sign: 'F', line: 4, name: 'Bass clef' });
@@ -83,6 +83,10 @@ test('K5: repeats, barlines and endings cover the selected bars', () => {
 test('K5: lines span the selection; text kinds keep what was typed', () => {
   assert.equal(commands('line', '8va')[0]!.type, 'addOttava');
   assert.equal(commands('line', 'ped')[0]!.type, 'addPedalSpan');
+  for (const [typed, text, placement] of [['rit.', 'rit.', 'above'], ['poco accel.', 'poco accel.', 'above'], ['cresc.', 'cresc.', 'below'], ['let ring ---', 'let ring', 'above']]) {
+    const [line] = commands('line', typed!) as Array<{ type: string; text?: string; placement?: string }>;
+    assert.deepEqual([line!.type, line!.text, line!.placement], ['addTextLine', text, placement]);
+  }
   assert.equal(parseInlineEntry('line', '8va', { anchor }).ok, false, 'no range and no stop position');
   assert.equal(commands('staffText', 'pizz.')[0]!.text, 'pizz.');
   assert.equal(commands('rehearsal', 'A')[0]!.type, 'addRehearsalMark');

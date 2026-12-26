@@ -278,7 +278,7 @@ export function instrumentContextFromPart(part: ResolvablePart): InstrumentNameC
       for (const voice of measure.voices ?? []) {
         for (const event of voice.events ?? []) {
           if (event.lyrics?.some((lyric) => lyric.text)) hasLyrics = true;
-          if (event.kind !== 'note' || !event.pitch) continue;
+          if (event.kind !== 'note' || !event.pitch || event.unpitched) continue;
           const step = NOTE_STEP_SEMITONES[event.pitch.step?.toUpperCase?.() ?? 'C'] ?? 0;
           pitchSum += (event.pitch.octave + 1) * 12 + step + (event.pitch.alter ?? 0) + offset;
           pitchCount++;
@@ -373,6 +373,40 @@ export function resolveInstrumentIdFromSound(sound: string | null | undefined): 
   const normalized = (sound ?? '').trim().toLowerCase();
   if (!normalized) return null;
   return INSTRUMENT_SOUND_RULES.find(([pattern]) => pattern.test(normalized))?.[1] ?? null;
+}
+
+/**
+ * The sounds a part can be given in the mixer, with the MusicXML id that names them in the file:
+ * one entry for each sample set the app ships, so that every choice is heard.
+ */
+export const SOUND_CHOICES: ReadonlyArray<{ id: MidiInstrumentId; musicXml: string }> = [
+  { id: 'piano', musicXml: 'keyboard.piano.grand' }, { id: 'organ', musicXml: 'keyboard.organ.pipe' }, { id: 'harp', musicXml: 'pluck.harp' },
+  { id: 'violin', musicXml: 'strings.violin' }, { id: 'viola', musicXml: 'strings.viola' }, { id: 'cello', musicXml: 'strings.cello' }, { id: 'double-bass', musicXml: 'strings.contrabass' },
+  { id: 'flute', musicXml: 'wind.flutes.flute' }, { id: 'oboe', musicXml: 'wind.reed.oboe' }, { id: 'clarinet-bb', musicXml: 'wind.reed.clarinet.bflat' },
+  { id: 'bassoon', musicXml: 'wind.reed.bassoon' }, { id: 'sax-alto-eb', musicXml: 'wind.reed.saxophone.alto' },
+  { id: 'trumpet-bb', musicXml: 'brass.trumpet.bflat' }, { id: 'horn-f', musicXml: 'brass.french-horn' }, { id: 'trombone', musicXml: 'brass.trombone' }, { id: 'tuba', musicXml: 'brass.tuba' },
+  { id: 'soprano', musicXml: 'voice.soprano' },
+  { id: 'classical-guitar', musicXml: 'pluck.guitar.nylon-string' }, { id: 'acoustic-guitar', musicXml: 'pluck.guitar.steel-string' },
+  { id: 'electric-guitar', musicXml: 'pluck.guitar.electric' }, { id: 'electric-bass', musicXml: 'pluck.bass.electric' },
+];
+
+/** The choice whose samples an instrument plays. */
+export function soundChoiceOf(id: string | null | undefined): MidiInstrumentId | undefined {
+  const { soundfont } = resolveMidiInstrumentSound(id);
+  return SOUND_CHOICES.find((choice) => MIDI_INSTRUMENTS[choice.id].soundfont === soundfont)?.id;
+}
+
+/** The sound a file names for a part, where its names stand for another one. */
+export function namedSoundId(part: ResolvablePart, instrumentSound: string | null | undefined, siblings: readonly Pick<PartNode, 'instrumentName' | 'name'>[]): MidiInstrumentId | undefined {
+  const named = resolveInstrumentIdFromSound(instrumentSound);
+  if (!named || MIDI_INSTRUMENTS[named].percussion) return undefined;
+  const choice = soundChoiceOf(named);
+  return choice === soundChoiceOf(resolvePartInstrumentId(part, { siblings })) ? undefined : choice;
+}
+
+/** What a part sounds like: the sound chosen for it, else that of the instrument its names stand for. */
+export function resolvePartSoundId(part: (ResolvablePart & Pick<PartNode, 'soundId'>) | null | undefined, options: { siblings?: readonly Pick<PartNode, 'instrumentName' | 'name'>[] } = {}): MidiInstrumentId | null {
+  return part?.soundId && isMidiInstrumentId(part.soundId) ? part.soundId : resolvePartInstrumentId(part, options);
 }
 
 /** General MIDI programs (one-based) of each family to the nearest instrument with a shipped set. */

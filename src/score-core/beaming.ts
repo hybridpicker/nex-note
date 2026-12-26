@@ -1,4 +1,5 @@
 import { buildEffectiveMeasureTimingsFromStaff } from './measure-timing';
+import { laneAcrossStaves, mergedLane } from './cross-staff';
 import { defaultBeamGroups, type BeamMeter } from './default-beams';
 import type { BeamGroup, MeasureNode, ScoreDocumentModel, StaffNode, TimedEvent, VoiceNode } from './model/types';
 
@@ -79,6 +80,52 @@ function rhythmOf(event: TimedEvent, { divisions }: VoiceMeter, tupletOf: Map<st
   return `${event.id} ${event.kind} ${event.timestampNum / divisions} ${event.durationDivisions / divisions} ${event.durationType} ${tupletOf.has(event.id)}`;
 }
 
+interface Placed { event: TimedEvent; staffIndex: number; partId: string; measureNumber: number; voiceId: number; rhythm: string }
+
+function placesOf(document: ScoreDocumentModel, ids: ReadonlySet<string>, tupletOf: Map<string, string>) {
+  const places = new Map<string, Placed>();
+  for (const part of document.score.parts) if (part.staves.length > 1) for (const staff of part.staves) {
+    if (!staff.measures.some((measure) => measure.voices.some((voice) => voice.events.some((event) => ids.has(event.id))))) continue;
+    for (const { measure, divisions, timeSignature } of buildEffectiveMeasureTimingsFromStaff(staff)) for (const voice of measure.voices) for (const event of voice.events) {
+      if (!ids.has(event.id)) continue;
+      const rhythm = `${rhythmOf(event, { divisions, meter: timeSignature }, tupletOf)} ${measure.measureNumber} ${timeSignature?.beats}/${timeSignature?.beatType}`;
+      places.set(event.id, { event, staffIndex: staff.staffIndex, partId: part.id, measureNumber: measure.measureNumber, voiceId: voice.voiceId, rhythm });
+    }
+  }
+  return places;
+}
+
+/**
+ * Beams with notes on two staves (cross-staff.ts) belong to no single staff. They stay as they were while their
+ * notes keep their rhythm; the notes of one that breaks get new beams on their own staff.
+ */
+function beamsAcrossStaves(document: ScoreDocumentModel, baseline: ScoreDocumentModel, context: BeamContext, former: BeamContext) {
+  const none = { kept: [] as BeamGroup[], held: new Set<string>(), freed: new Set<string>() };
+  if (!document.score.parts.some((part) => part.staves.length > 1)) return none;
+  const groups = baseline.beams.filter((beam) => beam.number === 1 && beam.eventIds.length > 1);
+  const ids = new Set(groups.flatMap((beam) => beam.eventIds));
+  const [now, then] = [placesOf(document, ids, context.tupletOf), placesOf(baseline, ids, former.tupletOf)];
+  const spans = (beam: BeamGroup, places: Map<string, Placed>) => new Set(beam.eventIds.map((id) => places.get(id)?.staffIndex)).size > 1;
+  for (const beam of groups) {
+    if (!spans(beam, now) && !spans(beam, then)) continue;
+    const places = beam.eventIds.flatMap((id) => now.get(id) ?? []);
+    const [first] = places;
+    const holds = first && places.length === beam.eventIds.length && spans(beam, now)
+      && places.every((place) => place.partId === first.partId && place.measureNumber === first.measureNumber && place.voiceId === first.voiceId && place.rhythm === then.get(place.event.id)?.rhythm);
+    const part = holds ? document.score.parts.find((entry) => entry.id === first.partId) : undefined;
+    const lane = part && laneAcrossStaves(part, first!.measureNumber, first!.voiceId);
+    // Nothing may have come between its notes.
+    const line = lane ? mainEvents(mergedLane(lane), context.graces).map((event) => event.id) : [];
+    const from = line.indexOf(beam.eventIds[0]!);
+    if (lane && beam.eventIds.every((id, index) => line[from + index] === id)) {
+      const members = new Set(beam.eventIds);
+      none.kept.push(...baseline.beams.filter((entry) => entry.eventIds.every((id) => members.has(id)) && entry.eventIds.length > 0));
+      beam.eventIds.forEach((id) => none.held.add(id));
+    } else beam.eventIds.forEach((id) => none.freed.add(id));
+  }
+  return none;
+}
+
 /** Beams after an edit: `baseline` is the document before it. */
 export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocumentModel) {
   const context = beamContext(document);
@@ -90,7 +137,8 @@ export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocume
     if (first) formerBeamsOf.set(first, [...(formerBeamsOf.get(first) ?? []), beam]);
   }
 
-  document.beams = document.score.parts.flatMap((part) => {
+  const across = beamsAcrossStaves(document, baseline, context, former);
+  document.beams = [...across.kept, ...document.score.parts.flatMap((part) => {
     const formerPart = baseline.score.parts.find((entry) => entry.id === part.id);
     return part.staves.flatMap((staff) => {
       const formerStaff = formerPart?.staves.find((entry) => entry.staffIndex === staff.staffIndex);
@@ -102,18 +150,23 @@ export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocume
         return measure.voices.flatMap((voice) => {
           const prefix = voicePrefix(part.id, staff, measure, voice);
           const events = mainEvents(voice, context.graces);
-          const groups = defaultGroups(events, now, context.tupletOf);
-          const formerVoice = sameMeter ? formerTiming.measure.voices.find((entry) => entry.voiceId === voice.voiceId) : undefined;
+          const groups = defaultGroups(events, now, context.tupletOf).flatMap((group) => withoutHeld(group, across.held));
+          const own = new Set(events.map((event) => event.id));
+          // A voice may have got another number, or another voice this one: its notes say which it was.
+          const formerVoices = sameMeter ? formerTiming.measure.voices : [];
+          const formerVoice = formerVoices.find((entry) => entry.events.some((event) => own.has(event.id) && event.kind === 'note' && !across.held.has(event.id)))
+            ?? formerVoices.find((entry) => entry.voiceId === voice.voiceId);
           if (!formerVoice || !formerTiming) return groups.flatMap((group) => beamsOfGroup(group, prefix));
 
           const then: VoiceMeter = { divisions: formerTiming.divisions, meter: formerTiming.timeSignature };
           const formerEvents = mainEvents(formerVoice, former.graces);
-          const formerBeams = formerEvents.flatMap((event) => formerBeamsOf.get(event.id) ?? []);
+          const formerBeams = formerEvents.flatMap((event) => formerBeamsOf.get(event.id) ?? [])
+            .filter((beam) => !beam.eventIds.some((id) => across.held.has(id) || across.freed.has(id)));
           const before = new Set(formerEvents.map((event) => rhythmOf(event, then, former.tupletOf)));
           const after = new Set(events.map((event) => rhythmOf(event, now, context.tupletOf)));
           const touched = [
-            ...events.filter((event) => !before.has(rhythmOf(event, now, context.tupletOf))).map((event) => [event.timestampNum / divisions, (event.timestampNum + event.durationDivisions) / divisions] as const),
-            ...formerEvents.filter((event) => !after.has(rhythmOf(event, then, former.tupletOf))).map((event) => [event.timestampNum / then.divisions, (event.timestampNum + event.durationDivisions) / then.divisions] as const),
+            ...events.filter((event) => !across.held.has(event.id) && (across.freed.has(event.id) || !before.has(rhythmOf(event, now, context.tupletOf)))).map((event) => [event.timestampNum / divisions, (event.timestampNum + event.durationDivisions) / divisions] as const),
+            ...formerEvents.filter((event) => !across.held.has(event.id) && !after.has(rhythmOf(event, then, former.tupletOf))).map((event) => [event.timestampNum / then.divisions, (event.timestampNum + event.durationDivisions) / then.divisions] as const),
           ];
           if (touched.length === 0) return formerBeams;
 
@@ -140,7 +193,18 @@ export function rebuildBeams(document: ScoreDocumentModel, baseline: ScoreDocume
         });
       });
     });
-  });
+  })];
+}
+
+/** What is left of a group without the notes that a beam across the staves holds. */
+function withoutHeld(group: TimedEvent[], held: ReadonlySet<string>): TimedEvent[][] {
+  if (!group.some((event) => held.has(event.id))) return [group];
+  const pieces: TimedEvent[][] = [[]];
+  for (const event of group) {
+    if (held.has(event.id)) pieces.push([]);
+    else pieces.at(-1)!.push(event);
+  }
+  return pieces.filter((piece) => piece.length > 1);
 }
 
 export type BeamMode = 'join' | 'break' | 'none' | 'auto';
@@ -160,7 +224,9 @@ export function editBeam(
     const timing = staff && buildEffectiveMeasureTimingsFromStaff(staff).find((entry) => entry.measure.measureNumber === target.measureNumber);
     const voice = timing?.measure.voices.find((entry) => entry.voiceId === target.voiceId);
     if (!staff || !timing || !voice) continue;
-    const events = mainEvents(voice, context.graces);
+    // A line on two staves is beamed as one.
+    const lane = laneAcrossStaves(part, target.measureNumber, target.voiceId);
+    const events = mainEvents(lane?.some((entry) => entry.staff === staff) ? mergedLane(lane) : voice, context.graces);
     const at = events.findIndex((event) => Math.abs(event.timestampNum / (timing.divisions * 4) - target.position) < 1e-6);
     if (at < 0) continue;
     const event = events[at]!;

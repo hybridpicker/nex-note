@@ -7,6 +7,7 @@ import { dbg } from '@/lib/debug';
 import { readClientVisualDebugEnabled } from '@/lib/debug-flags';
 import { shouldUseNativeClipboardShortcut } from '@/lib/native-clipboard-shortcuts';
 import { prepareDocumentCommands, type PreparedDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
+import { hasNoteMark } from '@/src/score-core/commands/core-command-executor';
 import type { GuitarTechniqueKind, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { validateScoreDocument } from '@/src/score-core/validation/validate-score-document';
 import {
@@ -21,7 +22,7 @@ import {
   type ScoreEventLocator,
   type SemanticSelectionEntry,
 } from '@/src/score-core/query/note-editor';
-import { buildClipboardPayloadFromSelection } from '@/src/score-core/query/clipboard';
+import { buildClipboardPayloadFromSelection, placeAfterSelection } from '@/src/score-core/query/clipboard';
 import { buildNoteEntryCommitCommands, toResolvedEditLocator } from '@/src/score-input/commit-resolver';
 import { resolveKeyboardAccidentalShortcut, resolveKeyboardArticulationShortcut, resolveKeyboardChordInputShortcut, resolveKeyboardDeleteAction, resolveKeyboardDurationShortcut, resolveKeyboardEditTarget, resolveKeyboardEntryModeShortcut, resolveKeyboardIntervalShortcut, resolveKeyboardTupletShortcut } from '@/src/score-input/keyboard-resolver';
 import { getActiveKeyboardLayoutContext, isRepeatableNavigationKey, shortcutDigit } from '@/src/score-input/keyboard-layout';
@@ -29,8 +30,9 @@ import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
 import { endOfEvent } from '@/src/score-input/inline-entry-navigation';
 import { atOneOnset } from '@/src/score-input/selection-onset';
 import { publishPendingEntry } from '@/src/score-input/pending-entry';
+import { nextSpanPlace, spanPlaces, type SpanEnd, type SpanPlace } from '@/src/score-core/span-ends';
+import { buildBarlineSplit, buildTupletValue, OVERWRITES_FOLLOWING, SPLITS_AT_BARLINE } from '@/src/score-input/long-values';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import { buildDurationCandidates, decomposeDurationDivisions, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
 import type { NoteMark } from '@/lib/note-marks';
@@ -46,6 +48,7 @@ import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import { beatOfOnset, formatBeat } from '@/src/score-input/position-label';
 import { timestampsEqual } from '@/src/shared/music/timestamp-match';
 import { resolveNextEnharmonicPitch, writtenAccidentalToAlter, type AccidentalEnclosure, type WrittenAccidental } from '@/src/shared/music/accidentals';
+import { drumPitchAt, drumPitchOfLetter, drumSound, drumStaffAt, neighbouringDrum } from '@/src/score-core/drums';
 import { diatonicPitchIndex, keyFifthsAlterForStep, pitchFromDiatonicIndex, resolveDiatonicIntervalAbove, resolveKeyFifthsAtMeasure, resolveMeasureAccidentalAlter, resolvePitchNameEntry, type DiatonicIntervalNumber, topLineDiatonicIndex, resolveClefAtMeasure } from '@/src/score-input/staff-pitch';
 
 export type { ArticulationKind, DynamicKind, BarlineKind };
@@ -59,7 +62,7 @@ export type GuitarStringNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type { GuitarTechniqueKind };
 
 const DURATION_TYPE_MAP: Record<NoteDuration, string> = {
-  '1': 'whole', '2': 'half', '4': 'quarter', '8': 'eighth', '16': '16th', '32': '32nd', '64': '64th',
+  '1': 'whole', '2': 'half', '4': 'quarter', '8': 'eighth', '16': '16th', '32': '32nd', '64': '64th', '128': '128th',
   breve: 'breve', long: 'long',
 };
 
@@ -73,9 +76,10 @@ const NOTE_DURATION_FROM_TYPE: Record<string, NoteDuration> = {
   '16th': '16',
   '32nd': '32',
   '64th': '64',
+  '128th': '128',
 };
 
-const DURATION_ORDER: NoteDuration[] = ['64', '32', '16', '8', '4', '2', '1', 'breve', 'long'];
+const DURATION_ORDER: NoteDuration[] = ['128', '64', '32', '16', '8', '4', '2', '1', 'breve', 'long'];
 
 const TUPLET_NORMAL_NOTES: Record<TupletNumber, number> = {
   2: 3,
@@ -129,7 +133,7 @@ function warnPostCommitDiagnostics(
 /** Note values as fractions of a whole note, by MusicXML type name. */
 const WHOLE_NOTE_FRACTION: Record<string, number> = {
   long: 4, breve: 2, whole: 1, half: 1 / 2, quarter: 1 / 4, eighth: 1 / 8,
-  '16th': 1 / 16, '32nd': 1 / 32, '64th': 1 / 64,
+  '16th': 1 / 16, '32nd': 1 / 32, '64th': 1 / 64, '128th': 1 / 128,
 };
 
 function formatRejectedEditMessage(context: string, details: Record<string, unknown>): string {
@@ -146,101 +150,6 @@ function formatRejectedEditMessage(context: string, details: Record<string, unkn
   if (String(details.rejectionReason ?? '').startsWith('blocking-event:')) return 'This note value does not fit over the music that follows here.';
   if (typeof details.rejectionReason === 'string') return `${context}: ${details.rejectionReason}`;
   return `${context}: edit rejected`;
-}
-
-interface EnteredPitch {
-  step: string;
-  octave: number;
-  alter: number;
-  writtenAccidental?: WrittenAccidental;
-}
-
-/**
- * A value longer than the rest of the bar, as MuseScore writes it: notes that fill this bar, tied to
- * the remainder in the next one. Letters, the touch piano and MIDI keys share it. `lastSlot` is the
- * last note written. Null when there is no next bar or the target is a tuplet unit.
- */
-function buildBarlineSplit(
-  coreDocument: ScoreDocumentModel | null,
-  target: ResolvedEditTarget,
-  durationType: string,
-  dotted: boolean,
-  pitches: EnteredPitch[],
-) {
-  const slotReference = findEventReference(coreDocument, {
-    coreMeasureId: target.measureId ?? null,
-    corePartId: target.corePartId ?? null,
-    measureNumber: target.measureNumber,
-    staffIndex: target.staffIndex,
-    voiceId: target.voiceId,
-    timestampNum: target.timestampNum,
-    timestampDen: target.timestampDen,
-  });
-  // A cursor from another voice may sit inside a rest of this one, with no event at its onset.
-  const exactSlot = slotReference?.event.voiceId === target.voiceId
-    && timestampsEqual(slotReference.event.timestampNum, slotReference.event.timestampDen, target.timestampNum, target.timestampDen)
-    ? slotReference.event
-    : null;
-  const reference = slotReference ?? (() => {
-    const part = coreDocument?.score.parts.find((entry) => entry.id === target.corePartId);
-    const staff = part?.staves.find((entry) => entry.staffIndex === target.staffIndex);
-    const measure = staff?.measures.find((entry) => entry.measureNumber === target.measureNumber);
-    return part && staff && measure ? { part, staff, measure } : null;
-  })();
-  if (!reference) return null;
-  const timing = getEffectiveMeasureTimingFromStaff(reference.staff, { measureId: reference.measure.id, measureNumber: reference.measure.measureNumber });
-  const nextMeasure = reference.staff.measures.find((entry) => entry.measureNumber === reference.measure.measureNumber + 1) ?? null;
-  const slotInTuplet = Boolean(exactSlot && coreDocument?.tuplets.some((tuplet) => tuplet.eventIds.includes(exactSlot.id)));
-  // A voice with no event in the next bar yet (voice 2 started in this bar) is created by the
-  // insert. A replace-mode slot keeps requiring the event it overwrites.
-  if (!timing || !nextMeasure || slotInTuplet || (!exactSlot && target.mode === 'replace')) return null;
-
-  const { divisions } = timing;
-  const requested = buildDurationCandidates(divisions).find((candidate) => candidate.type === durationType && candidate.dotted === dotted)?.value ?? 0;
-  const slotStart = Math.round((target.timestampNum / Math.max(target.timestampDen, 1)) * divisions * 4);
-  const firstPart = timing.durationDivisions - slotStart;
-  const secondPart = requested - firstPart;
-  if (firstPart <= 0 || secondPart <= 0) return null;
-
-  const nextVoiceStart = nextMeasure.voices
-    .find((voice) => voice.voiceId === target.voiceId)
-    ?.events.find((event) => event.timestampNum === 0 && !event.isChord) ?? null;
-  const lane = { corePartId: reference.part.id, staffIndex: reference.staff.staffIndex, voiceId: target.voiceId };
-  // One note where a single value fills the part of the bar, else several on the beats: a whole note
-  // from beat 2.25 is a dotted eighth and a half before the barline.
-  const slotsOf = (span: number, start: number, measure: { id: string; measureNumber: number }, first: { timestampNum: number; timestampDen: number; event: TimedEvent | null }) => {
-    let offset = start;
-    return (isRepresentableDuration(span, divisions) ? [span] : decomposeDurationDivisions(span, divisions, 0, start)).map((value, index) => {
-      const place = {
-        ...lane,
-        coreMeasureId: measure.id,
-        measureNumber: measure.measureNumber,
-        timestampNum: index === 0 ? first.timestampNum : offset,
-        timestampDen: index === 0 ? first.timestampDen : divisions * 4,
-      };
-      offset += value;
-      return { value, place, overwrites: Boolean(first.event), eventId: index === 0 ? first.event?.id ?? null : null };
-    });
-  };
-  const slots = [
-    ...slotsOf(firstPart, slotStart, reference.measure, { timestampNum: target.timestampNum, timestampDen: target.timestampDen, event: exactSlot }),
-    ...slotsOf(secondPart, 0, nextMeasure, { timestampNum: 0, timestampDen: nextVoiceStart?.timestampDen ?? Math.max(divisions * 4, 1), event: nextVoiceStart }),
-  ];
-  if (slots.some((slot) => !isRepresentableDuration(slot.value, divisions))) return null;
-
-  const commands: ScoreCommand[] = slots.flatMap(({ value, place, overwrites, eventId }): ScoreCommand[] => {
-    const { type, dotted: isDotted } = describeDuration(value, divisions);
-    return [
-      ...(overwrites ? [{ type: 'replaceWithRest' as const, coreEntityId: eventId, ...place, durationType: type, isDotted }] : []),
-      ...pitches.map((pitch, index) => ({
-        type: 'insertNoteAt' as const, ...place, ...pitch, durationType: type, isDotted, asChord: index > 0, preserveOverflow: false,
-      })),
-    ];
-  });
-  for (const { place } of slots.slice(0, -1)) {
-    for (const { step, octave, alter } of pitches) commands.push({ type: 'toggleTie', coreEntityId: null, ...place, step, octave, alter });
-  }
-  return { commands, lastSlot: slots.at(-1)!.place };
 }
 
 export interface SelectedNote {
@@ -263,6 +172,8 @@ export interface SelectedNote {
   durationType?: string;
   isDotted?: boolean;
   guitar?: Extract<ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number]['voices'][number]['events'][number], { kind: 'note' }>['guitar'];
+  /** What a drum note plays (General MIDI key); its step and octave are its place on the staff. */
+  drumKey?: number;
   // OSMD graphical ref (for color management), typed as any to avoid importing OSMD types
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   graphicalNote: any;
@@ -356,7 +267,7 @@ const DYNAMIC_SCALE: DynamicKind[] = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'];
 type VisualDeleteCommand =
   | Extract<ScoreCommand, { type: 'removeLyricLine' }>
   | Extract<ScoreCommand, { type: 'removeDirection' }>
-  | Extract<ScoreCommand, { type: 'setTitle' | 'setSubtitle' | 'setComposer' | 'setArranger' }>;
+  | Extract<ScoreCommand, { type: 'setTitle' | 'setSubtitle' | 'setComposer' | 'setArranger' | 'setLyricist' }>;
 
 function toSelectedNote(
   entry: SemanticSelectionEntry,
@@ -382,6 +293,7 @@ function toSelectedNote(
     durationType: entry.durationType,
     isDotted: entry.isDotted,
     guitar: entry.guitar,
+    ...(entry.drumKey != null ? { drumKey: entry.drumKey } : {}),
     graphicalNote,
   };
 }
@@ -688,7 +600,9 @@ function findAdjacentSelection(document: ScoreDocumentModel | null | undefined, 
  * the first C on a bass staff is C3 and on a treble staff C5.
  */
 function clefMiddleLineReference(document: ScoreDocumentModel | null | undefined, rest: SelectedNote): SelectedNote {
-  const clef = resolveClefAtMeasure(document, rest.measureNumber, rest.staffIndex, { corePartId: rest.corePartId, measureId: rest.coreMeasureId });
+  const clef = resolveClefAtMeasure(document, rest.measureNumber, rest.staffIndex, {
+    corePartId: rest.corePartId, measureId: rest.coreMeasureId, timestampNum: rest.timestampNum, timestampDen: rest.timestampDen,
+  });
   const middle = pitchFromDiatonicIndex(topLineDiatonicIndex(clef) - 4);
   return { ...rest, step: middle.step, octave: middle.octave, alter: 0, isRest: false };
 }
@@ -1918,6 +1832,7 @@ export function useNoteEditor(
     if (coreDocument?.metadata.subtitle?.trim() === selectedText) return { type: 'setSubtitle', subtitle: '' };
     if (coreDocument?.metadata.composer?.trim() === selectedText) return { type: 'setComposer', composer: '' };
     if (coreDocument?.metadata.arranger?.trim() === selectedText) return { type: 'setArranger', arranger: '' };
+    if (coreDocument?.metadata.lyricist?.trim() === selectedText) return { type: 'setLyricist', lyricist: '' };
 
     const matchingDirection = findDirectionByText(coreDocument, selectedText, {
       measureNumber: selectedVisual.measureNumber,
@@ -2142,7 +2057,7 @@ export function useNoteEditor(
         timestampDen: note.timestampDen,
       })),
     );
-    if (!payload) { setClipboard(null); setEditorError('Copy requires complete tuplets in one part with a consistent division grid.'); return false; }
+    if (!payload) { setClipboard(null); setEditorError('Copy needs whole tuplets: select all notes of the tuplet.'); return false; }
     setClipboard(payload);
     dbg.editor(`copySelectedRange count=${payload.timeline.length}`);
     return true;
@@ -2160,31 +2075,40 @@ export function useNoteEditor(
 
   const pastePayloadAt = useCallback((
     payload: ScoreClipboardPayload,
-    targetNote: SelectedNote,
+    targetNote: Pick<SelectedNote, 'corePartId' | 'staffIndex' | 'measureNumber' | 'timestampNum' | 'timestampDen'>,
     mode: NoteEntryMode,
     context: string,
   ) => {
-    const clipboard = payload;
-    const command: ScoreCommand = {
-      type: 'pasteContent',
-      targetPartId: targetNote.corePartId ?? coreDocument?.score.parts[0]?.id ?? 'P1',
+    const parts = coreDocument?.score.parts ?? [];
+    const top = Math.max(0, parts.findIndex((part) => part.id === targetNote.corePartId));
+    const { below = [], ...first } = payload;
+    // Each copied instrument goes as far below the target as it was below the first one; what has no instrument there is left out.
+    const contents = [{ distance: 0, content: first }, ...below].filter(({ distance }) => distance === 0 || parts[top + distance]);
+    const command = {
+      type: 'pasteContent' as const,
+      targetPartId: targetNote.corePartId ?? parts[0]?.id ?? 'P1',
       targetStaffIndex: targetNote.staffIndex,
       targetOffset: {
         measureNumber: targetNote.measureNumber,
         timestampNum: targetNote.timestampNum,
         timestampDen: targetNote.timestampDen,
       },
-      clipboardData: clipboard,
+      clipboardData: first,
       mode,
     };
-    const commands = [command];
+    const commands: ScoreCommand[] = contents.map(({ distance, content }) => (distance === 0 ? command : {
+      ...command,
+      targetPartId: parts[top + distance]!.id,
+      targetStaffIndex: Math.min(content.lanes[0]?.sourceStaffIndex ?? 1, parts[top + distance]!.staves.length),
+      clipboardData: content,
+    }));
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
       warnNoOpEdit(context, command);
       return false;
     }
 
-    const pastedSelection = clipboard.timeline
+    const pastedSelection = contents.flatMap(({ content }) => content.timeline)
       .map((entry) => resolveSelectionByEntityId(next.coreDocument, next.selectionRemap[entry.event.id]))
       .filter((entry): entry is SelectedNote => Boolean(entry));
 
@@ -2248,27 +2172,22 @@ export function useNoteEditor(
     const currentSelectedNotes = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
     const targets = selectedTargets(currentSelectedNote, currentSelectedNotes);
     if (!targets.length || !coreDocument) return;
-    const payload = buildClipboardPayloadFromSelection(
-      coreDocument,
-      targets.map((note) => ({
-        coreEntityId: note.coreEntityId ?? null,
-        coreMeasureId: note.coreMeasureId ?? null,
-        corePartId: note.corePartId ?? null,
-        measureNumber: note.measureNumber,
-        staffIndex: note.staffIndex,
-        voiceId: note.voiceId,
-        timestampNum: note.timestampNum,
-        timestampDen: note.timestampDen,
-      })),
-    );
+    const locators = targets.map((note) => ({
+      coreEntityId: note.coreEntityId ?? null,
+      coreMeasureId: note.coreMeasureId ?? null,
+      corePartId: note.corePartId ?? null,
+      measureNumber: note.measureNumber,
+      staffIndex: note.staffIndex,
+      voiceId: note.voiceId,
+      timestampNum: note.timestampNum,
+      timestampDen: note.timestampDen,
+    }));
+    const payload = buildClipboardPayloadFromSelection(coreDocument, locators);
     if (!payload) {
-      setEditorError('Repeat needs complete tuplets in one part with a consistent division grid.');
+      setEditorError('Repeat needs whole tuplets: select all notes of the tuplet.');
       return;
     }
-    const last = [...targets].sort(compareSelectedNotes).at(-1)!;
-    const after = findNextRhythmicSelection(coreDocument, last)
-      ?? getSemanticNoteOrder(coreDocument).find((entry) => isNextBarStartOnStaff(last, entry))
-      ?? null;
+    const after = placeAfterSelection(coreDocument, locators);
     if (!after) {
       setEditorError('Nothing follows the selection to repeat it over.');
       return;
@@ -2280,7 +2199,7 @@ export function useNoteEditor(
   const copySelection = useCallback(() => { copySelectedRange(); }, [copySelectedRange]);
   const pasteClipboard = pasteContent;
 
-  const changePitch = useCallback((step: string, accidental: AccidentalChoice) => {
+  const changePitch = useCallback((letter: string, accidental: AccidentalChoice) => {
     if (!selectedNote || selectedNote.isRest) return;
     const currentPitch = extractPitchSnapshotFromDocument(coreDocument, {
       coreEntityId: selectedNote.coreEntityId ?? null,
@@ -2292,8 +2211,10 @@ export function useNoteEditor(
       timestampNum: selectedNote.timestampNum,
       timestampDen: selectedNote.timestampDen,
     });
-    const baseOctave = currentPitch?.octave ?? selectedNote.octave;
-    const alter = writtenAccidentalToAlter(accidental);
+    const drum = drumPitchOfLetter(coreDocument, selectedNote, letter);
+    const step = drum?.step ?? letter;
+    const baseOctave = drum?.octave ?? currentPitch?.octave ?? selectedNote.octave;
+    const alter = drum ? 0 : writtenAccidentalToAlter(accidental);
     dbg.editor(`changePitch → ${step}${alter===1?'#':alter===-1?'b':''}${baseOctave} (m.${selectedNote.measureNumber})`);
     const commands: ScoreCommand[] = [{
       type: 'changeNotePitch',
@@ -2308,7 +2229,7 @@ export function useNoteEditor(
       step,
       octave: baseOctave,
       alter,
-      writtenAccidental: accidental ?? undefined,
+      ...(drum ? { drumKey: drum.drumKey } : { writtenAccidental: accidental ?? undefined }),
     }];
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
@@ -2316,7 +2237,7 @@ export function useNoteEditor(
       return;
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-    const updated = { ...selectedNote, step, alter, octave: baseOctave, writtenAccidental: accidental ?? undefined };
+    const updated = { ...selectedNote, step, alter, octave: baseOctave, writtenAccidental: drum ? undefined : accidental ?? undefined, drumKey: drum?.drumKey };
     setSelectedNoteLive(updated);
     const updatedSelection = selectedNotesRef.current.length > 0
       ? selectedNotesRef.current.map((note) => selectedNotesEqual(note, selectedNote) ? updated : note)
@@ -2345,6 +2266,8 @@ export function useNoteEditor(
     ));
     if (!targetEntry) return false;
     const targetNote = toSelectedNote(targetEntry);
+    const drum = drumPitchAt(coreDocument, targetNote, { step, octave });
+    if (drum) { step = drum.step; octave = drum.octave; alter = 0; writtenAccidental = undefined; }
     const command: ScoreCommand = {
       type: 'changeNotePitch',
       coreEntityId: targetNote.coreEntityId ?? undefined,
@@ -2381,6 +2304,8 @@ export function useNoteEditor(
   const replaceSelectedPitchAndAdvance = useCallback((step: string, octave: number, alter: number) => {
     const targetNote = selectedNoteRef.current ?? selectedNote;
     if (!targetNote || targetNote.isRest) return;
+    const drum = drumPitchAt(coreDocument, targetNote, { step, octave });
+    if (drum) ({ step, octave, alter } = drum);
 
     const command: ScoreCommand = {
       type: 'changeNotePitch',
@@ -2425,7 +2350,9 @@ export function useNoteEditor(
 
   // Octave (Shift or Cmd+Arrow) or one step of the key (Alt+Shift+Arrow, MuseScore
   // `pitch-up-diatonic`): the new pitch of a note for either.
-  const steppedPitch = useCallback((entry: SelectedNote, base: { step: string; octave: number; alter: number }, direction: 1 | -1, unit: 'octave' | 'diatonic') => {
+  const steppedPitch = useCallback((entry: SelectedNote, base: { step: string; octave: number; alter: number }, direction: 1 | -1, unit: 'octave' | 'diatonic'): { step: string; octave: number; alter: number; drumKey?: number } => {
+    const drum = drumPitchAt(coreDocument, entry, unit === 'octave' ? { step: base.step, octave: base.octave + direction } : pitchFromDiatonicIndex(diatonicPitchIndex(base.step, base.octave) + direction));
+    if (drum) return drum;
     if (unit === 'octave') return { step: base.step, alter: base.alter, octave: Math.max(0, Math.min(9, base.octave + direction)) };
     const next = pitchFromDiatonicIndex(diatonicPitchIndex(base.step, base.octave) + direction);
     const fifths = resolveKeyFifthsAtMeasure(coreDocument, { measureNumber: entry.measureNumber, staffIndex: entry.staffIndex, partId: entry.corePartId });
@@ -2468,6 +2395,7 @@ export function useNoteEditor(
         step: entry.step,
         octave: entry.octave,
         alter: entry.alter,
+        ...(entry.drumKey != null ? { drumKey: entry.drumKey } : {}),
       }));
       const next = applyEditorCommands(commands);
       if (next.xml === xml) {
@@ -2509,6 +2437,7 @@ export function useNoteEditor(
       step: stepped.step,
       octave: newOctave,
       alter: stepped.alter,
+      ...(stepped.drumKey != null ? { drumKey: stepped.drumKey } : {}),
     }];
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
@@ -2685,6 +2614,7 @@ export function useNoteEditor(
         step: event.pitch.step,
         octave: event.pitch.octave,
         alter: event.pitch.alter,
+        ...(note.drumKey != null ? { drumKey: note.drumKey } : {}),
         ...(event.writtenAccidental ? { writtenAccidental: event.writtenAccidental } : {}),
         durationType: event.durationType ?? 'quarter',
         isDotted: Boolean(event.isDotted),
@@ -2961,11 +2891,12 @@ export function useNoteEditor(
    */
   const enterBeyondScore = useCallback((
     lastEntered: SelectedNote,
-    pitches: Array<{ step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental }> | null,
+    entered: Array<{ step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental; drumKey?: number }> | null,
     value?: { duration: NoteDuration; dotted: boolean },
     /** Commands that follow the new bar's note in the same batch, such as the ties of `T`. */
     followingCommands: ScoreCommand[] = [],
   ) => {
+    const pitches = entered?.map((pitch): NonNullable<typeof entered>[number] => drumPitchAt(coreDocument, lastEntered, pitch) ?? pitch) ?? null;
     const duration = value?.duration ?? selectedDurationRef.current;
     const dotted = value?.dotted ?? isDottedRef.current;
     const durationType = DURATION_TYPE_MAP[duration];
@@ -2993,6 +2924,7 @@ export function useNoteEditor(
           step: pitch.step,
           octave: pitch.octave,
           alter: pitch.alter,
+          ...(pitch.drumKey != null ? { drumKey: pitch.drumKey } : {}),
           ...(pitch.writtenAccidental ? { writtenAccidental: pitch.writtenAccidental } : {}),
           durationType,
           isDotted: dotted,
@@ -3118,7 +3050,7 @@ export function useNoteEditor(
     setIsDottedLive(false);
   }, [changeNoteDuration, selectedNote, setIsDottedLive, setSelectedDurationLive]);
 
-  const commitResolvedNoteEntry = useCallback((input: {
+  const commitResolvedNoteEntry = useCallback((entry: {
     target: ResolvedEditTarget;
     audition?: boolean;
     duration: NoteDuration;
@@ -3130,6 +3062,9 @@ export function useNoteEditor(
     writtenAccidental?: WrittenAccidental;
     guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] };
   }) => {
+    // A drum staff has places instead of pitches: no accidentals, no strings.
+    const drum = drumPitchAt(coreDocument, entry.target, entry.target);
+    const input = drum ? { ...entry, target: { ...entry.target, ...drum }, writtenAccidental: undefined, guitar: undefined, notehead: undefined } : entry;
     const { target, duration, label, advanceFrom } = input;
     // A tone added to a chord takes the chord's value, whatever value is armed (MuseScore adds the
     // note to the existing chord); a chord whose tones differ in length cannot be written.
@@ -3173,6 +3108,7 @@ export function useNoteEditor(
         {
           type: 'insertNoteAt', ...slot,
           step: target.step, octave: target.octave, alter: target.alter,
+          ...(target.drumKey != null ? { drumKey: target.drumKey } : {}),
           ...(input.writtenAccidental ? { writtenAccidental: input.writtenAccidental } : {}),
           durationType, isDotted: dotted, asChord: false, preserveOverflow: false,
         },
@@ -3180,6 +3116,31 @@ export function useNoteEditor(
       const overwriteNext = applyEditorCommands(overwriteCommands);
       if (overwriteNext.xml === xml || overwriteNext.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) return false;
       commitNoteInputUpdate(overwriteCommands, overwriteNext.coreDocument, slot, advanceFrom, {
+        isRest: false,
+        step: target.step,
+        octave: target.octave,
+        alter: target.alter,
+      }, {
+        audition: input.audition,
+        advanceCursor: true,
+      });
+      if (input.writtenAccidental) setSelectedAccidentalLive(null);
+      return true;
+    };
+
+    // A value written in tied pieces, over a barline or the end of a tuplet.
+    const enteredPitches = [{
+      step: target.step,
+      octave: target.octave,
+      alter: target.alter,
+      ...(target.drumKey != null ? { drumKey: target.drumKey } : {}),
+      ...(input.writtenAccidental ? { writtenAccidental: input.writtenAccidental } : {}),
+    }];
+    const commitPieces = (pieces: ReturnType<typeof buildBarlineSplit>) => {
+      if (!pieces) return false;
+      const piecesNext = applyEditorCommands(pieces.commands);
+      if (piecesNext.xml === xml || piecesNext.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) return false;
+      commitNoteInputUpdate(pieces.commands, piecesNext.coreDocument, pieces.lastSlot, advanceFrom, {
         isRest: false,
         step: target.step,
         octave: target.octave,
@@ -3276,9 +3237,10 @@ export function useNoteEditor(
         });
       })();
       if (slot && reachesTuplet && commitOverwrite(slot)) return true;
-      // Another value on a tuplet unit (F30): the tuplet cannot keep its shape. The core removes it
-      // as a whole from its first unit and rejects the entry on a later one.
+      // Another value on a tuplet unit is written in the tuplet's time (K11). Where that cannot be,
+      // the core removes the tuplet from its first unit and rejects the entry on a later one (F30).
       if (slot && slotInTuplet && target.mode === 'replace') {
+        if (commitPieces(buildTupletValue(coreDocument, target, durationType, dotted, enteredPitches))) return true;
         if (commitOverwrite(slot)) return true;
         // eslint-disable-next-line no-console
         console.warn('[nex-note:note-editor] edit rejected', { context: label, rejectionReason: 'tuplet-unit-value', target });
@@ -3294,37 +3256,17 @@ export function useNoteEditor(
     });
     if (!inspected.target) {
       // Keyboard step-time entry longer than the rest of the bar (MuseScore): split at the barline
-      // into a note filling this bar tied to the remainder in the next bar, as one action. Pointer
-      // entry keeps rejecting, because its ghost previews a single-bar note.
+      // into a note filling this bar tied to the remainder in the next bar, as one action. A click
+      // does the same where its preview was accepted for it (`acceptLongPointerValue`).
       if (
         noteInputModeRef.current
         && inspected.rejectionReason === 'overflow-rejected'
-        && (target.mode === 'replace' || target.diagnostics.includes('keyboard-cross-voice-cursor'))
-        && target.source === 'keyboard'
+        && (target.source === 'keyboard'
+          ? target.mode === 'replace' || target.diagnostics.includes('keyboard-cross-voice-cursor')
+          : target.diagnostics.includes(SPLITS_AT_BARLINE))
         && !input.guitar
       ) {
-        const split = buildBarlineSplit(coreDocument, target, durationType, dotted, [{
-          step: target.step,
-          octave: target.octave,
-          alter: target.alter,
-          ...(input.writtenAccidental ? { writtenAccidental: input.writtenAccidental } : {}),
-        }]);
-        if (split) {
-          const splitNext = applyEditorCommands(split.commands);
-          if (splitNext.xml !== xml && !splitNext.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) {
-            commitNoteInputUpdate(split.commands, splitNext.coreDocument, split.lastSlot, advanceFrom, {
-              isRest: false,
-              step: target.step,
-              octave: target.octave,
-              alter: target.alter,
-            }, {
-              audition: input.audition,
-              advanceCursor: true,
-            });
-            if (input.writtenAccidental) setSelectedAccidentalLive(null);
-            return true;
-          }
-        }
+        if (commitPieces(buildBarlineSplit(coreDocument, target, durationType, dotted, enteredPitches))) return true;
       }
       // Keyboard step-time entry of a value longer than the note at the cursor, with music after it
       // in the bar (F19). MuseScore `Score::setNoteRest` makes a gap of the entered value and writes
@@ -3335,7 +3277,7 @@ export function useNoteEditor(
         noteInputModeRef.current
         && String(inspected.rejectionReason ?? '').startsWith('blocking-event:')
         && target.mode === 'replace'
-        && target.source === 'keyboard'
+        && (target.source === 'keyboard' || target.diagnostics.includes(OVERWRITES_FOLLOWING))
         && !input.guitar
       ) {
         const slot = {
@@ -3586,6 +3528,7 @@ export function useNoteEditor(
     stem?: 'none';
     writtenAccidental?: WrittenAccidental;
     guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] };
+    drumKey?: number;
   }) => {
     const effectiveDuration = options?.duration ?? selectedDurationRef.current;
     const effectiveDotted = options?.dotted ?? isDottedRef.current;
@@ -3620,6 +3563,7 @@ export function useNoteEditor(
         step,
         octave,
         alter,
+        ...(options?.drumKey != null ? { drumKey: options.drumKey } : {}),
       },
       entryMode: entryModeRef.current,
       noteInputMode: noteInputModeRef.current,
@@ -3678,18 +3622,18 @@ export function useNoteEditor(
    * One more tone for the note or chord entered last, as Shift and a letter add it: the input goes on
    * where it was. False when there is nothing to add it to.
    */
-  const addToneToLastEntry = useCallback((pitch: Pick<PreparedDurationPitch, 'step' | 'octave' | 'alter' | 'writtenAccidental'>) => {
+  const addToneToLastEntry = useCallback((pitch: Pick<PreparedDurationPitch, 'step' | 'octave' | 'alter' | 'writtenAccidental'> & { drumKey?: number }) => {
     const entered = lastNoteInputRef.current;
     if (!noteInputModeRef.current || !entered || entered.isRest) return false;
     const cursor = selectedNoteRef.current;
-    insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental: pitch.writtenAccidental, asChord: true, target: entered });
+    insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental: pitch.writtenAccidental, drumKey: pitch.drumKey, asChord: true, target: entered });
     if (cursor && !selectedNotesPositionallyEqual(cursor, entered)) {
       selectSingleNote(cursor, { visualOnly: false, text: null, measureNumber: cursor.measureNumber, staffIndex: cursor.staffIndex });
     }
     return true;
   }, [insertNote, selectSingleNote]);
 
-  const insertMidiChord = useCallback((inputPitches: MidiPitch[], inputOptions?: {
+  const insertMidiChord = useCallback((keys: Array<MidiPitch & { drumKey?: number }>, inputOptions?: {
     duration?: NoteDuration;
     dotted?: boolean;
     addToMatchingChord?: boolean;
@@ -3699,7 +3643,16 @@ export function useNoteEditor(
     anchorOnEntered?: boolean;
   }) => {
     if (!noteInputModeRef.current) return false;
-    let pitches = [...new Map(inputPitches.map((pitch) => [pitch.midi, pitch])).values()]
+    // On a drum staff a key of the keyboard, or a pad of an electronic set, is its General MIDI drum.
+    const place = selectedNoteRef.current ?? lastNoteInputRef.current ?? selectedNote;
+    const inputPitches = place && drumStaffAt(coreDocument, place)
+      ? keys.flatMap((key) => {
+        const sound = drumSound(key.drumKey ?? key.midi);
+        const drum = sound && drumPitchAt(coreDocument, place, { step: sound.at[0]!, octave: Number(sound.at.slice(1)), drumKey: sound.key });
+        return drum ? [{ midi: sound.key, ...drum }] : [];
+      })
+      : keys;
+    let pitches: Array<MidiPitch & { drumKey?: number }> = [...new Map(inputPitches.map((pitch) => [pitch.midi, pitch])).values()]
       .sort((left, right) => left.midi - right.midi);
     if (pitches.length === 0) return false;
     if (inputByDurationModeRef.current && !inputOptions) {
@@ -3807,12 +3760,19 @@ export function useNoteEditor(
     // than the rest of the bar goes on in the next one, and one longer than the note at the cursor
     // overwrites the music that follows.
     const reason = String(inspected.rejectionReason ?? '');
-    const fitted = !inspected.target && inputOptions?.advanceCursor !== false && (() => {
+    const enteredPitches = pitches.map((pitch) => ({
+      step: pitch.step, octave: pitch.octave, alter: pitch.alter,
+      ...(pitch.drumKey != null ? { drumKey: pitch.drumKey } : {}),
+      ...((pitch as PreparedDurationPitch).writtenAccidental ? { writtenAccidental: (pitch as PreparedDurationPitch).writtenAccidental } : {}),
+    }));
+    const otherValueInTuplet = firstTarget.mode === 'replace' && existingAtTarget
+      && (existingAtTarget.durationType !== durationType || Boolean(existingAtTarget.isDotted) !== dotted)
+      ? buildTupletValue(coreDocument, firstTarget, durationType, dotted, enteredPitches)
+      : null;
+    const fitted = (!inspected.target || otherValueInTuplet) && inputOptions?.advanceCursor !== false && (() => {
+      if (otherValueInTuplet) return otherValueInTuplet;
       if (reason === 'overflow-rejected' && (firstTarget.mode === 'replace' || firstTarget.diagnostics.includes('keyboard-cross-voice-cursor'))) {
-        return buildBarlineSplit(coreDocument, firstTarget, durationType, dotted, pitches.map((pitch) => ({
-          step: pitch.step, octave: pitch.octave, alter: pitch.alter,
-          ...((pitch as PreparedDurationPitch).writtenAccidental ? { writtenAccidental: (pitch as PreparedDurationPitch).writtenAccidental } : {}),
-        })));
+        return buildBarlineSplit(coreDocument, firstTarget, durationType, dotted, enteredPitches);
       }
       if (!reason.startsWith('blocking-event:') || firstTarget.mode !== 'replace' || !existingAtTarget
         || existingAtTarget.voiceId !== firstTarget.voiceId
@@ -3828,10 +3788,8 @@ export function useNoteEditor(
       };
       const commands: ScoreCommand[] = [
         { type: 'replaceWithRest', coreEntityId: existingAtTarget.id, ...lastSlot, durationType, isDotted: dotted },
-        ...pitches.map((pitch, index) => ({
-          type: 'insertNoteAt' as const, ...lastSlot, step: pitch.step, octave: pitch.octave, alter: pitch.alter,
-          ...((pitch as PreparedDurationPitch).writtenAccidental ? { writtenAccidental: (pitch as PreparedDurationPitch).writtenAccidental } : {}),
-          durationType, isDotted: dotted, asChord: index > 0, preserveOverflow: false,
+        ...enteredPitches.map((pitch, index) => ({
+          type: 'insertNoteAt' as const, ...lastSlot, ...pitch, durationType, isDotted: dotted, asChord: index > 0, preserveOverflow: false,
         })),
       ];
       return { commands, lastSlot };
@@ -3874,6 +3832,7 @@ export function useNoteEditor(
           step: pitch.step,
           octave: pitch.octave,
           alter: pitch.alter,
+          drumKey: pitch.drumKey,
           relativeAfterTimestampNum: undefined,
           relativeAfterTimestampDen: undefined,
           existingEventKind: 'note',
@@ -3986,7 +3945,7 @@ export function useNoteEditor(
       if (!targetAnchor && atEnd && sameRhythmicPosition(atEnd, sourceAnchor)) {
         return enterBeyondScore(
           atEnd,
-          sourceChord.map((pitch) => ({ step: pitch.step, octave: pitch.octave, alter: pitch.alter })),
+          sourceChord.map((pitch) => ({ step: pitch.step, octave: pitch.octave, alter: pitch.alter, drumKey: pitch.drumKey })),
           undefined,
           sourceTieCommands,
         );
@@ -4097,6 +4056,7 @@ export function useNoteEditor(
         asChord: index > 0,
         preserveOverflow: false,
         guitar: pitch.guitar,
+        ...(pitch.drumKey != null ? { drumKey: pitch.drumKey } : {}),
       });
     });
     commands.push(...sourceTieCommands);
@@ -4370,17 +4330,23 @@ export function useNoteEditor(
     return applied ? { ok: true } : { ok: false, message: 'The score validation did not accept this input.' };
   }, [coreDocument, onApplyCommands, selectedNote, xml]);
 
+  /** Fills every bar of the selection with slashes, on each staff, in the voice of note input. */
   const fillSlashMeasure = useCallback(() => {
     const targetNote = selectedNoteRef.current ?? selectedNote;
     if (!targetNote) return;
-    const commands: ScoreCommand[] = [{
-      type: 'fillSlashMeasure',
-      corePartId: targetNote.corePartId ?? null,
-      measureNumber: targetNote.measureNumber,
-      staffIndex: targetNote.staffIndex,
-      voiceId: storedInputVoiceAt(targetNote),
-      stem: 'none',
-    }];
+    const bars = new Map<string, ScoreCommand>();
+    for (const note of selectedTargets(targetNote, selectedNotesRef.current)) {
+      const command: ScoreCommand = {
+        type: 'fillSlashMeasure',
+        corePartId: note.corePartId ?? null,
+        measureNumber: note.measureNumber,
+        staffIndex: note.staffIndex,
+        voiceId: storedInputVoiceAt(note),
+        stem: 'none',
+      };
+      bars.set(`${note.corePartId}:${note.staffIndex}:${note.measureNumber}`, command);
+    }
+    const commands = [...bars.values()];
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
       warnNoOpEdit('fillSlashMeasure', commands[0]!);
@@ -4447,7 +4413,16 @@ export function useNoteEditor(
     }
     // A rest typed in another voice goes to the cursor's onset in that voice.
     const crossVoiceAtCursor = !overwriteSlot && noteInputModeRef.current && storedInputVoiceAt(targetNote) !== targetNote.voiceId;
-    const commands: ScoreCommand[] = crossVoiceAtCursor
+    // A rest longer than what is left of the tuplet goes on after it, as a note does.
+    const restInTuplet = overwriteSlot
+      ? buildTupletValue(coreDocument, {
+        source: 'keyboard', mode: 'replace', ratio: 0, domX: 0, step: 'B', octave: 4, alter: 0, diagnostics: [],
+        measureId: targetNote.coreMeasureId ?? null, corePartId: targetNote.corePartId ?? null,
+        measureNumber: targetNote.measureNumber, staffIndex: targetNote.staffIndex, voiceId: targetNote.voiceId,
+        timestampNum: targetNote.timestampNum, timestampDen: targetNote.timestampDen,
+      }, selectedDurationType, isDottedRef.current, [])
+      : null;
+    const commands: ScoreCommand[] = restInTuplet ? restInTuplet.commands : crossVoiceAtCursor
       ? [{
         type: 'insertRestAt',
         coreMeasureId: targetNote.coreMeasureId ?? null,
@@ -4527,7 +4502,7 @@ export function useNoteEditor(
       timestampNum: targetNote.timestampNum,
       timestampDen: targetNote.timestampDen,
     });
-    const enteredLocator = {
+    const enteredLocator = restInTuplet ? restInTuplet.lastSlot : {
       coreMeasureId: targetNote.coreMeasureId ?? null,
       corePartId: targetNote.corePartId ?? null,
       measureNumber: targetNote.measureNumber,
@@ -4536,7 +4511,10 @@ export function useNoteEditor(
       timestampNum: overwriteSlot || crossVoiceAtCursor ? targetNote.timestampNum : ((selectedTiming?.timestampNum ?? targetNote.timestampNum) + (selectedTiming?.durationDivisions ?? 1)),
       timestampDen: overwriteSlot || crossVoiceAtCursor ? targetNote.timestampDen : (selectedTiming?.timestampDen ?? targetNote.timestampDen),
     };
-    commitNoteInputUpdate(commands, next.coreDocument, enteredLocator, targetNote, { isRest: true });
+    const lastRest = restInTuplet && NOTE_DURATION_FROM_TYPE[restInTuplet.lastValue.type];
+    commitNoteInputUpdate(commands, next.coreDocument, enteredLocator, targetNote, { isRest: true }, restInTuplet && lastRest
+      ? { enteredValue: { duration: lastRest, dotted: restInTuplet.lastValue.dotted } }
+      : undefined);
     return true;
   }, [applyEditorCommands, commitNoteInputUpdate, coreDocument, options, resolveEventTimingFromDocument, resolveRecentInputFromDocument, selectSingleNote, selectedNote, warnNoOpEdit, xml]);
 
@@ -4658,18 +4636,110 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
 
+  /** One command for every selected note, chord by chord. `current` says what the first of them is now. */
+  const changeSelectedOnsets = useCallback((name: string, build: (at: Omit<ScoreEventLocator, 'coreEntityId'>, event: TimedEvent) => ScoreCommand | null, pitchedOnly: boolean) => {
+    const editTargets = resolveEditTargets();
+    const seen = new Set<string>();
+    const commands = selectedTargets(editTargets.note, editTargets.notes).filter((note) => !pitchedOnly || !note.isRest).flatMap((note) => {
+      const key = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}:${note.measureNumber}:${note.timestampNum / Math.max(note.timestampDen, 1)}`;
+      const event = coreDocument ? findEventReference(coreDocument, note)?.event : null;
+      if (seen.has(key) || !event) return [];
+      seen.add(key);
+      const command = build({ coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }, event);
+      return command ? [command] : [];
+    });
+    if (!commands.length) return;
+    if (applyEditorCommands(commands).xml === xml) {
+      warnNoOpEdit(name, commands[0]!);
+      return;
+    }
+    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
+  }, [selectedNote, selectedNotes, applyEditorCommands, coreDocument, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
+
+  /** A second dot on the selected notes, or away again. */
+  const toggleDoubleDot = useCallback(() => {
+    let on: boolean | null = null;
+    changeSelectedOnsets('changeNoteDuration', (at, event) => {
+      on ??= event.dotCount !== 2;
+      return { type: 'changeNoteDuration', ...at, durationType: event.durationType ?? 'quarter', isDotted: on, ...(on ? { dotCount: 2 as const } : {}) } as ScoreCommand;
+    }, false);
+  }, [changeSelectedOnsets]);
+
+  /** Small notes that show what another part plays. */
+  const toggleCueNotes = useCallback(() => {
+    let on: boolean | null = null;
+    changeSelectedOnsets('setCueNote', (at, event) => {
+      on ??= !event.preservedXml?.beforePitch?.some((fragment) => fragment.trim().startsWith('<cue'));
+      return { type: 'setCueNote', ...at, isCue: on } as ScoreCommand;
+    }, true);
+  }, [changeSelectedOnsets]);
+
+  /** Takes the selected notes and rests off the paper, or puts them back when all are hidden. */
+  const toggleHidden = useCallback(() => {
+    const editTargets = resolveEditTargets();
+    const events = selectedTargets(editTargets.note, editTargets.notes).flatMap((note) => {
+      const event = coreDocument ? findEventReference(coreDocument, note)?.event : null;
+      return event ? [{ note, event }] : [];
+    });
+    if (!events.length) return;
+    const hidden = events.some(({ event }) => !event.hidden);
+    const commands = events.map(({ note, event }) => ({
+      type: 'setNoteHidden' as const, hidden, coreEntityId: event.id, coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null,
+      measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen,
+    }));
+    if (applyEditorCommands(commands).xml === xml) {
+      warnNoOpEdit('setNoteHidden', commands[0]!);
+      return;
+    }
+    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
+  }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, warnNoOpEdit, xml]);
+
+  /** A bend of this many semitones on the selected TAB notes; the same again takes it away. */
+  const toggleBend = useCallback((semitones: number) => {
+    let on: boolean | null = null;
+    changeSelectedOnsets('addGuitarBend', (at, event) => {
+      const guitar = event.kind === 'note' ? event.guitar : undefined;
+      const bends = Boolean(guitar?.techniques?.includes('bend')) && (guitar?.bendAlter ?? 1) === semitones;
+      on ??= !bends;
+      return (on ? { type: 'addGuitarBend', ...at, bendSemitones: semitones } : bends ? { type: 'toggleGuitarTechnique', ...at, technique: 'bend' } : null) as ScoreCommand | null;
+    }, true);
+  }, [changeSelectedOnsets]);
+
   /** Sets an ornament, tremolo or arpeggio on the selected notes, or takes it away where all have it. */
   const toggleNoteMark = useCallback((mark: NoteMark) => {
     const editTargets = resolveEditTargets();
     const seen = new Set<string>();
-    const commands = selectedTargets(editTargets.note, editTargets.notes)
-      .filter((note) => !note.isRest)
+    const graces = new Set((coreDocument?.graceNotes ?? []).map((grace) => grace.eventId));
+    const isGrace = (note: SelectedNote) => Boolean(note.coreEntityId && graces.has(note.coreEntityId));
+    const notes = selectedTargets(editTargets.note, editTargets.notes).filter((note) => !note.isRest);
+    // Grace notes are meant only when nothing else is selected.
+    const onlyGraces = notes.every(isGrace);
+    const all = notes
+      .filter((note) => onlyGraces || !isGrace(note))
       // The notes of a chord share the mark.
       .filter((note) => {
         const key = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}:${note.measureNumber}:${note.timestampNum / Math.max(note.timestampDen, 1)}`;
         return !seen.has(key) && Boolean(seen.add(key));
       })
-      .map((note) => ({ type: 'toggleNoteMark' as const, mark, coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }));
+      // A line leads to the next note: several selected notes are joined among themselves.
+      .filter((_, index, notes) => !mark.startsWith('glissando') || notes.length === 1 || index < notes.length - 1)
+      // A trill line goes over all selected notes of its voice.
+      .flatMap((note, _index, notes) => {
+        if (mark !== 'trill-line') return [{ note, until: undefined }];
+        const ofLane = notes.filter((other) => other.corePartId === note.corePartId && other.staffIndex === note.staffIndex && other.voiceId === note.voiceId);
+        const last = ofLane[ofLane.length - 1]!;
+        return ofLane[0] === note ? [{ note, until: last === note ? undefined : { measureNumber: last.measureNumber, timestampNum: last.timestampNum, timestampDen: last.timestampDen } }] : [];
+      })
+      .map(({ note, until }) => ({ type: 'toggleNoteMark' as const, mark, ...(until ? { until } : {}), ...(onlyGraces ? { coreEntityId: note.coreEntityId } : {}), coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }));
+    // Where only some of them have the mark, the others get it.
+    const without = all.filter((command) => {
+      const found = findEventReference(coreDocument, command);
+      if (!coreDocument || found?.event.kind !== 'note') return true;
+      const { event } = found;
+      const chord = found.voice.events.filter((other) => other.kind === 'note' && other.timestampNum === event.timestampNum && (other.durationDivisions === 0) === (event.durationDivisions === 0));
+      return !hasNoteMark(coreDocument, chord, event, mark);
+    });
+    const commands = without.length ? without : all;
     if (!commands.length) return;
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
@@ -4677,7 +4747,7 @@ export function useNoteEditor(
       return;
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
+  }, [selectedNote, selectedNotes, applyEditorCommands, coreDocument, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
 
   /**
    * Beams by hand: a selection of notes is joined into one group, a single note to the one before it;
@@ -4729,6 +4799,23 @@ export function useNoteEditor(
     if (next.xml === xml) return;
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, xml]);
+
+  /** Moves one end of a hairpin or slur; it stays the selected mark. */
+  const moveSpanEnd = useCallback((mark: ScoreMark, end: SpanEnd, place: SpanPlace) => {
+    if (mark.kind !== 'wedge' && mark.kind !== 'slur') return;
+    const commands: ScoreCommand[] = [{
+      type: 'moveSpanEnd', kind: mark.kind, spanId: mark.directionId, end,
+      measureNumber: place.measureNumber, timestampNum: place.timestampNum, timestampDen: place.timestampDen,
+    }];
+    const next = applyEditorCommands(commands);
+    if (next.xml === xml) return;
+    onApplyCommands(commands);
+    const bar = end === 'start'
+      ? next.coreDocument?.score.parts.find((part) => part.id === mark.corePartId)?.staves.find((staff) => staff.staffIndex === mark.staffIndex)?.measures.find((measure) => measure.measureNumber === place.measureNumber)
+      : null;
+    const visual = selectedVisualRef.current;
+    if (visual?.mark) setSelectedVisualLive({ ...visual, mark: bar ? { ...mark, measureId: bar.id, measureNumber: bar.measureNumber } : mark });
+  }, [applyEditorCommands, onApplyCommands, setSelectedVisualLive, xml]);
 
   const setAccidentalDisplay = useCallback((cautionary: boolean, enclosure: AccidentalEnclosure) => {
     const targets = selectedTargets(selectedNote, selectedNotes)
@@ -4970,7 +5057,7 @@ export function useNoteEditor(
     const semanticTargets = originalTargets
       .map((entry) => findSemanticSelectionEntry(coreDocument, entry))
       .filter((entry): entry is SemanticSelectionEntry => Boolean(entry));
-    const targets = expandSelectionWithTiedNotes(coreDocument, semanticTargets);
+    const targets = expandSelectionWithTiedNotes(coreDocument, semanticTargets).filter((entry) => entry.drumKey == null);
     if (!targets.length) return;
 
     const commands: ScoreCommand[] = targets.map((target) => {
@@ -5034,7 +5121,7 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [selectedNote, selectedNotes, selectedVisual, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml]);
 
-  const addGraceNoteAtSelection = useCallback(() => {
+  const addGrace = useCallback((slash: boolean) => {
     const selectedNote = resolveEditTargets().note;
     if (!selectedNote) return;
     dbg.editor(`addGraceNote m.${selectedNote.measureNumber} ts=${selectedNote.timestampNum}/${selectedNote.timestampDen}`);
@@ -5048,7 +5135,7 @@ export function useNoteEditor(
       voiceId: selectedNote.voiceId,
       timestampNum: selectedNote.timestampNum,
       timestampDen: selectedNote.timestampDen,
-      slash: true,
+      slash,
     }];
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
@@ -5057,6 +5144,10 @@ export function useNoteEditor(
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [selectedNote, selectedNotes, xml, applyEditorCommands, onApplyCommands, warnNoOpEdit, resolveEditTargets]);
+
+  /** With a slash through the stem, and without one: a long one that takes its time from the note. */
+  const addGraceNoteAtSelection = useCallback(() => addGrace(true), [addGrace]);
+  const addAppoggiatura = useCallback(() => addGrace(false), [addGrace]);
 
   const addTupletToSelection = useCallback((preset: TupletPreset) => {
     const targets = selectedSpan(selectedNote, selectedNotes);
@@ -5264,6 +5355,64 @@ export function useNoteEditor(
     options?.onActiveNotePreview?.(target);
   }, [coreDocument, handleNoteClick, options]);
 
+  /** Selected notes of a drum staff become other drums; the selection stays on them. */
+  const setDrums = useCallback((targets: SelectedNote[], focus: SelectedNote, keyFor: (entry: SelectedNote) => number | undefined) => {
+    const moved = targets.map((entry) => {
+      const sound = drumSound(keyFor(entry));
+      const drum = sound && drumPitchAt(coreDocument, entry, { step: sound.at[0]!, octave: Number(sound.at.slice(1)), drumKey: sound.key });
+      return drum ? { ...entry, ...drum } : entry;
+    });
+    const commands: ScoreCommand[] = moved.filter((entry, index) => entry !== targets[index]).map((entry) => ({
+      type: 'changeNotePitch',
+      coreEntityId: entry.coreEntityId ?? undefined,
+      coreMeasureId: entry.coreMeasureId ?? undefined,
+      corePartId: entry.corePartId ?? undefined,
+      measureNumber: entry.measureNumber,
+      staffIndex: entry.staffIndex,
+      voiceId: entry.voiceId,
+      timestampNum: entry.timestampNum,
+      timestampDen: entry.timestampDen,
+      step: entry.step,
+      octave: entry.octave,
+      alter: 0,
+      drumKey: entry.drumKey,
+    }));
+    if (commands.length === 0 || applyEditorCommands(commands).xml === xml) return;
+    const current = moved[targets.findIndex((entry) => selectedNotesEqual(entry, focus))] ?? moved.at(-1)!;
+    onApplyCommands(commands, { selectionAnchor: noteInputModeRef.current ? null : toSelectionAnchor(current, moved) });
+    if (noteInputModeRef.current) {
+      lastNoteInputRef.current = current;
+      const cursor = selectedNoteRef.current;
+      if (cursor && selectedNotesPositionallyEqual(cursor, current)) setSelectedNoteLive(current);
+    } else {
+      setSelectedNoteLive(current);
+      selectedNotesRef.current = moved;
+      setSelectedNotes(moved);
+      lastSelectedRef.current = current;
+    }
+    options?.onActiveNotePreview?.(current);
+  }, [applyEditorCommands, coreDocument, onApplyCommands, options, setSelectedNoteLive, xml]);
+
+  /** A pad of the drum set: the note at the cursor, or the drum of the selected notes. */
+  const pressDrum = useCallback((key: number, joinsLast = false) => {
+    const sound = drumSound(key);
+    if (!sound) return;
+    if (noteInputModeRef.current) {
+      const pitch = { midi: key, step: sound.at[0]!, octave: Number(sound.at.slice(1)), alter: 0, drumKey: key };
+      if (!joinsLast || !addToneToLastEntry(pitch)) insertMidiChord([pitch], inputByDurationModeRef.current ? undefined : { anchorOnEntered: true });
+      return;
+    }
+    const focus = selectedNoteRef.current ?? selectedNote;
+    if (!focus) return;
+    if (focus.isRest) {
+      lastNoteInputRef.current = focus;
+      setNoteInputModeLive(true);
+      insertNote(sound.at[0]!, Number(sound.at.slice(1)), { drumKey: key });
+      return;
+    }
+    setDrums(selectedTargets(focus, selectedNotesRef.current).filter((entry) => !entry.isRest && drumStaffAt(coreDocument, entry)), focus, () => key);
+  }, [addToneToLastEntry, coreDocument, insertMidiChord, insertNote, selectedNote, setDrums, setNoteInputModeLive]);
+
   const transposeSelectedBySemitone = useCallback((semitones: 1 | -1) => {
     const explicitMultiSelection = selectedNotesRef.current.length > 1
       ? selectedNotesRef.current
@@ -5278,6 +5427,15 @@ export function useNoteEditor(
       ? (explicitMultiSelection ?? [targetNote])
       : (selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes);
     const targets = selectedTargets(targetNote, selectionTargets).filter((entry) => !entry.isRest);
+    // Drums have no semitones: the arrows go through the set, each note to its neighbour.
+    if (targets.every((entry) => drumStaffAt(coreDocument, entry))) {
+      setDrums(targets, targetNote, (entry) => {
+        const found = drumStaffAt(coreDocument, entry);
+        const event = found && findEventReference(coreDocument, entry)?.event;
+        return found && event?.kind === 'note' ? neighbouringDrum(found.part, found.staff, event, semitones > 0 ? 1 : -1)?.key : undefined;
+      });
+      return;
+    }
     if (targets.length > 1) {
       const commands = transposeCommandsForSelection(coreDocument, targets, semitones);
       const next = applyEditorCommands(commands);
@@ -5342,13 +5500,43 @@ export function useNoteEditor(
     setSelectedNotes([updated]);
     lastSelectedRef.current = updated;
     options?.onActiveNotePreview?.(updated);
-  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, options, resolveRecentInputFromDocument, setSelectedNoteLive, warnNoOpEdit, xml]);
+  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, options, resolveRecentInputFromDocument, setDrums, setSelectedNoteLive, warnNoOpEdit, xml]);
 
   const moveSelectedNoteToAdjacentStaff = useCallback((direction: 'up' | 'down') => {
     const current = selectedNoteRef.current ?? selectedNote;
     const activeSelection = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
     const targets = selectedTargets(current, activeSelection);
     if (!current || !targets.length) return;
+
+    const chosen = new Set(targets.flatMap((target) => target.coreEntityId ?? []));
+    const refs = coreDocument ? targets.map((target) => findEventReference(coreDocument, target)) : [];
+    // One tone of a chord goes alone (below); a whole chord goes with all it carries.
+    const whole = refs.some((ref) => ref?.event.kind === 'note') && refs.every((ref) => ref && chosen.has(ref.event.id)
+      && ref.voice.events.every((event) => event.kind !== 'note' || event.durationDivisions === 0 || event.timestampNum !== ref.event.timestampNum || chosen.has(event.id)));
+    if (whole) {
+      const commands: ScoreCommand[] = [{ type: 'moveToStaff', eventIds: [...chosen], direction: direction === 'down' ? 1 : -1 }];
+      const next = applyEditorCommands(commands);
+      const rejected = next.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
+      if (rejected || !next.coreDocument) { setEditorError(rejected?.message ?? null); return; }
+      const landed = targets.map((target): SelectedNote => {
+        const place = { ...target, coreMeasureId: null, staffIndex: target.staffIndex + (direction === 'down' ? 1 : -1) };
+        // The line keeps its voice number, or gets that of its staff when the other hand has the same.
+        const voices = next.coreDocument!.score.parts.find((part) => part.id === refs[0]!.part.id)?.staves.find((staff) => staff.staffIndex === place.staffIndex)
+          ?.measures.find((measure) => measure.measureNumber === target.measureNumber)?.voices ?? [];
+        const voice = voices.find((entry) => entry.events.some((event) => event.id === target.coreEntityId));
+        const ref = voice && findEventReference(next.coreDocument!, { ...place, voiceId: voice.voiceId });
+        return ref ? { ...target, staffIndex: ref.staff.staffIndex, voiceId: ref.voice.voiceId, coreVoiceId: ref.voice.id, coreMeasureId: ref.measure.id, coreEntityId: ref.event.id, graphicalNote: null } : target;
+      });
+      const active = landed[Math.max(0, targets.findIndex((target) => selectedNotesEqual(target, current)))]!;
+      setEditorError(null);
+      setSelectedNoteLive(active);
+      selectedNotesRef.current = landed;
+      setSelectedNotes(landed);
+      lastSelectedRef.current = active;
+      options?.onActiveNotePreview?.(active);
+      onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(active, landed) });
+      return;
+    }
 
     const moves = targets.map((target) => ({
       current: target,
@@ -5391,6 +5579,7 @@ export function useNoteEditor(
         step: source.step,
         octave: source.octave,
         alter: source.alter,
+        ...(source.drumKey != null ? { drumKey: source.drumKey } : {}),
         durationType: resolvedMove.sourceEvent.durationType ?? source.durationType ?? 'quarter',
         isDotted: resolvedMove.sourceEvent.isDotted ?? source.isDotted,
         asChord: asChord ? true : undefined,
@@ -5424,8 +5613,9 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(movedCurrent, movedTargets) });
   }, [selectedNote, selectedNotes, coreDocument, applyEditorCommands, onApplyCommands, options, setSelectedNoteLive, warnNoOpEdit, xml]);
 
-  const commitDraggedPitch = useCallback((target: DragTransposeCommitTarget) => {
-    if (target.note.isRest) return;
+  const commitDraggedPitch = useCallback((dropped: DragTransposeCommitTarget) => {
+    if (dropped.note.isRest) return;
+    const target = { ...dropped, ...drumPitchAt(coreDocument, dropped.note, dropped) };
     const command: ScoreCommand = {
       type: 'changeNotePitch',
       coreEntityId: target.note.coreEntityId ?? undefined,
@@ -5448,13 +5638,13 @@ export function useNoteEditor(
     }
     // Of a chord that is selected as a whole only the grabbed note has moved: it is what stays selected.
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(target.note, [target.note]) });
-    const updated = { ...target.note, step: target.step, alter: target.alter, octave: target.octave };
+    const updated = { ...target.note, step: target.step, alter: target.alter, octave: target.octave, ...(target.drumKey != null ? { drumKey: target.drumKey } : {}) };
     setSelectedNote(updated);
     selectedNotesRef.current = [updated];
     setSelectedNotes([updated]);
     lastSelectedRef.current = updated;
     options?.onActiveNotePreview?.(updated);
-  }, [applyEditorCommands, onApplyCommands, options, warnNoOpEdit, xml]);
+  }, [applyEditorCommands, coreDocument, onApplyCommands, options, warnNoOpEdit, xml]);
 
   // Commit a TAB-staff string drag: same pitch, new string, fret recomputed by
   // the caller from the tuning. Reuses setGuitarFret so paired staves stay in sync.
@@ -5501,6 +5691,9 @@ export function useNoteEditor(
     options?.onActiveNotePreview?.(updated);
   }, [applyEditorCommands, partOfNote, onApplyCommands, options, warnNoOpEdit, xml]);
 
+  /** Selects these notes of the score, such as those the Select More dialog has found. */
+  const selectNotes = useCallback((entries: SemanticSelectionEntry[]) => selectMultipleNotes(entries.map((entry) => toSelectedNote(entry))), [selectMultipleNotes]);
+
   // Select all notes in the current staff+voice across all measures.
   const selectAllInVoice = useCallback(() => {
     if (!selectedNote) return;
@@ -5522,12 +5715,21 @@ export function useNoteEditor(
     };
     setSelectedDurationLive(durationState.duration);
     setIsDottedLive(durationState.dotted);
+    // The whole chord, as MuseScore repeats it, without its grace notes.
+    const graceEventIds = new Set((coreDocument?.graceNotes ?? []).map((entry) => entry.eventId));
+    const chord = getSimultaneousPitchedNotes(coreDocument, lastInput)
+      .filter((note) => note.voiceId === lastInput.voiceId && !graceEventIds.has(note.coreEntityId ?? ''));
+    if (chord.length > 1) {
+      insertMidiChord(chord.map(({ step, octave, alter, drumKey }) => ({ ...prepareDurationPitch({ step, octave, alter }), drumKey })), {});
+      return;
+    }
     insertNote(lastInput.step, lastInput.octave, {
       alter: lastInput.alter,
+      drumKey: lastInput.drumKey,
       duration: durationState.duration,
       dotted: durationState.dotted,
     });
-  }, [insertNote, selectedNote, setIsDottedLive, setSelectedDurationLive]);
+  }, [coreDocument, insertMidiChord, insertNote, selectedNote, setIsDottedLive, setSelectedDurationLive]);
 
   const applyDurationTransform = useCallback((transform: (duration: NoteDuration, dotted: boolean) => { duration: NoteDuration; dotted: boolean }) => {
     const currentSelectedNote = selectedNoteRef.current ?? selectedNote;
@@ -5548,9 +5750,9 @@ export function useNoteEditor(
     const next = toggle && selectedAccidentalRef.current === value ? null : value;
     setSelectedAccidentalLive(next);
     const currentSelectedNote = selectedNoteRef.current ?? selectedNote;
-    if (noteInputModeRef.current || !currentSelectedNote || currentSelectedNote.isRest) return;
+    if (noteInputModeRef.current || !currentSelectedNote || currentSelectedNote.isRest || drumStaffAt(coreDocument, currentSelectedNote)) return;
     changePitch(currentSelectedNote.step, next);
-  }, [changePitch, selectedNote, setSelectedAccidentalLive]);
+  }, [changePitch, coreDocument, selectedNote, setSelectedAccidentalLive]);
 
   const prepareInputByDurationPitch = useCallback((step: string, addToChord = false) => {
     const anchor = selectedNoteRef.current ?? selectedNote;
@@ -5565,8 +5767,9 @@ export function useNoteEditor(
     const reference: SelectedNote = highestPreparedPitch
       ? { ...anchor, ...highestPreparedPitch, isRest: false }
       : anchor.isRest ? laneRegisterReference(coreDocument, anchor, storedInputVoiceAt(anchor)) : anchor;
-    const resolved = resolvePitchNameEntry(normalizedStep, 0, reference, addToChord ? 'above' : 'closest');
-    const alter = selectedAccidentalRef.current
+    const drum = drumPitchOfLetter(coreDocument, anchor, normalizedStep);
+    const resolved = drum ?? resolvePitchNameEntry(normalizedStep, 0, reference, addToChord ? 'above' : 'closest');
+    const alter = drum ? 0 : selectedAccidentalRef.current
       ? writtenAccidentalToAlter(selectedAccidentalRef.current)
       : resolveMeasureAccidentalAlter(coreDocument, {
         corePartId: anchor.corePartId,
@@ -5701,6 +5904,15 @@ export function useNoteEditor(
     const typedKey = e.key.toUpperCase();
     const key = typedKey === 'H' && !metaKey && !e.altKey ? 'B' : typedKey;
     const keyboardLayout = getActiveKeyboardLayoutContext();
+    // MuseScore: Shift and an arrow move the end of the selected hairpin or slur.
+    const line = selectedNoteRef.current ? null : selectedVisualRef.current?.mark;
+    if (line && (line.kind === 'wedge' || line.kind === 'slur') && e.shiftKey && !metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const found = spanPlaces(coreDocument, line.kind, line.directionId, 'stop');
+      const place = found && nextSpanPlace(found, e.key === 'ArrowRight' ? 1 : -1);
+      if (place) moveSpanEnd(line, 'stop', place);
+      return;
+    }
     // Selection commands in note input act on the note just entered; the cursor stays put.
     const keepingInputCursor = (action: () => void) => {
       const cursor = selectedNoteRef.current ?? selectedNote;
@@ -5968,6 +6180,11 @@ export function useNoteEditor(
       return;
     }
 
+    if (key === 'V' && !e.shiftKey && !metaKey && !e.altKey) {
+      if (selectedNote || selectedNotes.length > 0) { e.preventDefault(); keepingInputCursor(toggleHidden); }
+      return;
+    }
+
     if (key === 'X' && !e.shiftKey && !metaKey && !e.altKey) {
       if (selectedNote || selectedNotes.length > 0) { e.preventDefault(); keepingInputCursor(toggleStemDirection); }
       return;
@@ -6219,7 +6436,9 @@ export function useNoteEditor(
       const currentSelectedNote = selectedNoteRef.current ?? selectedNote;
       const currentSelectedVisual = selectedVisualRef.current ?? selectedVisual;
       const measureAnchorSelection = Boolean(currentSelectedVisual?.visualOnly && !currentSelectedVisual.text);
-      const resolveTypedPitch = (reference: SelectedNote, placement: 'closest' | 'above') => {
+      const resolveTypedPitch = (reference: SelectedNote, placement: 'closest' | 'above'): { step: string; octave: number; alter: number; drumKey?: number } => {
+        const drum = drumPitchOfLetter(coreDocument, currentSelectedNote ?? reference, key);
+        if (drum) return drum;
         const diatonicPitch = resolvePitchNameEntry(key, 0, reference, placement);
         const inputPosition = currentSelectedNote ?? reference;
         const alter = selectedAccidentalRef.current
@@ -6282,14 +6501,14 @@ export function useNoteEditor(
         const writtenAccidental = selectedAccidentalRef.current ?? undefined;
         const lastEntered = !e.shiftKey && !metaKey ? beyondScoreCursor() : null;
         if (lastEntered) {
-          if (enterBeyondScore(lastEntered, [{ step: pitch.step, octave: pitch.octave, alter: pitch.alter, writtenAccidental }]) && writtenAccidental) {
+          if (enterBeyondScore(lastEntered, [{ ...pitch, writtenAccidental }]) && writtenAccidental) {
             setSelectedAccidentalLive(null);
           }
         } else if (metaKey && e.shiftKey) {
-          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental, insertAtCursor: true, asChord: true });
+          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental, insertAtCursor: true, asChord: true });
         } else if (e.shiftKey && shiftChordAnchor) {
           const cursor = currentSelectedNote;
-          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental, asChord: true, target: shiftChordAnchor });
+          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental, asChord: true, target: shiftChordAnchor });
           if (!selectedNotesPositionallyEqual(cursor, shiftChordAnchor)) {
             selectSingleNote(cursor, {
               visualOnly: false,
@@ -6299,7 +6518,7 @@ export function useNoteEditor(
             });
           }
         } else if (e.shiftKey) {
-          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental, asChord: true });
+          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental, asChord: true });
         } else if (storedInputVoiceAt(currentSelectedNote) !== currentSelectedNote.voiceId) {
           // The input voice already has a note at the cursor's onset: enter over it like any entry in
           // that voice, with the armed value and an advancing cursor (F35; MuseScore writes the input
@@ -6315,18 +6534,18 @@ export function useNoteEditor(
           ));
           const replacedSelectedVoice = Boolean(voiceNoteAtCursor);
           if (voiceNoteAtCursor) {
-            insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental, target: toSelectedNote(voiceNoteAtCursor) });
+            insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental, target: toSelectedNote(voiceNoteAtCursor) });
           }
           // The active voice has no note at the cursor yet: enter it at the cursor's onset (MuseScore
           // keeps the input position when the voice changes), not at the last entered note.
-          if (!replacedSelectedVoice) insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental, insertAtCursor: true, target: currentSelectedNote });
+          if (!replacedSelectedVoice) insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental, insertAtCursor: true, target: currentSelectedNote });
         } else {
-          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental });
+          insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental });
         }
       } else if (measureAnchorSelection && currentSelectedNote) {
         const pitch = resolveTypedPitch(currentSelectedNote.isRest ? clefMiddleLineReference(coreDocument, currentSelectedNote) : currentSelectedNote, 'closest');
         setNoteInputModeLive(true);
-        insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental: selectedAccidentalRef.current ?? undefined });
+        insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental: selectedAccidentalRef.current ?? undefined });
       } else if (currentSelectedNote?.isRest) {
         // The octave comes from the note before the rest in its voice, as it does when note input was
         // started with N; the middle line of the clef only when the voice has no note yet (K12).
@@ -6335,13 +6554,13 @@ export function useNoteEditor(
         // takes the note-input path, which keeps a tuplet the rest belongs to (F22).
         lastNoteInputRef.current = currentSelectedNote;
         setNoteInputModeLive(true);
-        insertNote(pitch.step, pitch.octave, { alter: pitch.alter, writtenAccidental: selectedAccidentalRef.current ?? undefined });
+        insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental: selectedAccidentalRef.current ?? undefined });
       } else if (currentSelectedNote && !currentSelectedNote.isRest) {
         changePitch(key, selectedAccidentalRef.current);
       }
       return;
     }
-  }, [coreDocument, selectedNote, selectedNotes.length, selectedVisual, Boolean(clipboard), duplicateSelection, copySelectedRange, pasteContent, deleteSelectedNote, rippleDelete, clearMeasureVoice, applyDurationTransform, applyAccidentalChoice, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, fillSlashMeasure, changeInputByDurationOctave, changeOctave, changePitch, replaceSelectedPitchAndAdvance, replaceSelectedVoicePitchAtAnchor, insertNote, insertGuitarFret, insertRest, moveInputByDurationPitchCursor, navigateNote, extendSelection, navigateToMeasureBoundary, navigateToScoreBoundary, navigateVertical, selectAllInVoice, toggleStemDirection, toggleSlashNotehead, toggleArticulation, addHairpin, takeBackLastEntry, editBars, moveSelectionToVoice, activateTie, toggleSlur, handleNoteClick, clearSelection, transposeSelectedBySemitone, respellEnharmonically, moveSelectedNoteToAdjacentStaff, prepareInputByDurationPitch, prepareInputByDurationRest, removeLastPreparedDurationTone, toggleInputByDurationMode, toggleNoteInput, toggleStepInputKeyboardMode, repeatLastInput, repeatSelection, commitPreparedDurationInput, setChordInputModeLive, setDuration, setEntryModeLive, setInputByDurationModeLive, setIsDottedLive, setNoteInputModeLive, setPreparedDurationPitchesLive, setStepInputKeyboardModeLive, setSelectedDurationLive, setSelectedVoiceLive, setSelectedGuitarStringLive, resolveEditTargets, selectSingleNote, beyondScoreCursor, enterBeyondScore]);
+  }, [coreDocument, selectedNote, selectedNotes.length, selectedVisual, Boolean(clipboard), duplicateSelection, copySelectedRange, pasteContent, deleteSelectedNote, rippleDelete, clearMeasureVoice, applyDurationTransform, applyAccidentalChoice, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, fillSlashMeasure, changeInputByDurationOctave, changeOctave, changePitch, replaceSelectedPitchAndAdvance, replaceSelectedVoicePitchAtAnchor, insertNote, insertGuitarFret, insertRest, moveInputByDurationPitchCursor, navigateNote, extendSelection, navigateToMeasureBoundary, navigateToScoreBoundary, navigateVertical, selectAllInVoice, toggleStemDirection, toggleSlashNotehead, toggleArticulation, addHairpin, takeBackLastEntry, editBars, moveSelectionToVoice, activateTie, toggleSlur, toggleHidden, handleNoteClick, clearSelection, transposeSelectedBySemitone, respellEnharmonically, moveSelectedNoteToAdjacentStaff, prepareInputByDurationPitch, prepareInputByDurationRest, removeLastPreparedDurationTone, toggleInputByDurationMode, toggleNoteInput, toggleStepInputKeyboardMode, repeatLastInput, repeatSelection, commitPreparedDurationInput, setChordInputModeLive, setDuration, setEntryModeLive, setInputByDurationModeLive, setIsDottedLive, setNoteInputModeLive, setPreparedDurationPitchesLive, setStepInputKeyboardModeLive, setSelectedDurationLive, setSelectedVoiceLive, setSelectedGuitarStringLive, resolveEditTargets, selectSingleNote, beyondScoreCursor, enterBeyondScore]);
 
   return {
     selection: {
@@ -6358,7 +6577,7 @@ export function useNoteEditor(
     noteInputAnchor: noteInputMode ? (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote) : (selectedNoteRef.current ?? selectedNote),
     selectedNote,
     selectedNotes,
-    clipboardCount: clipboard?.timeline.length ?? 0,
+    clipboardCount: [clipboard, ...(clipboard?.below ?? []).map((entry) => entry.content)].reduce((count, content) => count + (content?.timeline.length ?? 0), 0),
     noteInputMode,
     entryMode,
     chordInputMode,
@@ -6379,6 +6598,7 @@ export function useNoteEditor(
     isDotted,
     selectedVoice,
     editorError,
+    setEditorError,
     toggleNoteInput,
     toggleStepInputKeyboardMode,
     toggleInputByDurationMode,
@@ -6440,6 +6660,7 @@ export function useNoteEditor(
     setHarmonyAtSelection,
     applyInlineEntryCommands,
     addHairpin,
+    moveSpanEnd,
     fillSlashMeasure,
     navigateNote,
     extendSelection,
@@ -6449,6 +6670,10 @@ export function useNoteEditor(
     selectAllInVoice,
     toggleArticulation,
     toggleNoteMark,
+    toggleDoubleDot,
+    toggleCueNotes,
+    toggleHidden,
+    toggleBend,
     setBeam,
     setAccidentalDisplay,
     clearArticulations,
@@ -6458,14 +6683,18 @@ export function useNoteEditor(
     stepDynamic,
     transposeSemitones,
     respellEnharmonically,
+    moveSelectedNoteToAdjacentStaff,
     commitDraggedPitch,
     setNoteToInputValue,
     commitDraggedGuitarString,
     setBarline,
     addGraceNoteAtSelection,
+    addAppoggiatura,
     addTupletToSelection,
+    selectNotes,
     addIntervalAbove,
     addToneToLastEntry,
+    pressDrum,
     takeBackLastEntry,
     setOsmd,
     DURATION_TYPE_MAP,

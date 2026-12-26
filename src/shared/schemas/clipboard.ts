@@ -1,4 +1,4 @@
-import type { DirectionNode, SlurSpan, TimedEvent, TupletSpan, GraceNoteLink } from '@/src/score-core/model/types';
+import type { ArpeggioMark, DirectionNode, GlissandoLine, GraceNoteLink, LyricLine, SlurSpan, TimedEvent, TremoloSpan, TupletSpan } from '@/src/score-core/model/types';
 
 export interface ClipboardLaneIdentifier {
   sourceStaffIndex: number;
@@ -35,4 +35,16 @@ export interface ScoreClipboardPayload {
   timeline: ClipboardAbsoluteEvent[];
   noteSpanners: SlurSpan[];
   timedDirections: ClipboardTimedDirection[];
+  /** What else hangs on the copied notes. */
+  marks?: {
+    lyricLines: LyricLine[];
+    glissandos: GlissandoLine[];
+    tremolos: TremoloSpan[];
+    arpeggios: ArpeggioMark[];
+    fermataEventIds: string[];
+  };
+  /** Strings and frets of music copied from a tablature, by the id of the note. */
+  fingerings?: Record<string, NonNullable<Extract<TimedEvent, { kind: 'note' }>['guitar']>>;
+  /** The same stretch of the instruments below, by their distance from the first one. */
+  below?: Array<{ distance: number; content: ScoreClipboardPayload }>;
 }

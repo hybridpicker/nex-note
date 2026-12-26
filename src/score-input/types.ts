@@ -70,6 +70,8 @@ export interface ResolvedEditTarget {
   step: string;
   octave: number;
   alter: number;
+  /** The drum at a place of a drum staff that two drums share (General MIDI key). */
+  drumKey?: number;
   existingEventKind?: 'note' | 'rest' | null;
   existingEventStartsAtTarget?: boolean;
   diagnostics: string[];

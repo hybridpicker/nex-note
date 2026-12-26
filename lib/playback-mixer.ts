@@ -26,6 +26,11 @@ export function updateChannel(state: MixerState, partId: string, patch: Partial<
   return { ...state, [partId]: next };
 }
 
+/** The settings of these parts alone. */
+export function ofParts(state: MixerState, partIds: readonly string[]): MixerState {
+  return Object.fromEntries(Object.entries(state).filter(([partId]) => partIds.includes(partId)));
+}
+
 export function hasSolo(state: MixerState) {
   return Object.values(state).some((channel) => channel.solo);
 }
@@ -52,4 +57,37 @@ export function formatDecibels(gain: number): string {
 export function meterFill(peak: number): number {
   if (!(peak > 0)) return 0;
   return Math.min(1, Math.max(0, 1 - (20 * Math.log10(peak)) / METER_FLOOR_DB));
+}
+
+const MIXERS_KEY = 'nex-note:mixers';
+const MIXERS_KEPT = 200;
+
+function readMixers(): Array<[string, MixerState]> {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(MIXERS_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((entry): entry is [string, MixerState] => Array.isArray(entry) && typeof entry[0] === 'string' && Boolean(entry[1]) && typeof entry[1] === 'object') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The mixer as a score of the library was left; nothing is muted in a score that was never mixed. */
+export function readMixer(scoreId: string | null): MixerState {
+  const stored = scoreId ? readMixers().find(([id]) => id === scoreId)?.[1] : null;
+  return Object.fromEntries(Object.entries(stored ?? {}).map(([partId, channel]) => [partId, {
+    volume: clampVolume(Number(channel?.volume ?? 1)), mute: channel?.mute === true, solo: channel?.solo === true,
+  }]));
+}
+
+/** Keeps the mixer of a score on this device, the last used scores first. */
+export function keepMixer(scoreId: string, state: MixerState) {
+  const mixed = Object.values(state).some((channel) => channel.mute || channel.solo || channel.volume !== 1);
+  const before = readMixers();
+  const others = before.filter(([id]) => id !== scoreId);
+  if (!mixed && others.length === before.length) return;
+  try {
+    window.localStorage.setItem(MIXERS_KEY, JSON.stringify([...(mixed ? [[scoreId, state] as const] : []), ...others].slice(0, MIXERS_KEPT)));
+  } catch {
+    // A full or closed storage: the mixer lasts until the score is closed.
+  }
 }

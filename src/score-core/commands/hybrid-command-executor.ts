@@ -49,74 +49,13 @@ export interface HybridExecutionResult {
   coreDiagnostics: Array<{ level: 'info' | 'warning' | 'error'; code: string; message: string }>;
 }
 
-// Brackets (`<part-group>`) are part of the model, and an export leaves them alone where they agree.
-const UNSAFE_CORE_ROUNDTRIP_TAGS = [
-  'staff-details',
-  'measure-style',
-];
-
-const CORE_SAFE_WITH_UNSAFE_ROUNDTRIP_TAGS = new Set([
-  'setKey',
-  'setGuitarFret',
-  'setTabTuning',
-  'arrangeParts',
-  'setPageSetup',
-  'setConcertPitch',
-  'setPartLayout',
-  'toggleNoteMark',
-  'setBeam',
-  // Linked notation/TAB deletion needs the same core pairing as insertion.
-  'deleteNote',
-  'deleteRange',
-  'setAccidentalDisplay',
-  'replaceMidiPassage',
-  'editRhythm',
-  'editTupletUnit',
-  'addTuplet',
-  'setAccidentalPolicy',
-  'setRhythmSpelling',
-  'moveGraceNote',
-  'addGraceNote',
-  'removeGraceNote',
-  'pasteContent',
-  'duplicateNote',
-  'changeNoteDuration',
-  'replaceWithRest',
-  'transposeDocumentChromatic',
-  'transposeChromatic',
-  'transposeRangeChromatic',
-]);
-
-export function detectUnsafeCoreRoundtripTags(sourceXml: string) {
-  return UNSAFE_CORE_ROUNDTRIP_TAGS.filter((tag) => sourceXml.includes(`<${tag}`));
-}
-
-function supportsCoreExecutionWithUnsafeRoundtripTags(command: ValidatedScoreCommand) {
-  // Note inserts must run through the core executor even on scores with
-  // unsafe-roundtrip tags: the legacy XML fallback pads remainders with
-  // beat-crossing dotted rests and cannot mirror paired TAB staves. The
-  // core export roundtrip preserves staff-details (covered by tests).
-  if (command.type === 'insertNoteAt' || command.type === 'insertNote') return supportsCoreExecution(command);
-  return supportsCoreExecution(command) && CORE_SAFE_WITH_UNSAFE_ROUNDTRIP_TAGS.has(command.type);
-}
-
 export function executeHybridCommands(
   sourceXml: string,
   coreDocument: ScoreDocumentModel | null,
   commands: ValidatedScoreCommand[],
 ): HybridExecutionResult {
-  const unsafeTags = detectUnsafeCoreRoundtripTags(sourceXml);
-  const hasUnsafeTags = unsafeTags.length > 0;
-  const isSupportedCommand = (command: ValidatedScoreCommand) => (
-    hasUnsafeTags
-      ? supportsCoreExecutionWithUnsafeRoundtripTags(command)
-      : supportsCoreExecution(command)
-  );
-  const fallbackReason = (command: ValidatedScoreCommand) => (
-    hasUnsafeTags && supportsCoreExecution(command)
-      ? `unsafe_roundtrip_tags:${unsafeTags.join(',')}`
-      : `unsupported_command:${command.type}`
-  );
+  const isSupportedCommand = supportsCoreExecution;
+  const fallbackReason = (command: ValidatedScoreCommand) => `unsupported_command:${command.type}`;
 
   const supportedCommands = commands.filter(isSupportedCommand);
   const fallbackCommands = commands.filter((command) => !isSupportedCommand(command));
@@ -157,9 +96,6 @@ export function executeHybridCommands(
         nextXml = exportCoreToMusicXml(nextXml, nextCoreDocument);
         // `nextCoreDocument` is the fresh copy made by the normalization above.
         adoptExportedMeasureNumbers(nextCoreDocument);
-      }
-      if (hasUnsafeTags && run.some((command) => command.type === 'setGuitarFret')) {
-        nextCoreDocument = importMusicXmlToCore(nextXml);
       }
       continue;
     }

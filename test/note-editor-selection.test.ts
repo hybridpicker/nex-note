@@ -5,6 +5,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { useNoteEditor, type SelectedNote } from '../hooks/useNoteEditor.ts';
 import { useScoreDocument } from '../hooks/useScoreDocument.ts';
+import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score.ts';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 
@@ -1232,4 +1233,16 @@ test('focused note resolves toolbar duration from coreDocument even when click p
   assert.equal(hook.current.selectedDuration, '8');
   assert.equal(hook.current.isDotted, true);
   hook.unmount();
+});
+
+test('a drum dragged to another place is that drum at once, also for what is heard', () => {
+  const xml = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['drum-set'], measureCount: 1, timeBeats: 4, timeBeatType: 4 });
+  const written = applyDocumentCommands(buildDocumentState(xml), [{ type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 32, step: 'C', octave: 5, alter: 0, durationType: 'quarter' }] as never).xml;
+  const hook = renderHook(written);
+  const snare = { ...makeNotesFrom(written).find((note) => !note.isRest)!, drumKey: 38 };
+  act(() => { hook.current.handleNoteClick(snare); });
+  act(() => { hook.current.commitDraggedPitch({ note: snare, step: 'A', alter: 0, octave: 5 }); });
+  hook.rerender();
+  assert.equal(hook.current.selectedNote?.drumKey, 49);
+  assert.match(hook.xml, /<instrument id="P1-I50"\/>/);
 });

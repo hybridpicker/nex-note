@@ -5,10 +5,9 @@ import { Midi } from '@tonejs/midi';
 
 import {
   buildFallbackMidiFromMusicXml,
-  drumKeyFromDisplayPosition,
-  drumKeyFromInstrumentName,
   sanitizeXmlForMidiExport,
 } from '../lib/midi-export.ts';
+import { drumKeyFromDisplayPosition, drumKeyFromInstrumentName } from '../src/score-core/drums.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 
 const unpitched = (step: string, octave: number, instrument: string | null, extra = '') => (
@@ -116,16 +115,11 @@ test('without instruments the fallback reads the drum from the staff position', 
   assert.deepEqual(drums?.notes.map((entry) => entry.midi), [36, 38, 42, 49]);
 });
 
-test('playing drums does not change how unpitched notes are modelled', () => {
+test('an unpitched note is a note whose pitch is its place on the staff', () => {
   const core = importMusicXmlToCore(WITH_UNPITCHED);
   const events = core.score.parts[1].staves[0].measures[0].voices[0].events;
-  assert.deepEqual(events.map((event) => event.kind), ['rest', 'rest', 'rest', 'rest']);
-  assert.deepEqual(events.map((event) => (event.kind === 'rest' ? event.unpitched : null)), [
-    { displayStep: 'F', displayOctave: 4 },
-    { displayStep: 'C', displayOctave: 5 },
-    { displayStep: 'F', displayOctave: 4 },
-    { displayStep: 'C', displayOctave: 5 },
-  ]);
+  assert.deepEqual(events.map((event) => event.kind), ['note', 'note', 'note', 'note']);
+  assert.deepEqual(events.map((event) => (event.kind === 'note' && event.unpitched ? `${event.pitch.step}${event.pitch.octave}` : null)), ['F4', 'C5', 'F4', 'C5']);
 });
 
 test('drum keys from names and staff positions', () => {

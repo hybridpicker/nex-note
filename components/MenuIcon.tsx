@@ -47,6 +47,7 @@ const COMMAND_ICONS: ReadonlyArray<readonly [RegExp, MenuIconName]> = [
   [/zoom|view-page|view-continuous|print-view|concert-pitch/, 'zoom'],
   [/print/, 'print'],
   [/export-abc/, 'abc'],
+  [/export-(midi|audio)/, 'note'],
   [/export-mxl/, 'code'],
   [/export-practice/, 'box'],
   [/open-file|project-folder|library/, 'folder'],

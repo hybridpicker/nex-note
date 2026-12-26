@@ -13,7 +13,7 @@ import type { DirectionNode, MeasureNode, PartNode, ScoreDocumentModel } from '.
 
 export interface PartView { document: ScoreDocumentModel; xml: string }
 
-const isEmpty = (measure: MeasureNode | undefined) => Boolean(measure) && measure!.voices.every((voice) => voice.events.every((event) => event.kind === 'rest' && !event.unpitched));
+const isEmpty = (measure: MeasureNode | undefined) => Boolean(measure) && measure!.voices.every((voice) => voice.events.every((event) => event.kind === 'rest'));
 
 /** Whether something in or before a bar has to be seen, so that a collected rest cannot run over it. */
 function startsAnew(part: PartNode, index: number, layout: PartLayout) {
@@ -24,7 +24,7 @@ function startsAnew(part: PartNode, index: number, layout: PartLayout) {
     const before = staff.measures[index - 1];
     return measure.directions.length > 0
       || measure.attributes.some((attribute) => attribute.time || attribute.keyFifths != null || attribute.clefs.length > 0)
-      || Boolean(measure.leftBarline || measure.leftEnding || measure.measureRepeat || measure.implicit)
+      || Boolean(measure.clefChanges || measure.leftBarline || measure.leftEnding || measure.measureRepeat || measure.implicit)
       || Boolean(before && ((before.rightBarline && before.rightBarline !== 'regular') || before.rightEnding || before.implicit));
   });
 }

@@ -46,3 +46,15 @@ test('papers are known by size on either side, and pages without room for music 
   assert.match(pageSetupProblem({ ...LETTER, margins: { ...LETTER.margins, left: Number.NaN } })!, /in millimetres/);
   assert.throws(() => set(corpus('j4'), { ...LETTER, staffSize: 0 }), /Invalid command/);
 });
+
+test('bar numbers over every bar or none are written into every part, and the standard takes them away again', () => {
+  const setup: PageSetup = { ...DEFAULT_PAGE_SETUP, barNumbers: 'bar' };
+  const every = set(corpus('j4.musescore'), setup).xml;
+  assert.equal((every.match(/<measure-numbering>measure<\/measure-numbering>/g) ?? []).length, (every.match(/<part /g) ?? []).length);
+  assert.deepEqual(importMusicXmlToCore(every).pageSetup, setup);
+  const edited = applyDocumentCommands(buildDocumentState(every), [{ type: 'deleteMeasure', measureNumber: 1 } as ScoreCommand]).xml;
+  assert.equal(importMusicXmlToCore(edited).pageSetup?.barNumbers, 'bar', 'the first bar is another one now');
+  assert.equal(importMusicXmlToCore(set(edited, { ...DEFAULT_PAGE_SETUP, barNumbers: 'none' }).xml).pageSetup?.barNumbers, 'none');
+  assert.deepEqual(importMusicXmlToCore(set(edited, DEFAULT_PAGE_SETUP).xml).pageSetup, DEFAULT_PAGE_SETUP);
+  assert.match(pageSetupProblem({ ...setup, barNumbers: 'all' as never })!, /Bar numbers/);
+});

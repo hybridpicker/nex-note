@@ -1,4 +1,4 @@
-import type { ScoreDocumentModel } from '@/src/score-core/model/types';
+import type { MeasureAttributes, ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { DocumentDiagnostic } from '@/src/score-core/commands/apply-document-commands';
 import { writtenAccidentalToAlter } from '@/src/shared/music/accidentals';
 
@@ -26,6 +26,7 @@ function durationTypeToDivisions(durationType: string | undefined, isDotted: boo
     '16th': 16,
     '32nd': 32,
     '64th': 64,
+    '128th': 128,
   };
   const denominator = durationType ? denominatorByType[durationType] : undefined;
   if (!denominator) return null;
@@ -50,7 +51,7 @@ function tupletScaledDuration(
 
 function getEffectiveAttributes(document: ScoreDocumentModel, partIndex: number, staffIndex: number, measureIndex: number) {
   let divisions: number | undefined;
-  let time: { beats: number; beatType: number; beatGroups?: number[] } | undefined;
+  let time: NonNullable<MeasureAttributes['time']> | undefined;
 
   for (let m = measureIndex; m >= 0; m--) {
     const measure = document.score.parts[partIndex].staves[staffIndex].measures[m];
@@ -67,6 +68,7 @@ function getEffectiveAttributes(document: ScoreDocumentModel, partIndex: number,
           beats: attribute.time.beats,
           beatType: attribute.time.beatType,
           ...(attribute.time.beatGroups ? { beatGroups: [...attribute.time.beatGroups] } : {}),
+          ...(attribute.time.symbol ? { symbol: attribute.time.symbol } : {}),
         };
       }
       if (divisions != null && time != null) {
@@ -444,7 +446,8 @@ export function validateScoreDocument(document: ScoreDocumentModel | null): Docu
       diagnostics.push(createDiagnostic('tuplet_span_short', `Tuplet ${tuplet.id} spans fewer than two events.`));
     }
 
-    const voices = new Set(refs.map((ref) => `${ref.staffIndex}:${ref.voiceId}`));
+    // One voice may go from staff to staff (cross-staff.ts).
+    const voices = new Set(refs.map((ref) => ref.voiceId));
     if (voices.size > 1) {
       diagnostics.push(createDiagnostic('tuplet_voice_mismatch', `Tuplet ${tuplet.id} spans multiple voices or staves.`));
     }

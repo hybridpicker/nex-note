@@ -526,7 +526,7 @@ test('applyDocumentCommands routes insertNoteAt through the core path when unsaf
   assert.ok(!result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
 });
 
-test('applyDocumentCommands can set harmony through the legacy fallback path when unsafe roundtrip tags are present', () => {
+test('setHarmonyAt keeps the staff details of the file', () => {
   const unsafeXml = SAMPLE_XML.replace('<attributes>', '<attributes><staff-details><staff-lines>5</staff-lines></staff-details>');
   const result = applyDocumentCommands(buildDocumentState(unsafeXml), [{
     type: 'setHarmonyAt',
@@ -540,7 +540,7 @@ test('applyDocumentCommands can set harmony through the legacy fallback path whe
   assert.notEqual(result.xml, unsafeXml);
   assert.match(result.xml, /<staff-details><staff-lines>5<\/staff-lines><\/staff-details>/);
   assert.match(result.xml, /<harmony><root><root-step>F<\/root-step><\/root><kind text="m7">minor-seventh<\/kind><\/harmony>/);
-  assert.ok(result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
+  assert.ok(!result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
 
   const majorResult = applyDocumentCommands(buildDocumentState(unsafeXml), [{
     type: 'setHarmonyAt',
@@ -553,7 +553,7 @@ test('applyDocumentCommands can set harmony through the legacy fallback path whe
   assert.match(majorResult.xml, /<harmony><root><root-step>C<\/root-step><\/root><kind>major<\/kind><\/harmony>/);
 });
 
-test('legacy fallback addChords replaces existing chord symbols with full chord quality', () => {
+test('addChords replaces existing chord symbols with full chord quality, also with staff details', () => {
   const unsafeXml = SAMPLE_XML
     .replace('<attributes>', '<attributes><staff-details><staff-lines>5</staff-lines></staff-details>')
     .replace(
@@ -565,13 +565,13 @@ test('legacy fallback addChords replaces existing chord symbols with full chord 
     chords: '1:Gmaj7',
   }]);
 
-  assert.ok(result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
+  assert.ok(!result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
   assert.equal((result.xml.match(/<harmony>/g) ?? []).length, 1);
   assert.match(result.xml, /<harmony><root><root-step>G<\/root-step><\/root><kind text="maj7">major-seventh<\/kind><\/harmony>/);
   assert.doesNotMatch(result.xml, /<kind text="7">dominant<\/kind>/);
 });
 
-test('legacy fallback insertMeasureAfter inserts blank measures and renumbers later measures', () => {
+test('insertMeasureAfter inserts blank measures and renumbers later measures, also with staff details', () => {
   const unsafeXml = SAMPLE_XML
     .replace('<attributes>', '<attributes><staff-details><staff-lines>5</staff-lines></staff-details>')
     .replace('</part>', '<measure number="2"><note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><staff>1</staff></note></measure></part>');
@@ -580,10 +580,10 @@ test('legacy fallback insertMeasureAfter inserts blank measures and renumbers la
     measureNumber: 1,
   }]);
 
-  assert.ok(result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
+  assert.ok(!result.diagnostics.some((entry) => entry.code === 'legacy_fallback'));
   assert.deepEqual(Array.from(result.xml.matchAll(/<measure number="([^"]+)"/g)).map((match) => match[1]), ['1', '2', '3']);
   const insertedMeasure = /<measure number="2">([\s\S]*?)<\/measure>/.exec(result.xml)?.[1] ?? '';
-  assert.doesNotMatch(insertedMeasure, /<note>/);
+  assert.doesNotMatch(insertedMeasure, /<pitch>/);
   assert.doesNotMatch(insertedMeasure, /<harmony>/);
 });
 

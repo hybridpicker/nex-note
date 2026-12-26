@@ -20,6 +20,7 @@ import {
   resolveMidiInstrumentSound,
   resolveMidiSoundFromToneProgram,
   resolvePartInstrumentId,
+  resolvePartSoundId,
   type MidiInstrumentSound,
   type SoundfontInstrumentName,
 } from '@/lib/midi-instruments';
@@ -31,7 +32,7 @@ import type { SelectedNote } from '@/hooks/useNoteEditor';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { buildScorePlaybackOrder } from '@/lib/playback-measure-order';
 import type { ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
-import { partTransposition } from '@/src/score-core/query/clipboard';
+import { transpositionIn } from '@/src/score-core/query/clipboard';
 import { MASTER_GAIN, bufferPeak, velocityToGain } from '@/lib/playback-dynamics';
 import {
   applyMixerToPartBuses,
@@ -44,6 +45,7 @@ import {
 } from '@/lib/playback-bus';
 import { isSustainingSoundfont, prepareSoundfontBuffers, shouldLoopNote, type SampleLoopPoints } from '@/lib/sample-loop';
 import { SUSTAIN_PEDAL_CONTROLLER, applySustainPedal } from '@/lib/playback-midi-controllers';
+import { drumKeyOfNote } from '@/src/score-core/drums';
 import { METRONOME_CLICK, drumVoicePeak, playDrumHit, renderMetronomeClick, type DrumHitHandle } from '@/lib/drum-synth';
 import { isCompleteStandardMidiFile } from '@/lib/midi-file';
 import { allowRemoteSoundfontFallback } from '@/lib/soundfont-source';
@@ -134,6 +136,12 @@ interface MidiNote {
   percussion?: boolean;
 }
 
+/** What a rendering to a file has of its own, beside the playback that may be running. */
+interface AudioFileStage {
+  players: Map<SoundfontInstrumentName, PlaybackPlayer>;
+  openHiHat: { current: DrumHitHandle | null };
+}
+
 interface TempoEntry {
   bpm: number;
   time: number; // seconds from start
@@ -176,6 +184,11 @@ const MIN_LOOP_S = 0.25;
 // The master level is committed this far behind the look-ahead edge, so a note entering the
 // window can still lower the level a few milliseconds before it starts.
 const LEVEL_COMMIT_MARGIN_S = 0.02;
+// Audio files: the room rings out at the end; the score is handed over in pieces of this length.
+const AUDIO_FILE_RATE = 44100;
+const AUDIO_FILE_TAIL_S = 2;
+const AUDIO_FILE_WINDOW_S = 5;
+const AUDIO_FILE_MAX_S = 40 * 60;
 const SOUND_FONT_LOAD_TIMEOUT_MS = 5000;
 const PLAYHEAD_END_EPSILON_S = 0.02;
 const PLAYHEAD_RENDER_LEAD_S = 0;
@@ -268,7 +281,7 @@ export function resolvePlaybackSoundfontInstrument(
     ? parts.find((candidate) => candidate.id === partId || candidate.sourcePartId === partId)
     : null) ?? parts[0];
   // The other parts decide a bare "Bass" (choir voice or bass instrument), as in playback.
-  return resolveMidiInstrumentSound(resolvePartInstrumentId(part, { siblings: parts })).soundfont;
+  return resolveMidiInstrumentSound(resolvePartSoundId(part, { siblings: parts })).soundfont;
 }
 
 type MidiTrackInstrument = {
@@ -291,7 +304,7 @@ export function resolvePlaybackTrackSound(
   trackCount = 1,
 ): MidiInstrumentSound & { usedFallback: boolean } {
   const part = resolvePlaybackTrackPart(track, coreDocument, trackIndex, trackCount);
-  const fallbackInstrumentId = resolvePartInstrumentId(part, { siblings: coreDocument?.score.parts ?? [] });
+  const fallbackInstrumentId = resolvePartSoundId(part, { siblings: coreDocument?.score.parts ?? [] });
 
   return resolveMidiSoundFromToneProgram(track.instrument.number, {
     percussion: track.instrument.percussion || track.channel === 9,
@@ -309,8 +322,8 @@ export function resolvePlaybackTrackPart(
   const staffHas = (staff: (typeof parts)[number]['staves'][number], test: (event: TimedEvent) => boolean) => (
     staff.measures.some((measure) => measure.voices.some((voice) => voice.events.some((event) => !event.hidden && test(event))))
   );
-  const isPitched = (event: TimedEvent) => event.kind === 'note';
-  const isUnpitched = (event: TimedEvent) => event.kind === 'rest' && Boolean(event.unpitched);
+  const isPitched = (event: TimedEvent) => event.kind === 'note' && !event.unpitched;
+  const isUnpitched = (event: TimedEvent) => Boolean(event.unpitched);
   // Both renderers write one track per staff with notes; the fallback renderer (and MuseScore for
   // a drum staff) writes unpitched notes on a percussion track of their own, after the pitched one.
   const lanes = parts.flatMap((part) => part.staves.flatMap((staff) => [
@@ -443,14 +456,14 @@ function routeHandleTo(handle: unknown, destination: AudioNode) {
 
 /** Written pitch to sounding MIDI number: a B flat clarinet's written D5 sounds C5. */
 export function resolveAuditionMidi(
-  note: Pick<SelectedNote, 'step' | 'octave' | 'alter' | 'corePartId'>,
+  note: Pick<SelectedNote, 'step' | 'octave' | 'alter' | 'corePartId'> & Partial<Pick<SelectedNote, 'measureNumber'>>,
   coreDocument: ScoreDocumentModel | null | undefined,
 ) {
   const parts = coreDocument?.score.parts ?? [];
   const part = note.corePartId
     ? parts.find((candidate) => candidate.id === note.corePartId || candidate.sourcePartId === note.corePartId)
     : (parts.length === 1 ? parts[0] : undefined);
-  return noteToMidiNumber(note) + (part ? partTransposition(part).chromatic : 0);
+  return noteToMidiNumber(note) + (part ? transpositionIn(part, part.staves[0]?.measures.find((measure) => measure.measureNumber === note.measureNumber)).chromatic + (part.capo ?? 0) : 0);
 }
 
 const DURATION_TYPE_QUARTERS: Record<string, number> = {
@@ -502,7 +515,7 @@ export function resolveDocumentPartPans(coreDocument: ScoreDocumentModel | null 
 }
 
 const clickBufferCache = new WeakMap<object, { accent: AudioBuffer; beat: AudioBuffer } | null>();
-function metronomeClickBuffers(ac: AudioContext) {
+function metronomeClickBuffers(ac: BaseAudioContext) {
   if (clickBufferCache.has(ac)) return clickBufferCache.get(ac) ?? null;
   let buffers: { accent: AudioBuffer; beat: AudioBuffer } | null = null;
   try {
@@ -523,7 +536,7 @@ function metronomeClickBuffers(ac: AudioContext) {
   return buffers;
 }
 
-function canSynthesizeDrums(ac: AudioContext) {
+function canSynthesizeDrums(ac: BaseAudioContext) {
   return typeof ac.createBiquadFilter === 'function'
     && typeof ac.createBufferSource === 'function'
     && typeof ac.createBuffer === 'function'
@@ -534,7 +547,7 @@ function hasE2eInstrumentLoader() {
   return typeof (globalThis as { __NEX_NOTE_E2E_INSTRUMENT_LOADER__?: unknown }).__NEX_NOTE_E2E_INSTRUMENT_LOADER__ === 'function';
 }
 
-function createOscillatorFallbackPlayer(ac: AudioContext, destination: AudioNode = ac.destination): PlaybackPlayer {
+function createOscillatorFallbackPlayer(ac: BaseAudioContext, destination: AudioNode = ac.destination): PlaybackPlayer {
   const activeNodes = new Set<{
     oscillator: OscillatorNode;
     gain: GainNode;
@@ -615,7 +628,7 @@ function createOscillatorFallbackPlayer(ac: AudioContext, destination: AudioNode
 }
 
 function startAudioSample(
-  ac: AudioContext,
+  ac: BaseAudioContext,
   buffer: AudioBuffer,
   when: number,
   gainValue: number,
@@ -1467,7 +1480,7 @@ export function usePlayback(options?: {
     return audioCtxRef.current;
   }
 
-  function musicDestination(ac: AudioContext): AudioNode {
+  function musicDestination(ac: BaseAudioContext): AudioNode {
     return getPlaybackBus(ac)?.input ?? ac.destination;
   }
 
@@ -1508,7 +1521,7 @@ export function usePlayback(options?: {
   }
 
   /** Hands the level automation for the scheduled window to the audio graph. */
-  function commitMasterLevel(ac: AudioContext, nowAc: number, untilAc: number) {
+  function commitMasterLevel(ac: BaseAudioContext, nowAc: number, untilAc: number) {
     const bus = getPlaybackBus(ac);
     if (!bus) return;
     const points = bus.planner.planAutomation(untilAc - LEVEL_COMMIT_MARGIN_S, nowAc + 0.001);
@@ -1640,11 +1653,11 @@ export function usePlayback(options?: {
   }
 
   /** Percussion plays on the synthesized kit, except under the e2e loader (which records it). */
-  function playsOnDrumSynth(note: MidiNote, ac: AudioContext | null) {
+  function playsOnDrumSynth(note: MidiNote, ac: BaseAudioContext | null) {
     if (!note.percussion || hasE2eInstrumentLoader()) return false;
     // Before a context exists (idle preload), ask the engine's prototype instead of creating one.
     const target = ac ?? (globalThis as { AudioContext?: { prototype: AudioContext } }).AudioContext?.prototype;
-    return Boolean(target) && canSynthesizeDrums(target as AudioContext);
+    return Boolean(target) && canSynthesizeDrums(target as BaseAudioContext);
   }
 
   function soundfontsToLoad(parsed: ParsedMidi) {
@@ -1668,51 +1681,8 @@ export function usePlayback(options?: {
 
     const cacheGeneration = playerCacheGenerationRef.current;
     const ac = getAc();
-    const e2eLoader = (globalThis as typeof globalThis & {
-      __NEX_NOTE_E2E_INSTRUMENT_LOADER__?: (
-        ac: AudioContext,
-        instrument: SoundfontInstrumentName,
-      ) => Promise<import('soundfont-player').Player> | import('soundfont-player').Player;
-    }).__NEX_NOTE_E2E_INSTRUMENT_LOADER__;
     const load = (async () => {
-      let player: PlaybackPlayer;
-      let fromE2eLoader = false;
-      if (typeof e2eLoader === 'function') {
-        player = await e2eLoader(ac, soundfont);
-        fromE2eLoader = true;
-      } else {
-        const soundfontModule = await import('soundfont-player');
-        const instrument = soundfontModule.instrument ?? soundfontModule.default?.instrument;
-        if (typeof instrument !== 'function') {
-          throw new TypeError('soundfont-player instrument loader is unavailable');
-        }
-
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-        const soundfontTimeout = new Promise<never>((_, reject) => {
-          timeoutId = setTimeout(() => reject(new Error(`soundfont load timed out after ${SOUND_FONT_LOAD_TIMEOUT_MS}ms`)), SOUND_FONT_LOAD_TIMEOUT_MS);
-        });
-        try {
-          // Offline-first: samples fetched by `npm run soundfonts:fetch` are served from /soundfonts;
-          // only when they are missing does soundfont-player fall back to its remote default host,
-          // and never in the desktop app (lib/soundfont-source.ts) — there the oscillator answers.
-          const destination = musicDestination(ac);
-          const loadInstrument = async () => {
-            try {
-              return await instrument(ac, soundfont as import('soundfont-player').InstrumentName, { ...LOCAL_SOUNDFONT_OPTIONS, destination });
-            } catch (localError) {
-              if (!allowRemoteSoundfontFallback()) throw localError;
-              return instrument(ac, soundfont as import('soundfont-player').InstrumentName, { destination });
-            }
-          };
-          player = await Promise.race([loadInstrument(), soundfontTimeout]);
-        } catch (err) {
-          dbg.warn('playback', `soundfont ${soundfont} unavailable, falling back to oscillator playback:`, err);
-          player = createOscillatorFallbackPlayer(ac, musicDestination(ac));
-        } finally {
-          if (timeoutId) clearTimeout(timeoutId);
-        }
-      }
-
+      const { player, fromE2eLoader } = await loadPlayer(ac, soundfont);
       if (cacheGeneration !== playerCacheGenerationRef.current || ac !== audioCtxRef.current) {
         try { player.stop(); } catch { /* Ignore cleanup failures for stale loads. */ }
         throw new Error(`Discarded stale ${soundfont} soundfont load`);
@@ -1729,6 +1699,57 @@ export function usePlayback(options?: {
 
     playerLoadsRef.current.set(soundfont, load);
     return load;
+  }
+
+  /** Loads an instrument for an audio context; the oscillator answers when its samples are missing, but never in a file. */
+  async function loadPlayer(ac: AudioContext, soundfont: SoundfontInstrumentName, toFile = false): Promise<{ player: PlaybackPlayer; fromE2eLoader: boolean }> {
+    const e2eLoader = (globalThis as typeof globalThis & {
+      __NEX_NOTE_E2E_INSTRUMENT_LOADER__?: (
+        ac: AudioContext,
+        instrument: SoundfontInstrumentName,
+      ) => Promise<import('soundfont-player').Player> | import('soundfont-player').Player;
+    }).__NEX_NOTE_E2E_INSTRUMENT_LOADER__;
+    let player: PlaybackPlayer;
+    let fromE2eLoader = false;
+    if (typeof e2eLoader === 'function') {
+      player = await e2eLoader(ac, soundfont);
+      fromE2eLoader = true;
+    } else {
+      const soundfontModule = await import('soundfont-player');
+      const instrument = soundfontModule.instrument ?? soundfontModule.default?.instrument;
+      if (typeof instrument !== 'function') {
+        throw new TypeError('soundfont-player instrument loader is unavailable');
+      }
+
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const soundfontTimeout = new Promise<never>((_, reject) => {
+        const limit = SOUND_FONT_LOAD_TIMEOUT_MS * (toFile ? 12 : 1);
+        timeoutId = setTimeout(() => reject(new Error(`soundfont load timed out after ${limit}ms`)), limit);
+      });
+      try {
+        // Offline-first: samples fetched by `npm run soundfonts:fetch` are served from /soundfonts;
+        // only when they are missing does soundfont-player fall back to its remote default host,
+        // and never in the desktop app (lib/soundfont-source.ts) — there the oscillator answers.
+        const destination = musicDestination(ac);
+        const loadInstrument = async () => {
+          try {
+            return await instrument(ac, soundfont as import('soundfont-player').InstrumentName, { ...LOCAL_SOUNDFONT_OPTIONS, destination });
+          } catch (localError) {
+            if (!allowRemoteSoundfontFallback()) throw localError;
+            return instrument(ac, soundfont as import('soundfont-player').InstrumentName, { destination });
+          }
+        };
+        player = await Promise.race([loadInstrument(), soundfontTimeout]);
+      } catch (err) {
+        if (toFile) throw new Error(`The sound of ${soundfont.replaceAll('_', ' ')} could not be loaded.`);
+        dbg.warn('playback', `soundfont ${soundfont} unavailable, falling back to oscillator playback:`, err);
+        player = createOscillatorFallbackPlayer(ac, musicDestination(ac));
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+    }
+
+    return { player, fromE2eLoader };
   }
 
   async function ensureSampleBuffer(filename: string): Promise<AudioBuffer> {
@@ -1861,7 +1882,8 @@ export function usePlayback(options?: {
   // Every SCHEDULER_TICK_MS (worker timer) hand the notes and clicks of the next LOOKAHEAD_S to
   // the audio graph at their exact AudioContext time. Creating all nodes at once crashes the
   // AudioContext on long pieces, so only the window is scheduled.
-  function startNoteAt(note: MidiNote, startAt: number, scale: number, ac: AudioContext) {
+  function startNoteAt(note: MidiNote, startAt: number, scale: number, ac: BaseAudioContext, file?: AudioFileStage) {
+    const openHiHat = file?.openHiHat ?? openHiHatRef;
     const multiplicity = Math.max(1, note.multiplicity ?? 1);
     const mixFactor = channelGainFactor(mixerRef.current, note.partId);
     if (mixFactor <= 0) return;
@@ -1893,14 +1915,14 @@ export function usePlayback(options?: {
       partBus = bus ? partBusFor(bus, note.partId) : null;
       const hit = playDrumHit(ac, note.midi, startAt, clampNoteGain(velocityGain * (partBus ? 1 : mixFactor)), partBus?.input ?? ac.destination);
       // A closed or pedal hi-hat chokes the ringing open hi-hat.
-      if (hit.voice.chokes === 'hihat') openHiHatRef.current?.stop(startAt);
-      if (hit.voice.chokeGroup === 'hihat') openHiHatRef.current = hit;
+      if (hit.voice.chokes === 'hihat') openHiHat.current?.stop(startAt);
+      if (hit.voice.chokeGroup === 'hihat') openHiHat.current = hit;
       handle = hit;
       handleDuration = hit.endTime - startAt;
       samplePeak = drumVoicePeak(hit.voice);
     } else {
       const soundfont = note.soundfont ?? resolvePlaybackSoundfontInstrument(coreDocumentRef.current);
-      const player = playersRef.current.get(soundfont);
+      const player = (file?.players ?? playersRef.current).get(soundfont);
       if (!player) {
         dbg.warn('playback', `skip note ${midiName(note.midi)} because ${soundfont} is not loaded`);
         probeAudio({ midi: note.midi, partId: note.partId ?? null, scoreSeconds: note.time, idealAc: startAt, startAc: startAt, nowAc: ac.currentTime, skipped: true });
@@ -1929,6 +1951,7 @@ export function usePlayback(options?: {
         decaying,
       });
     }
+    if (file) return;
     probeAudio({
       midi: note.midi,
       partId: note.partId ?? null,
@@ -2016,6 +2039,51 @@ export function usePlayback(options?: {
     }
     commitMasterLevel(ac, nowAc, scheduleUntilAc);
     pruneFinishedHandles(nowAc);
+  }
+
+  /**
+   * The whole score as an audio file, at its written tempo and with the mixer as it stands: the same
+   * notes, instruments and room as playback, computed at once instead of played.
+   */
+  async function renderAudioFile(xml: string): Promise<Blob> {
+    const { Midi } = await import('@tonejs/midi');
+    const document_ = coreDocumentRef.current;
+    const { parsed } = parsePlaybackMidi(new Midi((await loadPlaybackMidiBuffer(xml)).buffer), document_, document_?.swingRatio, document_?.swingUnit ?? 'eighth');
+    if (!parsed.notes.length) throw new Error('The score has no notes to play.');
+    const scale = resolvePlaybackTempoScale(parsed, null);
+    const seconds = parsed.durationSeconds / scale + AUDIO_FILE_TAIL_S;
+    if (seconds > AUDIO_FILE_MAX_S) throw new Error(`Audio files can last ${AUDIO_FILE_MAX_S / 60} minutes at most.`);
+    const ac = new OfflineAudioContext(2, Math.ceil(seconds * AUDIO_FILE_RATE), AUDIO_FILE_RATE);
+    const file: AudioFileStage = { players: new Map(), openHiHat: { current: null } };
+    if (sampleBankRef.current) await ensurePlaybackPlayers(parsed);
+    else {
+      await Promise.all([...soundfontsToLoad(parsed)].map(async (soundfont) => {
+        const { player } = await loadPlayer(ac as unknown as AudioContext, soundfont, true);
+        prepareLoadedPlayer(player, soundfont);
+        file.players.set(soundfont, player);
+      }));
+    }
+
+    let next = 0;
+    const schedule = (from: number, until: number) => {
+      for (; next < parsed.notes.length; next += 1) {
+        const note = parsed.notes[next]!;
+        if (note.time / scale >= until) break;
+        startNoteAt(note, note.time / scale, scale, ac, file);
+      }
+      commitMasterLevel(ac, from, until);
+    };
+    // All nodes at once are too many for a long piece: the rendering stops now and then for the next ones.
+    const pauses = typeof ac.suspend === 'function';
+    schedule(0, pauses ? AUDIO_FILE_WINDOW_S + 1 : seconds);
+    if (pauses) {
+      for (let at = AUDIO_FILE_WINDOW_S; at < seconds; at += AUDIO_FILE_WINDOW_S) {
+        void ac.suspend(at).then(() => { schedule(at, at + AUDIO_FILE_WINDOW_S + 1); return ac.resume(); });
+      }
+    }
+    const rendered = await ac.startRendering();
+    const { encodeWav } = await import('@/lib/wav');
+    return new Blob([encodeWav([rendered.getChannelData(0), rendered.getChannelData(1)], rendered.sampleRate)], { type: 'audio/wav' });
   }
 
   // ── Metronome click ─────────────────────────────────────────────────────────
@@ -2601,10 +2669,25 @@ export function usePlayback(options?: {
     });
   }
 
+  /** Drums are heard as they play: a place on the staff is no pitch. False when the notes are none. */
+  async function auditionDrums(notes: SelectedNote[]) {
+    const keys = notes.flatMap((note) => drumKeyOfNote(coreDocumentRef.current, note) ?? []);
+    if (keys.length === 0) return false;
+    try {
+      const ac = getAc();
+      await activatePlaybackAudioContext(ac);
+      if (canSynthesizeDrums(ac)) keys.forEach((key) => playDrumHit(ac, key, ac.currentTime + 0.01, auditionChordGain(keys.length), musicDestination(ac)));
+    } catch (err) {
+      dbg.warn('playback', 'preview drum failed:', err);
+    }
+    return true;
+  }
+
   const previewNote = useCallback(async (note: SelectedNote | null) => {
     if (!note || note.isRest) return;
     const metric = captureInputMetric();
 
+    if (await auditionDrums([note])) return;
     const previewGeneration = ++previewGenerationRef.current;
     stopHandleSet(previewSampleHandlesRef.current);
     // Sounding pitch: transposing parts (B flat clarinet, guitar an octave down) sound as written.
@@ -2642,7 +2725,7 @@ export function usePlayback(options?: {
   const previewNotes = useCallback(async (notes: SelectedNote[]) => {
     const metric = captureInputMetric();
     const playableNotes = notes.filter((note) => note && !note.isRest);
-    if (playableNotes.length === 0) return;
+    if (playableNotes.length === 0 || await auditionDrums(playableNotes)) return;
 
     const previewGeneration = ++previewGenerationRef.current;
     stopHandleSet(previewSampleHandlesRef.current);
@@ -2726,7 +2809,7 @@ export function usePlayback(options?: {
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
     loadMidi, ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
-    setTempo, resetTempo, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop,
+    setTempo, resetTempo, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile,
     transport: transportRef.current,
   };
 }

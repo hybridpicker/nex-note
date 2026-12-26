@@ -47,7 +47,7 @@ Im New-Score-Dialog gibt es drei Bereiche:
 | --- | --- |
 | Choose instruments | Instrumente suchen, nach Familie filtern, hinzufuegen, entfernen und umsortieren. |
 | Create from template | Vordefinierte Besetzungen auswaehlen. |
-| Score information | Titel, Untertitel, Komponist, Arrangeur, Tonart, Taktart und Beat Unit setzen. |
+| Score information | Titel, Untertitel, Komponist, Arrangeur, Textautor, Tonart, Taktart und Beat Unit setzen. |
 
 Die Reihenfolge der ausgewaehlten Instrumente bestimmt die Reihenfolge der Systeme in der Partitur.
 
@@ -81,6 +81,8 @@ Bereits aktive Ansichtsmodi werden im Command Center und im `Ansicht`-Menue als 
 Die Menueleiste laesst sich jetzt auch wie in klassischen Notations-Apps komplett per Tastatur bedienen: `ArrowDown` oder `ArrowUp` oeffnen das fokussierte Menue, `ArrowLeft` oder `ArrowRight` wechseln zwischen `File`, `Bearbeiten` und `Ansicht`, `Home` und `End` springen direkt zum ersten oder letzten Menue.
 
 Im Footer bleiben `Navigator` und `Find/Go to` sichtbar hervorgehoben, solange das jeweilige Hilfswerkzeug offen ist.
+
+Eigene Tasten: `Tastenkürzel` zeigt die Befehle mit ihren Tasten, die Suche findet auch alle anderen. Taste anklicken und die neue druecken. Ist sie schon vergeben, wird der bisherige Befehl genannt, bevor sie wechselt. Die Tasten lassen sich zuruecksetzen, als Datei speichern und auf einem anderen Rechner laden.
 
 ## Auswahl und Navigation
 
@@ -127,6 +129,7 @@ Note Input wird mit dem Button `Note Input` oder `N` aktiviert. Die Eingabe ist 
 | Korrigieren per Tastatur | Ausserhalb der Noteneingabe aendern die Werttasten `1`–`9`, der Punkt `.` sowie `Q`/`W` die gewaehlte Note oder Pause: ein kuerzerer Wert hinterlaesst eine Pause, ein laengerer ueberschreibt die folgende Musik. `Alt/Option+Shift+Pfeil auf/ab` versetzt die gewaehlte Note um eine Stufe der Tonart. In der Noteneingabe nimmt `Backspace` die gerade eingegebene Note zurueck und setzt den Cursor an ihre Stelle; erneut druecken geht weiter zurueck. |
 | Takte und Stimmen per Tastatur | `Insert` fuegt einen leeren Takt vor dem Takt der Auswahl ein, `Cmd/Ctrl+B` haengt einen Takt am Ende an, `Cmd/Ctrl+Delete` (Mac-Laptop: `Fn+Cmd+Backspace`) loescht die Takte der Auswahl; Schluessel, Tonart und Taktart bleiben bei der Musik. Ausserhalb der Noteneingabe verschiebt `Cmd/Ctrl+Alt/Option+1`–`4` die gewaehlten Noten in diese Stimme und laesst Pausen zurueck; steht in der Zielstimme dort andere Musik, wird nichts verschoben und ein Satz sagt, wo. |
 | Auswaehlen und zwischen Parts kopieren | `Cmd/Ctrl+Shift+Pfeil links/rechts` erweitert die Auswahl taktweise, `Alt/Option+Pfeil auf/ab` geht ins System darueber oder darunter, auch in einen anderen Part. In einen anders transponierenden Part eingefuegte Musik behaelt ihren Klang: die notierte Tonhoehe aendert sich um die Differenz. Nach `Delete` oder `Cmd/Ctrl+X` ist die verbleibende Pause ausgewaehlt. |
+| Was kopiert wird | Die Auswahl eines oder mehrerer Instrumente (`Shift`+Klick reicht ueber die Notenzeilen dazwischen), mit Akkordsymbolen, Texten, Dynamik, Gabeln, Liedtext und den Zeichen der Noten. Eine einzelne Note geht ohne Akkordsymbol und Silbe mit; Tempo, Probenzeichen und Spruenge bleiben, wo sie sind. Eingefuegt wird ab der ausgewaehlten Note und in den Instrumenten darunter. Bei Gitarre mit Tabulatur fuellt das Einfuegen beide Zeilen und behaelt Saite und Bund, wo es geht; Musik ausserhalb des Umfangs der Saiten wird abgelehnt. |
 | Gabeln und Artikulationen per Tastatur | `<` schreibt eine Crescendo-Gabel, `>` eine Decrescendo-Gabel ueber die gewaehlten Noten (bei einer Note bis zu deren Ende). `Shift+S` Staccato, `Shift+V` Akzent, `Shift+N` Tenuto, `Shift+O` Marcato, wie in MuseScore; in der Noteneingabe wirken sie auf die gerade eingegebene Note. |
 | Statuszeile und Inspector | Die Statuszeile neben dem Transport nennt die Auswahl in Musikersprache: `Takt 3, Schlag 2.5 · F♯5 · Achtelnote · Floete · Stimme 1`. Der Inspector (`F8`) zeigt Tonhoehe, Notenwert, Position und Stimme der gewaehlten Note oder Pause, mit Bedienelementen fuer Halsrichtung und Sichtbarkeit. Die Modus-Buttons der Notationswerkzeuge heissen `Standard`/`Replace` (Eingabemodus), `Akkord`, `Tasten` (Computertastatur als Klavier), `Tonhoehe zuerst` (erst Toene, dann Wert) und `Leadsheet`. |
 | Mauseingabe | In der Noteneingabe schreibt ein Klick auf eine Pause eine Note mit dem aktiven Wert. Ein Klick genau auf einen Notenkopf gibt der Note, bei einem Akkord allen Toenen, den aktiven Wert; die Tonhoehe bleibt, Pausen fuellen die freie Zeit. Ein Klick ueber oder unter einer Note mit demselben Wert fuegt einen Akkordton hinzu; bei einem anderen Wert ersetzt er sie. Ein Klick schiebt nie die folgende Musik nach hinten. `Shift`+Klick ersetzt, was dort steht, `Alt/Option`+Klick fuegt immer einen Akkordton hinzu, `Cmd/Ctrl+Shift`+Klick fuegt ein und schiebt den Rest des Takts nach hinten. Im Eingabemodus Replace ersetzt jeder Klick. |
@@ -155,6 +158,21 @@ Akkorde ueber den Verstaerker: Im Profil `Gitarrenverstärker · USB` bietet die
 
 Der separate MIDI-Button zeigt verbundene Geraete oder wartet auf einen Controller. MIDI-Toene innerhalb von 35 ms werden als ein Akkord notiert. Eine durchgehende rhythmische Echtzeit-Transkription ist in beiden Modi noch nicht enthalten.
 
+### Schlagzeug
+
+Waehle das Instrument **Drum Set**. Auf seinem System ist jede Stelle eine Trommel mit dem Notenkopf, der dazugehoert. Steht der Cursor oder die Auswahl auf dem System, erscheinen unter den Noten Pads fuer 18 Trommeln; auf dem Touchscreen ersetzen sie das Klavier.
+
+| Funktion | Beschreibung |
+| --- | --- |
+| Buchstaben | `F` grosse Trommel, `C` kleine Trommel, `G` geschlossene Hi-Hat, `A` Crash-Becken, `B` `D` `E` tiefes, mittleres und hohes Tom, wie in MuseScore. Mit `Shift` kommt die Trommel zur gerade eingegebenen dazu. |
+| Pads | Ein Klick schreibt die Trommel am Cursor, `Shift`+Klick setzt sie auf denselben Schlag. Ausserhalb der Noteneingabe aendert ein Pad die Trommel der ausgewaehlten Noten. |
+| Maus | Die Vorschau nennt die Trommel der Stelle unter dem Zeiger, der Klick schreibt sie. |
+| Pfeiltasten | `ArrowUp/Down` gehen zur naechsten Trommel des Sets. |
+| Haende und Fuesse | Noten in Stimme 1 haben die Haelse nach oben, in Stimme 2 nach unten. |
+| MIDI | Eine Taste oder das Pad eines elektronischen Schlagzeugs schreibt die Trommel mit dieser General-MIDI-Nummer. |
+
+Dateien, deren Schlagzeugstimme ihre Instrumente nennt, oeffnen mit diesen Trommeln. Noten mit gewoehnlicher Tonhoehe unter einem Schlagzeugschluessel, wie manche Programme sie schreiben, bleiben, wie sie sind, und werden nicht so eingegeben.
+
 ## Guitar TAB Input
 
 Die Gitarrenansicht sitzt in der Note Input Toolbar. Aktiviere `Note Input` oder `N`, waehle eine Note oder Cursorposition, und klicke dann `TAB`.
@@ -169,6 +187,8 @@ Die Gitarrenansicht sitzt in der Note Input Toolbar. Aktiviere `Note Input` oder
 
 String, Bund, Tuning und Gitarrentechniken werden als semantische Notendaten gespeichert. Beim MusicXML-Import und -Export werden sie ueber technische Notation erhalten, damit GuitarPro- und MuseScore-Workflows nicht auf reine Pitch-Daten reduziert werden.
 
+Fingersatz: `Alt/Option+Shift+F` nimmt einen Finger (`3`, `p` oder `1,3,5` fuer einen Akkord), `Space` geht zur naechsten Note. Ein Notenzeilentext, der mit `Capo 2` beginnt, laesst das Instrument um so viele Halbtoene hoeher klingen. Das Command Center legt die Weite eines Bends fest, vom halben Ton bis zu zwei Toenen.
+
 ## Tonhoehe, Vorzeichen und Dauer
 
 Direkte Bearbeitung ist ueber Toolbar, Tastatur und Palette moeglich:
@@ -177,8 +197,19 @@ Direkte Bearbeitung ist ueber Toolbar, Tastatur und Palette moeglich:
 | --- | --- |
 | Tonhoehe setzen | Note auswaehlen, dann `A` bis `G` oder Pitch-Buttons in der Toolbar. Bei aktivem Input Audition hoert man nach jeder solchen Aenderung den resultierenden Ton. |
 | Chromatisch transponieren | `Arrow Up/Down` oder Palette `+/-1 semitone`. |
+| Transponieren mit Intervall | **Bearbeiten > Transponieren…**: in eine Tonart, um ein Intervall oder innerhalb der Tonart. Ohne Auswahl die ganze Partitur samt Vorzeichen und Akkordsymbolen, sonst nur die ausgewaehlten Noten. Die Notennamen folgen dem Intervall (grosse Terz ueber E ist Gis, nie As). |
+| Ausblenden | `V` nimmt Noten oder Pausen vom Papier. Im Editor bleiben sie grau, im Druck und PDF fehlen sie, zu hoeren sind sie weiter. Nochmals `V` blendet sie ein. |
+| Triller mit Linie | Noten markieren, dann **Triller mit Linie** in der Palette **Verzierungen** oder im Command Center. Die Linie geht bis zur letzten markierten Note; ein zweiter Klick nimmt sie weg. Verzierungen, Arpeggios und Glissandi sind in der Wiedergabe zu hören, mit und ohne MuseScore. |
+| Langer Vorschlag | **Langer Vorschlag** im Command Center setzt eine Vorschlagsnote ohne Strich; `/` setzt eine mit Strich. |
+| Takt auswaehlen | Klick auf eine freie Stelle im Takt waehlt dessen Noten in dieser Notenzeile aus; `Shift`+Klick erweitert bis zu einem anderen Takt, `Cmd/Ctrl`+Klick nimmt einen dazu. |
+| Faulenzer (%) | **Takt davor wiederholen (%)**, auch fuer zwei oder vier Takte, im Command Center, oder `%1`, `%2`, `%4` im Feld fuer Wiederholungen (`Alt/Option+Shift+R`). Der Inhalt des Takts wird entfernt. Derselbe Befehl noch einmal oder `Entf` nimmt das Zeichen weg, ebenso eine Note, die in den Takt geschrieben wird. Das Zeichen wird abgespielt. |
+| Taktarten C und ¢ | In der Palette unter Taktarten oder als `c` und `c\|` getippt. |
+| Mehrere Takte einfuegen | **Bearbeiten > Takte einfuegen…**: Anzahl und Stelle (vor oder nach der Auswahl, am Ende). |
+| Takt teilen und verbinden | **Takt vor der Auswahl teilen** im Command Center macht zwei kurze Takte, zum Beispiel fuer eine Wiederholung mitten im Takt. **Takt mit dem naechsten verbinden** macht wieder einen daraus; zusammen duerfen sie nicht laenger sein als die Taktart. |
 | Oktavieren | `Shift+Arrow Up/Down`, `Cmd/Ctrl+Arrow Up/Down`, Toolbar `8va+/-`, Palette `+/-1 octave`. |
-| Cross-Staff verschieben | `Cmd/Ctrl+Shift+Arrow Up/Down` verschiebt Noten, Akkorde oder gemischte Note/Rest-Bereiche auf den Nachbarstaff, wenn dort passende Rest-Slots liegen. |
+| Cross-Staff verschieben | `Cmd/Ctrl+Shift+Arrow Up/Down` setzt die ausgewählten Noten auf die andere Notenzeile des Klaviers. Sie bleiben in ihrer Stimme und unter ihrem Balken, der dann über beide Zeilen geht. Auch in der Befehlssuche: **Auf die Notenzeile darunter setzen**. Eine Note mit Haltebogen geht erst, wenn der Bogen weg ist. |
+| N-Tolen: Klammer und Zahl | Eine Note der N-Tole auswählen. Im Inspektor unter **N-Tole** die Klammer (automatisch, sichtbar, verborgen) und die Zahl (3, 3:2, keine) wählen. |
+| Farbe | Noten auswählen und im Inspektor unter **Farbe** eine wählen. Sie wird gedruckt und in der Datei gespeichert; Schwarz nimmt sie weg. |
 | Ganzton / Quinte | Edit Palette `+/-M2` und `+/-P5`. |
 | Dauer halbieren/verdoppeln | `Q` / `W`; in Note Input aendern sie die gerade eingegebene Note, der Cursor springt hinter sie. Ein kuerzerer Wert laesst Pausen hinter der Note, die folgenden Noten bleiben an ihrem Platz (wie MuseScore). |
 | Punktierte Dauer halbieren/verdoppeln | `Shift+Q` / `Shift+W`. |
@@ -194,16 +225,27 @@ Die Note Input Toolbar bietet schnelle Artikulationen fuer die aktive Note. Die 
 | Bereich | Funktionen |
 | --- | --- |
 | Artikulationen | Staccato, Staccatissimo, Accent, Marcato, Tenuto, Fermata. |
-| Dynamics | `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`. |
+| Dynamics | Aus der Palette `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`; getippt auch `pppp`, `ppp`, `ffff`, `sf`, `sffz`, `fz`, `fp`, `sfp`, `rf`, `rfz` und `n`. |
 | Tie | Verbindet eine Note mit der naechsten gleichhoehen Note. Shortcut: `T`. |
 | Slur | Span ueber Auswahl oder zur naechsten Note. Shortcut: `S`. |
+| Enden von Linien | Gabel, Bindebogen, Oktav-, Pedal- oder Textlinie auswaehlen. An den Enden erscheinen Griffe: auf eine andere Note ziehen, oder das Ende mit `Shift+Links/Rechts` verschieben. |
+| Linien mit Text | `Alt/Option+Shift+O` mit `rit.`, `cresc.` oder beliebigem Text und `--` zeichnet den Text mit gestrichelter Linie ueber die Auswahl. Ein Tempowort veraendert das Playback bis zum Ende der Linie. |
+| Atem und Spieltechnik | Atemzeichen, Zaesur, Scoop, Plop, Doit, Fall, Glissando, Bogenstriche, Bartok-Pizzicato, gestopft und leere Saite: in der Palette oder mit ihrem Namen im Command Center. |
+| Doppelpunkt, Stichnoten, Swing | Mit ihrem Namen im Command Center. Swing veraendert das Playback, nicht die Notation. |
+| Taktgrenzen | Ein Wert, der laenger ist als der Rest des Takts, wird mit Taste, MIDI, Finger und Maus geteilt und ueber den Taktstrich gebunden; die Vorschau am Zeiger zeigt die gebundenen Noten. |
 | Grace Note | `/` fuegt eine eigene zeitlose Vorschlagsnote vor dem Anker ein, ohne Dauer oder Identitaet der Hauptnote zu aendern; Taktanfang und gepaarte Notation/TAB werden unterstuetzt. |
-| Tuplets | Genau eine Note, einen Akkord oder eine Pause waehlen und mit den Tuplet-Buttons 2:3 bis 9:8 bzw. `Cmd/Ctrl+2...9` deren Dauer teilen; die zusaetzlichen Einheiten sind direkt eingebbare Pausen. |
+| Tuplets | Genau eine Note, einen Akkord oder eine Pause waehlen und mit den Tuplet-Buttons 2:3 bis 9:8 bzw. `Cmd/Ctrl+2...9` deren Dauer teilen; die zusaetzlichen Einheiten sind direkt eingebbare Pausen. In der Noteneingabe zaehlt auch ein anderer Wert in der Zeit der N-Tole: `5` und `4` ergeben eine Triole aus Viertel und Achtel, und ein Wert, der laenger ist als der Rest der N-Tole, geht danach mit Haltebogen weiter. |
 | Stem direction | `X` flippt die Halsrichtung der ausgewaehlten Note und speichert sie als MusicXML-Stem. |
 | Slash notehead | `Shift+X` toggelt den Slash-Notehead der ausgewaehlten Note ueber die semantische Notenstil-Operation. |
 
 Hinweis: Einige visuelle Notationszeichen koennen je nach Playback-Engine nur visuell wirken und nicht hoerbar interpretiert werden.
 Richtungs-/Placement-Bearbeitung bleibt bewusst konservativ: Der Inspector bietet jetzt semantisches Placement fuer Staff Text, Expression Text, Dynamics, vorhandene Artikulationen/Fermaten, bereits vorhandene Tie-Starts und bereits vorhandene Slur-Spans, waehrend Direction-Placement fuer Wedges oder Ottavas im Core/Import/Export weiterhin roundtrip-sicher erhalten bleibt.
+
+**Auf Notenzeilen verteilen** im Command Center gibt jeder Stimme oder jedem Akkordton eine eigene Notenzeile, von der ausgewaehlten abwaerts. **Notenzeilen als Stimmen zusammenlegen** und **Notenzeilen als Akkorde zusammenlegen** bringen die ausgewaehlten Takte mehrerer Notenzeilen auf die erste davon. **Stimmen 1 und 2 tauschen** (und jedes andere Paar) vertauscht zwei Stimmen in den ausgewaehlten Takten.
+
+**Bearbeiten > Mehr auswaehlen…**, auch im Menue der rechten Maustaste, sucht Noten, die der ausgewaehlten gleichen: Tonhoehe, Notenname, Notenwert, Zaehlzeit, Stimme und Notenzeile lassen sich verbinden. Sind mehrere Noten ausgewaehlt, sucht der Dialog zuerst nur darin; so bleibt zum Beispiel von Akkorden nur die Oberstimme ausgewaehlt.
+
+Ein Schluessel, der mit `Alt/Option+Shift+C` auf einer Note im Takt eingegeben wird, beginnt bei dieser Note.
 
 ## Klingende Notation
 
@@ -228,7 +270,7 @@ Zusaetzliche Funktionen:
 | Funktion | Beschreibung |
 | --- | --- |
 | Insert rhythmic slash | Fuegt einen Slash an der Auswahl ein. |
-| Fill measure with slashes | Fuellt den aktuellen Takt mit rhythmischen Slashes. Shortcut: `Cmd/Ctrl+/`. |
+| Takte mit Slashes füllen | Fuellt die ausgewaehlten Takte mit rhythmischen Slashes. Shortcut: `Cmd/Ctrl+/`. |
 | Repeats & Endings im Inspector | Start repeat, End repeat, 1st ending und 2nd ending setzen. |
 
 ## Akkordsymbole, Lyrics und Text
@@ -252,7 +294,7 @@ Die Bereiche sind als ein- und ausklappbare Sektionen organisiert. Die Chips dir
 | Abschnitt | Funktionen |
 | --- | --- |
 | Selection | Ausgewaehlte Range transponieren, Artikulationen loeschen, Staccato/Accent toggeln, `mf` setzen, Slur ueber Auswahl toggeln sowie bestehende Artikulationen, Fermaten, Tie-Starts und Slur-Spans ober-/unterhalb platzieren. |
-| Score Setup | Titel, Untertitel, Komponist, Arrangeur setzen. |
+| Score Setup | Titel, Untertitel, Komponist, Arrangeur, Textautor setzen. |
 | Key | Presets fuer C, G, D, A, F und Bb major. |
 | Repeats & Endings | Start repeat, End repeat, 1st ending, 2nd ending. |
 | Time & Clef | Taktarten 4/4, 3/4, 6/8, 2/2; Clefs Treble, Bass, Alto. |
@@ -288,7 +330,7 @@ Viele Werkzeuge sind deaktiviert, bis eine Note oder ein Bereich ausgewaehlt ist
 
 ## Playback
 
-Der Modus **Wiedergabe** zeigt neben der Partitur den Mixer: Stumm, Solo und Lautstaerke in dB fuer jede Stimme, einen Pegel, der zeigt, was die Stimme gerade klingt, und die Gesamtlautstaerke. Die Schleife in der Werkzeugleiste wiederholt die ausgewaehlten Takte, ohne Auswahl die ganze Partitur.
+Der Modus **Wiedergabe** zeigt neben der Partitur den Mixer: Stumm, Solo, Lautstaerke in dB und Klang fuer jede Stimme, einen Pegel, der zeigt, was die Stimme gerade klingt, und die Gesamtlautstaerke. Die Schleife in der Werkzeugleiste wiederholt die ausgewaehlten Takte, ohne Auswahl die ganze Partitur.
 
 Die Playback-Leiste bietet:
 
@@ -377,6 +419,8 @@ Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im ge
 | Save project `.nxn` | Exportiert ein editierbares nex-note Projekt. |
 | Exportieren → Als PDF sichern | Desktop-App: schreibt eine PDF-Datei. Im Browser und auf dem iPad sichert der Druckdialog das PDF (**Drucken oder als PDF sichern**). |
 | Exportieren → MusicXML | Laedt eine `.mxl` Datei herunter. |
+| Exportieren → MIDI | Sichert den Klang der Partitur als `.mid`, Wiederholungen ausgespielt; nutzt MuseScore CLI oder den eigenen Klang. |
+| Exportieren → Audio | Schreibt die Partitur, wie sie abgespielt wird, als `.wav`: gleiche Instrumente, Lautstaerke, Stumm und Solo aus dem Mixer, notiertes Tempo. Hoechstens 40 Minuten. |
 | Exportieren → ABC-Notation | Laedt `.abc`; nutzt MuseScore CLI oder internen Fallback. |
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
 | Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. |
@@ -385,7 +429,7 @@ MXL ist der wichtigste Rueckweg nach MuseScore, Finale, Dorico oder Sibelius. Fu
 
 ## Layout und Ansicht
 
-Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. `Alle Umbrüche entfernen` (auch im Command Center) nimmt alle Zeilen- und Seitenumbrueche aus der Partitur, sodass die Takte die Zeilen wieder fuellen; ein Undo holt sie zurueck. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur.
+Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. `Alle Umbrüche entfernen` (auch im Command Center) nimmt alle Zeilen- und Seitenumbrueche aus der Partitur, sodass die Takte die Zeilen wieder fuellen; ein Undo holt sie zurueck. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur. **Seite einrichten** hat neben Papier, Rändern und Notengröße auch die **Taktzahlen**: am Anfang jedes Systems, über jedem Takt oder keine.
 
 | Funktion | Beschreibung |
 | --- | --- |

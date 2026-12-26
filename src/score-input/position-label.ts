@@ -44,7 +44,7 @@ export function describePosition(document: ScoreDocumentModel | null | undefined
 }
 
 const VALUE_KEYS: Record<string, string> = {
-  '64th': '64', '32nd': '32', '16th': '16', eighth: '8', quarter: '4', half: '2', whole: '1', breve: 'breve', long: 'long',
+  '128th': '128', '64th': '64', '32nd': '32', '16th': '16', eighth: '8', quarter: '4', half: '2', whole: '1', breve: 'breve', long: 'long',
 };
 
 /** The key suffix of `note.duration.<n>` in lib/i18n.tsx for a stored duration type, or null. */

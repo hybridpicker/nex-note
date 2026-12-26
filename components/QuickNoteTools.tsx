@@ -15,7 +15,7 @@ import { formatShortcutHint } from '@/lib/shortcut-hints';
  * Tests read the state from `data-armed-field` / `data-armed-value` and act through `data-armed-set`.
  */
 const VALUE_NAMES: Record<NoteDuration, string> = {
-  long: 'long', breve: 'breve', '1': 'whole', '2': 'half', '4': 'quarter', '8': 'eighth', '16': '16th', '32': '32nd', '64': '64th',
+  long: 'long', breve: 'breve', '1': 'whole', '2': 'half', '4': 'quarter', '8': 'eighth', '16': '16th', '32': '32nd', '64': '64th', '128': '128th',
 };
 const VALUES: NoteDuration[] = ['1', '2', '4', '8', '16', '32'];
 

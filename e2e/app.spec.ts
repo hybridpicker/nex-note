@@ -1296,6 +1296,11 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
   expect((await downloadFrom('ABC notation')).suggestedFilename()).toBe('renamed-score.abc');
   await ensureRenamedScoreLoaded();
 
+  const midi = await downloadFrom('MIDI');
+  expect(midi.suggestedFilename()).toBe('renamed-score.mid');
+  expect(fs.readFileSync(await midi.path()).subarray(0, 4).toString()).toBe('MThd');
+  await ensureRenamedScoreLoaded();
+
   expect((await downloadFrom('MusicXML')).suggestedFilename()).toBe('renamed-score.mxl');
   await ensureRenamedScoreLoaded();
 
@@ -1877,7 +1882,7 @@ test('browser cross-staff shortcut moves a selected note range to lower resting 
       selectedIsRest: (await readE2EState(page))?.selectedNote?.isRest,
     };
   }).toEqual({
-    upperKinds: ['rest', 'rest', 'rest'],
+    upperKinds: ['rest'],
     lowerKinds: ['note', 'note', 'rest'],
     lowerStaffs: [2, 2, 2],
     lowerPitches: ['C5', 'D5', null],

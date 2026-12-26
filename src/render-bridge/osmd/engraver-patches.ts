@@ -1,5 +1,7 @@
 import type * as Engraver from 'opensheetmusicdisplay';
 import { patchBarlines } from './barline-patches';
+import { patchNoteMarks } from './note-mark-patches';
+import { patchForSplicing } from './splice-drawing';
 import type { GraphicalChordSymbolContainer, GraphicalMeasure } from 'opensheetmusicdisplay';
 
 type EngraverModule = typeof Engraver;
@@ -56,6 +58,76 @@ export function fillsLastSystem(fixed: number, notes: number, factor: number) {
   return (fixed + notes) / (fixed + notes * factor) > LAST_SYSTEM_FILL_LIMIT;
 }
 
+interface TupletNote { resetTuplet: (tuplet?: unknown) => unknown }
+
+/** The engraver draws tuplets of two notes and more, so the one note is handed to it twice. */
+function patchLoneTupletNotes({ VexFlowMeasure }: EngraverModule) {
+  const measure = VexFlowMeasure.prototype as unknown as { finalizeTuplets: (this: TupletMeasure) => void };
+  const finalize = measure.finalizeTuplets;
+  measure.finalizeTuplets = function finalizeLoneTuplets() {
+    const lone = Object.entries(this.tuplets).flatMap(([voice, tuplets]) => (
+      tuplets.flatMap(([, entries], index) => (entries.length === 1 ? [{ voice, index, entries }] : []))
+    ));
+    for (const { entries } of lone) entries.push(entries[0]!);
+    finalize.call(this);
+    for (const { voice, index, entries } of lone) {
+      entries.pop();
+      // The ratio was applied once for each time the note was named.
+      entries[0]!.vfStaveNote?.resetTuplet(this.vftuplets[voice]?.[index]);
+    }
+  };
+}
+/**
+ * A coda sign with no "To Coda" before it was read as the place to jump from: "To" and the sign at the
+ * end of the bar. The page shows the sign the score has, where it stands; what is played is in
+ * `playback-measure-order.ts`.
+ */
+function patchLoneCoda({ RepetitionCalculator, RepetitionInstructionEnum, AlignmentType }: EngraverModule) {
+  const calculator = RepetitionCalculator.prototype;
+  const calculate = calculator.calculateRepetitions;
+  calculator.calculateRepetitions = function calculateAsWritten(sheet, instructions) {
+    calculate.call(this, sheet, instructions);
+    const written = new Set(instructions.filter((entry) => entry.type === RepetitionInstructionEnum.ToCoda).map((entry) => entry.measureIndex));
+    sheet.SourceMeasures.forEach((measure, index) => {
+      for (const entry of measure.LastRepetitionInstructions) {
+        if (entry.type !== RepetitionInstructionEnum.ToCoda || written.has(index)) continue;
+        entry.type = RepetitionInstructionEnum.Coda;
+        entry.alignment = AlignmentType.Begin;
+      }
+    });
+  };
+}
+
+/** Naturals cancel the old key only where the new one has no accidentals, as in MuseScore. */
+function patchKeyChanges({ VexFlowMeasure }: EngraverModule) {
+  const measure = VexFlowMeasure.prototype;
+  const add = measure.addKeyAtBegin;
+  measure.addKeyAtBegin = function addKeyWithoutNaturals(key, previous, clef) {
+    add.call(this, key, key.Key === 0 ? previous : undefined as unknown as typeof previous, clef);
+  };
+}
+
+type SlurEnds = { startX: number; startY: number; endX: number; endY: number };
+interface SlurCurve {
+  calculateStartAndEnd: (start: unknown, end: unknown, line: { Measures: Array<{ beginInstructionsWidth: number }> }, ...rest: unknown[]) => SlurEnds;
+}
+
+/** A slur that goes on in a new system began at the edge, through the clef and the bar number. It begins before the first note. */
+function patchSlurContinuations({ GraphicalSlur }: EngraverModule) {
+  const curve = GraphicalSlur.prototype as unknown as SlurCurve;
+  const calculate = curve.calculateStartAndEnd;
+  curve.calculateStartAndEnd = function calculateBehindClef(start, end, line, ...rest) {
+    const ends = calculate.call(this, start, end, line, ...rest);
+    const music = (line.Measures[0]?.beginInstructionsWidth ?? 0) - 0.5;
+    return start ? ends : { ...ends, startX: Math.max(ends.startX, Math.min(music, ends.endX - 2)) };
+  };
+}
+
+interface TupletMeasure {
+  tuplets: Record<string, Array<[unknown, Array<{ vfStaveNote?: TupletNote }>]>>;
+  vftuplets: Record<string, unknown[]>;
+}
+
 /**
  * Where the engraver has no rule for what the page needs, its methods are replaced or completed:
  * - it draws a double barline before every change of key; the page shows the barlines of the score, as
@@ -63,7 +135,13 @@ export function fillsLastSystem(fixed: number, notes: number, factor: number) {
  * - it gives a bar no room for chord symbols between its notes, and measures their distance to the
  *   symbol before them from the wrong place, so that it put one above the other;
  * - it stops the last system short however full it is;
- * - barlines: see `barline-patches.ts`.
+ * - barlines: see `barline-patches.ts`;
+ * - it reads past caesuras, falls and scoops: see `note-mark-patches.ts`;
+ * - it leaves a tuplet of one note without number and in plain time: a dotted quarter that fills a
+ *   triplet took one and a half beats and moved the other staves;
+ * - it writes "To" at a coda sign that has none, and naturals at every change of key;
+ * - it draws a slur from the system before through the clef;
+ * - it notes which part of a drawing belongs to which system: see `splice-drawing.ts`.
  */
 export function patchEngraver(engraver: EngraverModule) {
   const { MusicSystemBuilder, MusicSheetCalculator, VexFlowMusicSheetCalculator } = engraver;
@@ -71,6 +149,12 @@ export function patchEngraver(engraver: EngraverModule) {
   if (marked.nexNotePatched) return;
   marked.nexNotePatched = true;
   patchBarlines(engraver);
+  patchNoteMarks(engraver);
+  patchForSplicing(engraver);
+  patchLoneTupletNotes(engraver);
+  patchLoneCoda(engraver);
+  patchKeyChanges(engraver);
+  patchSlurContinuations(engraver);
 
   const builder = MusicSystemBuilder.prototype as unknown as { stretchMusicSystem: (this: SystemBuilder, endsPart: boolean) => void };
   const stretch = builder.stretchMusicSystem;

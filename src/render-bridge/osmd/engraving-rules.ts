@@ -1,18 +1,26 @@
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
+import { NOT_SHOWN } from './engraved-xml';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
 const TEXT_FONTS = 'Times New Roman, STIX Two Text, STIXGeneral, STIX Two Math, Apple Symbols, Segoe UI Symbol, Noto Music, DejaVu Serif';
 
 /** How the page of this app differs from the defaults of the engraver, on the screen and in print. */
-export function applyEngravingRules(osmd: OpenSheetMusicDisplay) {
+export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSetup) {
   const rules = osmd.EngravingRules;
   rules.DefaultFontFamily = TEXT_FONTS;
-  rules.RenderMeasureNumbersOnlyAtSystemStart = true;
+  rules.RenderMeasureNumbers = setup?.barNumbers !== 'none';
+  rules.RenderMeasureNumbersOnlyAtSystemStart = setup?.barNumbers !== 'bar';
+  rules.MeasureNumberLabelOffset = setup?.barNumbers === 'bar' ? 1 : 2;
   // Empty bars stay bars of their own; a rest over several bars is what the file asks for.
   rules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
+  // Every triplet has its 3, as in MuseScore; the engraver leaves it out after the second one.
+  rules.TupletNumberLimitConsecutiveRepetitions = false;
+  // A drum staff has the lines its part says, five or one, and not one line where few drums play.
+  rules.PercussionOneLineCutoff = 0;
+  rules.PercussionForceVoicesOneLineCutoff = 0;
   // Breaks set by the user or the file are drawn. One endless line has none, and without pages a page
   // break begins a new system, as in MuseScore's continuous view (vertical).
   const oneLine = rules.RenderSingleHorizontalStaffline;
@@ -20,6 +28,23 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay) {
   rules.NewSystemAtXMLNewSystemAttribute = !oneLine;
   rules.NewSystemAtXMLNewPageAttribute = !oneLine && !pages;
   rules.NewPageAtXMLNewPageAttribute = !oneLine && pages;
+}
+
+/** On the screen of the editor hidden notes and rests stand in grey, as in MuseScore. Print leaves them out. */
+export function showHiddenNotes(osmd: OpenSheetMusicDisplay) {
+  osmd.EngravingRules.RenderHiddenNotes = true;
+  osmd.EngravingRules.HiddenNotesColor = '#A3ABBA';
+}
+
+/** Rests that only fill a gap of the file stay unseen all the same. To be called between `load` and `render`. */
+export function leaveGapsEmpty(osmd: OpenSheetMusicDisplay) {
+  for (const measure of osmd.Sheet?.SourceMeasures ?? []) {
+    for (const entry of measure.VerticalSourceStaffEntryContainers.flatMap((container) => container.StaffEntries)) {
+      for (const note of entry?.VoiceEntries.flatMap((voice) => voice.Notes) ?? []) {
+        if (!note.PrintObject && note.isRest() && note.NoteheadColorXml === NOT_SHOWN) note.isVisible = () => false;
+      }
+    }
+  }
 }
 
 /**

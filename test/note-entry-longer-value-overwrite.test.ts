@@ -70,7 +70,7 @@ test('F19: the overwrite is one Undo step', () => {
   }
 });
 
-test('F17: a value that reaches into a tuplet removes the tuplet as a whole', () => {
+test('F17, K11: a value that fills the tuplet from its first unit takes all units and stays in the tuplet', () => {
   const app = mountApp(buildDocumentState(FUZZ_FIXTURES['tuplets and graces']!()).xml);
   try {
     const notes = selectableNotes(app.xml);
@@ -79,9 +79,9 @@ test('F17: a value that reaches into a tuplet removes the tuplet as a whole', ()
     assert.equal(app.editor.editorError, null);
     assert.deepEqual(
       voiceSummary(app.xml, {}).filter((line) => line.startsWith('m1@') && !line.includes('B4')),
-      ['m1@0 r quarter', 'm1@1 E5 quarter~', 'm1@2 E5 eighth', 'm1@2.5 r eighth', 'm1@3 r quarter'],
+      ['m1@0 r quarter', 'm1@1 E5 quarter.', 'm1@2 A5 half~'],
     );
-    assert.equal(importMusicXmlToCore(app.xml).tuplets.length, 0, 'no tuplet member is left behind');
+    assert.deepEqual(importMusicXmlToCore(app.xml).tuplets.map((tuplet) => tuplet.eventIds.length), [1], 'no tuplet member is left behind');
     assert.ok(app.editor.selectedNote, 'the cursor is defined');
   } finally {
     app.unmount();

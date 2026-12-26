@@ -90,33 +90,28 @@ test('instrument elements on pitched notes are preserved as well', () => {
   assert.equal(first.getElementsByTagName('instrument')[0]?.getAttribute('id'), 'P1-I36');
 });
 
-test('pointer pitch entry on a percussion staff fails closed with a diagnostic', () => {
-  const coreDocument = importMusicXmlToCore(DRUM_XML);
-  const measure = coreDocument.score.parts[0]!.staves[0]!.measures[0]!;
-  const inspected = inspectResolvedEditTarget({
-    coreDocument,
-    target: {
-      source: 'pointer',
-      mode: 'replace',
-      measureId: measure.id,
-      corePartId: coreDocument.score.parts[0]!.id,
-      measureNumber: 1,
-      staffIndex: 1,
-      voiceId: 1,
-      timestampNum: 0,
-      timestampDen: 4,
-      ratio: 0,
-      domX: 100,
-      step: 'E',
-      octave: 4,
-      alter: 0,
-      diagnostics: [],
-    },
-    durationType: 'quarter',
-    isDotted: false,
-  });
-  assert.equal(inspected.target, null);
-  assert.equal(inspected.rejectionReason, 'percussion-staff-pitch-entry-unsupported');
+test('a click on a drum staff is the drum of its place; notes with a pitch under the same clef take none', () => {
+  const click = (xml: string) => {
+    const coreDocument = importMusicXmlToCore(xml);
+    const part = coreDocument.score.parts[0]!;
+    return inspectResolvedEditTarget({
+      coreDocument,
+      target: {
+        source: 'pointer', mode: 'replace', measureId: part.staves[0]!.measures[0]!.id, corePartId: part.id,
+        measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 1, timestampDen: 4, ratio: 0, domX: 100,
+        step: 'E', octave: 4, alter: 0, diagnostics: [],
+      },
+      durationType: 'quarter',
+      isDotted: false,
+    });
+  };
+  const drum = click(DRUM_XML);
+  assert.equal(drum.rejectionReason, null);
+  assert.deepEqual([drum.target?.step, drum.target?.octave, drum.target?.alter, drum.target?.drumKey], ['E', 4, 0, 35]);
+
+  const pitched = DRUM_XML.replaceAll('unpitched>', 'pitch>').replace(/display-(step|octave)>/g, '$1>');
+  assert.equal(click(pitched).target, null);
+  assert.equal(click(pitched).rejectionReason, 'percussion-staff-pitch-entry-unsupported');
 });
 
 test('a pitched staff is not mistaken for a percussion staff', () => {

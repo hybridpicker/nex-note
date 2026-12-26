@@ -201,6 +201,14 @@ test('WF6, WF8: ornaments from the palette and the command center, and a tempo o
   await expect.poll(() => session.xml()).toMatch(/<ornaments>\s*<trill-mark\/>\s*<\/ornaments>/);
   await page.getByRole('button', { name: 'Trill', exact: true }).first().click();
   await expect.poll(() => session.xml()).not.toContain('<trill-mark');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.getByRole('button', { name: 'Trill with line', exact: true }).first().click();
+  await expect.poll(async () => (await session.xml()).match(/<wavy-line[^>]*type="(start|stop)"/g)?.length).toBe(2);
+  expect((await session.xml()).match(/<trill-mark/g)).toHaveLength(1);
+  await session.shot('trill-line');
+  await page.getByRole('button', { name: 'Trill with line', exact: true }).first().click();
+  await expect.poll(() => session.xml()).not.toContain('<ornaments');
 
   await session.clickNotehead(2);
   await page.getByTitle(/^Search commands \(/).click();

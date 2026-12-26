@@ -101,12 +101,14 @@ export function shouldCommitPointerGhostOverDirectNote(input: {
   // An exact SVG notehead press is selection/drag intent unless chord entry is
   // explicitly armed. The pointer-transparent ghost may have been promoted to
   // chord mode by the active input anchor, but that promotion must not turn a
-  // press on the selected tone into a second note before dragging begins.
+  // press on the selected tone into a second note before dragging begins. A ghost at another pitch
+  // that is nearer than the notehead is what the user aims at, also where it replaces the note
+  // because another value is armed.
   if (
     hitPitchedNotehead
     && input.clickedNoteheadPath
     && directNoteSharesOnset
-    && (directNoteSharesPitch || (input.directNoteIsActiveSelection && !(ghostTarget.placementMode === 'chord' && input.pointerCloserToGhostNotehead)))
+    && (directNoteSharesPitch || (input.directNoteIsActiveSelection && !(ghostTarget.placementMode !== 'insert' && input.pointerCloserToGhostNotehead)))
     && !input.chordInputIntent
   ) {
     return false;

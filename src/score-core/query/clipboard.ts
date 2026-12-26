@@ -1,6 +1,10 @@
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import type { DirectionNode, ScoreDocumentModel, StaffNode } from '@/src/score-core/model/types';
+import { isTabStaff, notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
+import type { MeasureNode, DirectionNode, PartNode, ScoreDocumentModel, StaffNode } from '@/src/score-core/model/types';
+import { chordSymbol } from '@/src/score-core/concert-pitch';
+import { isForTheSystem } from '@/src/score-core/part-arrangement';
 import { findEventReference, type ScoreEventLocator } from '@/src/score-core/query/note-editor';
+import { pitchToMidi } from '@/src/shared/music/accidentals';
 import type { ScoreClipboardPayload } from '@/src/shared/schemas/clipboard';
 
 interface StaffTimelineEntry {
@@ -78,8 +82,14 @@ function buildDirectionEntries(
   partId: string,
   grid: number,
   originIndex: number,
+  clip: { start: number; end: number; isRange: boolean },
 ) {
-  const timedDirectionKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dynamics']);
+  const pairedSpanKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dashes']);
+  // Chord symbols and playing directions belong to a stretch of music, not to one note taken out of it.
+  const isCopied = (direction: DirectionNode) => pairedSpanKinds.has(direction.kind) || direction.kind === 'dynamics'
+    || (clip.isRange && (direction.kind === 'harmony' || (direction.kind === 'words' && !isForTheSystem(direction))));
+  // A direction that names no staff stands in every staff of its part, under one id.
+  const seen = new Set<string>();
   const directionEntries: Array<{
     sourceStaffIndex: number;
     absStart: number;
@@ -92,15 +102,20 @@ function buildDirectionEntries(
       const timeline = buildStaffTimeline(staff, grid, originIndex);
       timeline.forEach((entry) => {
         entry.measure.directions.forEach((direction) => {
-          if (!timedDirectionKinds.has(direction.kind)) return;
+          if (!isCopied(direction) || seen.has(direction.id)) return;
           if (direction.staffIndex != null && direction.staffIndex !== staff.staffIndex) return;
+          const absStart = entry.startOffset + timestampToDivisionsOffset(
+            grid,
+            direction.timestampNum ?? 0,
+            direction.timestampDen ?? Math.max(entry.divisions * 4, 1),
+          );
+          // What stands at the end of the copy belongs to the next note, but for the end of a line.
+          if (absStart < clip.start || absStart > clip.end) return;
+          if (absStart === clip.end && !(pairedSpanKinds.has(direction.kind) && direction.value === 'stop')) return;
+          seen.add(direction.id);
           directionEntries.push({
             sourceStaffIndex: staff.staffIndex,
-            absStart: entry.startOffset + timestampToDivisionsOffset(
-              grid,
-              direction.timestampNum ?? 0,
-              direction.timestampDen ?? Math.max(entry.divisions * 4, 1),
-            ),
+            absStart,
             direction: structuredClone(direction),
           });
         });
@@ -108,24 +123,21 @@ function buildDirectionEntries(
     });
   });
 
-  const pairedSpanKinds = new Set(['wedge', 'octave-shift', 'pedal']);
+  // A line is copied when it begins and ends inside.
   const pairedIds = new Set<string>();
-  const groupedSpans = new Map<string, typeof directionEntries>();
-
-  directionEntries.forEach((entry) => {
-    if (!pairedSpanKinds.has(entry.direction.kind) || entry.direction.number == null) return;
-    const key = `${entry.sourceStaffIndex}:${entry.direction.kind}:${entry.direction.number}`;
-    const group = groupedSpans.get(key) ?? [];
-    group.push(entry);
-    groupedSpans.set(key, group);
-  });
-
-  groupedSpans.forEach((group) => {
-    const hasStart = group.some((entry) => entry.direction.value !== 'stop');
-    const hasStop = group.some((entry) => entry.direction.value === 'stop');
-    if (!hasStart || !hasStop) return;
-    group.forEach((entry) => pairedIds.add(entry.direction.id));
-  });
+  const open = new Map<string, string>();
+  for (const entry of directionEntries.filter(({ direction }) => pairedSpanKinds.has(direction.kind)).sort((left, right) => (
+    left.absStart - right.absStart || Number(right.direction.value === 'stop') - Number(left.direction.value === 'stop')
+  ))) {
+    const { direction } = entry;
+    const key = `${entry.sourceStaffIndex}:${direction.kind}:${direction.number ?? 1}`;
+    if (direction.value !== 'stop') {
+      open.set(key, direction.id);
+    } else if (open.has(key)) {
+      pairedIds.add(open.get(key)!).add(direction.id);
+      open.delete(key);
+    }
+  }
 
   return directionEntries.filter((entry) => {
     if (!pairedSpanKinds.has(entry.direction.kind)) return true;
@@ -142,6 +154,12 @@ export function partTransposition(part: { chromaticTranspose?: number; diatonicT
   const chromatic = part.chromaticTranspose ?? 0;
   const diatonic = part.diatonicTranspose ?? Math.round((chromatic * 7) / 12);
   return { chromatic: chromatic + 12 * octaves, diatonic: diatonic + 7 * octaves };
+}
+
+/** The transposition of a part in one of its bars: a player can change the instrument. */
+export function transpositionIn(part: Parameters<typeof partTransposition>[0], measure: Pick<MeasureNode, 'transposition'> | null | undefined) {
+  const own = measure?.transposition;
+  return partTransposition(own ? { chromaticTranspose: own.chromatic, diatonicTranspose: own.diatonic, transposeOctaveChange: own.octaveChange } : part);
 }
 
 const STEP_NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -170,7 +188,6 @@ export function buildClipboardPayloadFromSelection(
     .map((locator) => findEventReference(document, locator))
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
   if (selectedRefs.length === 0) return null;
-  if (new Set(selectedRefs.map(ref => ref.part.id)).size !== 1) return null;
   // One grid for the copy: the least common multiple of the divisions of the bars the selection
   // spans, in every staff it touches. Other bars of the staff do not matter: one triplet entered in
   // a later bar used to make every copy in the staff fail. The paste rescales from this grid.
@@ -208,6 +225,7 @@ export function buildClipboardPayloadFromSelection(
     // The event's duration is in its own bar's divisions; the payload holds the copy's grid.
     event.durationDivisions = (event.durationDivisions * sourceDivisions) / measureEntry.divisions;
     return {
+      part: ref.part,
       sourceStaffIndex: ref.staff.staffIndex,
       sourceVoiceId: ref.voice.voiceId,
       absStart: measureEntry.startOffset + timestampToDivisionsOffset(
@@ -223,7 +241,7 @@ export function buildClipboardPayloadFromSelection(
   // Chord tones copied without the note that carries their chord (one tone of a chord selected):
   // the lowest-ordered copy at that onset becomes the carrying note, or the paste would write a
   // chord tone with nothing under it.
-  const onsetKey = (entry: (typeof copiedEvents)[number]) => `${entry.sourceStaffIndex}:${entry.sourceVoiceId}:${entry.absStart}`;
+  const onsetKey = (entry: (typeof copiedEvents)[number]) => `${entry.part.id}:${entry.sourceStaffIndex}:${entry.sourceVoiceId}:${entry.absStart}`;
   const onsetsWithRoot = new Set(copiedEvents
     .filter((entry) => !entry.event.isChord && !graceIds.has(entry.event.id))
     .map(onsetKey));
@@ -244,54 +262,109 @@ export function buildClipboardPayloadFromSelection(
   const selectedEventIds = new Set(copiedEvents.map((entry) => entry.event.id));
   if (document.tuplets.some(t => t.eventIds.some(id => selectedEventIds.has(id)) && !t.eventIds.every(id => selectedEventIds.has(id)))) return null;
 
-  const selectedStaffIndices = new Set(copiedEvents.map((entry) => entry.sourceStaffIndex));
+  // One bar, or notes of several onsets: a stretch of music. One note or chord out of a bar is not.
+  const bar = measureTiming(selectedRefs[0]!.staff, selectedRefs[0]!.measure);
+  const isRange = new Set(copiedEvents.map((entry) => entry.absStart)).size > 1
+    || clipEnd - clipStart >= (bar.durationDivisions * sourceDivisions) / bar.divisions;
 
-  const noteSpanners = document.slurs
-    .filter((slur) => (
-      (slur.startEventId && selectedEventIds.has(slur.startEventId))
-      || (slur.stopEventId && selectedEventIds.has(slur.stopEventId))
-    ))
-    .map((slur) => structuredClone(slur));
+  const contents = document.score.parts.flatMap((part, index) => {
+    const entries = copiedEvents.filter((entry) => entry.part === part);
+    if (entries.length === 0) return [];
+    return [{ index, content: contentOfPart(document, part, entries, { start: clipStart, end: clipEnd, isRange }, sourceDivisions, firstMeasureIndex) }];
+  });
+  const [first, ...others] = contents;
+  if (!first) return null;
+  if (others.length > 0) first.content.below = others.map(({ index, content }) => ({ distance: index - first.index, content }));
+  return first.content;
+}
 
-  const timedDirections = buildDirectionEntries(document, selectedStaffIndices, selectedRefs[0]!.part.id, sourceDivisions, firstMeasureIndex)
-    .filter((entry) => entry.absStart >= clipStart && entry.absStart <= clipEnd)
-    .map((entry) => ({
-      sourceStaffIndex: entry.sourceStaffIndex,
-      absStart: entry.absStart - clipStart,
-      direction: entry.direction,
-    }));
+interface CopiedEvent {
+  sourceStaffIndex: number;
+  sourceVoiceId: number;
+  absStart: number;
+  event: PartNode['staves'][number]['measures'][number]['voices'][number]['events'][number];
+}
 
-  const lanes = copiedEvents
-    .reduce<Map<string, { sourceStaffIndex: number; sourceVoiceId: number }>>((map, entry) => {
-      const key = `${entry.sourceStaffIndex}:${entry.sourceVoiceId}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          sourceStaffIndex: entry.sourceStaffIndex,
-          sourceVoiceId: entry.sourceVoiceId,
-        });
-      }
-      return map;
-    }, new Map())
-    .values();
+/**
+ * Tablature is copied as its written notes with their strings and frets, so that it can go to any
+ * instrument. Copied together with its notation staff, it is the same music and goes along with it.
+ */
+function untabbed(part: PartNode, copied: CopiedEvent[]) {
+  const fingerings: NonNullable<ScoreClipboardPayload['fingerings']> = {};
+  const isTab = new Map(part.staves.map((staff) => [staff.staffIndex, isTabStaff(part, staff.staffIndex)]));
+  const tabStaves = part.staves.filter((staff) => isTab.get(staff.staffIndex));
+  if (tabStaves.length === 0) return { entries: copied, fingerings: undefined };
+  const isLinked = tabStaves.length < part.staves.length;
+  const written = copied.filter((entry) => !isTab.get(entry.sourceStaffIndex));
+  for (const { event } of written) {
+    if (event.kind !== 'note') continue;
+    const sound = pitchToMidi(notationToTabPitch(part, event.pitch));
+    for (const staff of tabStaves) {
+      const twin = staff.measures.find((measure) => measure.measureNumber === event.measureNumber)?.voices
+        .find((voice) => voice.voiceId === event.voiceId)?.events.find((other) => (
+          other.kind === 'note' && other.guitar && pitchToMidi(other.pitch) === sound
+          && other.timestampNum * event.timestampDen === event.timestampNum * other.timestampDen
+        ));
+      if (twin?.kind === 'note') fingerings[event.id] = twin.guitar!;
+    }
+  }
+  const lanes = new Set(written.map((entry) => entry.sourceVoiceId));
+  const alone = copied.filter((entry) => isTab.get(entry.sourceStaffIndex) && !lanes.has(entry.sourceVoiceId)).map((entry) => {
+    if (entry.event.kind !== 'note') return entry;
+    const { guitar, ...note } = entry.event;
+    if (guitar) fingerings[note.id] = guitar;
+    return { ...entry, event: { ...note, pitch: isLinked ? tabToNotationPitch(part, note.pitch) : note.pitch } };
+  });
+  return { entries: [...written, ...alone], fingerings };
+}
+
+/** What is copied of one instrument, on the grid and in the time span of the whole copy. */
+function contentOfPart(
+  document: ScoreDocumentModel,
+  part: PartNode,
+  copied: CopiedEvent[],
+  clip: { start: number; end: number; isRange: boolean },
+  sourceDivisions: number,
+  firstMeasureIndex: number,
+): ScoreClipboardPayload {
+  const bars = new Map(part.staves[0]?.measures.map((measure) => [measure.measureNumber, measure]));
+  const sourceTranspose = transpositionIn(part, bars.get(copied[0]?.event.measureNumber ?? 0));
+  /** Where the player takes another instrument on the way, the copy is written for the first one. */
+  const intervalIn = (measureNumber: number) => {
+    const there = transpositionIn(part, bars.get(measureNumber));
+    return { chromatic: there.chromatic - sourceTranspose.chromatic, diatonic: there.diatonic - sourceTranspose.diatonic };
+  };
+  const { entries: read, fingerings } = untabbed(part, copied);
+  const entries = read.map((entry) => {
+    const { chromatic, diatonic } = intervalIn(entry.event.measureNumber);
+    if (entry.event.kind !== 'note' || entry.event.unpitched || (!chromatic && !diatonic)) return entry;
+    return { ...entry, event: { ...entry.event, pitch: transposePitchByInterval(entry.event.pitch, diatonic, chromatic), writtenAccidental: undefined, accidentalCautionary: undefined, accidentalEnclosure: undefined } };
+  });
+  const ids = new Set(entries.map((entry) => entry.event.id));
+  const has = (id: string | undefined) => Boolean(id && ids.has(id));
+  const lanes = new Map(entries.map(({ sourceStaffIndex, sourceVoiceId }) => (
+    [`${sourceStaffIndex}:${sourceVoiceId}`, { sourceStaffIndex, sourceVoiceId }]
+  )));
+  const staffIndices = new Set(entries.map((entry) => entry.sourceStaffIndex));
 
   return {
     kind: 'score-content',
     version: 1,
     sourceDivisions,
-    sourceTranspose: partTransposition(selectedRefs[0]!.part),
-    tuplets: document.tuplets.filter(t => t.eventIds.every(id => selectedEventIds.has(id))).map(t => structuredClone(t)),
-    graceNotes: document.graceNotes.filter(g => selectedEventIds.has(g.eventId)).map(g => structuredClone(g)),
-    durationDivisions: Math.max(1, clipEnd - clipStart),
-    lanes: [...lanes].sort((left, right) => (
+    sourceTranspose,
+    tuplets: structuredClone(document.tuplets.filter((tuplet) => tuplet.eventIds.every(has))),
+    graceNotes: structuredClone(document.graceNotes.filter((grace) => has(grace.eventId))),
+    durationDivisions: Math.max(1, clip.end - clip.start),
+    lanes: [...lanes.values()].sort((left, right) => (
       left.sourceStaffIndex - right.sourceStaffIndex
       || left.sourceVoiceId - right.sourceVoiceId
     )),
-    timeline: copiedEvents
+    timeline: entries
       .map((entry) => ({
         sourceStaffIndex: entry.sourceStaffIndex,
         sourceVoiceId: entry.sourceVoiceId,
-        absStart: entry.absStart - clipStart,
-        event: entry.event,
+        absStart: entry.absStart - clip.start,
+        event: clip.isRange ? entry.event : { ...entry.event, lyrics: [] },
       }))
       .sort((left, right) => (
         left.absStart - right.absStart
@@ -300,7 +373,46 @@ export function buildClipboardPayloadFromSelection(
         || Number(right.event.durationDivisions === 0) - Number(left.event.durationDivisions === 0)
         || Number(left.event.isChord) - Number(right.event.isChord)
       )),
-    noteSpanners,
-    timedDirections,
+    noteSpanners: structuredClone(document.slurs.filter((slur) => has(slur.startEventId) || has(slur.stopEventId))),
+    timedDirections: buildDirectionEntries(document, staffIndices, part.id, sourceDivisions, firstMeasureIndex, clip)
+      .map((entry) => {
+        const { chromatic, diatonic } = intervalIn(entry.direction.measureNumber);
+        const direction = entry.direction.kind === 'harmony' && (chromatic || diatonic) ? { ...entry.direction, value: chordSymbol(entry.direction.value, diatonic, chromatic) } : entry.direction;
+        return { ...entry, direction, absStart: entry.absStart - clip.start };
+      }),
+    marks: structuredClone({
+      lyricLines: clip.isRange ? document.lyricLines.filter((line) => has(line.eventId)) : [],
+      glissandos: document.glissandos.filter((line) => has(line.startEventId) && has(line.stopEventId)),
+      tremolos: document.tremolos.filter((tremolo) => has(tremolo.eventId)),
+      arpeggios: document.arpeggios.filter((arpeggio) => has(arpeggio.eventId)),
+      fermataEventIds: [...document.fermataEventIds].filter(has),
+    }),
+    ...(fingerings ? { fingerings: structuredClone(fingerings) } : {}),
   };
+}
+
+/** Where the music right after a selection begins, on its first staff. Null at the end of the score. */
+export function placeAfterSelection(document: ScoreDocumentModel, selection: ScoreEventLocator[]) {
+  const refs = selection.flatMap((locator) => findEventReference(document, locator) ?? []);
+  const part = document.score.parts.find((candidate) => refs.some((ref) => ref.part === candidate));
+  const staffIndex = Math.min(...refs.filter((ref) => ref.part === part).map((ref) => ref.staff.staffIndex));
+  const staff = part?.staves.find((candidate) => candidate.staffIndex === staffIndex);
+  if (!part || !staff) return null;
+  let last = { bar: -1, end: 0, grid: 4 };
+  for (const ref of refs) {
+    const bar = ref.staff.measures.indexOf(ref.measure);
+    const { event } = ref;
+    const grid = 4 * measureTiming(ref.staff, ref.measure).divisions;
+    const end = event.timestampNum / event.timestampDen + event.durationDivisions / grid;
+    if (bar > last.bar || (bar === last.bar && end > last.end)) last = { bar, end, grid };
+  }
+  const measure = staff.measures[last.bar];
+  if (!measure) return null;
+  const { durationDivisions, divisions } = measureTiming(staff, measure);
+  const place = { corePartId: part.id, staffIndex };
+  if (last.end * divisions * 4 < durationDivisions - 1e-6) {
+    return { ...place, measureNumber: measure.measureNumber, timestampNum: Math.round(last.end * last.grid), timestampDen: last.grid };
+  }
+  const next = staff.measures[last.bar + 1];
+  return next ? { ...place, measureNumber: next.measureNumber, timestampNum: 0, timestampDen: last.grid } : null;
 }

@@ -33,7 +33,7 @@ test('DS2: settings wait behind the gear, exports in one menu, and nothing is cu
   await page.keyboard.press('Escape');
   await expect(page.locator('#nex-note-language')).toBeHidden();
   await header.getByTestId('export-menu').click();
-  await expect(page.getByRole('menuitem')).toHaveText([/^Print or save as PDF/, /^MusicXML/, /^ABC notation/, /^Practice pack/, /^Save as/, /project/i]);
+  await expect(page.getByRole('menuitem')).toHaveText([/^Print or save as PDF/, /^MusicXML/, /^MIDI/, /^Audio/, /^ABC notation/, /^Practice pack/, /^Save as/, /project/i]);
 });
 
 test('DS4: the layout mode shows the pages with their setup, and writing brings the old view back', async ({ page }, testInfo) => {

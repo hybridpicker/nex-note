@@ -39,3 +39,11 @@ export function notationToTabPitch<T extends Pitch>(part: PartNode | null | unde
 export function tabToNotationPitch<T extends Pitch>(part: PartNode | null | undefined, pitch: T): T {
   return { ...pitch, octave: pitch.octave + notationOctavesAboveTab(part) };
 }
+
+export function isTabStaff(part: PartNode, staffIndex: number) {
+  return part.staves
+    .find((staff) => staff.staffIndex === staffIndex)
+    ?.measures.some((measure) => measure.attributes.some((attribute) => (
+      attribute.clefs.some((clef) => clef.staffIndex === staffIndex && clef.sign?.toUpperCase() === 'TAB')
+    ))) ?? false;
+}

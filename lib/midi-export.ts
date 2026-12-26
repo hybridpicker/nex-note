@@ -1,9 +1,13 @@
+import { withRepeatedBars } from '@/src/score-core/measure-repeat';
 import { quarterTempo } from '@/src/score-core/model/direction-source';
+import { alterInKey } from '@/src/score-core/transpose-interval';
+import { partTransposition, transpositionIn } from '@/src/score-core/query/clipboard';
 import { DOMParser, XMLSerializer, type Document as XmlDocument, type Element as XmlElement } from '@xmldom/xmldom';
 import { Midi } from '@tonejs/midi';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import type { DirectionNode, MeasureNode, PartNode, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
+import type { DirectionNode, MeasureNode, NoteEvent, PartNode, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
+import { drumKeyFromDisplayPosition, drumKeyFromInstrumentName, drumKeyOf } from '@/src/score-core/drums';
 import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
 import { chordSymbolMidiKeys } from './chord-symbol-playback';
 import { isCompleteStandardMidiFile } from './midi-file';
@@ -16,7 +20,7 @@ import {
   instrumentContextFromPart,
   resolveInstrumentIdFromSource,
   resolveMidiInstrumentSound,
-  resolvePartInstrumentId,
+  resolvePartSoundId,
   type InstrumentNameContext,
   type MidiInstrumentSound,
 } from './midi-instruments';
@@ -577,14 +581,14 @@ function collectPartPedalEvents(part: PartNode, order: number[] | null) {
  * The chords the chord symbols of a part stand for, each held until the next symbol or the end, as
  * MuseScore plays them. A symbol that names no chord ("N.C.") ends the one before.
  */
-function collectChordSymbolNotes(part: PartNode, order: number[] | null, soundingOffset: number) {
+function collectChordSymbolNotes(part: PartNode, order: number[] | null, soundingOffset: (measureNumber: number) => number) {
   const symbols = new Map<number, number[] | null>();
   let endTicks = 0;
   for (const staff of part.staves) {
     const durations = staffMeasureDurations(staff);
     endTicks = Math.max(endTicks, (order ?? durations.map((_, index) => index)).reduce((sum, index) => sum + (durations[index] ?? 0), 0));
     for (const { direction, ticks } of placedDirections(staff, order)) {
-      if (direction.kind === 'harmony' && direction.value && !symbols.has(ticks)) symbols.set(ticks, chordSymbolMidiKeys(direction.value, soundingOffset));
+      if (direction.kind === 'harmony' && direction.value && !symbols.has(ticks)) symbols.set(ticks, chordSymbolMidiKeys(direction.value, soundingOffset(direction.measureNumber)));
     }
   }
   const inOrder = [...symbols].sort(([a], [b]) => a - b);
@@ -644,49 +648,6 @@ function tremoloStepTicks(lines: number) {
 
 // --- Unpitched percussion -------------------------------------------------------------------
 
-/** General MIDI percussion keys from instrument names (English, German, French, Italian). */
-const DRUM_KEYS_BY_NAME: ReadonlyArray<readonly [RegExp, number]> = [
-  [/open\s*hi-?\s*hat/i, 46], [/(pedal|foot)\s*hi-?\s*hat|hi-?\s*hat\s*(pedal|foot)/i, 44], [/hi-?\s*hat/i, 42],
-  [/side\s*stick|cross\s*stick|rim/i, 37], [/electric\s*snare/i, 40], [/snare|side drum|kleine trommel|caisse claire|rullante/i, 38],
-  [/acoustic\s*bass\s*drum/i, 35], [/bass\s*drum|kick|gro(ß|ss)e\s*trommel|grosse\s*caisse|grancassa/i, 36],
-  [/hand\s*clap|clap/i, 39], [/low\s*floor\s*tom/i, 41], [/floor\s*tom/i, 43], [/low[-\s]*mid\s*tom/i, 47],
-  [/hi(gh)?[-\s]*mid\s*tom/i, 48], [/low\s*tom/i, 45], [/hi(gh)?\s*tom/i, 50], [/\btoms?\b/i, 47],
-  [/ride\s*bell/i, 53], [/ride/i, 51], [/china/i, 52], [/splash/i, 55], [/crash|cymbal|becken|piatti|cymbale/i, 49],
-  [/tambourine|tamburin/i, 54], [/cowbell|kuhglocke/i, 56], [/vibraslap/i, 58], [/hi(gh)?\s*bongo/i, 60], [/bongo/i, 61],
-  [/low\s*conga/i, 64], [/conga/i, 63], [/timbale/i, 65], [/agogo/i, 67], [/cabasa/i, 69], [/maracas|shaker/i, 70],
-  [/whistle/i, 71], [/g(u|ü)iro/i, 73], [/claves/i, 75], [/wood\s*block|holzblock/i, 76], [/cuica/i, 78],
-  [/triangle|triangel/i, 81],
-];
-
-export function drumKeyFromInstrumentName(name: string | null | undefined) {
-  const text = (name ?? '').trim();
-  if (!text) return null;
-  return DRUM_KEYS_BY_NAME.find(([pattern]) => pattern.test(text))?.[1] ?? null;
-}
-
-/** General MIDI percussion key for a position on a five-line drum staff (common drum-set notation). */
-export function drumKeyFromDisplayPosition(step: string, octave: number, notehead?: string | null) {
-  const head = (notehead ?? '').trim().toLowerCase();
-  const cross = head === 'x' || head === 'cross' || head === 'circle-x';
-  switch (`${step.trim().toUpperCase()}${octave}`) {
-    case 'D4': return 44;
-    case 'E4': return 35;
-    case 'F4': return 36;
-    case 'G4': return 41;
-    case 'A4': return 43;
-    case 'B4': return 45;
-    case 'C5': return cross ? 37 : 38;
-    case 'D5': return 47;
-    case 'E5': return 48;
-    case 'F5': return head === 'diamond' ? 53 : cross ? 51 : 50;
-    case 'G5': return head === 'circle-x' ? 46 : 42;
-    case 'A5': return 49;
-    case 'B5': return 57;
-    case 'C6': return 55;
-    default: return 38;
-  }
-}
-
 interface ScoreInstrumentInfo { name: string; unpitched: number | null }
 
 interface ScorePartPlaybackInfo {
@@ -715,7 +676,7 @@ function corePartContent(part: PartNode): PartContent {
   const context = instrumentContextFromPart(part);
   const percussion = part.staves.some((staff) => staff.measures.some((measure) => (
     measure.attributes.some((attributes) => attributes.clefs.some((clef) => /percussion/i.test(clef.sign ?? '')))
-    || measure.voices.some((voice) => voice.events.some((event) => event.kind === 'rest' && Boolean(event.unpitched)))
+    || measure.voices.some((voice) => voice.events.some((event) => Boolean(event.unpitched)))
   )));
   return {
     percussion,
@@ -813,28 +774,6 @@ function resolveScorePartInstrumentId(info: ScorePartPlaybackInfo, all: Map<stri
   });
 }
 
-function preservedTagText(fragments: string[] | undefined, tag: string, attribute?: string) {
-  for (const fragment of fragments ?? []) {
-    const match = attribute
-      ? new RegExp(`<${tag}\\b[^>]*\\b${attribute}="([^"]*)"`).exec(fragment)
-      : new RegExp(`<${tag}\\b[^>]*>([^<]*)<`).exec(fragment);
-    if (match) return match[1];
-  }
-  return null;
-}
-
-/** The General MIDI percussion key (0-based note number) an unpitched note plays. */
-function unpitchedDrumKey(event: Extract<TimedEvent, { kind: 'rest' }>, info: ScorePartPlaybackInfo | undefined) {
-  const instrumentId = preservedTagText(event.preservedXml?.afterDuration, 'instrument', 'id');
-  const instruments = info?.instruments ?? new Map<string, ScoreInstrumentInfo>();
-  const instrument = instrumentId ? instruments.get(instrumentId) : instruments.size === 1 ? [...instruments.values()][0] : undefined;
-  if (instrument?.unpitched != null) return clampMidiNumber(instrument.unpitched - 1);
-  const byName = drumKeyFromInstrumentName(instrument?.name);
-  if (byName != null) return byName;
-  const display = event.unpitched ?? { displayStep: 'C', displayOctave: 5 };
-  return drumKeyFromDisplayPosition(display.displayStep, display.displayOctave, preservedTagText(event.preservedXml?.afterType, 'notehead'));
-}
-
 // --- Note rendering --------------------------------------------------------------------------
 
 type RenderedNote = { midi: number; ticks: number; durationTicks: number; velocity: number };
@@ -844,6 +783,67 @@ interface VoiceRenderContext {
   keyOf: (event: TimedEvent) => number;
   timeline: VelocityTimeline;
   tremolos: Map<string, TremoloSpan>;
+  /** The key a scale step above or below a note, in the key of its bar. */
+  neighbourOf: (event: TimedEvent, steps: 1 | -1, alter?: number) => number;
+  /** Direction of the arpeggio at a note. */
+  arpeggios: Map<string, 'up' | 'down'>;
+  /** The note a glissando that begins at a note leads to. */
+  glissandos: Map<string, TimedEvent>;
+  /** Ticks of a time in seconds, in the tempo at `at`. */
+  ticksOfSeconds: (seconds: number, at: number) => number;
+}
+
+/** From the first to the last note of an arpeggio, as MuseScore plays it in every tempo: less under a quarter. */
+const ARPEGGIO_SECONDS = 0.2;
+const SHORT_ARPEGGIO_SECONDS = 0.13;
+
+/** How much later than its chord each note of an arpeggio begins. */
+function collectArpeggioDelays(entries: RenderEntry[], context: VoiceRenderContext) {
+  const delays = new Map<RenderEntry, number>();
+  const chords = new Map<number, RenderEntry[]>();
+  for (const entry of entries) if (entry.event.durationDivisions > 0) chords.set(entry.ticks, [...chords.get(entry.ticks) ?? [], entry]);
+  for (const [ticks, chord] of chords) {
+    const direction = chord.map(({ event }) => context.arpeggios.get(event.id)).find(Boolean);
+    if (!direction || chord.length < 2) continue;
+    const length = Math.min(...chord.map(({ event }) => noteDurationTicks(event)));
+    const span = Math.min(context.ticksOfSeconds(length < MIDI_PPQ ? SHORT_ARPEGGIO_SECONDS : ARPEGGIO_SECONDS, ticks), length * 0.9);
+    const upwards = [...chord].sort((left, right) => context.keyOf(left.event) - context.keyOf(right.event));
+    (direction === 'up' ? upwards : upwards.reverse()).forEach((entry, index) => delays.set(entry, Math.round(span * index / (chord.length - 1))));
+  }
+  return delays;
+}
+
+/** The scale steps an ornament goes through before the note itself, as MuseScore plays it. */
+const ORNAMENT_STEPS: Record<string, ReadonlyArray<-1 | 0 | 1>> = {
+  'trill-mark': [0, 1],
+  mordent: [0, -1, 0],
+  'inverted-mordent': [0, 1, 0],
+  turn: [1, 0, -1, 0],
+  'inverted-turn': [-1, 0, 1, 0],
+};
+const ACCIDENTAL_ALTER: Record<string, number> = { flat: -1, natural: 0, sharp: 1, 'flat-flat': -2, 'double-sharp': 2 };
+
+/** The ornament of each note, by onset: a chord shares it, and a trill goes on under its line. */
+function collectOrnaments(entries: RenderEntry[]) {
+  const ornaments = new Map<number, { steps: ReadonlyArray<-1 | 0 | 1>; trill: boolean; alter?: number }>();
+  /** The onsets under a line that is still open; they trill once its end is found. */
+  let line: number[] | null = null;
+  for (const { event, ticks } of entries) {
+    if (event.durationDivisions === 0) continue;
+    const written = event.preservedXml?.notationChildren?.filter((fragment) => /^\s*<ornaments[\s>]/.test(fragment)).join('') ?? '';
+    const name = /<(trill-mark|inverted-mordent|mordent|inverted-turn|turn)[\s/>]/.exec(written)?.[1];
+    if (name) {
+      const accidental = /<accidental-mark(?![^>]*placement="below")[^>]*>([a-z-]+)</.exec(written)?.[1];
+      ornaments.set(ticks, { steps: ORNAMENT_STEPS[name]!, trill: name === 'trill-mark', alter: accidental ? ACCIDENTAL_ALTER[accidental] : undefined });
+    } else line?.push(ticks);
+    // A wavy line without a trill is a vibrato.
+    if (name === 'trill-mark' && /<wavy-line\b[^>]*type="start"/.test(written)) line = [];
+    if (/<wavy-line\b[^>]*type="stop"/.test(written)) {
+      for (const at of line ?? []) if (!ornaments.has(at)) ornaments.set(at, { steps: ORNAMENT_STEPS['trill-mark']!, trill: true });
+      line = null;
+    }
+  }
+  return ornaments;
 }
 
 function noteDurationTicks(event: TimedEvent) {
@@ -893,6 +893,8 @@ function renderVoiceEntries(entries: RenderEntry[], context: VoiceRenderContext)
   const onsetCounts = new Map<number, number>();
   for (const entry of entries) if (entry.event.durationDivisions > 0) onsetCounts.set(entry.ticks, (onsetCounts.get(entry.ticks) ?? 0) + 1);
   const consumed = new Set<RenderEntry>();
+  const ornaments = collectOrnaments(entries);
+  const arpeggioDelays = collectArpeggioDelays(entries, context);
 
   entries.forEach((entry, entryIndex) => {
     const { event, ticks } = entry;
@@ -907,7 +909,7 @@ function renderVoiceEntries(entries: RenderEntry[], context: VoiceRenderContext)
       else pendingTies.delete(key);
       return;
     }
-    const delay = graceBudgets.get(ticks) ?? 0;
+    const delay = (graceBudgets.get(ticks) ?? 0) + (arpeggioDelays.get(entry) ?? 0);
     const tremolo = context.tremolos.get(event.id);
     if (tremolo && !event.tieStart && !delay) {
       const step = tremoloStepTicks(tremolo.lines);
@@ -930,6 +932,31 @@ function renderVoiceEntries(entries: RenderEntry[], context: VoiceRenderContext)
         }
       }
     }
+    const ornament = ornaments.get(ticks);
+    if (ornament) {
+      // An ornament on a tied note plays over all the time it sounds.
+      let last = entry;
+      let end = ticks + durationTicks;
+      for (const next of last.event.tieStart ? entries.slice(entryIndex + 1) : []) {
+        if (next.ticks > end) break;
+        if (next.ticks !== end || next.event.durationDivisions === 0 || context.keyOf(next.event) !== key) continue;
+        consumed.add(next);
+        last = next;
+        end = next.ticks + noteDurationTicks(next.event);
+        if (!next.event.tieStart) break;
+      }
+      const start = ticks + delay;
+      const span = Math.max(1, Math.round((end - start) * (last.event.tieStart ? 1 : articulationLengthFactor(last.event))));
+      const step = Math.max(1, Math.min(MIDI_PPQ / 8, Math.floor(span / Math.max(4, ornament.steps.length))));
+      const keys = ornament.steps.map((steps) => (steps === 0 ? key : context.neighbourOf(event, steps, steps > 0 ? ornament.alter : undefined)));
+      const count = ornament.trill ? Math.max(1, Math.floor(span / step)) : keys.length;
+      for (let index = 0; index < count; index++) {
+        const at = start + index * step;
+        rendered.push({ midi: keys[index % keys.length]!, ticks: at, durationTicks: Math.max(1, index === count - 1 ? start + span - at : step), velocity: articulationVelocity(velocityAt(context.timeline, ticks), event) });
+      }
+      pendingTies.delete(key);
+      return;
+    }
     const playedTicks = durationTicks - delay;
     const note: RenderedNote = {
       midi: key,
@@ -938,6 +965,19 @@ function renderVoiceEntries(entries: RenderEntry[], context: VoiceRenderContext)
       velocity: articulationVelocity(velocityAt(context.timeline, ticks), event),
     };
     rendered.push(note);
+    const target = context.glissandos.get(event.id);
+    const distance = target ? context.keyOf(target) - key : 0;
+    if (Math.abs(distance) > 1 && !event.tieStart) {
+      // The last third of the note runs through the semitones between the two.
+      const count = Math.abs(distance) - 1;
+      const from = ticks + delay + Math.round(playedTicks * 2 / 3);
+      const end = ticks + durationTicks;
+      note.durationTicks = Math.max(1, from - note.ticks);
+      for (let index = 0; index < count; index++) {
+        const at = from + Math.floor((end - from) * index / count);
+        rendered.push({ midi: key + Math.sign(distance) * (index + 1), ticks: at, durationTicks: Math.max(1, from + Math.floor((end - from) * (index + 1) / count) - at), velocity: note.velocity });
+      }
+    }
     if (event.tieStart) pendingTies.set(key, note);
     else pendingTies.delete(key);
   });
@@ -948,16 +988,23 @@ function staffVoiceEntries(staff: StaffNode, order: number[] | null, include: (e
   const timing = buildMeasureTiming(staff, order);
   const voiceIds = [...new Set(staff.measures.flatMap(measure => measure.voices.map(voice => voice.voiceId)))];
   return voiceIds.map((voiceId) => timing.passes.flatMap(({ measure, startTicks }) => (measure.voices.find(voice => voice.voiceId === voiceId)?.events ?? [])
-    .filter((event) => !event.hidden && include(event))
+    // A hidden note sounds, as in MuseScore; a silent one does not, and a cue is what another player has.
+    .filter((event) => include(event) && !isCue(event))
     .map((event): RenderEntry => ({ event, ticks: startTicks + eventOffsetTicks(event) }))))
     .filter((entries) => entries.length > 0);
 }
 
-const isPitchedNote = (event: TimedEvent): event is Extract<TimedEvent, { kind: 'note' }> => event.kind === 'note';
-const isUnpitchedNote = (event: TimedEvent): event is Extract<TimedEvent, { kind: 'rest' }> => event.kind === 'rest' && Boolean(event.unpitched);
+const SCALE = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+function stepAway(pitch: NoteEvent['pitch'], steps: 1 | -1) {
+  const index = SCALE.indexOf(pitch.step) + steps;
+  return { step: SCALE[(index + 7) % 7]!, octave: pitch.octave + Math.floor(index / 7) };
+}
+const isCue = (event: TimedEvent) => Boolean(event.preservedXml?.beforePitch?.some((fragment) => fragment.trim().startsWith('<cue')));
+const isPitchedNote = (event: TimedEvent): event is NoteEvent => event.kind === 'note' && !event.unpitched;
+const isUnpitchedNote = (event: TimedEvent): event is NoteEvent => event.kind === 'note' && Boolean(event.unpitched);
 
 export function buildFallbackMidiFromMusicXml(xml: string) {
-  const core = importMusicXmlToCore(xml);
+  const core = withRepeatedBars(importMusicXmlToCore(xml));
   const coreParts = new Map(core.score.parts.map((part) => [part.sourcePartId, part] as const));
   const partInfos = readScorePartsPlaybackInfo(parsePartListDocument(xml), (partId) => {
     const part = coreParts.get(partId);
@@ -974,31 +1021,54 @@ export function buildFallbackMidiFromMusicXml(xml: string) {
   let channelIndex = 0;
   const tremolos = new Map(core.tremolos.map((tremolo) => [tremolo.eventId, tremolo] as const));
 
+  const arpeggios = new Map(core.arpeggios.filter((arpeggio) => !arpeggio.nonArpeggiate).map((arpeggio) => [arpeggio.eventId, arpeggio.direction ?? 'up'] as const));
+  const ends = new Set(core.glissandos.map((line) => line.stopEventId));
+  const endNotes = new Map<string, TimedEvent>();
+  if (ends.size) for (const part of core.score.parts) for (const staff of part.staves) for (const measure of staff.measures) for (const voice of measure.voices) for (const event of voice.events) if (ends.has(event.id)) endNotes.set(event.id, event);
+  const glissandos = new Map(core.glissandos.flatMap((line) => {
+    const end = line.stopEventId ? endNotes.get(line.stopEventId) : undefined;
+    return end && line.startEventId ? [[line.startEventId, end] as const] : [];
+  }));
+  const ticksOfSeconds = (seconds: number, at: number) => Math.round(seconds * MIDI_PPQ * (midi.header.tempos.findLast((tempo) => tempo.ticks <= at)?.bpm ?? 120) / 60);
+
   for (const part of core.score.parts) {
     const info = partInfos.get(part.sourcePartId);
     const instrumentId = info
       ? resolveScorePartInstrumentId(info, partInfos)
-      : resolvePartInstrumentId(part, { siblings: core.score.parts });
+      : resolvePartSoundId(part, { siblings: core.score.parts });
     const playbackInstrument = resolveMidiInstrumentSound(instrumentId);
     // Written pitch to sounding pitch for transposing instruments.
-    const soundingOffset = (part.chromaticTranspose ?? 0) + 12 * (part.transposeOctaveChange ?? 0);
+    const own = new Map(part.staves[0]?.measures.flatMap((measure) => (measure.transposition ? [[measure.measureNumber, transpositionIn(part, measure).chromatic] as const] : [])));
+    const soundingOffset = (measureNumber: number) => (own.get(measureNumber) ?? partTransposition(part).chromatic) + (part.capo ?? 0);
     const pedalEvents = collectPartPedalEvents(part, playbackOrder);
     for (const staff of part.staves) {
+      const fifths = new Map<number, number>();
+      let current = 0;
+      for (const measure of staff.measures) {
+        current = measure.attributes.findLast((attribute) => attribute.keyFifths != null)?.keyFifths ?? current;
+        fifths.set(measure.measureNumber, current);
+      }
+      const neighbourOf = (event: TimedEvent, steps: 1 | -1, alter?: number) => {
+        // Drums have no scale: their trill is a roll.
+        if (!isPitchedNote(event)) return isUnpitchedNote(event) ? clampMidiNumber(drumKeyOf(event, part.drums)) : 0;
+        const { step, octave } = stepAway(event.pitch, steps);
+        return pitchToMidiNumber({ step, octave, alter: alter ?? alterInKey(step, fifths.get(event.measureNumber) ?? 0) }) + soundingOffset(event.measureNumber);
+      };
       const timeline = buildVelocityTimeline(staffExpressionDirections(part, staff, playbackOrder));
       // Pitched notes play the part's instrument; unpitched notes play General MIDI percussion keys
-      // on their own channel-10 track (in the score model they are rest-kind events).
+      // on their own channel-10 track.
       const lanes = [
         {
           percussion: playbackInstrument.percussion,
           program: playbackInstrument.midiProgram,
           voices: staffVoiceEntries(staff, playbackOrder, isPitchedNote),
-          keyOf: (event: TimedEvent) => (isPitchedNote(event) ? pitchToMidiNumber(event.pitch) + soundingOffset : 0),
+          keyOf: (event: TimedEvent) => (isPitchedNote(event) ? pitchToMidiNumber(event.pitch) + soundingOffset(event.measureNumber) : 0),
         },
         {
           percussion: true,
           program: resolveMidiInstrumentSound('drum-set').midiProgram,
           voices: staffVoiceEntries(staff, playbackOrder, isUnpitchedNote),
-          keyOf: (event: TimedEvent) => (isUnpitchedNote(event) ? unpitchedDrumKey(event, info) : 0),
+          keyOf: (event: TimedEvent) => (isUnpitchedNote(event) ? clampMidiNumber(drumKeyOf(event, part.drums)) : 0),
         },
       ];
       for (const lane of lanes) {
@@ -1009,7 +1079,7 @@ export function buildFallbackMidiFromMusicXml(xml: string) {
         track.instrument.number = musicXmlProgramToToneProgram(lane.program);
         for (const entries of lane.voices) {
           // A staff of silent notes keeps its track, as in MuseScore.
-          for (const note of renderVoiceEntries(entries.filter(({ event }) => !event.silent), { keyOf: lane.keyOf, timeline, tremolos })) {
+          for (const note of renderVoiceEntries(entries.filter(({ event }) => !event.silent), { keyOf: lane.keyOf, timeline, tremolos, neighbourOf, arpeggios, glissandos, ticksOfSeconds })) {
             track.addNote({ ...note, velocity: toneVelocity(note.velocity) });
             noteCount++;
           }
@@ -1168,6 +1238,29 @@ function writeSilentNotesAsCues(doc: XmlDocument) {
   }
 }
 
+/** A capo raises the part: MuseScore hears it as a transposition of the written notes. */
+function writeCapoAsTransposition(doc: XmlDocument) {
+  for (const part of Array.from(doc.getElementsByTagName('part')) as XmlEl[]) {
+    const capos = Array.from(part.getElementsByTagName('capo')) as XmlEl[];
+    const fret = parseOptionalInt(capos[0]?.textContent) ?? 0;
+    capos.forEach((capo) => capo.parentNode?.removeChild(capo));
+    if (fret <= 0) continue;
+    const chromatics = Array.from(part.getElementsByTagName('transpose')).map((transpose) => transpose.getElementsByTagName('chromatic')[0]).filter(Boolean);
+    if (chromatics.length > 0) {
+      chromatics.forEach((chromatic) => { chromatic!.textContent = String((parseOptionalInt(chromatic!.textContent) ?? 0) + fret); });
+      continue;
+    }
+    const attributes = part.getElementsByTagName('attributes')[0] as XmlEl | undefined;
+    if (!attributes) continue;
+    const transpose = doc.createElement('transpose');
+    const chromatic = doc.createElement('chromatic');
+    chromatic.textContent = String(fret);
+    transpose.appendChild(chromatic);
+    const after = (Array.from(attributes.childNodes) as XmlEl[]).find((child) => ['for-part', 'directive', 'measure-style'].includes(child.tagName));
+    attributes.insertBefore(transpose, after ?? null);
+  }
+}
+
 export function sanitizeXmlForMidiExport(xml: string) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'application/xml');
@@ -1177,6 +1270,7 @@ export function sanitizeXmlForMidiExport(xml: string) {
   const tempoSteps = writeOutTempoChanges(doc, xml);
   const removedMalformedTieStarts = stripMalformedTieStarts(doc);
   writeSilentNotesAsCues(doc);
+  writeCapoAsTransposition(doc);
   // Read the source's <instrument-sound> and <midi-program> before they are stripped.
   const partInfos = readScorePartsPlaybackInfo(doc);
   const percussionPartIds = new Set([...partInfos.values()].filter((info) => info.percussion).map((info) => info.id));

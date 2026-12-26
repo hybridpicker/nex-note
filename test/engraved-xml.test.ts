@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { chordOnPage, engravedXml, instrumentNameOnPage } from '../src/render-bridge/osmd/engraved-xml.ts';
-import { leaveRhythmToTheStaff } from '../src/render-bridge/osmd/engraving-rules.ts';
+import { barsWithSystemBreak, leaveRhythmToTheStaff } from '../src/render-bridge/osmd/engraving-rules.ts';
 
 Object.assign(globalThis, { DOMParser, XMLSerializer });
 
@@ -19,6 +19,12 @@ const stems = (xml: string) => [...xml.matchAll(/<note>(?:(?!<\/note>).)*<\/note
 test('a dynamic is drawn before the words of the same time', () => {
   assert.equal(engraved(`${words('dolce')}${piano()}${note('C', 4)}`), `${piano()}${words('dolce')}${note('C', 4)}`);
   assert.equal(engraved(`${piano()}${words('dolce')}`), `${piano()}${words('dolce')}`);
+});
+
+test('drums struck together stay one chord', () => {
+  const drum = (step: string, chord = '') => `<note>${chord}<unpitched><display-step>${step}</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><voice>1</voice><staff>1</staff></note>`;
+  const struck = `${drum('G')}${drum('F', '<chord/>')}`;
+  assert.equal(engraved(struck), struck);
 });
 
 test('words that modify the dynamic, or stand elsewhere, keep their place', () => {
@@ -103,4 +109,15 @@ test('a tempo mark without a placement stands above, whatever its word', () => {
   const mark = (placement: string) => `<score-partwise><part-list/><part id="P1"><measure number="1"><direction${placement}><direction-type><words>Più mosso</words></direction-type><direction-type><metronome><beat-unit>eighth</beat-unit><per-minute>184</per-minute></metronome></direction-type></direction></measure></part></score-partwise>`;
   assert.match(engravedXml(mark('')), /<direction placement="above">/);
   assert.match(engravedXml(mark(' placement="below"')), /<direction placement="below">/);
+});
+
+test('PG18: the bars with a system break are counted in every part', () => {
+  const xml = '<part-list/><part id="P1"><measure number="1"><print new-page="yes"/></measure><measure number="2"><print  new-system="yes"/></measure></part>'
+    + '<part id="P2"><measure number="1"/><measure number="2"/><measure number="3"><print new-page="no" new-system="yes"></print></measure></part>';
+  assert.deepEqual([...barsWithSystemBreak(xml)], [1, 2]);
+});
+
+test('a beam over two staves lies between them', () => {
+  const beamed = (staff: number, value: string) => `<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><staff>${staff}</staff><beam number="1">${value}</beam></note>`;
+  assert.deepEqual(stems(engraved(`${beamed(2, 'begin')}${beamed(2, 'continue')}${beamed(1, 'continue')}${beamed(1, 'end')}${beamed(1, 'begin')}${beamed(1, 'end')}`)), ['up', 'up', 'down', 'down', null, null]);
 });

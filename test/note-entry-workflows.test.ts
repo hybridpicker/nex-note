@@ -75,22 +75,11 @@ for (const [name, source] of corpora) {
       assert.ok(clipboard, 'a complete one-part measure is a supported clipboard selection');
       let result: ReturnType<typeof document.applyCommands>;
       act(() => { result = document.applyCommands([{ type: 'pasteContent', targetPartId: part.id, targetStaffIndex: staff.staffIndex, targetOffset: { measureNumber: staff.measures[1]!.measureNumber, timestampNum: 0, timestampDen: 1 }, mode: 'overwrite', clipboardData: clipboard }]); });
-      assert.equal(result!.applied, name !== 'linked-tab', JSON.stringify(result!));
-      if (name === 'linked-tab') {
-        const rejected = applyDocumentCommands({ xml: document.xml, coreDocument: document.coreDocument }, [
-          { type: 'setTitle', title: 'Must not partially apply' },
-          { type: 'pasteContent', targetPartId: part.id, targetStaffIndex: staff.staffIndex, targetOffset: { measureNumber: 2, timestampNum: 0, timestampDen: 1 }, mode: 'overwrite', clipboardData: clipboard },
-        ]);
-        assert.equal(rejected.xml, initial);
-        assert.ok(rejected.diagnostics.some(d => d.code === 'clipboard_command_rejected'));
-      }
+      assert.equal(result!.applied, true, JSON.stringify(result!));
       const pastedXml = document.xml;
       const pastedCore = structuredClone(document.coreDocument);
-      if (name === 'linked-tab') { assert.equal(pastedXml, initial); }
-      else {
-        act(() => document.undo()); assert.equal(document.xml, initial);
-        act(() => document.redo()); assert.equal(document.xml, pastedXml); assert.deepEqual(document.coreDocument, pastedCore);
-      }
+      act(() => document.undo()); assert.equal(document.xml, initial);
+      act(() => document.redo()); assert.equal(document.xml, pastedXml); assert.deepEqual(document.coreDocument, pastedCore);
       const event = document.coreDocument!.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events.find(event => event.durationDivisions > 0)!;
       act(() => { result = document.applyCommands([{ type: 'duplicateNote', coreEntityId: event.id, corePartId: part.id, measureNumber: measure.measureNumber, staffIndex: staff.staffIndex, voiceId: event.voiceId, timestampNum: event.timestampNum, timestampDen: event.timestampDen }]); });
       if (name === 'nested-tuplet-grace' || name === 'leadsheet' || name === 'linked-tab') {

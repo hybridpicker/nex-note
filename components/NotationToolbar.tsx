@@ -1,5 +1,7 @@
 'use client';
 
+import { drumName } from '@/components/DrumPads';
+import { drumKeyOfNote } from '@/src/score-core/drums';
 import { openingTempo } from '@/src/score-core/model/direction-source';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -314,9 +316,10 @@ function selectedEventValue(coreDocument: ScoreDocumentModel | null, selectedNot
 export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null, selectedNote: SelectedNote | null, t: Translate) {
   if (!selectedNote) return null;
   const position = describePosition(coreDocument, selectedNote);
+  const drum = selectedNote.isRest ? null : drumKeyOfNote(coreDocument, selectedNote);
   const pitch = selectedNote.isRest
     ? t('status.rest')
-    : `${selectedNote.step}${accidentalSuffix(selectedNote.alter)}${selectedNote.octave}`;
+    : drum != null ? drumName(drum, t) : `${selectedNote.step}${accidentalSuffix(selectedNote.alter)}${selectedNote.octave}`;
   const value = selectedEventValue(coreDocument, selectedNote);
   const valueKey = durationLabelKey(value.durationType);
   const valueName = valueKey ? t(`note.duration.${valueKey}` as TranslationKey).replace(/\s*\([^)]*\)\s*$/, '') : null;

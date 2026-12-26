@@ -192,6 +192,7 @@ function timingAt(entry: IndexedStaff, measureIndex: number): EffectiveMeasureTi
         beats: timing.timeSignature.beats,
         beatType: timing.timeSignature.beatType,
         ...(timing.timeSignature.beatGroups ? { beatGroups: [...timing.timeSignature.beatGroups] } : {}),
+        ...(timing.timeSignature.symbol ? { symbol: timing.timeSignature.symbol } : {}),
       }
       : null,
     durationDivisions: timing.durationDivisions,

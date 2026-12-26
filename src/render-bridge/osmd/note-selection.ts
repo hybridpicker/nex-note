@@ -1000,7 +1000,65 @@ export function eventToSvgPoint(container: HTMLElement, osmd: any, e: PointerEve
   return osmd.GraphicSheet.domToSvg({ x: e.clientX - rect.left, y: e.clientY - rect.top });
 }
 
-export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocument?: ScoreDocumentModel | null): RenderedNote[] {
+/** Where a drawn note stands in the score view, and the shape that is coloured for it. */
+interface NoteGeometry { svgElement: SVGGElement | null; svgCenter: PointLike | null; domCenter: PointLike; domRect: RectLike; tintElement: SVGElement | null }
+/** The geometry of the notes of one drawing, by the engraver's own note. Measuring them is most of the work. */
+export type DrawnNoteGeometry = WeakMap<object, NoteGeometry>;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function measureNote(graphicalNote: any, svgEl: SVGSVGElement, container: HTMLElement): NoteGeometry | null {
+  const svgElement = getGraphicalNoteGroup(graphicalNote);
+  const clientRect = svgElement?.getBoundingClientRect();
+  const boundingBox = graphicalNote?.PositionAndShape ?? graphicalNote?.positionAndShape;
+  const svgCenter = getBoundingBoxCenter(boundingBox);
+  const svgRect = getBoundingBoxRect(boundingBox);
+  const svgCenterDom = svgCenter ? svgPointToContainer(svgEl, container, svgCenter) : null;
+  let domCenter: PointLike | null = null;
+  let domRect: RectLike | null = null;
+  // OSMD's boundingBox.Center is a *local* coordinate on many note
+  // objects and can transform to ~(0,0) in container space — which
+  // silently corrupted downstream X anchoring for the ghost preview.
+  // Prefer the browser-measured rect and only fall back to SVG
+  // coordinates when no client rect is available.
+  if (clientRect && clientRect.width > 0 && clientRect.height > 0) {
+    domRect = clientRectToContainer(container, clientRect);
+    domCenter = {
+      x: domRect.x + domRect.width / 2,
+      y: domRect.y + domRect.height / 2,
+    };
+  } else if (svgCenter && svgRect) {
+    const fallbackCenter = svgPointToContainer(svgEl, container, svgCenter);
+    const domTopLeft = svgPointToContainer(svgEl, container, { x: svgRect.x, y: svgRect.y });
+    const domBottomRight = svgPointToContainer(svgEl, container, { x: svgRect.x + svgRect.width, y: svgRect.y + svgRect.height });
+    if (fallbackCenter && domTopLeft && domBottomRight) {
+      domRect = {
+        x: Math.min(domTopLeft.x, domBottomRight.x) - 6,
+        y: Math.min(domTopLeft.y, domBottomRight.y) - 6,
+        width: Math.max(Math.abs(domBottomRight.x - domTopLeft.x), 10) + 12,
+        height: Math.max(Math.abs(domBottomRight.y - domTopLeft.y), 10) + 12,
+      };
+      domCenter = { x: domRect.x + domRect.width / 2, y: domRect.y + domRect.height / 2 };
+    }
+  }
+  if (!domCenter || !domRect) return null;
+  const tintReferenceCenter = isPlausibleSvgDomCenter(svgCenterDom, domCenter, domRect)
+    ? svgCenterDom!
+    : domCenter;
+  const tintElement = findBestTintElement(container, svgElement, tintReferenceCenter);
+  if (hasRenderableClientRect(tintElement)) {
+    const tintRect = clientRectToContainer(container, tintElement!.getBoundingClientRect());
+    if (tintRect.width > 0 || tintRect.height > 0) {
+      domRect = tintRect;
+      domCenter = {
+        x: tintRect.x + tintRect.width / 2,
+        y: tintRect.y + tintRect.height / 2,
+      };
+    }
+  }
+  return { svgElement, svgCenter, domCenter, domRect, tintElement };
+}
+
+export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocument?: ScoreDocumentModel | null, known?: DrawnNoteGeometry): RenderedNote[] {
   const containers = osmd?.GraphicSheet?.VerticalGraphicalStaffEntryContainers;
   if (!Array.isArray(containers)) return [];
   const svgEl = container.querySelector('svg');
@@ -1016,12 +1074,6 @@ export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocu
         for (let noteIndex = 0; noteIndex < graphicalNotes.length; noteIndex++) {
           const graphicalNote = graphicalNotes[noteIndex];
           const normalized = normalizeSelectedNote(graphicalNote, coreDocument);
-          const svgElement = getGraphicalNoteGroup(graphicalNote);
-          const clientRect = svgElement?.getBoundingClientRect();
-          const boundingBox = graphicalNote?.PositionAndShape ?? graphicalNote?.positionAndShape;
-          const svgCenter = getBoundingBoxCenter(boundingBox);
-          const svgRect = getBoundingBoxRect(boundingBox);
-          const svgCenterDom = svgCenter ? svgPointToContainer(svgEl, container, svgCenter) : null;
           if (!normalized) continue;
           const semanticMatch = coreDocument
             ? findExactTimedEventMatch(normalized, coreDocument)
@@ -1031,50 +1083,10 @@ export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocu
             ? buildSelectedNoteFromMatchedEvent(normalized, semanticMatch, coreDocument!)
             : normalized;
 
-          let domCenter: PointLike | null = null;
-          let domRect: RectLike | null = null;
-          // OSMD's boundingBox.Center is a *local* coordinate on many note
-          // objects and can transform to ~(0,0) in container space — which
-          // silently corrupted downstream X anchoring for the ghost preview.
-          // Prefer the browser-measured rect and only fall back to SVG
-          // coordinates when no client rect is available.
-          if (clientRect && clientRect.width > 0 && clientRect.height > 0) {
-            domRect = clientRectToContainer(container, clientRect);
-            domCenter = {
-              x: domRect.x + domRect.width / 2,
-              y: domRect.y + domRect.height / 2,
-            };
-          } else if (svgCenter && svgRect) {
-            const fallbackCenter = svgPointToContainer(svgEl, container, svgCenter);
-            const domTopLeft = svgPointToContainer(svgEl, container, { x: svgRect.x, y: svgRect.y });
-            const domBottomRight = svgPointToContainer(svgEl, container, { x: svgRect.x + svgRect.width, y: svgRect.y + svgRect.height });
-            if (fallbackCenter && domTopLeft && domBottomRight) {
-              domRect = {
-                x: Math.min(domTopLeft.x, domBottomRight.x) - 6,
-                y: Math.min(domTopLeft.y, domBottomRight.y) - 6,
-                width: Math.max(Math.abs(domBottomRight.x - domTopLeft.x), 10) + 12,
-                height: Math.max(Math.abs(domBottomRight.y - domTopLeft.y), 10) + 12,
-              };
-              domCenter = { x: domRect.x + domRect.width / 2, y: domRect.y + domRect.height / 2 };
-            }
-          }
-
-          if (!domCenter || !domRect) continue;
-          const tintReferenceCenter = isPlausibleSvgDomCenter(svgCenterDom, domCenter, domRect)
-            ? svgCenterDom!
-            : domCenter;
-          const tintElement = findBestTintElement(container, svgElement, tintReferenceCenter);
-          if (hasRenderableClientRect(tintElement)) {
-            const tintRect = clientRectToContainer(container, tintElement!.getBoundingClientRect());
-            if (tintRect.width > 0 || tintRect.height > 0) {
-              domRect = tintRect;
-              domCenter = {
-                x: tintRect.x + tintRect.width / 2,
-                y: tintRect.y + tintRect.height / 2,
-              };
-            }
-          }
-
+          const geometry = known?.get(graphicalNote) ?? measureNote(graphicalNote, svgEl, container);
+          if (!geometry) continue;
+          known?.set(graphicalNote, geometry);
+          const { svgElement, svgCenter, domCenter, domRect, tintElement } = geometry;
           notes.push({
             id: enriched.coreEntityId ?? [enriched.measureNumber, enriched.staffIndex, enriched.voiceId, enriched.timestampNum, enriched.timestampDen, enriched.step, enriched.octave, noteIndex].join(':'),
             coreEntityId: enriched.coreEntityId ?? null,

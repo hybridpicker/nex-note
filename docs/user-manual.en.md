@@ -55,7 +55,7 @@ The New Score dialog has three tabs:
 | --- | --- |
 | Choose instruments | Search, filter by family, add, remove, and reorder instruments. |
 | Create from template | Start from predefined ensembles. |
-| Score information | Set title, subtitle, composer, arranger, key, time signature, and beat unit. |
+| Score information | Set title, subtitle, composer, arranger, author of the words, key, time signature, and beat unit. |
 
 The selected instrument order becomes the staff order in the score.
 
@@ -77,6 +77,8 @@ The selected instrument order becomes the staff order in the score.
 The gear in the header opens the settings: **General** (language, keyboard preset), **Note input** (hearing notes, MIDI keyboard, microphone), **Playback** (follow, metronome, repeat, master volume), **Keyboard shortcuts** (preset and the list of all keys) and **AI assistant** (connection, provider, keys and models). A change applies at once. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
 
 Next to it, the **Keyboard shortcuts** selector helps people who come from another program: `Nex Note / MuseScore` (default), `Sibelius (keypad)`, `Sibelius (laptop)` and `Finale (Simple Entry)`. A preset changes the note-entry keys (values, accidentals, rest, tie, intervals above and below, voices) and a few signs such as the time signature; every other shortcut stays. On a first start the start screen asks which program you come from. The choice is stored per device, and tooltips name the keys of the chosen preset. The exact keys are listed in [keyboard-shortcuts.md](./keyboard-shortcuts.md). The selector is hidden in narrow windows.
+
+Own keys: `Keyboard shortcuts` lists the commands with their keys, and the search finds every other command. Click a key and press the new one. A key already in use is named before it changes hands. The keys can be reset, saved as a file and loaded on another computer.
 
 ## Selection and Navigation
 
@@ -110,6 +112,7 @@ The iPad app works without the computer. Every export opens the share sheet: **S
 | Correcting from the keyboard | Outside note input the value keys `1`–`9`, the dot `.` and `Q`/`W` change the selected note or rest: a shorter value leaves a rest, a longer one writes over the music after it. `Alt/Option+Shift+Up/Down` moves the selected note by one step of the key. In note input `Backspace` takes back the note just entered and puts the cursor on its place; press it again to step further back. |
 | Bars and voices from the keyboard | `Insert` puts an empty bar before the bar of the selection, `Cmd/Ctrl+B` appends one at the end, `Cmd/Ctrl+Delete` (Mac laptop: `Fn+Cmd+Backspace`) deletes the bars of the selection; clef, key and time signature stay with the music. Outside note input `Cmd/Ctrl+Alt/Option+1`–`4` moves the selected notes to that voice and leaves rests behind; where the target voice already has other music nothing is moved and a sentence says where. |
 | Selecting and copying between parts | `Cmd/Ctrl+Shift+Left/Right` extends the selection by bars, `Alt/Option+Up/Down` moves to the staff above or below, also into another part. Music pasted into a part with another transposition keeps its sound: the written pitch changes by the difference. After `Delete` or `Cmd/Ctrl+X` the rest that is left is selected. |
+| What is copied | The selection of one or several instruments (`Shift`+click reaches over the staves between), with chord symbols, texts, dynamics, hairpins, lyrics and the marks of its notes. One note alone goes without chord symbol and lyric; tempo, rehearsal marks and jumps stay where they are. Pasting begins at the selected note and goes on in the instruments below. In a guitar score with tablature it fills both staves and keeps strings and frets where it can; music beyond the range of the strings is refused. |
 | Hairpins and articulations from the keyboard | `<` writes a crescendo hairpin and `>` a diminuendo hairpin over the selected notes (from one note: to its end). `Shift+S` staccato, `Shift+V` accent, `Shift+N` tenuto, `Shift+O` marcato, as in MuseScore; in note input they act on the note just entered. |
 | Status line and Inspector | The status line beside the transport names the selection as a musician would: `Bar 3, beat 2.5 · F♯5 · Eighth note · Flute · Voice 1`. The Inspector (`F8`) shows pitch, value, position and voice of the selected note or rest, with controls for the stem direction and for visibility. The mode buttons of the notation tools are labelled `Standard`/`Replace` (entry mode), `Chord`, `Keys` (computer keyboard as piano), `Pitch first` (choose pitches, then a value) and `Lead sheet`. |
 | Mouse entry | In note input a click on a rest writes a note of the armed value. A click right on a notehead gives the note, or the whole chord, the armed value; the pitch stays and rests fill the time that becomes free. A click above or below a note of the same value adds a chord tone; with another value it replaces that note. A click never pushes the following music later. `Shift`+click replaces what stands there, `Alt/Option`+click always adds a chord tone, `Cmd/Ctrl+Shift`+click inserts and moves the rest of the bar later. With the entry mode set to Replace every click replaces. |
@@ -121,8 +124,8 @@ The iPad app works without the computer. Every export opens the share sheet: **S
 | Repeat selection | Outside note input, `R` repeats the selection directly after itself, over the music that follows, and selects the copy (MuseScore's Repeat selection). |
 | Voices | Toolbar or `Cmd/Ctrl+Alt/Option+1...4`. |
 | Insert/overwrite | `I` switches entry behavior. Paste always overwrites the music after the paste position, as in MuseScore; it never pushes notes into the next bar. |
-| Values across the barline | A value typed from the keyboard that is longer than the rest of the bar is split at the barline and tied into the next bar in one step (for example a quarter on the last eighth becomes eighth–tie–eighth). Both parts must be single, possibly dotted values; other lengths are rejected with a message. Mouse entry keeps rejecting overlong values, because its preview shows a single-bar note. |
-| Tuplets during note input | Choose the total length (for example a quarter), press `Cmd/Ctrl+3` for a triplet (`2`–`9` for other tuplets). The cursor moves into the new group, the entry value becomes its unit (triplet eighths), and typed pitches fill the units in place. Outside note input, `Cmd/Ctrl+2`–`9` divides the selected note or rest. A tuplet stays inside its bar: an insert or a new time signature that would put one across a barline is refused with a message. |
+| Values across the barline | A value that is longer than the rest of the bar is split at the barline and tied into the next bar in one step, by key, MIDI, touch and mouse; the preview at the pointer shows the tied notes. |
+| Tuplets during note input | Choose the total length (for example a quarter), press `Cmd/Ctrl+3` for a triplet (`2`–`9` for other tuplets). The cursor moves into the new group, the entry value becomes its unit (triplet eighths), and typed pitches fill the units in place. Another value counts in the time of the tuplet: `5` and `4` make a triplet of a quarter and an eighth, and a value longer than the rest of the tuplet goes on after it, tied. Outside note input, `Cmd/Ctrl+2`–`9` divides the selected note or rest. A tuplet stays inside its bar: an insert or a new time signature that would put one across a barline is refused with a message. |
 | Chords | `Shift+A...G` adds a chord tone above the highest tone of the note you just entered, as in MuseScore; the cursor stays on the next position. Chord input mode keeps the cursor on the chord instead. |
 | Octave of a typed letter | A letter goes nearest to the previous note of the voice you are entering in, or to the clef's middle line when that voice has no earlier note. Other voices do not set the octave. |
 | Marking while entering | Articulation keys, `/` (grace), `J` (respell), `X` and `Shift+X` act on the note you just entered, as in MuseScore; the next letter still goes to the next position. `Shift+Left`/`Shift+Right` start a range at that note. |
@@ -135,6 +138,9 @@ The iPad app works without the computer. Every export opens the share sheet: **S
 | Enharmonic spelling | `J` cycles selected notes through equivalent standard spellings without changing playback pitch. |
 | Cursor insert | `Cmd/Ctrl+Shift+A...G` inserts explicitly at the cursor. |
 | Octaves | `Shift+ArrowUp/Down` or `Cmd/Ctrl+ArrowUp/Down`. |
+| Between the staves of a piano | `Cmd/Ctrl+Shift+ArrowUp/Down` puts the selected notes on the other staff. They stay in their voice and under their beam, which then goes across both staves. In the Command Center: **Move to the staff below**. A tied note goes only after its tie is taken off. |
+| Tuplets: bracket and number | Select a note of the tuplet. In the inspector under **Tuplet** choose the bracket (automatic, shown, hidden) and the number (3, 3:2, none). |
+| Colour | Select notes and choose a colour in the inspector (**Colour**). It is printed and saved in the file; black takes it away. |
 | Step keyboard | `P` toggles a compact QWERTY step keyboard and enables Note Input if needed. |
 | Microphone Instrument Record | Click `MIC REC`, grant microphone access, choose the note value with `1` to `9`, then play one pitch or a chord. Stable detected pitches are committed at the rhythmic cursor. |
 | Live MIDI | Click `MIDI` in Entry Modes to use a connected MIDI controller instead of the microphone. |
@@ -150,7 +156,22 @@ Guitar amp over USB: an amp connected over USB, such as a Positive Grid Spark MI
 
 Chords through the amp: with the `Guitar amp · USB` profile the recognition selector offers `Strummed chord` beside `Single notes` and `Build chord`; `Alt/Option+C` steps through all three. In this mode a strummed chord of up to six notes is written at once and the cursor moves on. Single notes are still written one by one. Detection waits about a quarter of a second after the strum for the ringing chord, so a note appears later here than in `Single notes`. The bass note and every note that is not an overtone of a lower string are read reliably. A doubling at the octave or twelfth cannot be told from a loud overtone with certainty: it can be left out, and in a full chord an overtone can appear as an extra chord note in a higher octave. A clean, undistorted sound reads best; distortion creates combination tones that can appear as notes. Very short chords under about a fifth of a second and very fast strumming are not read as chords. Chord detection has been checked with synthetic signals only, not on a real amp.
 
-The separate MIDI button reports connected device names or waits for a controller. MIDI pitches arriving within 35 ms form one chord. For both sources, chromatic pitches prefer flats in flat key signatures and sharps otherwise. System-exclusive messages, sustain-pedal interpretation, percussion maps, and continuous real-time rhythm transcription are not yet supported.
+The separate MIDI button reports connected device names or waits for a controller. MIDI pitches arriving within 35 ms form one chord. For both sources, chromatic pitches prefer flats in flat key signatures and sharps otherwise. System-exclusive messages, sustain-pedal interpretation, and continuous real-time rhythm transcription are not yet supported.
+
+### Drums
+
+Choose the instrument **Drum Set**. On its staff every place is a drum, with the notehead that belongs to it. While the cursor or the selection is on the staff, pads for 18 drums stand under the score; on a touch screen they take the place of the piano.
+
+| Feature | Description |
+| --- | --- |
+| Letters | `F` bass drum, `C` snare, `G` closed hi-hat, `A` crash, `B` `D` `E` low, middle and high tom, as in MuseScore. With `Shift` the drum joins the one just entered. |
+| Pads | A click writes the drum at the cursor, `Shift`+click adds it to the same beat. Outside note input a pad changes the drum of the selected notes. |
+| Mouse | The preview names the drum of the place under the pointer; the click writes it. |
+| Arrow keys | `ArrowUp/Down` go to the next drum of the set. |
+| Hands and feet | Notes in voice 1 have their stems up, those in voice 2 down. |
+| MIDI | A key, or a pad of an electronic set, writes the drum with that General MIDI number. |
+
+Files whose percussion part names its instruments open with those drums. Notes with an ordinary pitch under a percussion clef, as some programs write them, stay as they are and are not entered this way.
 
 ## Guitar TAB Input
 
@@ -166,6 +187,8 @@ The guitar view lives in the note input toolbar. Enable `Note Input` or press `N
 
 String, fret, tuning, and guitar techniques are stored as semantic note data. MusicXML import and export preserve them through technical notation so GuitarPro and MuseScore workflows are not reduced to pitch-only data.
 
+Fingering: `Alt/Option+Shift+F` types a finger (`3`, `p`, or `1,3,5` for a chord) and `Space` goes to the next note. Staff text that begins with `Capo 2` raises the sound of the instrument by that many semitones. The Command Center sets the size of a bend, from a half step to two steps.
+
 ## Pitch, Accidentals, and Duration
 
 Select a note and use `A` to `G`, the active-note buttons, arrow-key transposition, or the Edit Palette. Plain `ArrowUp/Down` always changes pitch chromatically by exactly one semitone per press throughout Note Input. This applies to active existing notes, individual chord tones immediately after building a chord, explicit multi-note selections, and the duration-first prepared-pitch cursor when no existing note is active. With Input Audition enabled, every such pitch edit plays the resulting pitch. Multiple selected pitches move together and remain selected for repeated presses. Selecting a note before entering or re-entering Note Input makes that selection the active note; clicking a different note while Note Input is active moves the active state to that note. `R` outside Note Input repeats the selection directly after itself, over the music that follows, and selects the copy, as MuseScore's Repeat selection does; the clipboard is not changed. In Note Input, `R` repeats the last entered note. `Q/W` halve or double duration; `Shift+Q/W` do the dotted-aware versions. A shorter value leaves rests after the note, and the following notes keep their place, as in MuseScore. Accidentals can be selected in the toolbar, with `-` for flat, `=` for natural, `+` for sharp, `Alt/Option+-` for double-flat, and `Alt/Option+=` for double-sharp.
@@ -179,19 +202,35 @@ Press `J` repeatedly to cycle a note, chord, or range through conventional enhar
 | Area | Features |
 | --- | --- |
 | Articulations | Staccato, staccatissimo, accent, marcato, tenuto, fermata. |
-| Ornaments | Trill, short trill, mordent, turn and inverted turn, tremolo strokes for eighths to thirty-seconds, and arpeggio (plain, upwards, downwards). Choose them in the Ornaments palette or by name in the Command Center. The same mark again takes it away; one ornament replaces another. |
-| Dynamics | `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`. From the keyboard, `Alt/Option+.` makes the dynamic of the note just entered (or of the selection) one level louder and `Alt/Option+,` one level softer; a note without a dynamic starts from `mf`. `Cmd/Ctrl+D` stays Duplicate (MuseScore uses it to add a dynamic). |
+| Ornaments | Trill, trill with a line over the selected notes, short trill, mordent, turn and inverted turn, tremolo strokes for eighths to thirty-seconds, and arpeggio (plain, upwards, downwards). Choose them in the Ornaments palette or by name in the Command Center. The same mark again takes it away; one ornament replaces another. Ornaments, arpeggios and glissandos are heard in the playback, with or without MuseScore. |
+| Dynamics | From the palette `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`; typed also `pppp`, `ppp`, `ffff`, `sf`, `sffz`, `fz`, `fp`, `sfp`, `rf`, `rfz` and `n`. From the keyboard, `Alt/Option+.` makes the dynamic of the note just entered (or of the selection) one level louder and `Alt/Option+,` one level softer; a note without a dynamic starts from `mf`. `Cmd/Ctrl+D` stays Duplicate (MuseScore uses it to add a dynamic). |
 | Tie | In normal mode, links selected pitches to the next matching onset. In Note Input, creates the next note or chord and its ties atomically. Shortcut: `T`. |
 | Slur | Spans the selection or the next note. Shortcut: `S`. In Note Input, `S` after an entry opens a slur that each following note extends; `S` again ends it. |
+| Ends of lines | Select a hairpin, a slur, an octave, pedal or text line. Its ends show handles: drag one to another note, or press `Shift+Left/Right` for the end. |
+| Lines with words | `Alt/Option+Shift+O` with `rit.`, `cresc.` or any text and `--` draws the words with a dashed line over the selection. A tempo word changes the playback until the line ends. |
+| Breath and technique | Breath mark, caesura, scoop, plop, doit, fall, glissando, bow strokes, snap pizzicato, stopped and open string: in the palette or by name in the Command Center. |
+| Double dot, cue notes, swing | By name in the Command Center. Swing changes the playback, not the notation. |
 | Grace note | `/` inserts a separate zero-time grace note before the selected anchor without changing the main note's duration; barline starts and paired notation/TAB are supported. |
 | Tuplets | Select exactly one note, chord, or rest, then divide its duration with toolbar ratios 2:3 through 9:8 or `Cmd/Ctrl+2...9`; the remaining units are editable rests. |
 
 Some notation marks may be visual-only depending on playback support.
-Direction and placement editing remains intentionally conservative: the Inspector now exposes semantic placement for staff text, expression text, dynamics, existing selected articulations or fermatas, already-existing tie starts, and already-existing slur spans, while direction placement for wedges and ottavas remains roundtrip-safe in the core/import/export path.
+The Inspector puts staff text, expression text, dynamics, articulations, fermatas, ties and slurs above or below the staff. Hairpins and octave lines keep the side they have in the file; their ends can be moved (see **Ends of lines**).
 
 ## Barlines, Repeats, and Slashes
 
 The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. The Inspector adds start/end repeats and first/second endings. Segno, coda, To Coda, Fine, D.C. and D.S. are typed with `Alt/Option+Shift+R`; playback follows them, takes no repeat again after a jump and plays only the last ending. The words `rit.`, `rall.` and `accel.` slow down or speed up until the next tempo mark, `a tempo` or `Tempo I`. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
+
+## Transposing, Hiding, Bars
+
+**Edit > Transpose…** moves notes to a key, by an interval or within the key. Without a selection it takes the whole score with its key signatures and chord symbols, otherwise only the selected notes. The letters follow the interval: a major third above E is G sharp, never A flat.
+
+`V` takes notes or rests off the paper. They stay grey in the editor, are missing in print and PDF, and still sound. `V` again shows them.
+
+A bar that repeats what came before: select it, then **Repeat the bar before (%)**, or the two or four bars before, in the Command Center; or type `%1`, `%2` or `%4` in the field for repeats (`Alt/Option+Shift+R`). What the bar held is removed. The same command once more, or `Delete`, takes the sign away, and writing a note into the bar does too. The sign is played.
+
+`Cmd/Ctrl+/` fills the selected bars with slashes.
+
+**Edit > Insert bars…** adds several bars before or after the selection or at the end. **Split the bar before the selection** in the Command Center makes two short bars, for example for a repeat inside a bar; **Join the bar with the next one** makes one of them again, as long as the time signature allows. **Appoggiatura** writes a grace note without a slash; `/` writes one with it.
 
 ## Keys and Transposing Instruments
 
@@ -199,11 +238,17 @@ A key signature is chosen as it sounds. Transposing parts get the key they read:
 
 Guitar and tenor are written under a treble clef with an 8 below, so they sound an octave below a plain treble clef. Double bass and electric bass sound an octave below their notes.
 
+**Spread onto staves** in the Command Center gives every voice, or every note of the chords, a staff of its own from the selected one down. **Join staves as voices** and **Join staves as chords** bring selected bars of several staves onto the first of them. **Exchange voices 1 and 2** (and every other pair) swaps two voices in the selected bars.
+
+**Edit > Select more…**, also in the menu of the right mouse button, finds notes like the selected one: pitch, note name, note value, beat, voice and staff can be combined. When several notes are selected, the dialog searches within them first, so that of a row of chords only the top notes stay selected.
+
+A clef typed with `Alt/Option+Shift+C` on a note inside a bar begins at that note.
+
 ## Beams
 
 A score with several instruments has parts. The list beside the view mode (`Score or part`) shows one of them alone: its own music, tempo and rehearsal marks of the score, long rests collected into one, its name at the head. It is the score itself, so a note corrected here is corrected there and the other way round. Page setup, system and page breaks made in a part belong to that part. In note input the collected rests open up. `File > Print all parts` prints every part one after another (in the desktop app, into one PDF).
 
-`File > Page Setup…` sets paper size, orientation, margins and staff size. The page is part of the score and is written into MusicXML; a file from another program opens with its own page. Page view shows the same pages as the print view and the PDF.
+`File > Page Setup…` sets paper size, orientation, margins, staff size and bar numbers: at the start of each system, over every bar, or none. The page is part of the score and is written into MusicXML; a file from another program opens with its own page. Page view shows the same pages as the print view and the PDF.
 
 The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
 
@@ -222,7 +267,7 @@ The Inspector is the structured editor for score-wide and measure-level commands
 | Section | Features |
 | --- | --- |
 | Selection | Range transposition, clear articulations, toggle staccato/accent, add `mf`, toggle slur, and above/below placement for an existing selected articulation, fermata, tie start, or slur span. |
-| Score Setup | Title, subtitle, composer, arranger. |
+| Score Setup | Title, subtitle, composer, arranger, author of the words. |
 | Key | C, G, D, A, F, and Bb major presets. |
 | Repeats & Endings | Start repeat, end repeat, first ending, second ending. |
 | Time & Clef | 4/4, 3/4, 6/8, 2/2; treble, bass, alto clefs. |
@@ -231,7 +276,9 @@ The Inspector is the structured editor for score-wide and measure-level commands
 | Lyrics | Attach lyrics to selected notes. |
 | Parts & Instruments | Part name, abbreviation, instrument name, transposition, part extraction, layout presets. |
 
-To change a measure's meter, select a note or rest in that measure, open **Inspector → Time & Clef**, then choose the target meter. Existing music is rebared into the new meter instead of being discarded; shortening the meter can therefore add a following measure.
+Click an empty place in a bar to select its notes on that staff; `Shift`+click extends to another bar, `Cmd/Ctrl`+click adds one.
+
+To change a measure's meter, select a note or rest in that measure, open **Inspector → Time & Clef**, then choose the target meter. Existing music is rebared into the new meter instead of being discarded; shortening the meter can therefore add a following measure. The signs C and ¢ are in the palette under time signatures, or typed as `c` and `c|` (`Alt/Option+Shift+M`).
 
 Select a note or rest and press `Delete` or `Backspace` to replace it with a rest of the same duration. In Note Input, entering a note at a selected rest replaces or splits that rest according to the selected duration; two eighth notes entered at a quarter-rest position fill that quarter.
 
@@ -246,7 +293,7 @@ Selection and tie/slur palette actions now expose the same shortcut hints on hov
 
 ## Playback
 
-The mode **Playback** shows the mixer beside the score: mute, solo and volume in dB for every part, a level meter that shows what the part sounds like at that moment, and the master volume. The repeat button in the toolbar plays the selected bars again and again, or the whole score if nothing is selected.
+The mode **Playback** shows the mixer beside the score: mute, solo and volume in dB for every part, the instrument it sounds like, a level meter that shows what the part sounds like at that moment, and the master volume. The repeat button in the toolbar plays the selected bars again and again, or the whole score if nothing is selected.
 
 Playback includes play/pause (`Space`), stop, tempo slider, metronome, progress-bar seeking, and a score cursor. The slider starts at the tempo of the score (120 if it names none). A tempo you set there applies to playback of the open score only and changes no mark on the page. If playback is stopped and a note is selected, Play starts from that note. Playback starts at once, also right after an edit; only the sounds of an instrument used for the first time take a moment, and the Play button shows it. Where MuseScore is installed, its rendering of the score takes over at the next start. Chord symbols are played, with the bass low and the chord above middle C.
 
@@ -295,6 +342,8 @@ Opening a file whose name is already in the Library never replaces an edited sco
 | Save project `.nxn` | Downloads an editable nex-note project. |
 | Export → Save as PDF | Desktop app: writes a PDF file. In the browser and on the iPad the print dialog saves the PDF (**Print or save as PDF**). |
 | Export → MusicXML | Downloads `.mxl`. |
+| Export → MIDI | Saves the sound of the score as `.mid`, repeats played out, using MuseScore CLI or the app's own rendering. |
+| Export → Audio | Writes the score as it is played as `.wav`: the same instruments, volume, mute and solo as in the mixer, at the written tempo. 40 minutes at most. |
 | Export → ABC notation | Downloads `.abc` using MuseScore CLI or fallback exporter. |
 | Export → Practice pack | Creates a JSON practice pack. |
 | Print view / Print score | Opens page preview or browser print. The preview shows the A4 pages as they are printed. |

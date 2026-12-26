@@ -4957,7 +4957,8 @@ test('MuseScore-style cross-staff shortcut moves mixed note and rest ranges', ()
   const core = importMusicXmlToCore(hook.xml);
   const upperEvents = core.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events;
   const lowerEvents = core.score.parts[0]!.staves[1]!.measures[0]!.voices[0]!.events;
-  assert.deepEqual(upperEvents.slice(0, 3).map((event) => event.kind), ['rest', 'rest', 'rest']);
+  // The whole line has gone: the upper hand rests for the bar.
+  assert.deepEqual(upperEvents.map((event) => [event.kind, event.hidden ?? false]), [['rest', false]]);
   assert.deepEqual(lowerEvents.slice(0, 3).map((event) => event.kind), ['note', 'note', 'rest']);
   assert.deepEqual(hook.current.selectedNotes.map((note) => note.staffIndex), [2, 2, 2]);
   assert.equal(hook.current.selectedNotes.at(-1)?.isRest, true);
@@ -4965,7 +4966,7 @@ test('MuseScore-style cross-staff shortcut moves mixed note and rest ranges', ()
   hook.unmount();
 });
 
-test('MuseScore-style cross-staff shortcut adds a moved note as a chord tone on an occupied adjacent staff', () => {
+test('MuseScore-style cross-staff shortcut keeps a moved note in its voice beside the notes of the other hand', () => {
   const hook = renderHook(TWO_STAFF_OCCUPIED_TARGET_XML);
   const upperNotes = makeSelectedNotes(TWO_STAFF_OCCUPIED_TARGET_XML)
     .filter((note) => !note.isRest && note.staffIndex === 1);
@@ -4980,13 +4981,11 @@ test('MuseScore-style cross-staff shortcut adds a moved note as a chord tone on 
 
   const core = importMusicXmlToCore(hook.xml);
   const upperEvents = core.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events;
-  const lowerEvents = core.score.parts[0]!.staves[1]!.measures[0]!.voices[0]!.events;
-  const lowerChord = lowerEvents.filter((event) => event.kind === 'note' && event.timestampNum === 0);
+  const lowerNotes = core.score.parts[0]!.staves[1]!.measures[0]!.voices.flatMap((voice) => voice.events).filter((event) => event.kind === 'note' && event.timestampNum === 0);
   assert.equal(upperEvents[0]?.kind, 'rest');
-  assert.equal(lowerChord.length, 2);
   assert.deepEqual(
-    lowerChord.map((event) => event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}:${event.isChord ? 'chord' : 'root'}` : 'rest'),
-    ['E3:root', 'C5:chord'],
+    lowerNotes.map((event) => event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave} voice ${event.voiceId}` : 'rest'),
+    ['C5 voice 1', 'E3 voice 5'],
   );
   assert.equal(hook.current.selectedNote?.staffIndex, 2);
   assert.equal(hook.previewedNotes.at(-1)?.staffIndex, 2);

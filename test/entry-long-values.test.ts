@@ -4,7 +4,9 @@ import { act } from 'react-test-renderer';
 
 import { buildGhostNoteSpatialIndex } from '../components/ScoreEditor.tsx';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
-import { clickFirstEvent, documentIssues, mountEditor, voiceSummary } from './support/entry-harness.ts';
+import { acceptLongPointerValue } from '../src/score-input/long-values.ts';
+import { inspectResolvedEditTarget } from '../src/score-input/note-entry-validator.ts';
+import { clickFirstEvent, documentIssues, mountEditor, selectableNotes, voiceSummary } from './support/entry-harness.ts';
 import { TREBLE, scoreXml } from './support/entry-fixtures.ts';
 
 /*
@@ -127,4 +129,76 @@ test('in the last bar the rejection is a sentence', () => {
   const result = touch(bar(`${event('C', 8, 'half')}${event('r', 8, 'half')}`, 1), 'N ArrowRight 7');
   assert.equal(result.batches, 0);
   assert.equal(result.error, 'This note value is longer than the rest of the bar.');
+});
+
+test('a click with a longer value writes over the notes that follow, exactly as a letter does', () => {
+  const quarters = ['C', 'D', 'E', 'F'].map((step) => event(step, 4, 'quarter')).join('');
+  const click = mountEditor(bar(quarters));
+  clickFirstEvent(click, {});
+  click.press('N 6');
+  const second = selectableNotes(click.xml).find((note) => note.measureNumber === 1 && note.timestampNum * 4 === note.timestampDen)!;
+  const target = {
+    source: 'pointer' as const, mode: 'replace' as const, measureId: second.coreMeasureId ?? null, corePartId: second.corePartId ?? null,
+    measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: second.timestampNum, timestampDen: second.timestampDen, ratio: 0.25, domX: 0,
+    step: 'F' as const, octave: 5, alter: 0, diagnostics: [] as string[],
+  };
+  const core = importMusicXmlToCore(click.xml);
+  const inspected = inspectResolvedEditTarget({ coreDocument: core, target, durationType: 'half', isDotted: false });
+  assert.match(String(inspected.rejectionReason), /^blocking-event:/);
+  const accepted = acceptLongPointerValue(core, target, inspected.rejectionReason, 'half', false);
+  assert.ok(accepted, 'the preview accepts the place');
+  act(() => { click.current.placeNoteAt(accepted); });
+  click.rerender();
+  const letter = mountEditor(bar(quarters));
+  clickFirstEvent(letter, {});
+  letter.press('N ArrowRight 6 f');
+  assert.deepEqual(voiceSummary(click.xml, {}), voiceSummary(letter.xml, {}));
+  assert.deepEqual(documentIssues(click.xml), []);
+  click.unmount();
+  letter.unmount();
+});
+
+test('K11: a click with another value on a triplet note writes it in the triplet, as a letter does', () => {
+  const quarters = ['C', 'D', 'E', 'F'].map((step) => event(step, 4, 'quarter')).join('');
+  const typed = (keys: string) => {
+    const editor = mountEditor(bar(quarters));
+    clickFirstEvent(editor, {});
+    editor.press(keys);
+    return editor;
+  };
+  // A triplet of eighths on beat 1; the pointer is on its second unit with an armed quarter.
+  const click = typed('N 5 Cmd+3 c 5');
+  const core = importMusicXmlToCore(click.xml);
+  const second = core.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events[1]!;
+  const target = {
+    source: 'pointer' as const, mode: 'replace' as const, measureId: core.score.parts[0]!.staves[0]!.measures[0]!.id, corePartId: core.score.parts[0]!.id,
+    measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: second.timestampNum, timestampDen: second.timestampDen, ratio: 0.1, domX: 0,
+    step: 'F' as const, octave: 5, alter: 0, diagnostics: [] as string[],
+  };
+  const inspected = inspectResolvedEditTarget({ coreDocument: core, target, durationType: 'quarter', isDotted: false });
+  const accepted = inspected.target ?? acceptLongPointerValue(core, target, inspected.rejectionReason, 'quarter', false);
+  assert.ok(accepted, `the preview accepts the place (${inspected.rejectionReason})`);
+  act(() => { click.current.placeNoteAt(accepted); });
+  click.rerender();
+  const letter = typed('N 5 Cmd+3 c 5 f');
+  assert.deepEqual(voiceSummary(click.xml, {}), voiceSummary(letter.xml, {}));
+  assert.match(voiceSummary(click.xml, {}).join(), /m1@0\.333 F5 quarter/);
+  assert.deepEqual(documentIssues(click.xml), []);
+  click.unmount();
+  letter.unmount();
+});
+
+test('a click that joins a chord takes the length of the chord, also at the end of a bar', () => {
+  const xml = bar(['C', 'D', 'E', 'C'].map((step) => event(step, 4, 'quarter')).join(''));
+  const core = importMusicXmlToCore(xml);
+  const measure = core.score.parts[0]!.staves[0]!.measures[0]!;
+  const last = measure.voices[0]!.events[3]!;
+  const target = {
+    mode: 'chord' as const, existingEventKind: 'note' as const, existingEventStartsAtTarget: true, corePartId: core.score.parts[0]!.id, measureId: measure.id,
+    measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: last.timestampNum, timestampDen: last.timestampDen, ratio: 0.75, domX: 0,
+    step: 'E' as const, octave: 5, alter: 0, diagnostics: [] as string[],
+  };
+  const inspected = inspectResolvedEditTarget({ coreDocument: core, target, durationType: 'half', isDotted: false });
+  assert.equal(inspected.target?.mode, 'chord');
+  assert.equal(inspected.rejectionReason, null);
 });

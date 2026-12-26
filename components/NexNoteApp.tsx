@@ -9,6 +9,7 @@ import { prepareDocumentCommands } from '@/src/score-core/commands/apply-documen
 import { refreshActiveKeyboardLayout, shortcutLetter } from '@/src/score-input/keyboard-layout';
 import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/score-input/inline-entry';
 import { resolveKeyboardHistoryShortcut } from '@/src/score-input/keyboard-resolver';
+import { NOTE_COLORS } from '@/lib/note-colors';
 import { formatShortcutHint, shortcutLabel } from '@/lib/shortcut-hints';
 import { resolveWorkspaceShortcut } from '@/lib/workspace-shortcuts';
 import { use, useState, useCallback, useEffect, useLayoutEffect, useRef, startTransition, useMemo, useDeferredValue, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
@@ -26,11 +27,13 @@ import type { EditPaletteSectionId } from '@/components/EditPalette';
 import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import LeftNotationSidebar from '@/components/LeftNotationSidebar';
 import IpadSelectionActions from '@/components/IpadSelectionActions';
+import DrumPads from '@/components/DrumPads';
 import TouchKeyboard from '@/components/TouchKeyboard';
 import TouchModeBar from '@/components/TouchModeBar';
 import { usePencilInUse } from '@/hooks/usePencilInUse';
 import { homeOctave, type KeyboardPitch } from '@/src/score-input/touch-keyboard';
-import NoteInputToolbar from '@/components/NoteInputToolbar';
+import NoteInputToolbar, { GUITAR_TECHNIQUES } from '@/components/NoteInputToolbar';
+import { findEventReference } from '@/src/score-core/query/note-editor';
 import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
 import ScoreInspector from '@/components/ScoreInspector';
 import type { CommandCenterAction } from '@/components/CommandCenter';
@@ -41,6 +44,11 @@ import NexNoteBrand from '@/components/NexNoteBrand';
 import type { AiConnectionState } from '@/components/AiStatus';
 import { IMPORT_FILE_ACCEPT } from '@/lib/score-import-formats';
 import { applyKeyboardPreset, KEYBOARD_PRESET_EVENT } from '@/src/score-input/keyboard-preset';
+import { drumKeyOfNote, drumStaffAt } from '@/src/score-core/drums';
+import { stavesInOrder } from '@/src/score-core/spread-staves';
+import { chordOf, getOwnKeys, isCapturingKey, withOwnKeys } from '@/src/score-input/own-keys';
+import { KEY_COMMANDS } from '@/src/score-input/key-commands';
+import { getActiveKeyboardLayoutContext } from '@/src/score-input/keyboard-layout';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { BENCHMARK_SUITE, OLLAMA_MODEL_SUITE } from '@/lib/benchmark-suite';
 import { OLLAMA_MODELS } from '@/lib/ai-provider-config';
@@ -82,7 +90,7 @@ import { isDebugEnabled } from '@/lib/debug';
 import { serializeEditorSelection } from '@/lib/chat-selection';
 import { recordBugReportEvent, setBugReportContext } from '@/lib/bug-report-recorder';
 import { resolveClefAtMeasure } from '@/src/score-input/staff-pitch';
-import { usePlayback } from '@/hooks/usePlayback';
+import { loadPlaybackMidiBuffer, usePlayback } from '@/hooks/usePlayback';
 import type { PlaybackSampleBank } from '@/lib/playback-sample-bank';
 import { AdvancedNoteInput } from '@/components/AdvancedNoteInput';
 import WorkspaceModeSwitch, { type WorkspaceMode } from '@/components/WorkspaceModeSwitch';
@@ -90,7 +98,7 @@ import type { PageSetup } from '@/src/layout/page-setup';
 import { removeBreaks, writtenBreaksOf } from '@/src/layout/written-breaks';
 import SparkleIcon from '@/components/SparkleIcon';
 import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
-import type { MixerState } from '@/lib/playback-mixer';
+import { keepMixer, ofParts, readMixer, type MixerState } from '@/lib/playback-mixer';
 import { useMidiRecording } from '@/hooks/useMidiRecording';
 import { useMidiInput } from '@/hooks/useMidiInput';
 import { leavesNoteInputWithRecord } from '@/src/score-input/instrument-input-profile';
@@ -119,7 +127,7 @@ import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
 import { BEAM_MODES } from './BeamGlyph';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu';
-import { NOTE_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
+import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
@@ -154,6 +162,9 @@ const ChatPanel = dynamic(() => import('@/components/ChatPanel'), { ssr: false }
 const BenchmarkPanel = dynamic(() => import('@/components/BenchmarkPanel'), { ssr: false });
 const PageLayoutPanel = dynamic(() => import('@/components/PageSetupDialog').then((module) => module.PageLayoutPanel), { ssr: false });
 const PageSetupDialog = dynamic(() => import('@/components/PageSetupDialog'), { ssr: false });
+const InsertBarsDialog = dynamic(() => import('@/components/InsertBarsDialog'), { ssr: false });
+const TransposeDialog = dynamic(() => import('@/components/TransposeDialog'), { ssr: false });
+const SelectMoreDialog = dynamic(() => import('@/components/SelectMoreDialog'), { ssr: false });
 const InstrumentsDialog = dynamic(() => import('@/components/InstrumentsDialog'), { ssr: false });
 const NewScoreDialog = dynamic(() => import('@/components/NewScoreDialog'), { ssr: false });
 const EditLibrary = dynamic(() => import('@/components/EditLibrary'), { ssr: false });
@@ -855,6 +866,9 @@ export default function Home({ searchParams }: HomeProps) {
   const [pendingAutoNoteInput, setPendingAutoNoteInput] = useState(false);
   const [instrumentsOpen, setInstrumentsOpen] = useState(false);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
+  const [selectMoreOpen, setSelectMoreOpen] = useState(false);
+  const [transposeOpen, setTransposeOpen] = useState(false);
+  const [insertBarsOpen, setInsertBarsOpen] = useState(false);
   // One part of the score, looked at and printed alone; the music is that of the score.
   const [viewedPartId, setViewedPartId] = useState('');
   const [printAllParts, setPrintAllParts] = useState(false);
@@ -977,10 +991,13 @@ export default function Home({ searchParams }: HomeProps) {
   // What the page shows as selected right now. The state follows a moment later, and a Backspace in
   // between cleared the bars of the selection before.
   const shownMeasureNumbersRef = useRef<number[]>([]);
+  /** The same bars, each on the staff it was clicked on. */
+  const shownMeasureIdsRef = useRef<string[]>([]);
   const [clearMeasureSelectionSignal, setClearMeasureSelectionSignal] = useState(0);
   const handleMeasureSelectionChange = useCallback(
     (selection: { measureIds: string[]; measureNumbers: number[] }) => {
       shownMeasureNumbersRef.current = selection.measureNumbers;
+      shownMeasureIdsRef.current = selection.measureIds;
       setSelectedMeasureNumbers(selection.measureNumbers);
     },
     []
@@ -1224,7 +1241,7 @@ export default function Home({ searchParams }: HomeProps) {
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
-    metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, transport: playbackTransport,
+    metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers, sampleBank: playbackSampleBank });
 
   const markMidiReady = useCallback((loadedXml: string) => {
@@ -1238,11 +1255,11 @@ export default function Home({ searchParams }: HomeProps) {
   const {
     selection, noteInputAnchor, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
     isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
-    editorError,
+    editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
-    toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
-    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, insertMidiChord, toggleArticulation, toggleNoteMark, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
-    transposeSemitones, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
+    toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
+    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
+    transposeSemitones, moveSelectedNoteToAdjacentStaff, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
   } = useNoteEditor(
     xml,
     coreDocument,
@@ -1277,7 +1294,9 @@ export default function Home({ searchParams }: HomeProps) {
   const playbackStartNoteKeyRef = useRef<string | null>(null);
 
   const clefAtInput = activePlaybackNote ? resolveClefAtMeasure(
-    coreDocument, activePlaybackNote.measureNumber, activePlaybackNote.staffIndex, { corePartId: activePlaybackNote.corePartId },
+    coreDocument, activePlaybackNote.measureNumber, activePlaybackNote.staffIndex, {
+      corePartId: activePlaybackNote.corePartId, timestampNum: activePlaybackNote.timestampNum, timestampDen: activePlaybackNote.timestampDen,
+    },
   ) : null;
   const microphoneOctaveClef = clefAtInput?.octaveChange === -1;
   const preferFlatsForMidiInput = useMemo(() => {
@@ -1308,6 +1327,11 @@ export default function Home({ searchParams }: HomeProps) {
       if (selectedAccidental) setAccidental(null);
     });
   }, [addToneToLastEntry, inputByDurationMode, insertMidiChord, selectedAccidental, setAccidental]);
+
+  // The pads stand under the score while the cursor or the selection is on a drum staff.
+  const onDrumStaff = Boolean(activePlaybackNote && drumStaffAt(coreDocument, activePlaybackNote));
+  const activeDrum = selectedNote && !selectedNote.isRest && onDrumStaff ? drumKeyOfNote(coreDocument, selectedNote) : null;
+  const handleDrum = useCallback((key: number, joinsLast: boolean) => { flushSync(() => { pressDrum(key, joinsLast); }); }, [pressDrum]);
 
   const handleMidiChord = useCallback((pitches: Parameters<typeof insertMidiChord>[0]) => {
     // CoreMIDI may deliver several attacks in one JavaScript task. Publish each
@@ -1470,10 +1494,10 @@ export default function Home({ searchParams }: HomeProps) {
   const clearSelectedMeasures = useCallback(() => {
     if (!coreDocument || shownMeasureNumbersRef.current.length === 0) return false;
 
-    const targetMeasures = new Set(shownMeasureNumbersRef.current);
+    const targetMeasures = new Set(shownMeasureIdsRef.current);
     const commands = coreDocument.score.parts.flatMap((part) => part.staves.flatMap((staff) => (
       staff.measures
-        .filter((measure) => targetMeasures.has(measure.measureNumber))
+        .filter((measure) => targetMeasures.has(measure.id))
         .flatMap((measure) => measure.voices.flatMap((voice) => voice.events.map((event) => ({
           type: 'deleteNote' as const,
           corePartId: part.id,
@@ -1615,18 +1639,49 @@ export default function Home({ searchParams }: HomeProps) {
   }, []);
 
   // Tooltips and lists name the keys of the chosen preset.
-  const [, setShownPreset] = useState(0);
+  const [shownPreset, setShownPreset] = useState(0);
   useEffect(() => {
     const onPreset = () => setShownPreset((current) => current + 1);
     window.addEventListener(KEYBOARD_PRESET_EVENT, onPreset);
     return () => window.removeEventListener(KEYBOARD_PRESET_EVENT, onPreset);
   }, []);
 
+  const commandCenterActionsRef = useRef<CommandCenterAction[]>([]);
+  /** Set while a command presses the key it stands for: neither a preset nor an own key may turn it into another. */
+  const keyCommandRef = useRef(false);
+  const pressKey = useCallback((init: KeyboardEventInit) => {
+    keyCommandRef.current = true;
+    try {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+    } finally {
+      keyCommandRef.current = false;
+    }
+  }, []);
+
   // Global keyboard handler for note editing
   useEffect(() => {
     const onKeyDown = (nativeEvent: KeyboardEvent) => {
+      if (isCapturingKey()) return;
+      // A key somebody chose goes before everything else, except where text is typed or a dialog is open.
+      const fromCommand = keyCommandRef.current;
+      const typing = isTextEntryTarget(nativeEvent.target as HTMLElement | null);
+      const ownKeys = Object.entries(getOwnKeys());
+      if (!fromCommand && ownKeys.length > 0 && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        const chord = chordOf(nativeEvent, getActiveKeyboardLayoutContext());
+        const own = chord && ownKeys.find(([, key]) => key === chord)?.[0];
+        const action = own ? commandCenterActionsRef.current.find((entry) => entry.id === own) : undefined;
+        // With Cmd/Ctrl a key is a command in a text field too; without it, it is a letter there, and a note on the piano keys.
+        const command = nativeEvent.metaKey || nativeEvent.ctrlKey || /^F\d+$/.test(nativeEvent.key);
+        if (action && (command || (!typing && !(stepInputKeyboardMode && !nativeEvent.altKey)))) {
+          nativeEvent.preventDefault();
+          nativeEvent.stopImmediatePropagation();
+          // One press, one time: a key held a moment too long would insert a row of bars.
+          if (!action.disabled && !nativeEvent.repeat) action.onRun();
+          return;
+        }
+      }
       // A Sibelius or Finale preset turns the pressed key into Nex Note's key for the same action.
-      const e = applyKeyboardPreset(nativeEvent);
+      const e = fromCommand ? nativeEvent : applyKeyboardPreset(nativeEvent);
       const metaKey = e.metaKey || e.ctrlKey;
       // Letters follow the printed key (QWERTZ Z/Y); see src/score-input/keyboard-layout.ts.
       const letter = shortcutLetter(e);
@@ -1804,6 +1859,7 @@ export default function Home({ searchParams }: HomeProps) {
     window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [
+    stepInputKeyboardMode,
     clearSelectedMeasures,
     selectedNotes,
     ensureMidiLoaded,
@@ -2037,6 +2093,7 @@ export default function Home({ searchParams }: HomeProps) {
     setFilename(name);
     setCurrentScoreId(saved.id);
     resetTempo();
+    setMixerState(readMixer(saved.id));
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2080,6 +2137,7 @@ export default function Home({ searchParams }: HomeProps) {
     setFilename(name);
     setCurrentScoreId(null);
     resetTempo();
+    setMixerState(readMixer(null));
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2167,6 +2225,7 @@ export default function Home({ searchParams }: HomeProps) {
     setFilename(nativeName);
     setCurrentScoreId(saved.id);
     resetTempo();
+    setMixerState(readMixer(saved.id));
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2649,6 +2708,7 @@ export default function Home({ searchParams }: HomeProps) {
     void touchLibraryScore(score.id).catch(() => {});
     setCurrentScoreId(score.id);
     resetTempo();
+    setMixerState(readMixer(score.id));
     setBenchmarkResults([]);
     setSuiteResults([]);
     setWorkspaceTab('assistant');
@@ -2683,7 +2743,11 @@ export default function Home({ searchParams }: HomeProps) {
     recordBugReportEvent('workspace', 'toggle-print-view');
   }, []);
 
-  useEffect(() => { setMixer(mixerState); }, [mixerState, setMixer]);
+  // A part that is gone has no say: its solo would silence all the others. Undo brings its settings back.
+  const mixerParts = coreDocument?.score.parts.map((part) => part.id).join('\n');
+  const heardMixer = useMemo(() => (mixerParts == null ? mixerState : ofParts(mixerState, mixerParts.split('\n'))), [mixerParts, mixerState]);
+  useEffect(() => { setMixer(heardMixer); }, [heardMixer, setMixer]);
+  useEffect(() => { if (currentScoreId) keepMixer(currentScoreId, heardMixer); }, [currentScoreId, heardMixer]);
   useEffect(() => { setMasterVolume(masterVolume); }, [masterVolume, setMasterVolume]);
 
   /** The view the score had before the layout mode showed its pages. */
@@ -2868,6 +2932,7 @@ export default function Home({ searchParams }: HomeProps) {
     setFilename('');
     setCurrentScoreId(null);
     resetTempo();
+    setMixerState(readMixer(null));
     setBenchmarkResults([]);
     setBenchmarkLoading(false);
     setSuiteResults([]);
@@ -3572,6 +3637,22 @@ export default function Home({ searchParams }: HomeProps) {
     }, `${filename.replace(/\.[^.]+$/, '') || 'score'}.abc`, 'download-abc');
   }
 
+  /** The sound of the whole score, repeats played out, as playback has it. */
+  async function handleDownloadMidi() {
+    recordBugReportEvent('workspace', 'download-midi:start', { filename });
+    await exportFile(async () => {
+      return new Blob([(await loadPlaybackMidiBuffer(xml)).buffer], { type: 'audio/midi' });
+    }, `${filename.replace(/\.[^.]+$/, '') || 'score'}.mid`, 'download-midi');
+  }
+
+  /** The score as playback sounds, mixer included, as a WAV file. */
+  async function handleDownloadAudio() {
+    recordBugReportEvent('workspace', 'download-audio:start', { filename });
+    setScoreOpenStatus(t('export.audioRunning'));
+    await exportFile(() => renderAudioFile(xml), `${filename.replace(/\.[^.]+$/, '') || 'score'}.wav`, 'download-audio');
+    setScoreOpenStatus('');
+  }
+
   async function handleDownloadParts() {
     if (!xml) return;
     await exportFile(async () => {
@@ -3683,6 +3764,87 @@ export default function Home({ searchParams }: HomeProps) {
     const enabled = !coreDocument?.concertPitch;
     handleApplyCommands([{ type: 'setConcertPitch', enabled }], t(enabled ? 'concertPitch.on' : 'concertPitch.off'));
   }, [coreDocument, handleApplyCommands, t]);
+
+  /** The bars of the selection: spread the first staff over those below, or write all its staves on the first. */
+  const rearrangeStaves = useCallback((how: 'spread' | 'voices' | 'chords') => {
+    if (!coreDocument) return;
+    const notes = selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [];
+    const staves = stavesInOrder(coreDocument).filter(({ part, staff }) => notes.some((note) => note.staffIndex === staff.staffIndex && (!note.corePartId || note.corePartId === part.id)))
+      .map(({ part, staff }) => ({ partId: part.id, staffIndex: staff.staffIndex }));
+    const bars = notes.map((note) => note.measureNumber);
+    const span = { startMeasureNumber: Math.min(...bars), stopMeasureNumber: Math.max(...bars) };
+    if (!staves[0] || (how !== 'spread' && staves.length < 2)) {
+      setEditorError(t('staves.select'));
+      return;
+    }
+    const command: ScoreCommand = how === 'spread' ? { type: 'spreadStaff', ...staves[0], ...span } : { type: 'joinStaves', staves, ...span, as: how };
+    const refused = prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'))?.message;
+    if (!refused) {
+      handleApplyCommands([command], t(`staves.${how}.title`));
+      return;
+    }
+    const [first, second] = refused.match(/\d+/g) ?? [];
+    setEditorError(second ? t('staves.needs', { count: first!, missing: second }) : first ? t('staves.full', { bar: first }) : t(how === 'spread' ? 'staves.nothing' : 'staves.select'));
+  }, [coreDocument, handleApplyCommands, selectedNote, selectedNotes, setEditorError, t, xml]);
+
+  const selectMoreReference = useMemo(() => (
+    selectMoreOpen && coreDocument && selectedNote
+      ? buildSemanticSelectionEntries(coreDocument).find((note) => note.coreEntityId === selectedNote.coreEntityId) ?? null
+      : null
+  ), [coreDocument, selectMoreOpen, selectedNote]);
+
+  const selectionHidden = useMemo(() => {
+    const notes = selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [];
+    return Boolean(coreDocument) && notes.length > 0 && notes.every((note) => findEventReference(coreDocument!, note)?.event.hidden);
+  }, [coreDocument, selectedNote, selectedNotes]);
+
+  // Bars selected with the mouse hold their notes as the selection.
+  const transposeTargets = !transposeOpen ? [] : (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).flatMap((note) => (note.isRest || !note.coreEntityId ? [] : [note.coreEntityId]));
+  const barsForInsertion = selectedMeasureNumbers.length ? selectedMeasureNumbers : selectedNotes.length ? selectedNotes.map((note) => note.measureNumber) : [selectedBarlineMeasureNumber ?? selectedNote?.measureNumber ?? Math.max(currentMeasure, 1)];
+
+  /** Splits the bar before the selected note, or joins the bar with the one after it. */
+  const reshapeBars = useCallback((how: 'split' | 'join') => {
+    const first = [...(selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [])]
+      .sort((left, right) => left.measureNumber - right.measureNumber || left.timestampNum / Math.max(left.timestampDen, 1) - right.timestampNum / Math.max(right.timestampDen, 1))[0];
+    if (!first || !coreDocument) return;
+    const command: ScoreCommand = how === 'split'
+      ? { type: 'splitMeasure', measureNumber: first.measureNumber, timestampNum: first.timestampNum, timestampDen: first.timestampDen }
+      : { type: 'joinMeasures', measureNumber: first.measureNumber };
+    const refused = prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
+    if (refused) setEditorError(refused.message);
+    else handleApplyCommands([command], t(`bars.${how}.title`));
+  }, [coreDocument, handleApplyCommands, selectedNote, selectedNotes, setEditorError, t, xml]);
+
+  const choosePartSound = useCallback((part: { sourcePartId: string }, soundId: string) => {
+    handleApplyCommands([{ type: 'setPartSound', partId: part.sourcePartId, soundId }], t('mixer.sound'));
+  }, [handleApplyCommands, t]);
+
+  /** Puts the selected bars under the sign that repeats the bars before them, or takes it away where all have it. */
+  const repeatBarsBefore = useCallback((repeatCount: number) => {
+    if (!coreDocument) return;
+    const notes = selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [];
+    const bars = notes.map((note) => note.measureNumber);
+    const measureNumber = Math.min(...bars);
+    const endMeasureNumber = Math.max(...bars);
+    const staves = stavesInOrder(coreDocument).filter(({ part, staff }) => notes.some((note) => note.staffIndex === staff.staffIndex && (!note.corePartId || note.corePartId === part.id)));
+    const hasSign = staves.every(({ staff }) => staff.measures.every((measure) => measure.measureNumber < measureNumber || measure.measureNumber > endMeasureNumber || measure.measureRepeat === repeatCount));
+    const commands = staves.map(({ part, staff }): ScoreCommand => ({ type: 'setMeasureRepeat', corePartId: part.id, staffIndex: staff.staffIndex, measureNumber, endMeasureNumber, repeatCount: hasSign ? 0 : repeatCount }));
+    const refused = prepareDocumentCommands({ xml, coreDocument }, commands).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
+    if (refused) setEditorError(t('barRepeat.refused', { count: String(repeatCount) }));
+    else if (commands.length) handleApplyCommands(commands, t(`barRepeat.${repeatCount as 1 | 2 | 4}`));
+  }, [coreDocument, handleApplyCommands, selectedNote, selectedNotes, setEditorError, t, xml]);
+
+  /** Two voices change places in the bars and on the staves of the selection. */
+  const exchangeSelectedVoices = useCallback((voices: [number, number]) => {
+    if (!coreDocument) return;
+    const notes = selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [];
+    const bars = notes.map((note) => note.measureNumber);
+    const commands = stavesInOrder(coreDocument).filter(({ part, staff }) => notes.some((note) => note.staffIndex === staff.staffIndex && (!note.corePartId || note.corePartId === part.id)))
+      .map(({ part, staff }): ScoreCommand => ({ type: 'exchangeVoices', partId: part.id, staffIndex: staff.staffIndex, voices, startMeasureNumber: Math.min(...bars), stopMeasureNumber: Math.max(...bars) }))
+      .filter((command) => !prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.some((entry) => entry.code.endsWith('_rejected')));
+    if (commands.length) handleApplyCommands(commands, t('voices.exchange.title', { first: String(voices[0]), second: String(voices[1]) }));
+    else setEditorError(t('voices.exchange.none'));
+  }, [coreDocument, handleApplyCommands, selectedNote, selectedNotes, setEditorError, t, xml]);
 
   const currentDocumentRef = useRef(coreDocument);
   currentDocumentRef.current = coreDocument;
@@ -3800,6 +3962,7 @@ export default function Home({ searchParams }: HomeProps) {
     additive?: boolean;
     range?: boolean;
     selectionNotes?: SelectedNote[];
+    bars?: boolean;
     singleSelectionOnly?: boolean;
     visualOnly?: boolean;
     visualText?: string | null;
@@ -3816,7 +3979,7 @@ export default function Home({ searchParams }: HomeProps) {
         : resolveSimultaneousNoteSelection(coreDocument, note))
       : [];
     const chordKey = together.length > 1 ? together.map((entry) => entry.coreEntityId ?? '').join('|') : null;
-    const again = chordKey != null && chordClickRef.current === chordKey;
+    const again = !options?.bars && chordKey != null && chordClickRef.current === chordKey;
     chordClickRef.current = chordKey;
     const simultaneousNotes = again ? [] : together;
     const clickOptions = simultaneousNotes.length > 1
@@ -3843,6 +4006,9 @@ export default function Home({ searchParams }: HomeProps) {
       void startFromNote(note);
       return;
     }
+
+    // Whole bars are not auditioned: their notes would all sound at once.
+    if (options?.bars) return;
 
     void (async () => {
       const notesToPreview = simultaneousNotes.length > 0 ? simultaneousNotes : [note];
@@ -4153,7 +4319,7 @@ export default function Home({ searchParams }: HomeProps) {
     handleApplyCommands(removeBreaks(writtenBreaks), t('layout.removeBreaks'));
   }, [handleApplyCommands, t, writtenBreaks]);
 
-  const commandCenterActions = useMemo<CommandCenterAction[]>(() => {
+  const builtInCommands = useMemo<CommandCenterAction[]>(() => {
     const hasScore = Boolean(xml);
     const activeViewMode = session.viewMode ?? 'continuous-vertical';
     const playbackLabel = playbackState === 'playing' && activePlaybackNote ? t('command.play') : playbackState === 'playing' ? t('command.pause') : t('command.play');
@@ -4161,6 +4327,8 @@ export default function Home({ searchParams }: HomeProps) {
     const coreScoreRequired = t('command.disabled.coreScoreRequired');
     const noteRequired = t('command.disabled.noteRequired');
     const selectionRequired = t('command.disabled.selectionRequired');
+    const selectedEvent = selectedNote && coreDocument ? findEventReference(coreDocument, selectedNote)?.event : null;
+    const onFrettedNote = selectedEvent?.kind === 'note' && Boolean(selectedEvent.guitar);
     const pitchedNoteRequired = t('command.disabled.pitchedNoteRequired');
     const activeViewReason = t('command.disabled.alreadyActive');
     const hasNoteSelection = Boolean(selectedNote || selectedNotes.length > 0);
@@ -4268,6 +4436,26 @@ export default function Home({ searchParams }: HomeProps) {
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
         onRun: () => { void handleDownload(); },
+      },
+      {
+        id: 'export-midi',
+        title: t('command.exportMidi.title'),
+        description: t('command.exportMidi.description'),
+        group: t('command.group.export'),
+        keywords: ['midi', 'mid', 'sequencer', 'daw'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => { void handleDownloadMidi(); },
+      },
+      {
+        id: 'export-audio',
+        title: t('command.exportAudio.title'),
+        description: t('command.exportAudio.description'),
+        group: t('command.group.export'),
+        keywords: ['wav sound recording audio klang aufnahme'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => { void handleDownloadAudio(); },
       },
       {
         id: 'export-abc',
@@ -4710,6 +4898,87 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: !hasScore ? scoreRequired : undefined,
         onRun: () => setInstrumentsOpen(true),
       },
+      ...(['spread', 'voices', 'chords'] as const).map((how) => ({
+        id: `staves-${how}`,
+        title: t(`staves.${how}.title`),
+        description: t(`staves.${how}.description`),
+        group: t('command.group.structure'),
+        keywords: how === 'spread' ? ['explode split divide voices chords staves'] : ['implode reduce condense merge staves'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => rearrangeStaves(how),
+      })),
+      ...([[1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]] as const).map(([first, second]) => ({
+        id: `voices-exchange-${first}-${second}`,
+        title: t('voices.exchange.title', { first: String(first), second: String(second) }),
+        description: t('voices.exchange.description'),
+        group: t('command.group.structure'),
+        keywords: ['exchange swap voices voice'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => exchangeSelectedVoices([first, second]),
+      })),
+      ...(['up', 'down'] as const).map((direction) => ({
+        id: `other-staff-${direction}`,
+        title: t(`otherStaff.${direction}`),
+        description: t('otherStaff.description'),
+        group: t('command.group.structure'),
+        keywords: ['cross staff cross-staff beam hand piano move notes'],
+        shortcut: direction === 'up' ? 'Cmd/Ctrl+Shift+ArrowUp' : 'Cmd/Ctrl+Shift+ArrowDown',
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => moveSelectedNoteToAdjacentStaff(direction),
+      })),
+      {
+        id: 'insert-bars',
+        title: t('insertBars.menu'),
+        description: t('insertBars.description'),
+        group: t('command.group.structure'),
+        keywords: ['insert add append bars measures several many takte'],
+        disabled: !coreDocument,
+        disabledReason: !coreDocument ? scoreRequired : undefined,
+        onRun: () => setInsertBarsOpen(true),
+      },
+      ...(['split', 'join'] as const).map((how) => ({
+        id: `bars-${how}`,
+        title: t(`bars.${how}.title`),
+        description: t(`bars.${how}.description`),
+        group: t('command.group.structure'),
+        keywords: [how === 'split' ? 'split divide bar measure' : 'join merge bars measures'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => reshapeBars(how),
+      })),
+      ...([1, 2, 4] as const).map((count) => ({
+        id: `bar-repeat-${count}`,
+        title: t(`barRepeat.${count}`),
+        description: t('barRepeat.description'),
+        group: t('command.group.structure'),
+        keywords: ['simile percent % repeat bar measure sign faulenzer'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => repeatBarsBefore(count),
+      })),
+      {
+        id: 'transpose',
+        title: t('transpose.menu'),
+        description: t('transpose.description'),
+        group: t('command.group.structure'),
+        keywords: ['transpose key interval diatonic chromatic transponieren tonart'],
+        disabled: !coreDocument,
+        disabledReason: !coreDocument ? scoreRequired : undefined,
+        onRun: () => setTransposeOpen(true),
+      },
+      {
+        id: 'select-more',
+        title: `${t('selectMore.title')}…`,
+        description: t('selectMore.description'),
+        group: t('command.group.structure'),
+        keywords: ['select similar same filter top note bottom melody pitch value beat'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => setSelectMoreOpen(true),
+      },
       {
         id: 'open-inspector-score-setup',
         title: t('command.inspector.scoreSetup.title'),
@@ -4842,15 +5111,107 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: pitchedSelectionDisabledReason,
         onRun: () => toggleArticulation(action.articulation),
       })),
-      ...NOTE_MARKS.map((mark) => ({
+      ...[...NOTE_MARKS, ...PLAYING_MARKS].map((mark, index) => ({
         id: `note-mark-${mark}`,
         title: t(noteMarkTitleKey(mark)),
         description: t('command.noteMark.description'),
-        group: t('palette.ornaments'),
-        keywords: ['ornament', mark.replace(/-/g, ' ')],
+        group: t(index < NOTE_MARKS.length ? 'palette.ornaments' : 'palette.playing'),
+        keywords: [index < NOTE_MARKS.length ? 'ornament' : 'articulation', mark.replace(/-/g, ' ')],
         disabled: Boolean(pitchedSelectionDisabledReason),
         disabledReason: pitchedSelectionDisabledReason,
         onRun: () => toggleNoteMark(mark),
+      })),
+      ...KEY_COMMANDS.map(({ id, title, shortcut, event }) => ({
+        id,
+        // "Quarter note (5)" in a tooltip is "Quarter note" in a list that shows the key beside it.
+        title: t(title as 'note.flat').replace(/\s*[(（][^()（）]*[)）]$/, ''),
+        group: t('command.group.noteInput'),
+        shortcut,
+        disabled: !hasScore,
+        disabledReason: hasScore ? undefined : scoreRequired,
+        onRun: () => pressKey(event),
+      })),
+      ...([1, 2, 3, 4] as const).map((semitones) => ({
+        id: `guitar-bend-${semitones}`,
+        title: t('command.bend.title', { value: t(`command.bend.${semitones}`) }),
+        group: t('palette.playing'),
+        keywords: ['guitar bend tab'],
+        disabled: !onFrettedNote,
+        disabledReason: onFrettedNote ? undefined : t('command.guitar.tabRequired'),
+        onRun: () => toggleBend(semitones),
+      })),
+      ...GUITAR_TECHNIQUES.filter(({ kind }) => kind !== 'bend').map(({ kind, titleKey }) => ({
+        id: `guitar-${kind}`,
+        title: t(titleKey),
+        group: t('palette.playing'),
+        keywords: ['guitar technique tab'],
+        disabled: !onFrettedNote,
+        disabledReason: onFrettedNote ? undefined : t('command.guitar.tabRequired'),
+        onRun: () => toggleGuitarTechnique(kind),
+      })),
+      ...([['doubleDot', toggleDoubleDot], ['cue', toggleCueNotes]] as const).map(([name, run]) => ({
+        id: `note-${name}`,
+        title: t(`command.${name}.title`),
+        description: t(`command.${name}.description`),
+        group: t('palette.playing'),
+        keywords: name === 'cue' ? ['cue', 'small notes', 'stichnoten'] : ['double dot', 'dotted', 'augmentation'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: run,
+      })),
+      {
+        id: 'note-duration-128',
+        title: t('note.duration.128'),
+        description: t('command.duration128.description'),
+        group: t('palette.playing'),
+        keywords: ['128 value length hundred twenty-eighth hundertachtundzwanzigstel notenwert'],
+        disabled: !coreDocument,
+        disabledReason: !coreDocument ? scoreRequired : undefined,
+        onRun: () => setDuration('128'),
+      },
+      {
+        id: 'note-appoggiatura',
+        title: t('command.appoggiatura.title'),
+        description: t('command.appoggiatura.description'),
+        group: t('palette.playing'),
+        keywords: ['grace', 'appoggiatura', 'vorschlag'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: addAppoggiatura,
+      },
+      {
+        id: 'note-hidden',
+        title: t(selectionHidden ? 'command.show.title' : 'command.hide.title'),
+        description: t('command.hide.description'),
+        group: t('palette.playing'),
+        shortcut: 'V',
+        keywords: ['hide', 'show', 'invisible', 'visible', 'visibility', 'rest'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: toggleHidden,
+      },
+      ...NOTE_COLORS.map(({ key, color }) => ({
+        id: key.replace('.', '-'),
+        title: t('command.color', { color: t(key) }),
+        description: t('command.color.description'),
+        group: t('palette.playing'),
+        keywords: ['colour color note farbe'],
+        disabled: Boolean(noteSelectionDisabledReason),
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => {
+          const eventIds = (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).flatMap((note) => note.coreEntityId ?? []);
+          if (eventIds.length) handleApplyCommands([{ type: 'setNoteColor', eventIds, color }], t('inspector.color'));
+        },
+      })),
+      ...([['straight', 0.5], ['light', 0.6], ['triplet', 0.667], ['hard', 0.75]] as const).map(([name, ratio]) => ({
+        id: `swing-${name}`,
+        title: t(`command.swing.${name}`),
+        description: t('command.swing.description'),
+        group: t('command.group.playback'),
+        keywords: ['swing', 'shuffle', 'jazz', name],
+        disabled: !hasScore,
+        disabledReason: hasScore ? undefined : scoreRequired,
+        onRun: () => handleApplyCommands([{ type: 'setSwing', ratio }]),
       })),
       ...BEAM_MODES.map((mode) => ({
         id: `beam-${mode}`,
@@ -5110,7 +5471,7 @@ export default function Home({ searchParams }: HomeProps) {
     selectedBarlineMeasureNumber,
     selectedMeasureNumbers,
     selectedNote,
-    selectedNotes.length,
+    selectedNotes,
     selection.selectionCount,
     session.viewMode,
     setBarlineAtSelection,
@@ -5119,14 +5480,32 @@ export default function Home({ searchParams }: HomeProps) {
     t,
     toggleArticulation,
     toggleNoteMark,
+    toggleDoubleDot,
+    toggleCueNotes,
+    toggleHidden,
+    selectionHidden,
+    addAppoggiatura,
+    toggleBend,
+    toggleGuitarTechnique,
+    coreDocument,
     setBeam,
     toggleChordInputMode,
     toggleSlur,
     toggleTie,
+    rearrangeStaves,
+    exchangeSelectedVoices,
+    moveSelectedNoteToAdjacentStaff,
+    reshapeBars,
+    repeatBarsBefore,
     toggleNoteInput,
     transposeSemitones,
     xml,
   ]);
+
+  // Asked again when a key changes: `shownPreset` counts those.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const commandCenterActions = useMemo(() => withOwnKeys(builtInCommands, getOwnKeys()), [builtInCommands, shownPreset]);
+  commandCenterActionsRef.current = commandCenterActions;
 
   // Right click: the press has selected what is under the pointer, or left a larger selection around it alone.
   const handleScoreContextMenu = useCallback((event: ReactMouseEvent) => {
@@ -5139,9 +5518,9 @@ export default function Home({ searchParams }: HomeProps) {
     const byId = new Map(commandCenterActions.map((action) => [action.id, action]));
     const hasNote = Boolean(selectedNote && !selectedNote.isRest);
     return [
-      ['cut-selection', 'copy-selection', 'paste-selection', 'duplicate-selection', 'delete-selection'],
+      ['cut-selection', 'copy-selection', 'paste-selection', 'duplicate-selection', 'delete-selection', 'note-hidden', 'select-more'],
       hasNote ? ['articulation-staccato', 'articulation-accent', 'articulation-tenuto', 'note-mark-trill-mark', 'toggle-tie', 'toggle-slur'] : [],
-      hasNote && ['eighth', '16th', '32nd', '64th'].includes(selectedNote?.durationType ?? '') ? ['beam-join', 'beam-break'] : [],
+      hasNote && ['eighth', '16th', '32nd', '64th', '128th'].includes(selectedNote?.durationType ?? '') ? ['beam-join', 'beam-break'] : [],
       selectedNote ? ['focus-chord-symbol', ...(['lyrics', 'dynamic', 'staffText', 'tempo', 'rehearsal'] as const).map((kind) => `inline-entry-${kind}`)] : [],
       ['structure-insert-measure-after', 'structure-delete-measure', 'structure-system-break'],
     ].map((ids) => ids.flatMap((id) => {
@@ -5203,6 +5582,20 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: !hasScore ? scoreRequired : undefined,
         separatorBefore: true,
         onRun: () => { void handleDownload(); },
+      },
+      {
+        id: 'export-midi',
+        label: t('command.exportMidi.title'),
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => { void handleDownloadMidi(); },
+      },
+      {
+        id: 'export-audio',
+        label: t('command.exportAudio.title'),
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => { void handleDownloadAudio(); },
       },
       {
         id: 'export-abc',
@@ -5278,6 +5671,8 @@ export default function Home({ searchParams }: HomeProps) {
       ...(writesPdf ? print.map((item): FileMenuItem => ({ ...item, id: 'export-pdf', icon: 'file', label: t('export.pdf'), shortcut: 'Shift Cmd E', onRun: handleExportPdf })) : []),
       ...print.map((item) => ({ ...item, heading: writesPdf ? undefined : item.heading })),
       ...entry('export-mxl', { icon: 'code', label: 'MusicXML', hint: '.mxl', heading: t('export.exchange') }),
+      ...entry('export-midi', { icon: 'note', label: 'MIDI', hint: '.mid' }),
+      ...entry('export-audio', { icon: 'note', label: t('export.audio'), hint: '.wav' }),
       ...entry('export-abc', { icon: 'abc', label: t('export.abc'), hint: '.abc' }),
       ...entry('export-practice', { icon: 'box', label: t('export.practicePack'), heading: t('export.practice') }),
       ...entry('save-as', { icon: 'save', heading: t('export.save') }),
@@ -5400,6 +5795,27 @@ export default function Home({ searchParams }: HomeProps) {
             ? selectionRequired
             : undefined,
         onRun: clearSelection,
+      },
+      {
+        id: 'insert-bars',
+        label: t('insertBars.menu'),
+        disabled: !coreDocument,
+        disabledReason: !coreDocument ? scoreRequired : undefined,
+        onRun: () => setInsertBarsOpen(true),
+      },
+      {
+        id: 'transpose',
+        label: t('transpose.menu'),
+        disabled: !coreDocument,
+        disabledReason: !coreDocument ? scoreRequired : undefined,
+        onRun: () => setTransposeOpen(true),
+      },
+      {
+        id: 'select-more',
+        label: `${t('selectMore.title')}…`,
+        disabled: !selectedNote,
+        disabledReason: !hasScore ? scoreRequired : !selectedNote ? noteRequired : undefined,
+        onRun: () => setSelectMoreOpen(true),
       },
       {
         id: 'instruments',
@@ -5552,6 +5968,7 @@ export default function Home({ searchParams }: HomeProps) {
       selectedNote={viewOnly ? null : selectedNote}
       selectedNotes={viewOnly ? [] : selectedNotes}
       selectedMark={viewOnly ? null : selectedMark}
+      onMoveSpanEnd={viewOnly ? undefined : moveSpanEnd}
       noteInputMode={viewOnly ? false : noteInputMode}
       inputByDurationMode={viewOnly ? false : inputByDurationMode}
       preparedDurationActivePitch={viewOnly ? null : preparedDurationActivePitch}
@@ -5726,6 +6143,44 @@ export default function Home({ searchParams }: HomeProps) {
           onApply={(setup) => {
             handlePageSetup(setup);
             setPageSetupOpen(false);
+          }}
+        />
+      )}
+      {insertBarsOpen && coreDocument && (
+        <InsertBarsDialog
+          first={Math.min(...barsForInsertion)}
+          last={Math.max(...barsForInsertion)}
+          barCount={coreDocument.score.parts[0]?.staves[0]?.measures.length ?? 1}
+          onClose={() => setInsertBarsOpen(false)}
+          onInsert={(commands) => {
+            handleApplyCommands(commands, t('insertBars.title'));
+            setInsertBarsOpen(false);
+          }}
+        />
+      )}
+      {transposeOpen && coreDocument && (
+        <TransposeDialog
+          fifths={coreDocument.score.parts[0]?.staves[0]?.measures.flatMap((measure) => measure.attributes).find((attribute) => attribute.keyFifths != null)?.keyFifths ?? 0}
+          eventIds={transposeTargets}
+          onClose={() => setTransposeOpen(false)}
+          onTranspose={(command) => {
+            const refused = prepareDocumentCommands({ xml, coreDocument }, [command]).result.diagnostics.find((entry) => entry.code.endsWith('_rejected'));
+            if (refused) return refused.message;
+            handleApplyCommands([command], t('transpose.title'));
+            setTransposeOpen(false);
+            return null;
+          }}
+        />
+      )}
+      {selectMoreOpen && selectMoreReference && coreDocument && (
+        <SelectMoreDialog
+          document={coreDocument}
+          reference={selectMoreReference}
+          selection={new Set(selectedNotes.map((note) => note.coreEntityId ?? ''))}
+          onClose={() => setSelectMoreOpen(false)}
+          onSelect={(notes) => {
+            selectNotes(notes);
+            setSelectMoreOpen(false);
           }}
         />
       )}
@@ -6297,7 +6752,7 @@ export default function Home({ searchParams }: HomeProps) {
                 onApplyCommands={handleApplyCommands}
               />
             ) : workspaceMode === 'playback' && coreDocument ? (
-              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} readLevels={readLevels} onClose={() => setMixerOpen(false)} />
+              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} readLevels={readLevels} onSoundChange={choosePartSound} onClose={() => setMixerOpen(false)} />
             ) : notePanel && coreDocument && !printView ? (
               <AdvancedNoteInput
                 view={notePanel}
@@ -6437,8 +6892,10 @@ export default function Home({ searchParams }: HomeProps) {
           onKey={handleTouchKey} onDuration={setDuration} onDotted={toggleDotted} onAccidental={setAccidental} onChord={toggleChordInputMode}
           onRest={() => { if (inputByDurationMode) prepareInputByDurationRest(); else insertRest(); }}
           onStep={navigateNote} onTakeBack={() => { if (!takeBackLastEntry()) handleDeleteSelection(); }}
+          pads={onDrumStaff ? <DrumPads large onDrum={handleDrum} active={activeDrum} chord={chordInputMode} /> : undefined}
         />
       )}
+      {onDrumStaff && !fingerEntry && !printView && workspaceMode === 'write' && <DrumPads onDrum={handleDrum} active={activeDrum} chord={chordInputMode} />}
     </div>
   );
 }

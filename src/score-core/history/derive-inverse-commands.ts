@@ -133,6 +133,8 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       return stripEnvelopeMeta({ type: 'setSubtitle', subtitle: document.metadata.subtitle ?? '' });
     case 'setComposer':
       return stripEnvelopeMeta({ type: 'setComposer', composer: document.metadata.composer ?? '' });
+    case 'setLyricist':
+      return stripEnvelopeMeta({ type: 'setLyricist', lyricist: document.metadata.lyricist ?? '' });
     case 'setArranger':
       return stripEnvelopeMeta({ type: 'setArranger', arranger: document.metadata.arranger ?? '' });
     case 'setPartName': {
@@ -149,17 +151,21 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
     }
     case 'setPartTranspose': {
       const part = findPart(document, command.partId);
-      return part ? stripEnvelopeMeta({
+      return part && !part.staves.some((staff) => staff.measures.some((measure) => measure.transposition)) ? stripEnvelopeMeta({
         type: 'setPartTranspose',
         partId: command.partId,
         chromatic: part.playerPart?.chromatic ?? part.chromaticTranspose ?? 0,
         diatonic: part.playerPart?.diatonic ?? part.diatonicTranspose,
       }) : null;
     }
+    case 'setPartSound':
+      return stripEnvelopeMeta({ type: 'setPartSound', partId: command.partId, soundId: findPart(document, command.partId)?.soundId ?? null });
     case 'setPartLayout':
       return stripEnvelopeMeta({ type: 'setPartLayout', partId: command.partId, layout: structuredClone(document.partLayouts?.[command.partId] ?? {}) });
     case 'setPageSetup':
       return document.pageSetup ? stripEnvelopeMeta({ type: 'setPageSetup', setup: structuredClone(document.pageSetup) }) : null;
+    case 'setCapo':
+      return stripEnvelopeMeta({ type: 'setCapo', partId: command.partId, fret: document.score.parts.find((part) => part.id === command.partId || part.sourcePartId === command.partId)?.capo ?? 0 });
     case 'setTabTuning': {
       const strings = findPart(document, command.partId)?.tabTunings?.[0]?.strings;
       return strings ? stripEnvelopeMeta({ type: 'setTabTuning', partId: command.partId, strings: [...strings] }) : null;
@@ -182,10 +188,12 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         type: 'setTimeSignature',
         beats: values[0].beats,
         beatType: values[0].beatType,
+        ...(values[0].symbol ? { symbol: values[0].symbol } : {}),
         measureNumber: targetMeasure,
       });
     }
     case 'setClef': {
+      if (command.timestampNum) return null;
       const targetMeasure = command.measureNumber ?? 1;
       const targetStaffIndex = command.staffIndex ?? 1;
       const matches = findMeasures(document, targetMeasure, undefined, targetStaffIndex);
@@ -205,6 +213,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
     case 'removeClefChange': {
       const targetStaffIndex = command.staffIndex ?? 1;
       const matches = findMeasures(document, command.measureNumber, undefined, targetStaffIndex);
+      if (matches.some(({ measure }) => measure.clefChanges)) return null;
       const values = matches.map(({ measure }) => (
         measure.attributes[0]?.clefs.find((entry) => entry.staffIndex === targetStaffIndex) ?? null
       ));
@@ -304,6 +313,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         timestampDen: command.timestampDen,
         durationType: previous.durationType ?? 'quarter',
         isDotted: previous.isDotted,
+        ...(previous.dotCount === 2 ? { dotCount: 2 as const } : {}),
       });
     }
     case 'deleteNote': {

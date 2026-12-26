@@ -26,7 +26,7 @@ const SIDES = ['top', 'left', 'right', 'bottom'] as const;
 const PLACE = { top: 'col-start-2 row-start-1', left: 'col-start-1 row-start-2 self-center', right: 'col-start-3 row-start-2 self-center', bottom: 'col-start-2 row-start-3' } as const;
 
 const typedMargins = (setup: PageSetup) => Object.fromEntries(SIDES.map((side) => [side, String(setup.margins[side])])) as Record<typeof SIDES[number], string>;
-const samePage = (left: PageSetup, right: PageSetup) => left.width === right.width && left.height === right.height && left.staffSize === right.staffSize && SIDES.every((side) => left.margins[side] === right.margins[side]);
+const samePage = (left: PageSetup, right: PageSetup) => left.width === right.width && left.height === right.height && left.staffSize === right.staffSize && left.barNumbers === right.barNumbers && SIDES.every((side) => left.margins[side] === right.margins[side]);
 
 function usePageDraft(setup: PageSetup | undefined) {
   const [page, change] = useState<PageSetup>(() => structuredClone(setup ?? DEFAULT_PAGE_SETUP));
@@ -120,6 +120,17 @@ function PageSetupFields({ draft }: { draft: ReturnType<typeof usePageDraft> }) 
           {[...new Set([...STAFF_SIZES, page.staffSize])].sort((left, right) => left - right).map((size) => <option key={size} value={String(size)}>{mm(size)}</option>)}
         </select>
       </label>
+      <label className="mt-4 block text-sm font-semibold text-nex-ink">
+        {t('pageSetup.barNumbers')}
+        <select className={`mt-2 font-normal ${FIELD}`} value={page.barNumbers ?? 'system'} onChange={(event) => {
+          const choice = event.target.value;
+          change(({ barNumbers: _old, ...current }) => (choice === 'bar' || choice === 'none' ? { ...current, barNumbers: choice } : current));
+        }}>
+          <option value="system">{t('pageSetup.barNumbersSystem')}</option>
+          <option value="bar">{t('pageSetup.barNumbersBar')}</option>
+          <option value="none">{t('pageSetup.barNumbersNone')}</option>
+        </select>
+      </label>
       <p role="status" className="mt-3 min-h-5 text-sm text-red-700">{problem ? t('pageSetup.problem') : ''}</p>
     </>
   );
@@ -170,6 +181,7 @@ const HEADER_FIELDS = [
   ['subtitle', 'insp.subtitle', (value: string): ScoreCommand => ({ type: 'setSubtitle', subtitle: value })],
   ['composer', 'insp.composer', (value: string): ScoreCommand => ({ type: 'setComposer', composer: value })],
   ['arranger', 'insp.arranger', (value: string): ScoreCommand => ({ type: 'setArranger', arranger: value })],
+  ['lyricist', 'insp.lyricist', (value: string): ScoreCommand => ({ type: 'setLyricist', lyricist: value })],
 ] as const;
 
 /** What stands above the music on the first page; a field is written when it is left. */
@@ -211,7 +223,7 @@ export function PageLayoutPanel({ setup, onApply, document, onApplyCommands }: P
   }, [page, problem]);
 
   // Undo, or another part, brings another page.
-  const shownKey = JSON.stringify([shown.width, shown.height, shown.staffSize, SIDES.map((side) => shown.margins[side])]);
+  const shownKey = JSON.stringify([shown.width, shown.height, shown.staffSize, shown.barNumbers, SIDES.map((side) => shown.margins[side])]);
   useEffect(() => {
     if (!samePage(page, shown)) latest.current.load(shown);
     // eslint-disable-next-line react-hooks/exhaustive-deps

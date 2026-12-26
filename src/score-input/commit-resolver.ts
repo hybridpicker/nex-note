@@ -38,6 +38,7 @@ export function buildNoteEntryCommitCommands(input: BuildNoteEntryCommitCommands
         step: target.step,
         octave: target.octave,
         alter: target.alter,
+        ...(target.drumKey != null ? { drumKey: target.drumKey } : {}),
         writtenAccidental: input.writtenAccidental,
       },
       {
@@ -99,6 +100,7 @@ export function buildNoteEntryCommitCommands(input: BuildNoteEntryCommitCommands
       step: target.step,
       octave: target.octave,
       alter: target.alter,
+      ...(target.drumKey != null ? { drumKey: target.drumKey } : {}),
       writtenAccidental: input.writtenAccidental,
       durationType: input.durationType,
       isDotted: input.isDotted,
@@ -120,6 +122,7 @@ export function buildNoteEntryCommitCommands(input: BuildNoteEntryCommitCommands
     step: target.step,
     octave: target.octave,
     alter: target.alter,
+    ...(target.drumKey != null ? { drumKey: target.drumKey } : {}),
     writtenAccidental: input.writtenAccidental,
     durationType: input.durationType,
     isDotted: input.isDotted,

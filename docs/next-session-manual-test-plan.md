@@ -140,11 +140,7 @@ Am Ende der Session sollten diese Artefakte vorliegen:
 
 - Die manuelle UI-Testsession ist noch offen. Diese Datei ist die operative Checkliste dafuer.
 - Die automatische Suite deckt bereits Core-Execution, Range-Selection, AI-Pipeline, Undo/Redo und Roundtrip-Golden-Faelle ab.
-- Die wichtigste bereits bekannte Architektur-Unschraerfe ist die Diskrepanz zwischen Doku und Runtime:
-  - `docs/migration-status.md` sagt: kein Legacy-Fallback mehr im aktuellen Public-Command-Set
-  - `src/score-core/commands/hybrid-command-executor.ts` erzwingt weiterhin echten Fallback bei verbleibenden `unsafe_roundtrip_tags`
-  - `<backup>` und `<forward>` zaehlen seit dem aktuellen Hardening nicht mehr zu diesen Rest-Fallbacks
-  - `test/score-architecture.test.ts` prueft diesen Fallback explizit mit `glissando`
+- Seit dem 2026-12-25 gibt es keinen Umweg ueber das alte XML mehr; Doku und Runtime stimmen ueberein.
 - Deshalb muss die Session nicht nur UI-Fehler finden, sondern auch sichtbar machen, wo Core-first in realen Workflows noch nicht wirklich "Core-only" ist.
 
 ## Current Verified Status
@@ -267,7 +263,7 @@ Jeder Fund sollte nach Moeglichkeit diese Belege mitbringen:
 - ob der Fehler in Anzeige, Selection, Inspector, AI, Export oder Roundtrip sichtbar wird
 - ob das Problem nach Reload oder Export/Reimport bestehen bleibt
 - ob der Effekt nur visuell ist oder auch im XML/Core-State landet
-- falls Legacy-Fallback vermutet wird: betroffene XML-Tags oder Hinweis auf `unsafe_roundtrip_tags`
+- falls Legacy-Fallback vermutet wird: betroffene XML-Tags und Befehl
 
 ## Test Order
 
@@ -583,7 +579,7 @@ Jeden Fund sofort so notieren:
 - Erwartetes Verhalten:
   - Doku und Runtime-Verhalten beschreiben denselben Status fuer Legacy-Fallback
 - Tatsaechliches Verhalten:
-  - Doku sagt "none in the current public command set", Runtime nutzt weiterhin Fallback fuer `unsafe_roundtrip_tags`
+  - Behoben am 2026-12-25: Der Umweg ueber das alte XML bei `unsafe_roundtrip_tags` ist entfernt, die Runtime entspricht der Doku
 - Betroffener Bereich: `Architecture`
 - Reproduzierbarkeit: `immer`
 - Schweregrad: `mittel`

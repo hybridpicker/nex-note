@@ -1,5 +1,8 @@
 'use client';
 
+import { NOTE_COLORS } from '@/lib/note-colors';
+import { drumName } from '@/components/DrumPads';
+import { drumKeyOfNote } from '@/src/score-core/drums';
 import { atOneOnset } from '@/src/score-input/selection-onset';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanelSection } from '@/components/PanelSection';
@@ -7,6 +10,7 @@ import type { EditorSelection, SelectedNote } from '@/hooks/useNoteEditor';
 import type { ArticulationKind, DynamicKind } from '@/lib/note-editor';
 import { summarizeScoreDocument, type ScoreCommand } from '@/lib/score-commands';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
+import { tupletsOfNotes } from '@/src/score-core/query/tuplets-of-notes';
 import { findEventReference } from '@/src/score-core/query/note-editor';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { describePosition, durationLabelKey } from '@/src/score-input/position-label';
@@ -331,7 +335,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     const accidental = alter === 2 ? '𝄪' : alter === 1 ? '♯' : alter === -1 ? '♭' : alter === -2 ? '𝄫' : '';
     return {
       isRest: event.kind === 'rest',
-      pitch: event.kind === 'note' ? `${event.pitch.step}${accidental}${event.pitch.octave}` : t('status.rest'),
+      pitch: event.kind === 'note' && event.unpitched ? drumName(drumKeyOfNote(coreDocument, selectedNote) ?? 38, t) : event.kind === 'note' ? `${event.pitch.step}${accidental}${event.pitch.octave}` : t('status.rest'),
       value: event.isDotted ? `${valueName}, ${t('status.dotted')}` : valueName,
       position: t('inspector.where', position),
       voice: String(inputVoiceOf(event.voiceId)),
@@ -353,6 +357,16 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
       } as ScoreCommand),
     };
   }, [coreDocument, selectedNote, selectedNotes.length, t]);
+  const { colorTargets, noteColor } = useMemo(() => {
+    const events = (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [])
+      .flatMap((note) => (coreDocument && findEventReference(coreDocument, note)?.event) || []);
+    const colors = new Set(events.map((event) => event.color ?? null));
+    // Notes of several colours press none of the buttons.
+    return { colorTargets: events.map((event) => event.id), noteColor: colors.size === 1 ? [...colors][0]! : undefined };
+  }, [coreDocument, selectedNote, selectedNotes]);
+  const tuplets = useMemo(() => (coreDocument ? tupletsOfNotes(coreDocument, colorTargets) : []), [coreDocument, colorTargets]);
+  /** What all chosen tuplets have in common; '' where they differ. */
+  const tupletValue = (read: (tuplet: (typeof tuplets)[number]) => string) => (new Set(tuplets.map(read)).size === 1 ? read(tuplets[0]!) : '');
   const [lyricText, setLyricText] = useState('');
   const [lyricVerse, setLyricVerse] = useState('1');
   const [staffSpacing, setStaffSpacing] = useState('');
@@ -371,6 +385,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
   const [subtitle, setSubtitle] = useState('');
   const [composer, setComposer] = useState('');
   const [arranger, setArranger] = useState('');
+  const [lyricist, setLyricist] = useState('');
   const [openSections, setOpenSections] = useState<Partial<Record<InspectorSectionId, boolean>>>({});
   const [partDrafts, setPartDrafts] = useState<Record<string, { name: string; abbreviation: string; instrumentName: string; chromatic: string; diatonic: string }>>({});
   const staffTextRef = useRef<HTMLInputElement>(null);
@@ -433,6 +448,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     setSubtitle(summary.subtitle ?? '');
     setComposer(summary.composer ?? '');
     setArranger(summary.arranger ?? '');
+    setLyricist(coreDocument?.metadata.lyricist ?? '');
     setPartDrafts(Object.fromEntries(summary.parts.map((part) => [part.id, {
       name: part.name ?? '',
       abbreviation: part.abbreviation ?? '',
@@ -657,6 +673,50 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               />
             </dd>
           </dl>
+        )}
+        {colorTargets.length > 0 && (
+          <div data-property="color" role="group" aria-label={t('inspector.color')} className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
+            <span className={`${propertyName} mr-2`}>{t('inspector.color')}</span>
+            {NOTE_COLORS.map(({ key, color }) => (
+              <button
+                key={key}
+                type="button"
+                title={t(key)}
+                aria-label={t(key)}
+                aria-pressed={noteColor === color}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onApplyCommands([{ type: 'setNoteColor', eventIds: colorTargets, color }], t('inspector.color'))}
+                className={`flex h-8 w-8 items-center justify-center rounded-md border ${noteColor === color ? 'border-nex-accent' : 'border-transparent hover:border-nex-border'}`}
+              >
+                <span aria-hidden className="h-4 w-4 rounded-full" style={{ backgroundColor: color ?? '#000000' }} />
+              </button>
+            ))}
+          </div>
+        )}
+        {tuplets.length > 0 && (
+          <div data-property="tuplet" role="group" aria-label={t('inspector.tuplet')} className="mt-4 grid grid-cols-2 gap-2 text-sm">
+            <span className="col-span-2 font-medium text-nex-ink">{t('inspector.tuplet')}</span>
+            <label>
+              <span className={propertyName}>{t('inspector.tupletBracket')}</span>
+              <select className="nex-panel-field mt-1 w-full" value={tupletValue((tuplet) => String(tuplet.bracket ?? 'auto'))}
+                onChange={(event) => onApplyCommands([{ type: 'setTupletStyle', eventIds: colorTargets, bracket: event.target.value === 'auto' ? null : event.target.value === 'true' }], t('inspector.tupletBracket'))}>
+                <option value="" disabled hidden />
+                <option value="auto">{t('inspector.tupletBracket.auto')}</option>
+                <option value="true">{t('inspector.tupletBracket.shown')}</option>
+                <option value="false">{t('inspector.tupletBracket.hidden')}</option>
+              </select>
+            </label>
+            <label>
+              <span className={propertyName}>{t('inspector.tupletNumber')}</span>
+              <select className="nex-panel-field mt-1 w-full" value={tupletValue((tuplet) => tuplet.showNumber ?? 'actual')}
+                onChange={(event) => onApplyCommands([{ type: 'setTupletStyle', eventIds: colorTargets, showNumber: event.target.value as 'actual' | 'both' | 'none' }], t('inspector.tupletNumber'))}>
+                <option value="" disabled hidden />
+                <option value="actual">{tuplets[0]!.actualNotes ?? 3}</option>
+                <option value="both">{`${tuplets[0]!.actualNotes ?? 3}:${tuplets[0]!.normalNotes ?? 2}`}</option>
+                <option value="none">{t('inspector.tupletNumber.none')}</option>
+              </select>
+            </label>
+          </div>
         )}
         {range && (
           <div className="mt-4 flex flex-wrap gap-2">
@@ -1004,6 +1064,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
           <div className="grid grid-cols-2 gap-2">
             <input value={composer} onChange={(event) => setComposer(event.target.value)} placeholder={t('insp.composer')} aria-label={t('insp.composer')} className="nex-panel-field min-w-0" />
             <input value={arranger} onChange={(event) => setArranger(event.target.value)} placeholder={t('insp.arranger')} aria-label={t('insp.arranger')} className="nex-panel-field min-w-0" />
+            <input value={lyricist} onChange={(event) => setLyricist(event.target.value)} placeholder={t('insp.lyricist')} aria-label={t('insp.lyricist')} className="nex-panel-field min-w-0" />
           </div>
           <button
             onClick={() => {
@@ -1016,6 +1077,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               if ((summary.subtitle ?? '') !== nextSubtitle) commands.push({ type: 'setSubtitle', subtitle: nextSubtitle });
               if ((summary.composer ?? '') !== nextComposer) commands.push({ type: 'setComposer', composer: nextComposer });
               if ((summary.arranger ?? '') !== nextArranger) commands.push({ type: 'setArranger', arranger: nextArranger });
+              if (coreDocument && (coreDocument.metadata.lyricist ?? '') !== lyricist.trim()) commands.push({ type: 'setLyricist', lyricist: lyricist.trim() });
               if (commands.length) onApplyCommands(commands, 'Score setup');
             }}
             className="nex-panel-button"

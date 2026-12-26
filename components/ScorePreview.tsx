@@ -62,7 +62,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
         });
         applyNotationFont(osmd);
         applyPageSetup(osmd, setup);
-        applyEngravingRules(osmd);
+        applyEngravingRules(osmd, setup);
         publishEngraver('print', osmd, container);
         const drawnXml = engravedXml(nestedTupletRenderXml(xml, core));
         await osmd.load(drawnXml);

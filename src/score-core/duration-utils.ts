@@ -20,6 +20,9 @@ export function buildDurationCandidates(divisions: number): DurationCandidate[] 
     { value: Math.round(quarter / 8), type: '32nd', dotted: false },
     { value: Math.round(quarter * 0.09375), type: '64th', dotted: true },
     { value: Math.round(quarter / 16), type: '64th', dotted: false },
+    // Only on a grid that has them: anywhere else they would round to a 64th.
+    ...(quarter % 64 === 0 ? [{ value: (quarter / 64) * 3, type: '128th', dotted: true }] : []),
+    ...(quarter % 32 === 0 ? [{ value: quarter / 32, type: '128th', dotted: false }] : []),
   ].filter((candidate) => candidate.value > 0)
     .sort((a, b) => b.value - a.value);
 }
@@ -53,6 +56,7 @@ const NOTATABLE_HEAD_VALUES: Array<{ type: string; quarters: number }> = [
   { type: '16th', quarters: 1 / 4 },
   { type: '32nd', quarters: 1 / 8 },
   { type: '64th', quarters: 1 / 16 },
+  { type: '128th', quarters: 1 / 32 },
 ];
 
 /**

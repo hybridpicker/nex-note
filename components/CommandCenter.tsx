@@ -5,6 +5,9 @@ import MenuIcon, { commandIcon } from '@/components/MenuIcon';
 import { useI18n } from '@/lib/i18n';
 import { commandSynonyms, plainLetters } from '@/lib/command-synonyms';
 import { formatShortcutHint, shortcutLabel } from '@/lib/shortcut-hints';
+import OwnKeyButton from '@/components/OwnKeyButton';
+import { getOwnKeys, isCapturingKey, ownKeysFile, readOwnKeysFile, setOwnKeys } from '@/src/score-input/own-keys';
+import { deliverFile } from '@/lib/deliver-file';
 
 export interface CommandCenterAction {
   id: string;
@@ -13,6 +16,8 @@ export interface CommandCenterAction {
   group: string;
   keywords?: string[];
   shortcut?: string;
+  /** Set when somebody chose the key. */
+  ownKey?: string;
   disabled?: boolean;
   disabledReason?: string;
   onRun: () => void;
@@ -23,7 +28,7 @@ interface Props {
   actions: CommandCenterAction[];
   onClose: () => void;
   onSubmitQuery?: (query: string) => boolean;
-  /** Cheat-sheet mode: list only actions that have a keyboard shortcut. */
+  /** The list of keys: actions with a key, or any that is searched for, and each key can be changed. */
   shortcutsOnly?: boolean;
 }
 
@@ -148,13 +153,15 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [fileProblem, setFileProblem] = useState(false);
+  const hasOwnKeys = Object.keys(getOwnKeys()).length > 0;
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const filteredActions = useMemo(() => {
     const visible = actions.filter((action) => (
-      (!shortcutsOnly || action.shortcut) && matchesQuery(action, query)
+      (!shortcutsOnly || action.shortcut || query.trim()) && matchesQuery(action, query)
     ));
     // The command of exactly that name comes first, then one that begins with it, then one that contains it, and its group with it:
     // Enter runs the first one.
@@ -210,7 +217,7 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
   useEffect(() => {
     if (!open || typeof window.addEventListener !== 'function') return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.target === inputRef.current) return;
+      if (event.key !== 'Escape' || event.target === inputRef.current || isCapturingKey()) return;
       event.preventDefault();
       const returnTarget = returnFocusRef.current;
       onClose();
@@ -338,10 +345,10 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
                     const absoluteIndex = start + index;
                     const active = absoluteIndex === activeIndex;
                     const assistiveLabel = buildActionAssistiveLabel(action, t('command.disabledLabel'));
-                    const detail = action.disabled && action.disabledReason
+                    const detail = action.disabled && action.disabledReason && !shortcutsOnly
                       ? `${t('command.disabledLabel')}: ${action.disabledReason}`
                       : action.description;
-                    return (
+                    const row = (
                       <button
                         key={action.id}
                         id={`command-center-action-${absoluteIndex}`}
@@ -356,7 +363,7 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
                         onClick={() => runAction(action)}
                         className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
                           action.disabled
-                            ? 'cursor-not-allowed opacity-40'
+                            ? shortcutsOnly ? 'cursor-default text-slate-700' : 'cursor-not-allowed opacity-40'
                             : active
                               ? 'bg-nex-accent-muted text-nex-ink'
                               : 'text-slate-700 hover:bg-slate-100'
@@ -371,12 +378,12 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
                             </span>
                           )}
                         </span>
-                        {action.disabled && action.disabledReason && (
+                        {action.disabled && action.disabledReason && !shortcutsOnly && (
                           <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                             {t('command.disabledPill')}
                           </span>
                         )}
-                        {action.shortcut && (
+                        {action.shortcut && !shortcutsOnly && (
                           <kbd className={`shrink-0 rounded-md border border-nex-border bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600`}>
                             {shortcutLabel(action.shortcut)}
                           </kbd>
@@ -384,12 +391,33 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
                         {active && !action.disabled && <kbd aria-hidden className={`${KEYCAP} h-7 w-8`}>↵</kbd>}
                       </button>
                     );
+                    return shortcutsOnly
+                      ? <div key={action.id} className="flex items-center gap-2 pr-2">{row}<OwnKeyButton command={action} commands={actions} /></div>
+                      : row;
                   })}
                 </div>
               </section>
             );
           })}
         </div>
+        {shortcutsOnly && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-nex-border px-5 py-3 text-xs text-slate-600">
+            <span className="min-w-0 flex-1">{fileProblem ? t('ownKeys.badFile') : t('ownKeys.hint')}</span>
+            {hasOwnKeys && <button type="button" className="nex-panel-button px-3" onClick={() => setOwnKeys({})}>{t('ownKeys.resetAll')}</button>}
+            {hasOwnKeys && <button type="button" className="nex-panel-button px-3" onClick={() => { void deliverFile(new Blob([ownKeysFile(getOwnKeys())], { type: 'application/json' }), 'nex-note-keys.json'); }}>{t('ownKeys.export')}</button>}
+            <label className="nex-panel-button inline-flex cursor-pointer items-center px-3">{t('ownKeys.import')}
+              <input type="file" accept="application/json,.json" className="sr-only" data-testid="own-keys-file" onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                void file?.text().then((text) => {
+                  const keys = readOwnKeysFile(text);
+                  setFileProblem(!keys);
+                  if (keys) setOwnKeys(keys);
+                });
+              }} />
+            </label>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-4 border-t border-nex-border px-5 py-3 text-sm text-slate-600 max-sm:hidden" aria-hidden>
           <span className="flex items-center gap-1.5"><kbd className={`${KEYCAP} h-7 w-7`}>↑</kbd><kbd className={`${KEYCAP} mr-1.5 h-7 w-7`}>↓</kbd>{t('command.hint.select')}</span>
           <span className="flex items-center gap-3"><kbd className={`${KEYCAP} h-7 w-8`}>↵</kbd>{t('command.hint.run')}</span>

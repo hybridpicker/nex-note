@@ -2,14 +2,79 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased - 2026-12-24
+## Unreleased - 2026-12-25
 
 ### Added
+
+- Drums. The instrument **Drum Set** in the New Score dialog and in `Edit > Instruments…` has a staff on which every place is a drum. The letters write MuseScore's drums (`F` bass drum, `C` snare, `G` closed hi-hat, `A` crash, `B` `D` `E` toms), `Shift` with a letter adds one to the same beat, and 18 pads under the score write any of them by mouse or finger, on the iPad in place of the piano. Arrow up and down go to the next drum; outside note input a pad changes the drum of the selected notes. The preview at the pointer names the drum. A MIDI keyboard or an electronic set writes the drum of its General MIDI key. Noteheads, stems and the sound of each drum are kept in MusicXML.
+- Ends of hairpins, slurs, octave, pedal and text lines can be moved: select the line, then drag one of its handles, or press `Shift+Left/Right`.
+- Lines with words: `rit.`, `accel.`, `cresc.` or any text with `--` behind it, typed with `Alt/Option+Shift+O`, spans the selection with a dashed line. A tempo word changes the playback until its end.
+- Breath mark, caesura, scoop, plop, doit, fall, glissando (straight or wavy), bow strokes, snap pizzicato, stopped and open string: in the palette and the Command Center, drawn on the page.
+- A clef can begin inside a bar, at the selected note (`Alt/Option+Shift+C`).
+- Double dots, cue notes and swing (straight, light, triplet feel, hard) in the Command Center.
+- Guitar: fingering typed note by note (`Alt/Option+Shift+F`), "Capo 2" as staff text raises the sound, and bends of a half to two steps in the Command Center.
+- `Edit > Select more…`, also in the menu at the pointer: every note with the pitch, name, value, beat, voice or staff of the selected one, in the whole score or within a selection, or only the top or bottom note of each chord.
+- Two voices can be exchanged in the selected bars (Command Center).
+- `Edit > Transpose…`: to a key, by an interval, or within the key; the whole score with key signatures and chord symbols, or only the selected notes. The letters move with the interval, so that a major third above E is G sharp and not A flat.
+- `V` hides notes and rests: they stay grey in the editor, are missing in print and PDF, and still sound. `V` again shows them.
+- `Export > MIDI` saves the sound of the score as a `.mid` file.
+- `Export > Audio` writes the score as it is played, with the settings of the mixer, as a WAV file. It works without an internet connection and without MuseScore.
+- `Edit > Insert bars…` adds several bars at once. A bar can be split before the selected note, for a repeat inside a bar, and short bars can be joined again (Command Center).
+- 128th notes: `Q` halves a 64th, or choose **128th note** in the Command Center. A file that has them keeps them when notes beside them are edited.
+- Long grace notes without a slash (**Appoggiatura** in the Command Center).
+- Voices or chord notes can be spread onto staves of their own, and several staves joined into one as voices or as chords (Command Center).
+- Beams across both staves of a piano: `Cmd/Ctrl+Shift+Up/Down` puts notes on the other staff, under the beam they had. Beams, tuplets and slurs that go from one hand to the other in an opened file are kept and drawn as one.
+- Copy and paste take several instruments at once, and bring chord symbols, playing directions, fermatas, tremolos, arpeggios and glissandos along. In a guitar score, what is pasted goes into notes and tablature, on the strings it had. Until now copying across instruments and pasting into tablature were refused.
+- Notes and rests in colour: five colours in the inspector under **Colour**, on the page, in print and in the file.
+- Signs that repeat the last bar, the last two or the last four (%), in the Command Center or typed as `%1`, `%2`, `%4` in the field for repeats (`Alt/Option+Shift+R`). They are played, also in the MIDI and audio export.
+- The time signatures C and ¢, in the palette or typed as `c` and `c|`. An opened file keeps them.
+- The mixer has a sound for every part: a flute part can play as a clarinet, a voice as a violin. The notes and the name stay, and the file keeps the choice.
+- Metric modulation: `q=e.` in the tempo field (`Alt/Option+Shift+T`) writes ♩ = ♪., and the playback goes on in the new tempo.
+- Bar numbers at the start of each system, over every bar, or none, in `File > Page Setup…`.
+- The author of the words can be entered and changed in `File > Page Setup…` and in the inspector, beside the composer and the arranger.
+- Triplets and other tuplets: the bracket (automatic, shown, hidden) and the number (3, 3:2, none) can be chosen in the inspector.
+- **Trill with line** in the ornaments palette and the Command Center: the line goes from the first to the last selected note.
+- Trills, mordents, turns, arpeggios and glissandos are played by the app itself too, on the iPad and wherever MuseScore is not installed, and are in the MIDI and audio export. A trill takes the accidental written at it.
+- Own keys: `Keyboard shortcuts` lists every command; a click on a key changes it. A key already in use is named first. The keys can be saved as a file, loaded and reset.
+
+### Changed
+
+- A click on an empty place in a bar selects the notes of that bar on that staff: they can be copied, moved, deleted or written over at once. `Shift` and `Cmd/Ctrl` add bars. Before, `Delete` cleared the bar on all staves, and the other keys did nothing.
+- `Cmd/Ctrl+/` fills every selected bar with slashes, on every selected staff; it filled one bar.
+- An edit draws only the systems it touches. In a score of 512 notes the change is on the page after 89 ms (before: 160), at 2,048 notes after 234 ms (before: 751), in half of all cases; when the line breaks move, the whole score is drawn as before.
+- A click with the mouse writes a value longer than the rest of the bar as tied notes over the barline, as the keys do; the preview shows it. A click made while the page is still being drawn is carried out afterwards instead of being lost.
+- Inside a triplet or another tuplet any value can be written, by keys, mouse, MIDI and touch: a quarter and an eighth, or a dotted eighth, a 16th and an eighth. A value longer than the rest of the tuplet goes on after it, tied. Before, the tuplet was removed or the note refused.
+- `R` in note input repeats the whole chord; it repeated its last note only.
+- Typing "guitar" or "violin" in the search for instruments puts the plain instrument first.
 
 - Notes on the iPad and other touch screens without a pencil: a piano under the score writes at the cursor, and a finger held on a staff places a note under a loupe. Tap moves the cursor, swipe scrolls, two fingers zoom. As soon as a pencil is used, only the pencil writes, as before.
 
 ### Fixed
 
+- After a click with `Shift` on the page, `Cmd/Ctrl+C` could copy the text of a chord symbol in place of the notes.
+- The bar after a repeat sign (%) of an opened file was drawn with that sign too, in place of its notes, and repeated bars were silent in the app's own playback.
+- Where a player changes the instrument in the middle of an opened file, from clarinet to flute for example, the notes after the change sounded in the wrong key.
+- In long scores, slurs, hairpins, tuplets and glissandos got numbers in the file that are higher than MusicXML allows, from the seventeenth on; another program could join the wrong ends.
+- Every triplet has its 3. From the third equal one on, the number was missing on the page and in print. A bracket that a file hides stays hidden.
+- Saving right after an edit could end without "Saved …", although the score was saved. The message now comes.
+- A coda sign was drawn as "To Coda" at the end of its bar as long as the score had no "To Coda". It stands where it was set.
+- A change of key shows only the new accidentals. Naturals stand there only for C major and A minor, as in MuseScore.
+- A slur over a line break began in the new line left of the clef. It begins before the first note.
+- A bar whose notes are all deleted has one rest for the whole bar, in every time signature. In 3/4 and 6/8 it had several, or a dotted one.
+- Cue notes were played by the app's own playback; they show what another player has and are silent now, as in MuseScore.
+- A part muted in the mixer stayed muted in the next score that was opened. Volume, mute and solo now belong to the score and are there again when it is opened.
+- A dynamic after the last copied note was copied as well, and a hairpin that ends outside the copied notes left a half one behind.
+- What Nex Note cannot set itself, it keeps when a file of another program is edited: the loudness of single notes, dashed slurs, feathered beams, quarter tones, ties into nothing, angled and square fermatas, and marcato signs that point down.
+- The clef of the left hand of a piano was not saved when the clef of the right hand had been changed, and a clef that had been taken away stayed in the file.
+- Clefs inside the score move with the music when bars get another length, and when music is inserted or taken out before them.
+- Bars are not joined over a repeat sign or an ending; the app says why.
+- Transposing guitar chords keeps each note on a string of its own and keeps the fingering where the neck allows it; what the neck cannot play is refused before anything changes.
+- Notes that a voice of an opened file writes on two staves stand at their right time.
+- A capo is raised by "Capo 2" only, not by a barré, and goes when its text is deleted.
+- The preview of a drum shows the place where the click writes it.
+- Hidden notes of an opened file were silent in the app's own playback, and nothing in the editor showed that they were there.
+- Drums struck together in an opened file stood one after the other on the page, a drum staff with few notes was drawn with one line, and the slashed head of a side stick was missing its slash.
+- Several glissandos on one note, measure slashes and the lines of a staff are kept when a score is edited; editing such a score no longer goes through the old XML path.
 - A click or tap on a rest means that rest. In a bar of rests only, and where several rests stand before the first or after the last note, the rests were given each other's beats: a tap on the first one put the cursor on beat 2.25, and the caret and the blue mark stood at different rests.
 - The piano on the touch screen and MIDI keys write a value that is longer than the rest of the bar as tied notes over the barline, and a longer value over the notes that follow, as typed letters do. They answered "insertMidiChord: overflow-rejected". Letters, too, now write such a value when it takes more than two notes. In the last bar the message is a sentence.
 - 23 reported vulnerabilities in packages of the build tools and of the update check are closed: `tar` 8.1.9, `minimatch` 11.0.13, `semver` 7.8.6 and `cross-spawn` 7.1.2. The tools that use them still ask for the old major versions, so `package.json` sets them under `overrides`.

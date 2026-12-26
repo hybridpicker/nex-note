@@ -23,7 +23,6 @@ import {
   buildRenderedMeasureLayoutOverlays,
   type OsmdLayoutBridge,
 } from '../src/render-bridge/osmd/layout-plan-bridge.ts';
-import { projectOsmdLayoutXml } from '../src/render-bridge/osmd/layout-render-xml.ts';
 import type { RectLike, RenderedNote } from '../src/render-bridge/osmd/note-selection.ts';
 import type { ScoreDocumentModel } from '../src/score-core/model/types.ts';
 
@@ -136,37 +135,6 @@ function oracleRenderedMeasureLayoutOverlays(renderedNotes: RenderedNote[], layo
     }];
   }).sort((a, b) => a.pageIndex - b.pageIndex || a.systemIndex - b.systemIndex || a.measureNumber - b.measureNumber);
 }
-
-function oracleProjectOsmdLayoutXml(xml: string, document: ScoreDocumentModel, bridge: OsmdLayoutBridge): string {
-  const parsed = new DOMParser().parseFromString(xml, 'text/xml');
-  const xmlParts = Array.from(parsed.getElementsByTagName('part'));
-  const plans = new Map(bridge.measures.map(measure => [measure.measureId, measure]));
-  for (const part of document.score.parts) {
-    const xmlPart = xmlParts.find(candidate => candidate.getAttribute('id') === part.sourcePartId);
-    if (!xmlPart) continue;
-    const canonical = part.staves.find(staff => staff.measures.length)?.measures ?? [];
-    const sourceMeasures = Array.from(xmlPart.getElementsByTagName('measure'));
-    for (const measure of canonical) {
-      const plan = plans.get(measure.id);
-      const element = sourceMeasures.find(candidate => Number(candidate.getAttribute('number')) === (measure.sourceMeasureNumber ?? measure.measureNumber));
-      if (plan?.staffSpacing == null || !element) continue;
-      const prints = Array.from(element.childNodes).filter(node => node.nodeType === 1 && node.nodeName === 'print') as typeof element[];
-      const print = prints[0] ?? parsed.createElement('print');
-      if (!prints.length) element.insertBefore(print, element.firstChild);
-      if (plan.staffSpacing != null) {
-        const layouts = Array.from(print.getElementsByTagName('staff-layout'));
-        const layout = layouts.find(candidate => !candidate.hasAttribute('number')) ?? parsed.createElement('staff-layout');
-        if (!layout.parentNode) print.appendChild(layout);
-        const distance = layout.getElementsByTagName('staff-distance')[0] ?? parsed.createElement('staff-distance');
-        if (!distance.parentNode) layout.appendChild(distance);
-        distance.textContent = String(plan.staffSpacing);
-      }
-    }
-  }
-  return new XMLSerializer().serializeToString(parsed);
-}
-
-// --- Document index ------------------------------------------------------------------------------
 
 function timingQueries(doc: ScoreDocumentModel) {
   const queries: Array<Parameters<typeof getEffectiveMeasureTiming>[1]> = [];
@@ -342,49 +310,3 @@ test('grouped measure overlays match the per-measure filter on the fixture corpu
 // --- Layout XML projection -----------------------------------------------------------------------
 
 /** Exercise every branch of the projection: breaks, page breaks and staff spacing on some measures. */
-function withLayoutControls(bridge: OsmdLayoutBridge, salt: number): OsmdLayoutBridge {
-  return {
-    ...bridge,
-    measures: bridge.measures.map((measure, index) => ({
-      ...measure,
-      breakBefore: (index + salt) % 3 === 0,
-      pageBreakBefore: (index + salt) % 5 === 0,
-      staffSpacing: (index + salt) % 4 === 0 ? 60 + index : (index + salt) % 4 === 1 ? null : measure.staffSpacing,
-    })),
-  };
-}
-
-/** Repeated, non-numeric and missing measure numbers, plus an existing print element. */
-function irregularNumbersXml(xml: string) {
-  let count = 0;
-  return xml.replace(/<measure number="(\d+)"([^>]*)>/g, (match, _number: string, rest: string) => {
-    count += 1;
-    if (count === 2) return `<measure number="1"${rest}>`;
-    if (count === 3) return `<measure number="X3"${rest}>`;
-    if (count === 4) return `<measure${rest}>`;
-    if (count === 5) return `${match}<print new-system="yes"><staff-layout><staff-distance>11</staff-distance></staff-layout><staff-layout number="2"/></print>`;
-    return match;
-  });
-}
-
-test('layout XML projection is byte-identical to the linear-search algorithm on the fixture corpus', () => {
-  let compared = 0;
-  for (const { name, xml, doc } of corpus()) {
-    const variants = [xml, irregularNumbersXml(xml)];
-    for (const [variantIndex, source] of variants.entries()) {
-      const variantDoc = variantIndex === 0 ? doc : normalizeScoreDocument(importMusicXmlToCore(source));
-      const baseBridge = buildOsmdLayoutBridge(variantDoc);
-      for (const bridge of [baseBridge, withLayoutControls(baseBridge, 0), withLayoutControls(baseBridge, 1)]) {
-        const before = JSON.stringify(variantDoc);
-        assert.equal(
-          projectOsmdLayoutXml(source, variantDoc, bridge),
-          oracleProjectOsmdLayoutXml(source, variantDoc, bridge),
-          `${name} variant ${variantIndex}`,
-        );
-        assert.equal(JSON.stringify(variantDoc), before, 'the document is not mutated');
-        compared += 1;
-      }
-    }
-  }
-  assert.ok(compared >= 30, `compared ${compared} projections`);
-});

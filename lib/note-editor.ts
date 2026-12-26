@@ -51,16 +51,16 @@ export interface NotePitchSnapshot {
 }
 
 export type NoteEditOperation =
-  | ({ type: 'changeNotePitch'; step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental; accidentalCautionary?: boolean; accidentalEnclosure?: AccidentalEnclosure } & NoteLocator)
+  | ({ type: 'changeNotePitch'; step: string; octave: number; alter: number; drumKey?: number; writtenAccidental?: WrittenAccidental; accidentalCautionary?: boolean; accidentalEnclosure?: AccidentalEnclosure } & NoteLocator)
   | ({ type: 'setAccidentalDisplay'; cautionary: boolean; enclosure: AccidentalEnclosure } & NoteLocator)
-  | ({ type: 'changeNoteDuration'; durationType: string; isDotted?: boolean } & NoteLocator)
+  | ({ type: 'changeNoteDuration'; durationType: string; isDotted?: boolean; /** 2 for a double dot. */ dotCount?: 2 } & NoteLocator)
   | ({ type: 'replaceWithRest'; durationType: string; isDotted?: boolean } & NoteLocator)
   | ({ type: 'deleteNote' } & NoteLocator)
   | ({ type: 'rippleDelete' } & NoteLocator)
   | { type: 'rippleDeleteRange'; range: { start: NoteLocator; end: NoteLocator } }
-  | { type: 'insertNote'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; afterTimestampNum: number; afterTimestampDen: number; step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental; durationType: string; isDotted?: boolean; notehead?: 'slash'; stem?: 'none'; guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } }
+  | { type: 'insertNote'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; afterTimestampNum: number; afterTimestampDen: number; step: string; octave: number; alter: number; drumKey?: number; writtenAccidental?: WrittenAccidental; durationType: string; isDotted?: boolean; notehead?: 'slash'; stem?: 'none'; guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } }
   | { type: 'insertRest'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; afterTimestampNum: number; afterTimestampDen: number; durationType: string; isDotted?: boolean }
-  | { type: 'insertNoteAt'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; timestampNum: number; timestampDen: number; step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental; durationType: string; isDotted?: boolean; asChord?: boolean; preserveOverflow?: boolean; notehead?: 'slash'; stem?: 'none'; guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } }
+  | { type: 'insertNoteAt'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; timestampNum: number; timestampDen: number; step: string; octave: number; alter: number; drumKey?: number; writtenAccidental?: WrittenAccidental; durationType: string; isDotted?: boolean; asChord?: boolean; preserveOverflow?: boolean; notehead?: 'slash'; stem?: 'none'; guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } }
   | { type: 'insertRestAt'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; timestampNum: number; timestampDen: number; durationType: string; isDotted?: boolean }
   | ({ type: 'setNoteStyle'; notehead?: 'slash'; stem?: 'none' | 'up' | 'down'; hidden?: boolean } & NoteLocator)
   | ({ type: 'setGuitarFret'; string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } & NoteLocator)
@@ -79,7 +79,7 @@ export type NoteEditOperation =
 /** Maps MusicXML note type names to their relative duration in quarter-note units */
 const NOTE_TYPE_QUARTERS: Record<string, number> = {
   'maxima': 32, 'long': 16, 'breve': 8, 'whole': 4, 'half': 2,
-  'quarter': 1, 'eighth': 0.5, '16th': 0.25, '32nd': 0.125, '64th': 0.0625,
+  'quarter': 1, 'eighth': 0.5, '16th': 0.25, '32nd': 0.125, '64th': 0.0625, '128th': 0.03125,
 };
 
 let cachedReadXml = '';

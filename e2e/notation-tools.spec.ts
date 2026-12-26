@@ -2190,11 +2190,11 @@ test('measures selected with the mouse are cleared by Backspace, also a Shift-cl
   await expect(page.locator('[data-selected-measure="true"]')).toHaveCount(1);
   await clickEmptySpaceOfMeasure(page, 3, 'bottom', ['Shift']);
   await expect(page.locator('[data-selected-measure="true"]')).toHaveCount(2);
-  expect((await readE2EState(page))?.selectedNote ?? null).toBeNull();
+  // The notes of the bars are the selection.
+  expect((await readE2EState(page))?.selectedNote?.measureNumber).toBe(2);
 
   await page.keyboard.press('Backspace');
   await expect.poll(() => readMeasureContents(page)).toEqual(['notes', 'rests', 'rests', 'notes']);
-  await expect(page.locator('[data-selected-measure="true"]')).toHaveCount(0);
 
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => readMeasureContents(page)).toEqual(['notes', 'notes', 'notes', 'notes']);

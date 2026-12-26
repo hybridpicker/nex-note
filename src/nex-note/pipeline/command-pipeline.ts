@@ -204,7 +204,7 @@ function collectAffectedMeasures(commands: ReturnType<typeof repairCommandBatch>
       addMeasure(command.startMeasureNumber);
       addMeasure(command.endMeasureNumber);
     }
-    if (command.type === 'addWedge' || command.type === 'addPedalSpan' || command.type === 'addOttava') {
+    if (command.type === 'addWedge' || command.type === 'addPedalSpan' || command.type === 'addTextLine' || command.type === 'spreadStaff' || command.type === 'joinStaves' || command.type === 'exchangeVoices' || command.type === 'addOttava') {
       addMeasure(command.startMeasureNumber);
       addMeasure(command.stopMeasureNumber);
     }
@@ -318,6 +318,7 @@ function expandKeyOnlyTransposeIntent(message: string, generatedCommands: unknow
 
   const hasExplicitTranspose = normalizedCommands.some((command) => (
     command.type === 'transposeDocumentChromatic'
+    || command.type === 'transposeByInterval'
     || command.type === 'transposeChromatic'
     || command.type === 'transposeRangeChromatic'
   ));

@@ -2,6 +2,8 @@ import { barlineKind } from '@/src/score-core/barlines';
 import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
 import { pageSetupProblem, type PageSetup } from '@/src/layout/page-setup';
 import type { ArrangedGroup, ArrangedPart } from '@/src/score-core/part-arrangement';
+import { SOUND_CHOICES } from '@/lib/midi-instruments';
+import type { NoteValueName } from '@/src/score-core/model/direction-source';
 import { isNoteMark, type NoteMark } from '@/lib/note-marks';
 import type { NoteEditOperation } from '@/lib/note-editor';
 import type { ScoreClipboardPayload, ClipboardTargetOffset } from '@/src/shared/schemas/clipboard';
@@ -37,10 +39,16 @@ export type LegacyScoreOperation =
   | { type: 'rippleDeleteRange'; range: { start: NoteLocatorLike; end: NoteLocatorLike } }
   | { type: 'setKey'; fifths: number; measureNumber?: number }
   | { type: 'transposeDocumentChromatic'; semitones: number }
+  /** Two bars out of one, before this fraction of a whole note; and one out of a bar and the next. */
+  | { type: 'splitMeasure'; measureNumber: number; timestampNum: number; timestampDen: number }
+  | { type: 'joinMeasures'; measureNumber: number }
+  | { type: 'transposeByInterval'; diatonic: number; chromatic?: number; keys?: boolean; chordSymbols?: boolean; eventIds?: string[] }
   | { type: 'setTempo'; bpm: number }
   | { type: 'setTitle'; title: string }
   | { type: 'setSubtitle'; subtitle: string }
   | { type: 'setArranger'; arranger: string }
+  /** The author of the words, at the left above the music. */
+  | { type: 'setLyricist'; lyricist: string }
   | { type: 'setComposer'; composer: string }
   | { type: 'addStartRepeat'; measureNumber?: number }
   | { type: 'addEndRepeat'; measureNumber?: number }
@@ -50,8 +58,8 @@ export type LegacyScoreOperation =
   | { type: 'setHarmonyAt'; value: string; measureNumber: number; staffIndex?: number; timestampNum: number; timestampDen: number; corePartId?: string | null }
   | { type: 'fillSlashMeasure'; measureNumber: number; staffIndex?: number; voiceId?: number; stem?: 'none'; corePartId?: string | null }
   | ({ type: 'duplicateNote' } & NoteLocatorLike)
-  | { type: 'setTimeSignature'; beats: number; beatType: number; beatGroups?: number[]; measureNumber?: number }
-  | { type: 'setClef'; sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; measureNumber?: number; staffIndex?: number; corePartId?: string | null }
+  | { type: 'setTimeSignature'; beats: number; beatType: number; beatGroups?: number[]; symbol?: 'common' | 'cut'; measureNumber?: number }
+  | { type: 'setClef'; sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; measureNumber?: number; staffIndex?: number; corePartId?: string | null; /** Where inside the bar the clef begins; without it, at the start of the bar. */ timestampNum?: number; timestampDen?: number }
   | { type: 'removeClefChange'; measureNumber: number; staffIndex?: number }
   | { type: 'insertMeasureAfter'; measureNumber: number }
   | { type: 'insertMeasureBefore'; measureNumber: number }
@@ -60,6 +68,11 @@ export type LegacyScoreOperation =
   | ({ type: 'removeLyricLine'; verseNumber: number } & NoteLocatorLike)
   | ({ type: 'setNoteStyle'; notehead?: 'slash'; stem?: 'none' | 'up' | 'down'; hidden?: boolean } & NoteLocatorLike)
   | ({ type: 'toggleStemDirection' } & NoteLocatorLike)
+  | ({ type: 'setNoteHidden'; hidden: boolean } & NoteLocatorLike)
+  /** `#RRGGBB`, or null for the black of the page. */
+  | { type: 'setNoteColor'; eventIds: string[]; color: string | null }
+  /** Bracket and number of the tuplets these notes are in; `null` leaves the bracket to the beam. */
+  | { type: 'setTupletStyle'; eventIds: string[]; bracket?: boolean | null; showNumber?: 'actual' | 'both' | 'none' }
   | ({ type: 'setGuitarFret'; string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } & NoteLocatorLike)
   | ({ type: 'toggleGuitarTechnique'; technique: string } & NoteLocatorLike)
   | ({ type: 'setArticulationPlacement'; articulation: string; placement?: 'above' | 'below' } & NoteLocatorLike)
@@ -122,6 +135,8 @@ export type LegacyScoreOperation =
   | { type: 'setPartAbbreviation'; partId: string; abbreviation: string }
   | { type: 'setInstrumentName'; partId: string; instrumentName: string }
   | { type: 'setPartTranspose'; partId: string; chromatic: number; diatonic?: number }
+  /** Another instrument plays the part (`SOUND_CHOICES`); null gives it back the sound of its own. */
+  | { type: 'setPartSound'; partId: string; soundId: string | null }
   /** Open strings of the tablature of a part, as MIDI keys from the lowest line up. The pitches stay. */
   | { type: 'setTabTuning'; partId: string; strings: number[] }
   /**
@@ -129,6 +144,13 @@ export type LegacyScoreOperation =
    * and an existing part with an instrument is handed over to it. Parts that are not named are removed.
    */
   | { type: 'arrangeParts'; parts: ArrangedPart[]; groups?: ArrangedGroup[] }
+  /** Whole bars of one staff, its voices or the notes of its chords, onto it and the staves below. */
+  | { type: 'spreadStaff'; partId: string; staffIndex: number; startMeasureNumber: number; stopMeasureNumber: number }
+  /** Whole bars of several staves onto the first of them. */
+  | { type: 'joinStaves'; staves: Array<{ partId: string; staffIndex: number }>; startMeasureNumber: number; stopMeasureNumber: number; as: 'voices' | 'chords' }
+  | { type: 'exchangeVoices'; partId: string; staffIndex: number; voices: [number, number]; startMeasureNumber: number; stopMeasureNumber: number }
+  /** Moves chords to the staff above (-1) or below (1) in the same part; a beam then goes across both staves. */
+  | { type: 'moveToStaff'; eventIds: string[]; direction: 1 | -1 }
   /** The layout of one part on its own; an empty one follows the score. */
   | { type: 'setPartLayout'; partId: string; layout: PartLayout }
   /** Paper, margins and staff size of the score, in millimetres. */
@@ -140,7 +162,7 @@ export type LegacyScoreOperation =
   | { type: 'applyPracticeProfile'; profile: 'rehearsal' | 'roomy' | 'compact'; startMeasureNumber?: number; endMeasureNumber?: number }
   | { type: 'transposeRangeChromatic'; semitones: number; range: { start: NoteLocatorLike; end: NoteLocatorLike } }
   | { type: 'clearRangeArticulations'; range: { start: NoteLocatorLike; end: NoteLocatorLike } }
-  | { type: 'insertNoteAt'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; timestampNum: number; timestampDen: number; step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental; durationType: string; isDotted?: boolean; asChord?: boolean; preserveOverflow?: boolean; notehead?: 'slash'; stem?: 'none'; guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] } }
+  | { type: 'insertNoteAt'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; timestampNum: number; timestampDen: number; step: string; octave: number; alter: number; writtenAccidental?: WrittenAccidental; durationType: string; isDotted?: boolean; asChord?: boolean; preserveOverflow?: boolean; notehead?: 'slash'; stem?: 'none'; guitar?: { string: 1 | 2 | 3 | 4 | 5 | 6; fret: number; tuning?: string; techniques?: string[] }; drumKey?: number }
   | { type: 'insertRestAt'; coreMeasureId?: string | null; corePartId?: string | null; measureNumber: number; staffIndex: number; voiceId: number; timestampNum: number; timestampDen: number; durationType: string; isDotted?: boolean }
   | ({ type: 'setLyricLine'; verseNumber: number; text: string; syllabic?: 'single' | 'begin' | 'middle' | 'end'; extend?: 'start' | 'stop' | 'continue' } & NoteLocatorLike)
   | {
@@ -166,7 +188,9 @@ export type LegacyScoreOperation =
   | ({ type: 'moveGraceNote'; direction: 'earlier' | 'later' } & NoteLocatorLike)
   | ({ type: 'setRhythmSpelling'; literal: boolean } & NoteLocatorLike)
   | { type: 'setAccidentalPolicy'; policy: 'none' | 'barline' | 'always' }
+  /** One finger, or several with commas for a chord from its lowest note up; empty takes them away. */
   | ({ type: 'addFingering'; fingering: string } & NoteLocatorLike)
+  | { type: 'setCapo'; partId: string; fret: number }
   | ({ type: 'addOrnament'; ornament: 'trill-mark' | 'mordent' | 'inverted-mordent' | 'turn' } & NoteLocatorLike)
   | {
       type: 'addWedge';
@@ -182,6 +206,16 @@ export type LegacyScoreOperation =
       placement?: 'above' | 'below';
     }
   | {
+      /** Moves one end of a hairpin (its direction) or a slur to another beat; `spanId` names the span. */
+      type: 'moveSpanEnd';
+      kind: 'wedge' | 'slur';
+      spanId: string;
+      end: 'start' | 'stop';
+      measureNumber: number;
+      timestampNum: number;
+      timestampDen: number;
+    }
+  | {
       type: 'addPedalSpan';
       staffIndex: number;
       startMeasureNumber: number;
@@ -190,6 +224,19 @@ export type LegacyScoreOperation =
       stopMeasureNumber: number;
       stopTimestampNum: number;
       stopTimestampDen: number;
+    }
+  | {
+      /** Words with a dashed line to where they end, for example "rit. - - -" or "cresc. - - -". */
+      type: 'addTextLine';
+      text: string;
+      staffIndex: number;
+      startMeasureNumber: number;
+      startTimestampNum: number;
+      startTimestampDen: number;
+      stopMeasureNumber: number;
+      stopTimestampNum: number;
+      stopTimestampDen: number;
+      placement?: 'above' | 'below';
     }
   | {
       type: 'addOttava';
@@ -213,8 +260,8 @@ export type LegacyScoreOperation =
     }
   | ({ type: 'addFermata'; placement?: 'above' | 'below' } & NoteLocatorLike)
   | ({ type: 'removeFermata' } & NoteLocatorLike)
-  /** An ornament, tremolo strokes or an arpeggio on a note or chord; the same mark again takes it away. */
-  | ({ type: 'toggleNoteMark'; mark: NoteMark } & NoteLocatorLike)
+  /** An ornament, tremolo strokes or an arpeggio on a note or chord; the same mark again takes it away. A trill line goes on to the note at `until`. */
+  | ({ type: 'toggleNoteMark'; mark: NoteMark; until?: { measureNumber: number; timestampNum: number; timestampDen: number } } & NoteLocatorLike)
   /** `join`: to the note before; `break`: before this note; `none`: off this note; `auto`: the groups of the meter in this bar. */
   | ({ type: 'setBeam'; mode: 'join' | 'break' | 'none' | 'auto' } & NoteLocatorLike)
   | ({ type: 'addTremolo'; lines: 1 | 2 | 3; tremoloType: 'single' | 'start' | 'stop' } & NoteLocatorLike)
@@ -233,9 +280,11 @@ export type LegacyScoreOperation =
   | { type: 'addDalsegno'; measureNumber: number; staffIndex?: number; al?: 'fine' | 'coda' }
   | { type: 'addFine'; measureNumber: number; staffIndex?: number }
   | { type: 'addToCoda'; measureNumber: number; staffIndex?: number }
-  | { type: 'setMeasureRepeat'; measureNumber: number; repeatCount: number }
+  /** The sign that repeats the 1, 2 or 4 bars before (%), in the bars up to `endMeasureNumber`; 0 takes it away. */
+  | { type: 'setMeasureRepeat'; measureNumber: number; endMeasureNumber?: number; repeatCount: number; corePartId?: string | null; staffIndex?: number }
   /** `bpm` counts `beatUnit` (a quarter without one); without a timestamp the mark stands at the start of the bar. */
-  | { type: 'addTempoText'; text: string; measureNumber: number; bpm?: number; beatUnit?: string; beatUnitDots?: number; staffIndex?: number; timestampNum?: number; timestampDen?: number }
+  /** With `equals` a metric modulation: the old first value lasts as long as the new second one. */
+  | { type: 'addTempoText'; text: string; measureNumber: number; bpm?: number; equals?: [NoteValueName, NoteValueName]; beatUnit?: string; beatUnitDots?: number; staffIndex?: number; timestampNum?: number; timestampDen?: number }
   | { type: 'setSwing'; ratio: number }
   | { type: 'setInstrumentChange'; measureNumber: number; instrumentName: string; partId?: string }
   | ({ type: 'setCueNote'; isCue: boolean } & NoteLocatorLike)
@@ -302,6 +351,7 @@ const NOTE_EDIT_TYPES = new Set([
   'insertRestAt',
   'setNoteStyle',
   'toggleStemDirection',
+  'setNoteHidden',
   'setGuitarFret',
   'toggleGuitarTechnique',
   'toggleArticulation',
@@ -329,6 +379,11 @@ function ensureRecord(value: unknown, label: string): Record<string, unknown> {
 
 function ensureString(record: Record<string, unknown>, key: string, issues: string[]) {
   if (typeof record[key] !== 'string' || !(record[key] as string).trim()) issues.push(`${key} must be a non-empty string`);
+}
+
+function ensureDrumKey(record: Record<string, unknown>, issues: string[]) {
+  const key = record.drumKey;
+  if (key != null && !(Number.isInteger(key) && Number(key) >= 27 && Number(key) <= 87)) issues.push('drumKey must be a General MIDI percussion key from 27 to 87');
 }
 
 function ensureText(record: Record<string, unknown>, key: string, issues: string[]) {
@@ -424,12 +479,12 @@ function ensureMeasureSpan(record: Record<string, unknown>, issues: string[], op
 function getCategory(type: string): ScoreCommandCategory {
   if (['setKey', 'setTimeSignature', 'setClef', 'removeClefChange', 'setPartTranspose', 'setConcertPitch', 'setTabTuning'].includes(type)) return 'attributes';
   if (['setSystemBreak', 'setPageBreak', 'setMeasureLayoutHint', 'applyPracticeProfile'].includes(type)) return 'layoutHints';
-  if (['insertMeasureAfter', 'insertMeasureBefore', 'deleteMeasure', 'addStartRepeat', 'addEndRepeat', 'addVolta2', 'setEnding', 'setMeasureRepeat'].includes(type)) return 'structure';
-  if (['addSegno', 'addCoda', 'addDacapo', 'addDalsegno', 'addFine', 'addToCoda', 'addTempoText', 'setCueNote'].includes(type)) return 'notation';
+  if (['insertMeasureAfter', 'insertMeasureBefore', 'deleteMeasure', 'splitMeasure', 'joinMeasures', 'addStartRepeat', 'addEndRepeat', 'addVolta2', 'setEnding', 'setMeasureRepeat'].includes(type)) return 'structure';
+  if (['addSegno', 'addCoda', 'addDacapo', 'addDalsegno', 'addFine', 'addToCoda', 'addTempoText', 'setCueNote', 'setNoteHidden', 'setNoteColor', 'setTupletStyle'].includes(type)) return 'notation';
   if (['setSwing'].includes(type)) return 'layoutHints';
-  if (['setInstrumentChange', 'setMultiMeasureRest'].includes(type)) return 'structure';
+  if (['setInstrumentChange', 'setMultiMeasureRest', 'setCapo', 'setPartSound', 'spreadStaff', 'joinStaves', 'exchangeVoices', 'moveToStaff'].includes(type)) return 'structure';
   if (['addGuitarBend', 'addGuitarTap'].includes(type)) return 'notation';
-  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'removeDirections', 'setHarmonyAt', 'setNoteStyle', 'setNotesSilent', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'addPedalSpan', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
+  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'removeDirections', 'setHarmonyAt', 'setNoteStyle', 'setNotesSilent', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'moveSpanEnd', 'addPedalSpan', 'addTextLine', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
   return 'content';
 }
 
@@ -552,6 +607,18 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'fifths', issues, { min: -7, max: 7 });
       if (command.measureNumber != null) ensureNumber(command, 'measureNumber', issues, { min: 1 });
       break;
+    case 'splitMeasure':
+      ensureNumber(command, 'measureNumber', issues, { min: 1 });
+      ensureNumber(command, 'timestampNum', issues, { min: 0 });
+      ensureNumber(command, 'timestampDen', issues, { min: 1 });
+      break;
+    case 'joinMeasures':
+      ensureNumber(command, 'measureNumber', issues, { min: 1 });
+      break;
+    case 'transposeByInterval':
+      ensureNumber(command, 'diatonic', issues, { min: -28, max: 28 });
+      if (command.chromatic != null) ensureNumber(command, 'chromatic', issues, { min: -48, max: 48 });
+      break;
     case 'transposeDocumentChromatic':
       ensureNumber(command, 'semitones', issues, { min: -24, max: 24 });
       break;
@@ -563,6 +630,9 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       break;
     case 'setSubtitle':
       ensureText(command, 'subtitle', issues);
+      break;
+    case 'setLyricist':
+      ensureText(command, 'lyricist', issues);
       break;
     case 'setArranger':
       ensureText(command, 'arranger', issues);
@@ -599,6 +669,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'setLyricLine':
     case 'removeLyricLine':
     case 'setNoteStyle':
+    case 'setNoteHidden':
     case 'toggleStemDirection':
     case 'setGuitarFret':
     case 'toggleGuitarTechnique':
@@ -621,6 +692,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'transposeChromatic':
       ensureLocator(command, issues);
       if (type === 'changeNotePitch') {
+        ensureDrumKey(command, issues);
         ensureString(command, 'step', issues);
         ensureNumber(command, 'octave', issues, { min: 0, max: 9 });
         ensureNumber(command, 'alter', issues, { min: -2, max: 2 });
@@ -649,6 +721,11 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       }
       if (type === 'setBeam' && !['join', 'break', 'none', 'auto'].includes(String(command.mode))) issues.push('mode must be join, break, none or auto');
       if (type === 'toggleNoteMark' && !isNoteMark(command.mark)) issues.push('mark must be a known ornament, tremolo or arpeggio');
+      if (type === 'toggleNoteMark' && command.until != null) {
+        const until = command.until as Record<string, unknown>;
+        if (command.mark !== 'trill-line') issues.push('until belongs to a trill-line');
+        if (typeof until !== 'object' || ![until.measureNumber, until.timestampNum, until.timestampDen].every((value) => typeof value === 'number' && Number.isFinite(value)) || Number(until.timestampDen) <= 0) issues.push('until must name a bar and a time in it');
+      }
       if (type === 'toggleArticulation' || type === 'setArticulationPlacement') {
         ensureString(command, 'articulation', issues);
       }
@@ -709,6 +786,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       break;
     case 'insertNote':
     case 'insertNoteAt':
+      ensureDrumKey(command, issues);
       if (command.coreMeasureId != null) ensureString(command, 'coreMeasureId', issues);
       if (command.corePartId != null) ensureString(command, 'corePartId', issues);
       ensureNumber(command, 'measureNumber', issues, { min: 0 });
@@ -758,6 +836,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
         || command.beatGroups.reduce((sum: number, group: number) => sum + group, 0) !== command.beats)) {
         issues.push('beatGroups must contain positive integers summing to beats');
       }
+      if (command.symbol != null && command.symbol !== (command.beats === 4 && command.beatType === 4 ? 'common' : command.beats === 2 && command.beatType === 2 ? 'cut' : null)) issues.push('symbol must be common for 4/4 or cut for 2/2');
       ensureNumber(command, 'beats', issues, { min: 1, max: 32 });
       ensureNumber(command, 'beatType', issues, { min: 1, max: 32 });
       if (command.measureNumber != null) ensureNumber(command, 'measureNumber', issues, { min: 1 });
@@ -767,6 +846,8 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'line', issues, { min: 1, max: 5 });
       if (command.measureNumber != null) ensureNumber(command, 'measureNumber', issues, { min: 1 });
       if (command.staffIndex != null) ensureNumber(command, 'staffIndex', issues, { min: 1 });
+      if (command.timestampNum != null) ensureNumber(command, 'timestampNum', issues, { min: 0 });
+      if (command.timestampNum != null) ensureNumber(command, 'timestampDen', issues, { min: 1 });
       break;
     case 'removeClefChange':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
@@ -848,6 +929,14 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       if (command.kind != null) ensureString(command, 'kind', issues);
       if (command.directionId != null) ensureString(command, 'directionId', issues);
       break;
+    case 'moveSpanEnd':
+      ensureString(command, 'spanId', issues);
+      if (!['wedge', 'slur'].includes(String(command.kind))) issues.push('kind must be wedge or slur');
+      if (!['start', 'stop'].includes(String(command.end))) issues.push('end must be start or stop');
+      ensureNumber(command, 'measureNumber', issues, { min: 1 });
+      ensureNumber(command, 'timestampNum', issues, { min: 0 });
+      ensureNumber(command, 'timestampDen', issues, { min: 1 });
+      break;
     case 'setSystemBreak':
     case 'setPageBreak':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
@@ -879,6 +968,10 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'chromatic', issues, { min: -24, max: 24 });
       if (command.diatonic != null) ensureNumber(command, 'diatonic', issues, { min: -14, max: 14 });
       break;
+    case 'setPartSound':
+      ensureString(command, 'partId', issues);
+      if (command.soundId !== null && !SOUND_CHOICES.some((choice) => choice.id === command.soundId)) issues.push(`soundId must be null or one of ${SOUND_CHOICES.map((choice) => choice.id).join(', ')}`);
+      break;
     case 'setPartLayout':
       ensureString(command, 'partId', issues);
       if (!readPartLayout(command.layout)) issues.push('layout must name a page setup or bars');
@@ -895,6 +988,40 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       if (command.groups != null && (!Array.isArray(command.groups) || command.groups.some((group) => !group || !Number.isInteger(group.from) || !Number.isInteger(group.to) || !['bracket', 'brace', 'line', 'square'].includes(String(group.symbol))))) issues.push('groups must name a range of parts and a symbol');
       break;
     }
+    case 'setCapo':
+      ensureString(command, 'partId', issues);
+      ensureNumber(command, 'fret', issues, { min: 0, max: 12 });
+      break;
+    case 'spreadStaff':
+    case 'joinStaves':
+    case 'exchangeVoices':
+      ensureNumber(command, 'startMeasureNumber', issues, { min: 0 });
+      ensureNumber(command, 'stopMeasureNumber', issues, { min: 0 });
+      if (command.type !== 'joinStaves') {
+        ensureString(command, 'partId', issues);
+        ensureNumber(command, 'staffIndex', issues, { min: 1 });
+        const { voices } = command;
+        if (command.type === 'exchangeVoices' && !(Array.isArray(voices) && voices.length === 2 && voices[0] !== voices[1] && voices.every((voice) => [1, 2, 3, 4].includes(voice)))) issues.push('voices must name two different voices from 1 to 4');
+      } else {
+        if (!['voices', 'chords'].includes(String(command.as))) issues.push('as must be voices or chords');
+        const { staves } = command;
+        if (!Array.isArray(staves) || staves.length < 2 || staves.length > 64 || staves.some((staff) => !staff || typeof staff.partId !== 'string' || !Number.isInteger(staff.staffIndex))) issues.push('staves must name two or more staves by partId and staffIndex');
+      }
+      break;
+    case 'setNoteColor':
+      if (!Array.isArray(command.eventIds) || !command.eventIds.length || command.eventIds.some((id) => typeof id !== 'string')) issues.push('eventIds must name one or more notes');
+      if (command.color !== null && !(typeof command.color === 'string' && /^#[0-9a-f]{6}$/i.test(command.color))) issues.push('color must be #RRGGBB, or null for black');
+      break;
+    case 'setTupletStyle':
+      if (!Array.isArray(command.eventIds) || !command.eventIds.length || command.eventIds.some((id) => typeof id !== 'string')) issues.push('eventIds must name one or more notes');
+      if (command.bracket != null && typeof command.bracket !== 'boolean') issues.push('bracket must be true, false, or null for automatic');
+      if (command.showNumber != null && !['actual', 'both', 'none'].includes(String(command.showNumber))) issues.push('showNumber must be actual, both, or none');
+      if (command.bracket === undefined && command.showNumber == null) issues.push('name bracket or showNumber');
+      break;
+    case 'moveToStaff':
+      if (!Array.isArray(command.eventIds) || !command.eventIds.length || command.eventIds.some((id) => typeof id !== 'string')) issues.push('eventIds must name one or more notes');
+      if (command.direction !== 1 && command.direction !== -1) issues.push('direction must be 1 (the staff below) or -1 (the staff above)');
+      break;
     case 'setTabTuning': {
       ensureString(command, 'partId', issues);
       const strings = command.strings;
@@ -956,7 +1083,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'endMeasureNumber', issues, { min: 1 });
       if (!['insert', 'delete', 'resize'].includes(String(command.operation))) issues.push('Invalid rhythm operation');
       if (!['voice', 'instrument', 'score'].includes(String(command.scope))) issues.push('Invalid rhythm scope');
-      if (!['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'].includes(String(command.durationType))) issues.push('Invalid rhythm duration');
+      if (!['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th', '128th'].includes(String(command.durationType))) issues.push('Invalid rhythm duration');
       break;
     case 'addTuplet':
       ensureNumber(command, 'measureNumber', issues, { min: 0 });
@@ -980,7 +1107,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'addFingering':
     case 'addOrnament':
       ensureLocator(command, issues);
-      if (type === 'addFingering') ensureString(command, 'fingering', issues);
+      if (type === 'addFingering' && typeof command.fingering !== 'string') issues.push('fingering must be a string');
       if (type === 'addOrnament' && !['trill-mark', 'mordent', 'inverted-mordent', 'turn'].includes(String(command.ornament ?? ''))) {
         issues.push('ornament must be trill-mark, mordent, inverted-mordent, or turn');
       }
@@ -996,6 +1123,10 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'stopTimestampDen', issues, { min: 1 });
       if (command.placement != null && !['above', 'below'].includes(String(command.placement))) issues.push('placement must be above or below');
       break;
+    case 'addTextLine':
+      ensureString(command, 'text', issues);
+      if (command.placement != null && !['above', 'below'].includes(String(command.placement))) issues.push('placement must be above or below');
+    // falls through
     case 'addPedalSpan':
       ensureNumber(command, 'staffIndex', issues, { min: 1 });
       ensureNumber(command, 'startMeasureNumber', issues, { min: 0 });
@@ -1057,9 +1188,11 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       break;
     case 'setMeasureRepeat':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
-      ensureNumber(command, 'repeatCount', issues, { min: 1, max: 8 });
+      if (![0, 1, 2, 4].includes(command.repeatCount as number)) issues.push('repeatCount must be 1, 2 or 4, or 0 to take the sign away');
+      if (command.endMeasureNumber != null) ensureNumber(command, 'endMeasureNumber', issues, { min: Number(command.measureNumber) || 1 });
       break;
     case 'addTempoText':
+      if (command.equals != null && !(Array.isArray(command.equals) && command.equals.length === 2 && command.equals.every((note) => note && ['whole', 'half', 'quarter', 'eighth', '16th'].includes(note.unit) && [0, 1, 2].includes(note.dots)))) issues.push('equals must hold two note values, each {unit, dots}');
       ensureString(command, 'text', issues);
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
       if (command.beatUnit != null && !['whole', 'half', 'quarter', 'eighth', '16th'].includes(String(command.beatUnit))) issues.push('beatUnit must be a note value from whole to 16th');
