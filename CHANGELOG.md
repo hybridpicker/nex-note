@@ -2,7 +2,9 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased - 2026-12-25
+## 0.1.2 - 2026-12-26 (Public Beta)
+
+Version 0.1.1 was not released.
 
 ### Added
 
@@ -59,6 +61,7 @@ All notable changes to nex-note are documented here.
 - Every triplet has its 3. From the third equal one on, the number was missing on the page and in print. A bracket that a file hides stays hidden.
 - Saving right after an edit could end without "Saved …", although the score was saved. The message now comes.
 - "Saved …" could be gone after a moment when the score was saved while it was still being drawn. It now stays as long as always.
+- The app could not be quit on its first start while it asked whether to look for updates, and trying to could switch the checks on. Quitting closes the question, and it is asked again next time.
 - A coda sign was drawn as "To Coda" at the end of its bar as long as the score had no "To Coda". It stands where it was set.
 - A change of key shows only the new accidentals. Naturals stand there only for C major and A minor, as in MuseScore.
 - A slur over a line break began in the new line left of the clef. It begins before the first note.

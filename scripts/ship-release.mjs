@@ -206,7 +206,8 @@ async function buildRelease(version) {
   if (soundfontCount(buildRoot) === 0) fail('no playback samples were fetched; a Release must play offline');
   if (!options.skipTests) {
     log('Running the test suite');
-    run('npm', ['test'], { env });
+    // Without a Release commit the checkout still carries the -dev version, as the tests expect on devel.
+    run('npm', ['test'], { env: options.buildOnly ? { ...env, NEX_NOTE_RELEASE_CHANNEL: undefined } : env });
   }
   log('Building the web bundle (Release channel)');
   run('npm', ['run', 'build'], { env });
