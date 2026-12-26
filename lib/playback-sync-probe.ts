@@ -14,8 +14,10 @@
 // statistics. Conventions (documented in docs/playback-sync.md):
 // - A frame that begins at rAF time `t` is on screen at `t + frameInterval`.
 // - A DOM change made at time `c` is shown by the first frame whose post-paint sample is at or
-//   after `c`. Sampling after paint can credit a change to one frame early, never late, so the
-//   resolution is one frame (about 16.7 ms at 60 Hz).
+//   after `c`, or by the frame it was made in, where the change names it. Without that name a busy main
+//   thread credits a change to one or two frames too early: the sample of an earlier frame waits
+//   behind the long task, and the next animation frame runs before it.
+//   The resolution is one frame (about 16.7 ms at 60 Hz).
 // - A note is audible when the output clock reaches its start time.
 // Offsets are visual minus audible, in milliseconds: positive means the picture is late.
 
@@ -35,6 +37,8 @@ export interface SyncProbeAudioEvent {
 
 export interface SyncProbeVisualEvent {
   at: number;
+  /** rAF timestamp of the frame that made the change, when it was made in one. */
+  frame?: number;
   measureNumber: number;
   positionWholes: number;
   pitches: number[];
@@ -392,14 +396,15 @@ function makeAudibleClock(frames: SyncProbeFrame[]) {
   };
 }
 
-function presentedAt(changeAt: number, frames: SyncProbeFrame[], frameInterval: number) {
+function presentedAt({ at, frame }: Pick<SyncProbeVisualEvent, 'at' | 'frame'>, frames: SyncProbeFrame[], frameInterval: number) {
+  const shows = (candidate: SyncProbeFrame) => (frame == null ? candidate.sampledAt >= at : candidate.t >= frame - 0.01);
   // Frames are in order; the first post-paint sample at or after the change shows it.
   let low = 0;
   let high = frames.length - 1;
   let found = -1;
   while (low <= high) {
     const middle = (low + high) >> 1;
-    if (frames[middle]!.sampledAt >= changeAt) {
+    if (shows(frames[middle]!)) {
       found = middle;
       high = middle - 1;
     } else {
@@ -550,7 +555,7 @@ export function analyzePlaybackSync(
       for (let look = visualCursor; look < visual.length; look += 1) {
         const event = visual[look]!;
         if (event.measureNumber === onset.measureNumber && positionsEqual(event.positionWholes, onset.positionWholes)) {
-          const shownAt = presentedAt(event.at, frames, frameInterval);
+          const shownAt = presentedAt(event, frames, frameInterval);
           if (shownAt != null && Math.abs(shownAt - audibleAt) < 2000) {
             highlightOffset = shownAt - audibleAt;
             visualCursor = look + 1;

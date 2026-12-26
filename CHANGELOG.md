@@ -54,6 +54,7 @@ Version 0.1.1 was not released.
 
 ### Fixed
 
+- The colour of the played note keeps up with the sound better while the app is busy, for example during a save.
 - After a click with `Shift` on the page, `Cmd/Ctrl+C` could copy the text of a chord symbol in place of the notes.
 - The bar after a repeat sign (%) of an opened file was drawn with that sign too, in place of its notes, and repeated bars were silent in the app's own playback.
 - Where a player changes the instrument in the middle of an opened file, from clarinet to flute for example, the notes after the change sounded in the wrong key.

@@ -123,7 +123,7 @@ by setting the localStorage key `nex-note:sync-probe` to `1`, or with
 `window.__NEX_NOTE_SYNC_PROBE_REQUEST__` before boot. It records:
 
 - every scheduled note with its ideal and actual AudioContext time;
-- every highlight change;
+- every highlight change and the frame that made it;
 - the rendered note geometry;
 - one post-paint sample per frame with the playhead rect and the output clock.
 
@@ -210,6 +210,20 @@ Since 2026-12-24 the two short runs, "structure" and "from selection", are not j
 the jumps test never was: the long score judges it. "From selection" plays 18 s instead of 5 s,
 because one of nine onsets decided the 95th percentile. The other budgets are unchanged.
 - Busy main thread: highlight p95 23.8 to 25.9 ms (the known limit above).
+
+### Update 2026-12-26
+
+While frames are missed (more than one of the last 30 took over 1.5 intervals), the highlight reads 1.9
+frame intervals ahead instead of 1.5. A change that misses its frame is then about one frame late, not one
+and a half, at the price of a median 6 ms early.
+
+The probe credited a change to the first frame sampled after it. Behind a long task the sample of an
+earlier frame can come after the change, which made it look up to 47 ms early. A change now names its frame.
+The busy case plays 24 bars: over 8 bars the beat between notes and frames read as a drift.
+
+Busy main thread, Mac, ten runs: highlight p95 15.1 to 15.4 ms, max 17 to 21.3 ms, drift below 1.7 ms/min.
+The same probe with the old lead (Linux, four runs): p95 16.4 to 18.9 ms, max 24.1 to 30.5 ms without one
+run in which the sound itself was late.
 
 The new sound engine (bus, reverb, loops, drum kit) did not change these numbers: skipped,
 late-shifted and missing notes stay at 0, press to first sound is 34 to 43 ms.

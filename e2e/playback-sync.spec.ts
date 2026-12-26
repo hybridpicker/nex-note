@@ -254,7 +254,9 @@ test.describe('playback sync probe', () => {
   });
 
   test('dense score stays in sync while the main thread is busy', async ({ page }) => {
-    const fixture = denseFixture();
+    // Three times as long as the plain dense score. A sixteenth lasts 8.04 frames here, so the offset runs
+    // through a whole frame every 27 notes; over 17 s that alone reads as a drift of 10 ms a minute.
+    const fixture = denseFixture(24);
     const report = await measureFullPlay(page, fixture, 'dense-busy', {
       during: async (busyPage) => {
         // 45 ms long tasks every 120 ms: a main thread that is busy more than a third of the time.

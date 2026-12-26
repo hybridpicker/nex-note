@@ -239,8 +239,8 @@ export function smallFixture() {
   ], Array.from({ length: 8 }, (_, index) => (index === 0 ? { time: [4, 4] as [number, number], tempo: 100 } : {})));
 }
 
-export function denseFixture() {
-  const measures = Array.from({ length: 8 }, (_, index) => ({
+export function denseFixture(measureCount = 8) {
+  const measures = Array.from({ length: measureCount }, (_, index) => ({
     staves: [
       melody(Array(16).fill(1), index * 3, 12),
       [0, 1, 2, 3].map((beat) => ({ pitches: CHORDS[(index * 4 + beat) % CHORDS.length]!, duration: 4 })),
@@ -248,7 +248,7 @@ export function denseFixture() {
   }));
   return buildSyncFixture('Sync Dense', [
     { id: 'P1', name: 'Piano', program: 1, clefs: ['G', 'F'], measures },
-  ], Array.from({ length: 8 }, (_, index) => (index === 0 ? { time: [4, 4] as [number, number], tempo: 112 } : {})));
+  ], Array.from({ length: measureCount }, (_, index) => (index === 0 ? { time: [4, 4] as [number, number], tempo: 112 } : {})));
 }
 
 export function longMultiPartFixture(measureCount = 40) {

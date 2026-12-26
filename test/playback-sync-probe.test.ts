@@ -123,3 +123,17 @@ test('a playhead crossing at a barline on the same system is interpolated betwee
   const downbeat = report.perOnset.find((onset) => onset.measureNumber === 2 && onset.positionWholes === 0);
   assert.ok(downbeat && Math.abs(downbeat.playheadOffsetMs ?? Infinity) <= 1, JSON.stringify(report.perOnset));
 });
+
+test('behind a busy main thread a change belongs to the frame that made it', () => {
+  const recording = syntheticRecording(0);
+  const busy = { ...recording, visual: recording.visual.map((event) => ({ ...event })), frames: recording.frames.map((frame) => ({ ...frame })) };
+  // The third note changes in frame n, which runs late; the sample of the frame before it waits even longer.
+  const change = busy.visual[2]!;
+  const index = busy.frames.findIndex((frame) => frame.sampledAt >= change.at);
+  change.at = busy.frames[index]!.t + 20;
+  busy.frames[index - 1]!.sampledAt = change.at + 1;
+  busy.frames[index]!.sampledAt = change.at + 2;
+  const offset = (frame?: number) => analyzePlaybackSync({ ...busy, visual: busy.visual.map((event) => (event === change ? { ...event, frame } : event)) }, expected).perOnset[2]!.highlightOffsetMs!;
+  assert.ok(Math.abs(offset() - offset(busy.frames[index]!.t) + FRAME) < 0.2, 'without the frame it counts one frame too early');
+  assert.equal(offset(busy.frames[index]!.t), analyzePlaybackSync(recording, expected).perOnset[2]!.highlightOffsetMs);
+});

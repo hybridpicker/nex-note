@@ -29,6 +29,10 @@ test('the played-note highlight reads the transport half a frame past the frame 
   // (frame + one interval) it was 0 to 1 frame late; 1.5 intervals centre it on the onset.
   assert.equal(playbackHighlightLeadMs(1000 / 60), 25);
   assert.equal(playbackHighlightLeadMs(8), 12);
+  // One missed frame leaves the highlight within 20 ms at 60 Hz, on either side.
+  const frame = 1000 / 60;
+  const lead = playbackHighlightLeadMs(frame, true) - frame;
+  assert.ok(lead < 20 && 2 * frame - lead < 20, `${lead} early, ${2 * frame - lead} late`);
 });
 
 test('a note value key clears the augmentation dot in note input (real-score stress, m4 of Dunhill)', () => {

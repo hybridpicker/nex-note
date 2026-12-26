@@ -11960,9 +11960,13 @@ export function pointerMapsDescribeDocument(renderedRevision: number, latestRevi
  * `t` is on screen at `t + interval`; the highlight can change only per frame, so reading half a
  * frame later than that puts the switch on the frame shown nearest to the onset (error within
  * about half a frame either way, instead of 0 to +1 frame late).
+ *
+ * While the page is busy (`missesFrames`), a switch left for the next frame may have to wait for the one
+ * after it. The error then lies between half a frame early and one and a half late; reading 0.4 frames
+ * further ahead puts both ends about one frame from the onset.
  */
-export function playbackHighlightLeadMs(frameIntervalMs: number) {
-  return frameIntervalMs * 1.5;
+export function playbackHighlightLeadMs(frameIntervalMs: number, missesFrames = false) {
+  return frameIntervalMs * (missesFrames ? 1.9 : 1.5);
 }
 
 function renderedMapDurationKey(selectedDuration: NoteDuration | null | undefined, isDotted: boolean) {
@@ -15660,6 +15664,7 @@ export default function ScoreEditor({
     let lastFrameTime = 0;
     const recentFrameDeltas: number[] = [];
     let frameIntervalMs = 1000 / 60;
+    let missesFrames = false;
     let geometrySource: { notes: RenderedNote[]; overlays: RenderedMeasureLayoutOverlay[] } | null = null;
     let geometry: PlaybackGeometry<RenderedNote> | null = null;
     let activeOnsetKey: string | null = null;
@@ -15711,7 +15716,7 @@ export default function ScoreEditor({
       return geometry;
     };
 
-    const draw = (frameTime: number) => {
+    const draw = (frameTime: number, inFrame = true) => {
       // The frame drawn now is on screen one refresh later; show what is heard then.
       const position = playbackTransport.read(frameTime + frameIntervalMs);
       if (!position?.playing) {
@@ -15755,7 +15760,7 @@ export default function ScoreEditor({
 
       // The highlight changes on whole frames only (see `playbackHighlightLeadMs`); the playhead
       // moves continuously and keeps the plain one-frame lead.
-      const onsetPosition = playbackTransport.read(frameTime + playbackHighlightLeadMs(frameIntervalMs));
+      const onsetPosition = playbackTransport.read(frameTime + playbackHighlightLeadMs(frameIntervalMs, missesFrames));
       const onsetLocation = onsetPosition?.playing && onsetPosition.generation === position.generation
         ? onsetPosition.location
         : location;
@@ -15771,6 +15776,7 @@ export default function ScoreEditor({
         });
         if (onset && syncProbe()) {
           probeVisual({
+            ...(inFrame ? { frame: frameTime } : {}),
             measureNumber: onset.measureNumber,
             positionWholes: onset.positionWholes,
             pitches: onset.items.map((entry) => selectedNoteMidi(entry.note)).filter((midi): midi is number => midi != null),
@@ -15803,6 +15809,8 @@ export default function ScoreEditor({
           if (recentFrameDeltas.length > 30) recentFrameDeltas.shift();
           // The display refresh is the shortest recent interval: slow frames are late, not longer.
           frameIntervalMs = Math.max(6, Math.min(34, Math.min(...recentFrameDeltas)));
+          // More than a single hiccup in the last half second.
+          missesFrames = recentFrameDeltas.filter((recent) => recent > frameIntervalMs * 1.5).length > 1;
         }
       }
       lastFrameTime = frameTime;
@@ -15825,7 +15833,7 @@ export default function ScoreEditor({
       lastFollowMeasure = null;
       framesSinceFollow = 0;
       // Draw at once: the sound starts within milliseconds of Play.
-      draw(performance.now());
+      draw(performance.now(), false);
       if (running) frameHandle = requestAnimationFrame(frame);
     }
 
