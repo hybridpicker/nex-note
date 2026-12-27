@@ -425,7 +425,8 @@ function readMetadata(doc: XmlDocument) {
     if (type === 'composer' && !composer) composer = readConcreteMetadataText(creator.textContent);
   }
 
-  return { title, subtitle, arranger, composer, lyricist };
+  const copyright = doc.getElementsByTagName('rights')[0]?.textContent?.trim() || undefined;
+  return { title, subtitle, arranger, composer, lyricist, copyright };
 }
 
 /** What a bar says at its start, and the clefs that begin inside it (`positions` in divisions). */

@@ -4,6 +4,7 @@ const CORE_BACKED_COMMANDS = [
   'setComposer',
   'setArranger',
   'setLyricist',
+  'setCopyright',
   'setKey',
   'transposeDocumentChromatic',
   'transposeByInterval',

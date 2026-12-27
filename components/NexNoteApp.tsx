@@ -3,6 +3,7 @@
 import OpeningProgress from '@/components/OpeningProgress';
 import { useOpeningProgress } from '@/hooks/useOpeningProgress';
 import { openingKind } from '@/lib/opening-estimate';
+import { shownBar, withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
 import { breaksForPart } from '@/src/layout/part-layout';
 import { partViewOf } from '@/src/score-core/part-view';
 import { prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
@@ -1291,7 +1292,7 @@ export default function Home({ searchParams }: HomeProps) {
     editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
-    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
+    changePitchToLetter, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
     transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
   } = useNoteEditor(
     xml,
@@ -1304,6 +1305,7 @@ export default function Home({ searchParams }: HomeProps) {
     }),
     {
       locale,
+      viewedPartId,
       onNoteInputActivated: () => {
         // Initialize audio in the mode-activation gesture, before a note click
         // needs to commit and paint. Prewarming never starts a note.
@@ -2011,8 +2013,8 @@ export default function Home({ searchParams }: HomeProps) {
       const project = createNxnFile({ document: open.coreDocument, session: open.session, sourceMusicXml: open.sourceMusicXml || open.xml });
       return JSON.stringify(project, null, 2);
     }
-    if (format !== 'mxl') return open.xml;
-    return packMxl(open.xml);
+    const music = withBarNumbersOfFile(open.xml);
+    return format === 'mxl' ? packMxl(music) : music;
   }, []);
 
   /** Desktop app: ask where to save and write the file. Null when the user cancels. */
@@ -2054,7 +2056,7 @@ export default function Home({ searchParams }: HomeProps) {
           return false;
         }
       } else {
-        const music = new Blob([openDocumentRef.current.xml], { type: 'application/vnd.recordare.musicxml+xml' });
+        const music = new Blob([withBarNumbersOfFile(openDocumentRef.current.xml)], { type: 'application/vnd.recordare.musicxml+xml' });
         try {
           // Closed without a choice: the music is nowhere but here, so the score stays open.
           if (!(await deliverFile(music, `${identity.name.replace(/\.[^.]+$/, '')}.musicxml`))) return false;
@@ -3716,7 +3718,7 @@ export default function Home({ searchParams }: HomeProps) {
   async function handleDownload() {
     const downloadName = getMxlFilename(filename);
     recordBugReportEvent('workspace', 'download-mxl:start', { filename: downloadName });
-    await exportFile(async () => new Blob([await packMxl(xml)], { type: 'application/vnd.recordare.musicxml+zip' }), downloadName, 'download-mxl');
+    await exportFile(async () => new Blob([await packMxl(withBarNumbersOfFile(xml))], { type: 'application/vnd.recordare.musicxml+zip' }), downloadName, 'download-mxl');
   }
 
   async function handleDownloadAbc() {
@@ -3888,7 +3890,7 @@ export default function Home({ searchParams }: HomeProps) {
       return;
     }
     const [first, second] = refused.match(/\d+/g) ?? [];
-    setEditorError(second ? t('staves.needs', { count: first!, missing: second }) : first ? t('staves.full', { bar: first }) : t(how === 'spread' ? 'staves.nothing' : 'staves.select'));
+    setEditorError(second ? t('staves.needs', { count: first!, missing: second }) : first ? t('staves.full', { bar: shownBar(coreDocument, Number(first)) }) : t(how === 'spread' ? 'staves.nothing' : 'staves.select'));
   }, [coreDocument, handleApplyCommands, selectedNote, selectedNotes, setEditorError, t, xml]);
 
   const selectMoreReference = useMemo(() => (
@@ -3997,7 +3999,7 @@ export default function Home({ searchParams }: HomeProps) {
         const details = [
           typeof data.explanation === 'string' ? data.explanation : t('chat.previewPrepared'),
           Array.isArray(data.affectedMeasures) && data.affectedMeasures.length
-            ? t('layoutCleanup.measures', { list: data.affectedMeasures.join(', ') })
+            ? t('layoutCleanup.measures', { list: data.affectedMeasures.map((bar: number) => shownBar(coreDocument, bar)).join(', ') })
             : '',
           Array.isArray(data.plan) && data.plan.length
             ? t('layoutCleanup.plan', { list: data.plan.join(' -> ') })
@@ -4448,7 +4450,7 @@ export default function Home({ searchParams }: HomeProps) {
       : !hasNoteSelection
         ? noteRequired
         // During entry the marks go to the note just written, and the cursor behind it is on a rest.
-        : selectedNote?.isRest && (!noteInputMode || !noteInputAnchor || noteInputAnchor.isRest)
+        : selectedNote?.isRest && selectedNotes.every((note) => note.isRest) && (!noteInputMode || !noteInputAnchor || noteInputAnchor.isRest)
           ? pitchedNoteRequired
           : undefined;
     const targetMeasure = selectedBarlineMeasureNumber ?? selectedNote?.measureNumber ?? Math.max(currentMeasure, 1);
@@ -6355,6 +6357,7 @@ export default function Home({ searchParams }: HomeProps) {
           first={Math.min(...barsForInsertion)}
           last={Math.max(...barsForInsertion)}
           barCount={coreDocument.score.parts[0]?.staves[0]?.measures.length ?? 1}
+          nameOf={(bar) => shownBar(coreDocument, bar)}
           onClose={() => setInsertBarsOpen(false)}
           onInsert={(commands) => {
             handleApplyCommands(commands, t('insertBars.title'));
@@ -6727,7 +6730,7 @@ export default function Home({ searchParams }: HomeProps) {
                     entryMode={entryMode}
                     selectedBarlineMeasureNumber={selectedBarlineMeasureNumber}
                     selectedNote={selectedNote}
-                    onChangeActivePitch={(step, addToChord) => inputByDurationMode ? prepareInputByDurationPitch(step, Boolean(addToChord)) : changePitch(step, selectedAccidental)}
+                    onChangeActivePitch={(step, addToChord) => inputByDurationMode ? prepareInputByDurationPitch(step, Boolean(addToChord)) : changePitchToLetter(step)}
                     onChangeActiveOctave={inputByDurationMode ? changeInputByDurationOctave : changeOctave}
                     onToggleNoteInput={toggleNoteInput}
                     onToggleEntryMode={toggleEntryMode}
@@ -6885,7 +6888,7 @@ export default function Home({ searchParams }: HomeProps) {
                         entryMode={entryMode}
                         selectedNote={selectedNote}
                         selectedBarlineMeasureNumber={selectedBarlineMeasureNumber}
-                        onChangeActivePitch={(step, addToChord) => inputByDurationMode ? prepareInputByDurationPitch(step, Boolean(addToChord)) : changePitch(step, selectedAccidental)}
+                        onChangeActivePitch={(step, addToChord) => inputByDurationMode ? prepareInputByDurationPitch(step, Boolean(addToChord)) : changePitchToLetter(step)}
                         onChangeActiveOctave={inputByDurationMode ? changeInputByDurationOctave : changeOctave}
                         onToggleEntryMode={toggleEntryMode}
                         onToggleChordInputMode={toggleChordInputMode}
@@ -7036,6 +7039,7 @@ export default function Home({ searchParams }: HomeProps) {
                   )}
                   <ChatPanel
                     xml={xml}
+                    coreDocument={coreDocument}
                     provider={provider === 'benchmark' ? 'ollama' : provider}
                     ollamaModel={ollamaModel}
                     aiSettings={aiProviderRequestSettings}

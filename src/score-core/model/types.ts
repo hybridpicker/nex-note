@@ -36,6 +36,8 @@ export interface ScoreMetadata {
   subtitle?: string;
   arranger?: string;
   lyricist?: string;
+  /** The line at the foot of the first page (MusicXML `<rights>`). */
+  copyright?: string;
   composer?: string;
 }
 

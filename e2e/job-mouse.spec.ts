@@ -178,7 +178,7 @@ test('J4 with the mouse: a wind quartet that begins as a trio, with a correction
   const up = instruments.getByRole('button', { name: 'Move up' });
   await mouse.press(option('Violin'));
   await mouse.press(instruments.getByRole('button', { name: 'Replace…' }));
-  await mouse.press(instruments.getByRole('button', { name: 'Clarinet in Bb' }));
+  await mouse.press(instruments.getByRole('button', { name: 'Clarinet in Bb', exact: true }));
   await mouse.press(option('Clarinet in Bb'));
   await mouse.press(up);
   await instruments.getByRole('searchbox').fill('horn');

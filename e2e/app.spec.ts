@@ -4001,7 +4001,8 @@ test('browser editing covers chord input, overwrite, pitch shortcuts, accidental
     return target?.kind === 'note'
       ? `${target.pitch.step}${target.pitch.alter === 1 ? '#' : target.pitch.alter === -1 ? 'b' : ''}${target.pitch.octave}`
       : null;
-  }).toBe('A5');
+  // The sharp belonged to the D; the A that takes its place has none, and a semitone below A5 is G#5.
+  }).toBe('G#5');
 });
 
 test('browser shortcuts cover duplicate, copy, paste, and select-all', async ({ page }) => {

@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n';
 import { pitchName } from '@/lib/pitch-names';
 import { useState, type ReactNode } from 'react';
 import { PanelHeader, PanelSection } from '@/components/PanelSection';
+import { barFromShown, shownBar } from '@/src/score-core/bar-numbers';
 import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import type { useMidiRecording } from '@/hooks/useMidiRecording';
 import type { SelectedNote } from '@/hooks/useNoteEditor';
@@ -116,10 +117,10 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     </fieldset>)}
     {section('duration', text('adv.rhythm'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
       <label className={row}>{text('adv.scope')}<select className={`${field} w-44`} aria-label={text('adv.rhythmScope')} value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="voice">{text('adv.scopeVoice')}</option><option value="instrument">{text('adv.scopeInstrument')}</option><option value="score">{text('adv.scopeScore')}</option></select></label>
-      <label className={row}>{text('adv.stopAfter')}<input className={`${field} w-44`} aria-label={text('adv.stopBar')} type="number" min={selected?.measureNumber ?? 1} value={endMeasure} onChange={e => setStopBar(Number(e.target.value))}/></label>
+      <label className={row}>{text('adv.stopAfter')}<input className={`${field} w-44`} aria-label={text('adv.stopBar')} type="number" min={shownBar(document, selected?.measureNumber ?? 1)} value={shownBar(document, endMeasure)} onChange={e => setStopBar(barFromShown(document, Number(e.target.value)))}/></label>
       <label className={row}>{text('adv.value')}<select className={`${field} w-44`} aria-label={text('adv.rhythmDuration')} value={durationType} onChange={e => setDurationType(e.target.value)}>{([['whole','1'],['half','2'],['quarter','4'],['eighth','8'],['16th','16'],['32nd','32'],['64th','64'],['128th','128']] as const).map(([type, value]) => <option key={type} value={type}>{valueName(value)}</option>)}</select></label>
       {(['resize','insert','delete'] as const).map(operation => <button type="button" className={`${button} w-full`} key={operation} onClick={() => run([{ type: 'editRhythm', ...locator(), operation, scope, endMeasureNumber: endMeasure, durationType }])}>{operation === 'insert' ? text('adv.insertTime') : operation === 'delete' ? text('adv.deleteTime') : text('adv.resize')}</button>)}
-      <p className="text-xs leading-5 text-slate-600">{text('adv.shiftEnds', { bar: endMeasure })}</p>
+      <p className="text-xs leading-5 text-slate-600">{text('adv.shiftEnds', { bar: shownBar(document, endMeasure) })}</p>
     </fieldset>)}
     {section('groups', text('adv.notation'), <fieldset disabled={!selected} className="space-y-3 disabled:opacity-50">
       <div className={row}><span>{text('adv.beatGroups')}</span><span className="flex items-center gap-2"><input aria-label={text('adv.beatGroups')} className={`${field} w-20`} value={groups} onChange={e => setGroups(e.target.value)}/>/
@@ -167,7 +168,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     <aside className="nex-workspace-panel nex-side-panel" data-testid="advanced-note-input" data-panel={view} aria-label={text(view === 'rhythm' ? 'toolbar.rhythm' : 'adv.recTitle')}>
       <PanelHeader
         title={text(view === 'rhythm' ? 'toolbar.rhythm' : 'adv.recTitle')}
-        context={view === 'record' ? text('adv.recHint') : selected ? text('adv.barVoice', { bar: selected.measureNumber, voice: inputVoiceOf(selected.voiceId) }) : null}
+        context={view === 'record' ? text('adv.recHint') : selected ? text('adv.barVoice', { bar: shownBar(document, selected.measureNumber), voice: inputVoiceOf(selected.voiceId) }) : null}
         closeLabel={text('panel.close')}
         onClose={onClose}
       />

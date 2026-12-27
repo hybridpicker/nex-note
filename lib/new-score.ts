@@ -73,20 +73,35 @@ const GUITAR_STRINGS = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
 export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   { id: 'piano', name: 'Piano', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
   { id: 'organ', name: 'Organ', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
+  { id: 'harpsichord', name: 'Harpsichord', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
+  { id: 'electric-piano', name: 'Electric Piano', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
+  { id: 'celesta', name: 'Celesta', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }], transposeOctaveChange: 1 },
+  { id: 'accordion', name: 'Accordion', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
   { id: 'harp', name: 'Harp', family: 'Keyboards', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
   { id: 'violin', name: 'Violin', family: 'Strings', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'viola', name: 'Viola', family: 'Strings', staves: 1, clefs: [{ sign: 'C', line: 3 }] },
   { id: 'cello', name: 'Cello', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'double-bass', name: 'Double Bass', family: 'Strings', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
+  { id: 'piccolo', name: 'Piccolo', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], transposeOctaveChange: 1 },
   { id: 'flute', name: 'Flute', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'recorder', name: 'Soprano Recorder', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], transposeOctaveChange: 1 },
   { id: 'oboe', name: 'Oboe', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'english-horn', name: 'English Horn', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -7, diatonicTranspose: -4 },
   { id: 'clarinet-bb', name: 'Clarinet in Bb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
+  { id: 'bass-clarinet', name: 'Bass Clarinet in Bb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1, transposeOctaveChange: -1 },
   { id: 'bassoon', name: 'Bassoon', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'contrabassoon', name: 'Contrabassoon', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'F', line: 4 }], transposeOctaveChange: -1 },
+  { id: 'sax-soprano', name: 'Soprano Saxophone in Bb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
   { id: 'sax-alto-eb', name: 'Alto Saxophone in Eb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -9, diatonicTranspose: -5 },
+  { id: 'sax-tenor', name: 'Tenor Saxophone in Bb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1, transposeOctaveChange: -1 },
+  { id: 'sax-baritone', name: 'Baritone Saxophone in Eb', family: 'Woodwinds', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -9, diatonicTranspose: -5, transposeOctaveChange: -1 },
   { id: 'trumpet-bb', name: 'Trumpet in Bb', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
+  { id: 'flugelhorn', name: 'Flugelhorn', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -2, diatonicTranspose: -1 },
   { id: 'horn-f', name: 'Horn in F', family: 'Brass', staves: 1, clefs: [{ sign: 'G', line: 2 }], chromaticTranspose: -7, diatonicTranspose: -4 },
   { id: 'trombone', name: 'Trombone', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'euphonium', name: 'Euphonium', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
   { id: 'tuba', name: 'Tuba', family: 'Brass', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'voice', name: 'Voice', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'soprano', name: 'Soprano', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'alto', name: 'Alto', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'tenor', name: 'Tenor', family: 'Voices', staves: 1, clefs: [{ sign: 'G', line: 2, octaveChange: -1 }] },
@@ -156,12 +171,17 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   },
   { id: 'mandolin', name: 'Mandolin', family: 'Plucked', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
   { id: 'drum-set', name: 'Drum Set', family: 'Percussion', staves: 1, clefs: [{ sign: 'percussion', line: 2 }], drums: true },
+  { id: 'timpani', name: 'Timpani', family: 'Percussion', staves: 1, clefs: [{ sign: 'F', line: 4 }] },
+  { id: 'glockenspiel', name: 'Glockenspiel', family: 'Percussion', staves: 1, clefs: [{ sign: 'G', line: 2 }], transposeOctaveChange: 2 },
+  { id: 'xylophone', name: 'Xylophone', family: 'Percussion', staves: 1, clefs: [{ sign: 'G', line: 2 }], transposeOctaveChange: 1 },
+  { id: 'vibraphone', name: 'Vibraphone', family: 'Percussion', staves: 1, clefs: [{ sign: 'G', line: 2 }] },
+  { id: 'marimba', name: 'Marimba', family: 'Percussion', staves: 2, clefs: [{ sign: 'G', line: 2 }, { sign: 'F', line: 4 }] },
 ];
 
 export const NEW_SCORE_TEMPLATES: NewScoreTemplate[] = [
   { id: 'solo-piano', name: 'Solo Piano', category: 'Solo', description: 'Grand staff piano score.', instrumentIds: ['piano'] },
-  { id: 'lead-sheet', name: 'Lead Sheet', category: 'Solo', description: 'Single treble staff for melody and chord symbols.', instrumentIds: ['soprano'] },
-  { id: 'piano-voice', name: 'Voice + Piano', category: 'Solo', description: 'Lead vocal with piano accompaniment.', instrumentIds: ['soprano', 'piano'] },
+  { id: 'lead-sheet', name: 'Lead Sheet', category: 'Solo', description: 'Single treble staff for melody and chord symbols.', instrumentIds: ['voice'] },
+  { id: 'piano-voice', name: 'Voice + Piano', category: 'Solo', description: 'Lead vocal with piano accompaniment.', instrumentIds: ['voice', 'piano'] },
   { id: 'string-quartet', name: 'String Quartet', category: 'Chamber', description: 'Violin I, Violin II, Viola, Cello.', instrumentIds: ['violin', 'violin', 'viola', 'cello'] },
   { id: 'piano-trio', name: 'Piano Trio', category: 'Chamber', description: 'Piano, Violin, and Cello.', instrumentIds: ['piano', 'violin', 'cello'] },
   { id: 'satb-choir', name: 'SATB Choir', category: 'Choir', description: 'Four-part mixed choir.', instrumentIds: ['soprano', 'alto', 'tenor', 'bass'] },
@@ -306,6 +326,7 @@ function buildMeasureXml(params: {
   includeAttributes?: boolean;
   durationDivisions: number;
   fullMeasure: boolean;
+  last?: boolean;
   divisions: number;
   instrument: InstrumentDefinition;
   key: KeySignatureOption;
@@ -319,6 +340,7 @@ function buildMeasureXml(params: {
     includeAttributes = false,
     durationDivisions,
     fullMeasure,
+    last = false,
     divisions,
     instrument,
     key,
@@ -387,6 +409,8 @@ function buildMeasureXml(params: {
     }
     content.push(buildRestXml(durationDivisions, divisions, staffIndex, fullMeasure));
   }
+
+  if (last) content.push('<barline location="right"><bar-style>light-heavy</bar-style></barline>');
 
   return `<measure number="${measureNumber}"${implicit ? ' implicit="yes"' : ''}>${content.join('')}</measure>`;
 }
@@ -481,6 +505,7 @@ export function createNewScoreXml(draft: NewScoreDraft, locale: Locale = 'en') {
         includeAttributes: !pickupEnabled && measureIndex === 0,
         durationDivisions: fullMeasureDuration,
         fullMeasure: true,
+        last: measureIndex === measureCount - 1,
         divisions,
         instrument,
         key,

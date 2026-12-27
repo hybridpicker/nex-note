@@ -245,7 +245,7 @@ test('MU28: segno, coda and "D.S. al Coda" of a MuseScore file are on the page',
   await open(page, testInfo, job('pg9-crowded.musescore'));
   const { texts } = await read(page);
   const all = texts.map((entry) => entry.text).join('|');
-  expect(all).toMatch(/D\.S\./);
+  expect(all).toMatch(/D\.S\. al Coda/);
   expect(all).not.toMatch(/[\ue000-\uf8ff]/);
 });
 
@@ -307,4 +307,66 @@ test('PG66: a hairpin and the dynamic it leads to over the barline stand on one 
   });
   expect(off.length).toBeGreaterThan(1);
   expect(Math.max(...off)).toBeLessThan(0.8);
+});
+
+test('PG67: a tie over a bar rises above the line of the staff it would lie on', async ({ page }, testInfo) => {
+  await open(page, testInfo, job('j1'));
+  const { tie, lines, space } = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+    const longest = [...canvas.querySelectorAll('.vf-stavetie')].sort((left, right) => right.getBoundingClientRect().width - left.getBoundingClientRect().width)[0]!;
+    const { top, height, left } = longest.getBoundingClientRect();
+    const stave = [...canvas.querySelectorAll('.vf-stave')].map((entry) => entry.getBoundingClientRect())
+      .filter((entry) => entry.left <= left && entry.right > left).sort((a, b) => Math.abs(a.top - top) - Math.abs(b.top - top))[0]!;
+    const unit = stave.height / 4;
+    return { tie: { top, height }, space: unit, lines: [0, 1, 2, 3, 4].map((line) => stave.top + line * unit) };
+  });
+  expect(tie.height / space, 'height of a tie of a whole bar').toBeGreaterThan(1);
+  // The middle of its black at the highest place.
+  expect(Math.min(...lines.map((line) => Math.abs(line - (tie.top + space * 0.1)))) / space, 'distance to a line').toBeGreaterThan(0.15);
+});
+
+test('PG68: thin and heavy stroke of the final barline are apart, the number of an ending is under its bracket', async ({ page }, testInfo) => {
+  await open(page, testInfo, job('j1'));
+  const { gaps, numbers, space } = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+    const last = [...canvas.querySelectorAll('.osmd-staffline')].at(-1)!;
+    const staff = last.querySelector('.vf-stave')!.getBoundingClientRect();
+    const strokes = [...last.querySelectorAll('rect')].map((rect) => rect.getBoundingClientRect())
+      .filter((rect) => rect.height > staff.height * 0.9 && rect.width < staff.height / 4).sort((left, right) => left.left - right.left).slice(-2);
+    return {
+      space: staff.height / 4,
+      gaps: [strokes[1]!.left - strokes[0]!.right],
+      numbers: [...canvas.querySelectorAll('.vf-volta')].flatMap((volta) => {
+        const text = volta.querySelector('text');
+        if (!text) return [];
+        const box = text.getBoundingClientRect();
+        // Digits are seven tenths of the letter size high, and stand on the baseline.
+        const baseline = box.top + (Number(text.getAttribute('y')) - (text as unknown as SVGTextElement).getBBox().y) * (box.height / (text as unknown as SVGTextElement).getBBox().height);
+        return [{ label: text.textContent, room: baseline - 0.72 * parseFloat(getComputedStyle(text).fontSize) * (box.height / (text as unknown as SVGTextElement).getBBox().height) - volta.getBoundingClientRect().top }];
+      }),
+    };
+  });
+  expect(gaps[0]! / space, 'MuseScore: endBarDistance 0.37').toBeGreaterThan(0.36);
+  expect(numbers.map((entry) => entry.label)).toEqual(['1.', '2.']);
+  for (const { room } of numbers) expect(room / space, 'line to number').toBeGreaterThan(0.35);
+});
+
+test('WF42, WF45: a pickup is not counted in the bar numbers, and the copyright line is at the foot of the first page', async ({ page }, testInfo) => {
+  const quarters = (count: number) => '<note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>'.repeat(count);
+  await open(page, testInfo, `<score-partwise version="4.0"><identification><rights>© 2026 Nobody</rights></identification><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1"><measure number="1" implicit="yes"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${quarters(1)}</measure>${
+    Array.from({ length: 11 }, (_, index) => `<measure number="${index + 2}">${quarters(4)}</measure>`).join('')}</part></score-partwise>`);
+  const { bars, printed, foot } = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+    const texts = [...canvas.querySelectorAll('text')];
+    const sheet = canvas.querySelector('svg')!.getBoundingClientRect();
+    return {
+      bars: [...canvas.querySelectorAll('.osmd-staffline')].map((line) => line.querySelectorAll('.vf-measure').length),
+      printed: texts.map((text) => text.textContent ?? '').filter((text) => /^\d+$/.test(text)).map(Number),
+      foot: texts.filter((text) => text.textContent?.includes('Nobody')).map((text) => (text.getBoundingClientRect().top - sheet.top) / sheet.height),
+    };
+  });
+  // The first line holds the pickup and so one bar less than it draws.
+  expect(printed).toEqual(bars.slice(0, -1).map((_, index) => bars.slice(0, index + 1).reduce((sum, count) => sum + count, 0)));
+  expect(foot).toHaveLength(1);
+  expect(foot[0]).toBeGreaterThan(0.85);
 });

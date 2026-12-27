@@ -2,6 +2,8 @@ import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { NOT_SHOWN } from './engraved-xml';
+import { shownBarNumbers } from '@/src/score-core/bar-numbers';
+import { setPrintedBarNumbers } from './printed-bar-numbers';
 import { setSystemDistance } from './system-distance';
 import { BETWEEN_SYLLABLES } from './note-spacing';
 
@@ -10,8 +12,9 @@ import { BETWEEN_SYLLABLES } from './note-spacing';
 const TEXT_FONTS = 'Times New Roman, STIX Two Text, STIXGeneral, STIX Two Math, Apple Symbols, Segoe UI Symbol, Noto Music, DejaVu Serif';
 
 /** How the page of this app differs from the defaults of the engraver, on the screen and in print. */
-export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSetup) {
+export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSetup, document?: ScoreDocumentModel | null) {
   const rules = osmd.EngravingRules;
+  setPrintedBarNumbers(rules, document ? shownBarNumbers(document) : null);
   rules.DefaultFontFamily = TEXT_FONTS;
   rules.RenderMeasureNumbers = setup?.barNumbers !== 'none';
   rules.RenderMeasureNumbersOnlyAtSystemStart = setup?.barNumbers !== 'bar';
@@ -34,6 +37,8 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSet
   // break begins a new system, as in MuseScore's continuous view (vertical).
   const oneLine = rules.RenderSingleHorizontalStaffline;
   const pages = !rules.PageFormat.IsUndefined;
+  // The copyright line stands at the foot of the first page, as in MuseScore; without pages there is none.
+  rules.RenderCopyright = pages && Boolean(document?.metadata.copyright);
   rules.NewSystemAtXMLNewSystemAttribute = !oneLine;
   rules.NewSystemAtXMLNewPageAttribute = !oneLine && !pages;
   rules.NewPageAtXMLNewPageAttribute = !oneLine && pages;

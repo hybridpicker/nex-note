@@ -35,7 +35,7 @@ export function barlineRects(style: DrawnBarStyle, x: number, top: number, botto
   if (style === 'heavy-light') return [line(x - 5, 3), line(x, 1)];
   // As in MuseScore: the engraver's gaps of one and two tenths close in print, and its heavy line is hardly heavier.
   if (style === 'light-light') return [line(x - 4, 1), line(x, 1)];
-  if (style === 'light-heavy') return [line(x - 8, 1), line(x - 4, 5)];
+  if (style === 'light-heavy') return [line(x - 9, 1), line(x - 4, 5)];
   if (style === 'tick') return [line(x, 1, top - SPACE / 2, top + SPACE / 2)];
   if (style === 'short') return [line(x, 1, top + SPACE, bottom - SPACE)];
   const [mark, gap, width] = style === 'dashed' ? [5, 3, 1] : [1.5, 2, 1.5];

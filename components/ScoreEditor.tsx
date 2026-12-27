@@ -1,6 +1,7 @@
 'use client';
 
 import ScoreNavigator, { type NavigatorEntry } from '@/components/ScoreNavigator';
+import { shownBar } from '@/src/score-core/bar-numbers';
 import { barsOnPage, continuousStretches, indexAt, type Box, type DrawnBar } from '@/src/layout/navigator-entries';
 import { createPortal } from 'react-dom';
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
@@ -12782,7 +12783,7 @@ export default function ScoreEditor({
     applyNotationFont(osmd);
     // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
     if (viewMode === 'page') applyPageSetup(osmd, coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP);
-    applyEngravingRules(osmd, coreDocument?.pageSetup);
+    applyEngravingRules(osmd, coreDocument?.pageSetup, coreDocument);
     showHiddenNotes(osmd);
     return osmd;
   }, [coreDocument, unitPx, viewMode]);
@@ -17845,6 +17846,7 @@ export default function ScoreEditor({
       rehearsals={rehearsalMarks}
       onOpen={(entry) => { if (entry.page) scrollToPageNumber(entry.page); else if (entry.fromBar != null) scrollToMeasureNumber(entry.fromBar); }}
       onOpenMeasure={(measureNumber) => { scrollToMeasureNumber(measureNumber); }}
+      nameOf={(bar) => shownBar(coreDocument, bar)}
       onClose={() => setNavigatorVisible(false)}
     />
   );

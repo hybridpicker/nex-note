@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { readLibraryScoreXml, type LibraryScore } from '@/lib/score-library';
 import { applyNotationFont } from '@/lib/notation-font';
 import { useI18n } from '@/lib/i18n';
+import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
+import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
+import { applyEngravingRules } from '@/src/render-bridge/osmd/engraving-rules';
+import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
 import StartIcon from './StartIcon';
 
 // Engraving is synchronous. Give input and paint a turn between visible thumbnails.
@@ -12,7 +16,10 @@ let queue = Promise.resolve();
 async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, signal: AbortSignal) {
   const xml = await readLibraryScoreXml(score);
   if (!xml || signal.aborted) return false;
-  const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay');
+  const engraver = await import('opensheetmusicdisplay');
+  const { OpenSheetMusicDisplay } = engraver;
+  // The card shows the page as the editor draws it.
+  patchEngraver(engraver);
   if (signal.aborted) return false;
   const music = new DOMParser().parseFromString(xml, 'application/xml');
   if (music.documentElement.localName !== 'score-partwise') return false;
@@ -35,9 +42,11 @@ async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, 
   osmd.EngravingRules.PageTopMargin = 1;
   osmd.EngravingRules.PageLeftMargin = 3;
   osmd.EngravingRules.PageRightMargin = 2;
-  await osmd.load(music);
+  applyEngravingRules(osmd);
+  await osmd.load(engravedXml(new XMLSerializer().serializeToString(music)));
   if (signal.aborted) return false;
   osmd.render();
+  touchUpPage(container);
   const svg = container.querySelector('svg');
   if (!svg || !svg.querySelector('path')) return false;
   svg.setAttribute('viewBox', `0 0 ${svg.width.baseVal.value} ${svg.height.baseVal.value}`);

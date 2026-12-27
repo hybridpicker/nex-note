@@ -133,6 +133,8 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       return stripEnvelopeMeta({ type: 'setSubtitle', subtitle: document.metadata.subtitle ?? '' });
     case 'setComposer':
       return stripEnvelopeMeta({ type: 'setComposer', composer: document.metadata.composer ?? '' });
+    case 'setCopyright':
+      return stripEnvelopeMeta({ type: 'setCopyright', copyright: document.metadata.copyright ?? '' });
     case 'setLyricist':
       return stripEnvelopeMeta({ type: 'setLyricist', lyricist: document.metadata.lyricist ?? '' });
     case 'setArranger':

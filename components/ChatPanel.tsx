@@ -19,6 +19,8 @@ import { pitchName } from '@/lib/pitch-names';
 import { describeCommandChanges, type CommandChange } from '@/lib/command-preview';
 import SparkleIcon from '@/components/SparkleIcon';
 import { explainChatError } from '@/lib/chat-error';
+import { shownBar } from '@/src/score-core/bar-numbers';
+import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { askAssistant } from '@/src/nex-note/pipeline/ask-assistant';
 import { ARRANGER_PRESETS, ARRANGER_PRESETS_WITHOUT_PROVIDER, arrangerPresetText } from '@/lib/arranger-presets';
 
@@ -77,6 +79,7 @@ interface Props {
   aiSettings?: AiProviderRequestSettings;
   scoreKey?: string;
   scoreRevision?: number;
+  coreDocument?: ScoreDocumentModel | null;
   scoreSessionReady?: boolean;
   selection?: EditorSelection;
   onXmlUpdate: (xml: string, meta?: { label?: string; commands?: ScoreCommand[] }) => void;
@@ -99,12 +102,12 @@ function keyName(fifths: number, locale: Locale) {
   return name ? pitchName(locale, { step: name[0]!, alter: name[1] === '#' ? 1 : name[1] === 'b' ? -1 : 0 }) : String(fifths);
 }
 
-function buildPreviewDetail(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t']) {
+function buildPreviewDetail(preview: PendingConfirmation, t: ReturnType<typeof useI18n>['t'], nameOf: (bar: number) => number) {
   return [
     `${t(preview.commands.length === 1 ? 'chat.preparedOne' : 'chat.preparedMany', { count: preview.commands.length })}.`,
     t('chat.nothingAppliedYet'),
     t('chat.previewOnly'),
-    preview.affectedMeasures.length ? `${t('chat.affectedMeasures')}: ${preview.affectedMeasures.join(', ')}` : '',
+    preview.affectedMeasures.length ? `${t('chat.affectedMeasures')}: ${preview.affectedMeasures.map(nameOf).join(', ')}` : '',
     preview.riskReasons.length ? `${t('chat.confirmationReason')}: ${preview.riskReasons.join('; ')}` : '',
     preview.plan.length ? `${t('chat.plan')}: ${preview.plan.join(' -> ')}` : '',
     preview.ambiguities.length ? `${t('chat.openQuestions')}: ${preview.ambiguities.join('; ')}` : '',
@@ -230,8 +233,10 @@ function isSafeWholeScoreTransposePreview(
 const CHAT_EXAMPLES = ['chat.example.remove', 'chat.example.key', 'chat.example.chords', 'chat.example.melody', 'chat.example.lyrics', 'chat.example.layout', 'chat.example.cleanup'] as const;
 export const CHAT_EXAMPLES_WITHOUT_PROVIDER = ['chat.example.transpose', 'chat.example.dynamics', 'chat.example.tempo', 'chat.example.cleanup'] as const;
 
-export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scoreKey, scoreRevision, scoreSessionReady = false, selection, onXmlUpdate, onApplyCommands, onUndo, onRedo, onBenchmark, isBenchmark, onOperationsApplied, onTranscriptChange, onOllamaKeyRejected, providerReachable = true }: Props) {
+export default function ChatPanel({ xml, coreDocument, provider, ollamaModel, aiSettings, scoreKey, scoreRevision, scoreSessionReady = false, selection, onXmlUpdate, onApplyCommands, onUndo, onRedo, onBenchmark, isBenchmark, onOperationsApplied, onTranscriptChange, onOllamaKeyRejected, providerReachable = true }: Props) {
   const { locale, t } = useI18n();
+  /** The number a musician gives a bar; the assistant works with those of the document. */
+  const nameOf = (bar: number) => shownBar(coreDocument, bar);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -279,7 +284,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
     }
     setMessages((m) => [...m, {
       role: 'assistant',
-      text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewApplied')}${preview.affectedMeasures.length ? ` (m.${preview.affectedMeasures.join(', m.')})` : ''}`,
+      text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewApplied')}${preview.affectedMeasures.length ? ` (m.${preview.affectedMeasures.map(nameOf).join(', m.')})` : ''}`,
       detail: `${t('chat.appliedOperations')}: ${preview.commands.length}`,
       provider: preview.provider,
       model: preview.model,
@@ -400,7 +405,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         provider,
         selection: scopedSelection,
         sessionContext: { ...chatRequestBody.sessionContext, appLocale: locale },
-      });
+      }, coreDocument);
       let res = await postChat(scoreSessionReady ? undefined : xml);
       let data = res.data;
       if (!res.ok && data?.code === 'score_session_unavailable' && xml) {
@@ -447,7 +452,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         if (onOperationsApplied) onOperationsApplied(appliedCommands);
         setMessages((m) => [...m, {
           role: 'assistant',
-          text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.join(', m.')})` : ''}`,
+          text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.map(nameOf).join(', m.')})` : ''}`,
           detail: `${t('chat.appliedOperations')}: ${appliedCommands.length}`,
           provider: data.provider,
           model: data.model,
@@ -482,7 +487,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
         setMessages((m) => [...m, {
           role: 'assistant',
           text: `${preview.workflowLabel ? `${preview.workflowLabel}: ` : ''}${preview.explanation || t('chat.previewWaiting')}`,
-          detail: buildPreviewDetail(preview, t),
+          detail: buildPreviewDetail(preview, t, nameOf),
           provider: data.provider,
           model: data.model,
           latencyMs: data.latencyMs,
@@ -510,7 +515,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
       }
       setMessages((m) => [...m, {
         role: 'assistant',
-        text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.join(', m.')})` : ''}${Array.isArray(data.validatorFindings) && data.validatorFindings.length ? ` [validator: ${data.validatorFindings.join('; ')}]` : ''}`,
+        text: `${typeof data.workflowLabel === 'string' ? `${data.workflowLabel}: ` : ''}${data.explanation || t('chat.changesApplied')}${Array.isArray(data.affectedMeasures) && data.affectedMeasures.length ? ` (m.${data.affectedMeasures.map(nameOf).join(', m.')})` : ''}${Array.isArray(data.validatorFindings) && data.validatorFindings.length ? ` [validator: ${data.validatorFindings.join('; ')}]` : ''}`,
         provider: data.provider,
         model: data.model,
         latencyMs: data.latencyMs,
@@ -613,7 +618,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
             {pendingPreview.changes.map((change, index) => (
               <div key={index} className="mt-2" data-change={change.kind}>
                 <p className="text-sm text-slate-600">
-                  {change.measureNumber ? t('chat.changeInBar', { what: t(`chat.change.${change.kind}` as TranslationKey), bar: change.measureNumber }) : t(`chat.change.${change.kind}` as TranslationKey)}
+                  {change.measureNumber ? t('chat.changeInBar', { what: t(`chat.change.${change.kind}` as TranslationKey), bar: nameOf(change.measureNumber) }) : t(`chat.change.${change.kind}` as TranslationKey)}
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-lg font-medium text-nex-ink">
                   {change.kind !== 'transpose' && <><span>{changeValue(change, change.before)}</span><span aria-label={t('chat.becomes')}>→</span></>}
@@ -624,7 +629,7 @@ export default function ChatPanel({ xml, provider, ollamaModel, aiSettings, scor
             {pendingPreview.otherCount > 0 && (
               <p className="mt-2 text-sm text-slate-600">
                 {t(pendingPreview.otherCount === 1 ? 'chat.otherOne' : 'chat.otherMany', { count: pendingPreview.otherCount })}
-                {pendingConfirmation.affectedMeasures.length > 0 && ` · ${t('chat.affectedMeasures')}: ${pendingConfirmation.affectedMeasures.join(', ')}`}
+                {pendingConfirmation.affectedMeasures.length > 0 && ` · ${t('chat.affectedMeasures')}: ${pendingConfirmation.affectedMeasures.map(nameOf).join(', ')}`}
               </p>
             )}
             {pendingConfirmation.replacedChords ? (

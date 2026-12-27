@@ -1,3 +1,4 @@
+import { withOrderlyBarNumbers } from '../bar-numbers';
 import { recordInputMetric } from '@/src/score-input/input-metrics';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { adoptExportedMeasureNumbers, exportCoreToMusicXml } from '@/src/musicxml-adapter/export/export-core-to-musicxml';
@@ -50,7 +51,8 @@ function finalizeDocumentState(
   };
 }
 
-export function buildDocumentState(xml: string, options?: BuildDocumentStateOptions): DocumentState {
+export function buildDocumentState(source: string, options?: BuildDocumentStateOptions): DocumentState {
+  const xml = withOrderlyBarNumbers(source);
   const coreDocument = xml ? importMusicXmlToCore(xml) : null;
   if (!coreDocument) return finalizeDocumentState(xml, options?.sourceMusicXml ?? xml, null);
 

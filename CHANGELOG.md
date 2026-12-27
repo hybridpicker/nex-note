@@ -20,9 +20,15 @@ All notable changes to nex-note are documented here.
 - **Two pages side by side** in the mode Layout.
 - **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
 - **New Score** and **Instruments** work without the mouse from the first key to the last: `Enter` takes the instrument found, goes on to the title or replaces the chosen instrument, `Cmd/Ctrl+Enter` creates or applies.
+- The copyright line can be edited in `File > Page Setup…` and in the inspector. It stands at the foot of the first page.
+- Twenty more instruments for new scores, among them harpsichord, piccolo, bass clarinet, more saxophones, timpani, vibraphone and voice.
 
 ### Changed
 
+- A letter typed on a selected note takes the accidental of the key and the bar. The sharp or flat of the note before went over to it.
+- A pickup bar is not counted: the first full bar is bar 1 on the page, in the status line and in the dialogs.
+- A dynamic on a selected range is set once for each staff, and an articulation leaves out the rests.
+- A part has the usual staff size, also where the full score has a small one. A new score ends with a final barline.
 - In the field for expression text a dynamic such as `mf`, or `<` and `>`, becomes that dynamic or hairpin, as with one key in Sibelius and Finale. Other words stay text.
 - In the preset Sibelius (laptop) `Shift` and a digit add the interval above, as in Sibelius. It was the interval below.
 - In input by duration an accidental key changes the prepared notes, and `Alt+Shift+ArrowUp/ArrowDown` moves them by one line or space.
@@ -34,6 +40,10 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A file whose bars have numbers such as "X1" or "2a", or one number twice, no longer loses a bar at the first edit.
+- In the view of one part, keys and the palette change only that part.
+- A range that ends on a rest can be transposed.
+- Long ties are arched and keep clear of the lines of the staff. "D.S. al Coda" is written out.
 - A file with an 8 at a C clef, an 8 above a bass clef or a 15 at any clef opens. The score showed an error instead.
 - Another clef at the start of a bar no longer keeps the 8 of the clef before, and the clef buttons of the inspector change the selected staff only. They changed the first staff of every part.
 - Drum staves and tablatures keep their sign when a clef is set on them.

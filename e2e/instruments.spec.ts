@@ -24,7 +24,7 @@ test('instruments are added, moved, replaced and bracketed in one step that Undo
   await dialog.getByRole('searchbox').fill('');
   await dialog.getByRole('option', { name: 'Cello' }).click();
   await dialog.getByRole('button', { name: 'Replace…' }).click();
-  await dialog.getByRole('button', { name: 'Bassoon' }).click();
+  await dialog.getByRole('button', { name: 'Bassoon', exact: true }).click();
   await dialog.getByRole('option', { name: 'Flute' }).click();
   await dialog.getByRole('option', { name: 'Bassoon' }).click({ modifiers: ['Shift'] });
   await dialog.getByRole('button', { name: 'Bracket', exact: true }).click();
@@ -72,9 +72,9 @@ test('WF31: in the German app new and added parts have German names, on the page
   const dialog = page.getByTestId('instruments-dialog');
   await dialog.getByRole('option', { name: 'Viola' }).click();
   await dialog.getByRole('searchbox').fill('klarinette');
-  await dialog.getByRole('button', { name: 'Klarinette in B' }).click();
+  await dialog.getByRole('button', { name: 'Klarinette in B', exact: true }).click();
   await dialog.getByRole('searchbox').fill('flöte');
-  await dialog.getByRole('button', { name: 'Flöte' }).click();
+  await dialog.getByRole('button', { name: 'Flöte', exact: true }).click();
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect.poll(() => names(session)).toEqual(['Flöte', 'Viola', 'Klarinette in B', 'Flöte 2']);
   const { parts } = await score(session);

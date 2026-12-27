@@ -68,7 +68,7 @@ for (const [label, expected] of [
   ['Piano', /<part-name>Piano<\/part-name>/],
   ['Guitar & TAB', /<sign>TAB<\/sign>/],
   ['String quartet', /Violin 1[\s\S]+Violin 2[\s\S]+Viola[\s\S]+Cello/],
-  ['Lead sheet', /<part-name>Soprano<\/part-name>/],
+  ['Lead sheet', /<part-name>Voice<\/part-name>/],
 ] as const) {
   test(`one click creates the ${label} score`, async ({ page }) => {
     await start(page, 0);

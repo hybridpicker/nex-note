@@ -1,5 +1,5 @@
 import type * as Engraver from 'opensheetmusicdisplay';
-import type { EngravingRules, GraphicalMusicSheet, MusicSystem } from 'opensheetmusicdisplay';
+import type { EngravingRules, GraphicalLabel, GraphicalMusicSheet, MusicSystem } from 'opensheetmusicdisplay';
 
 /*
  * How far apart the systems of a page stand. The engraver always keeps five spaces free between the
@@ -52,7 +52,22 @@ export function gapsThatFit(least: number[], wanted: number[], room: number): nu
 }
 
 /** Part of `patchEngraver`; before `patchForSplicing`, which asks the engraver for the same places again. */
-export function patchSystemDistance({ MusicSystemBuilder, PointF2D }: typeof Engraver) {
+export function patchSystemDistance({ MusicSheetCalculator, MusicSystemBuilder, PointF2D }: typeof Engraver) {
+  // The copyright line stood right under the last line of music. MuseScore has it at the foot of the page.
+  const calculator = MusicSheetCalculator.prototype as unknown as {
+    graphicalMusicSheet: { Copyright?: GraphicalLabel };
+    rules: EngravingRules;
+    calculatePageLabels(page: unknown): void;
+  };
+  const label = calculator.calculatePageLabels;
+  calculator.calculatePageLabels = function placeAtTheFoot(page) {
+    label.call(this, page);
+    const { graphicalMusicSheet: { Copyright: line }, rules } = this;
+    if (!line || !rules.RenderCopyright || !rules.PageFormat || rules.PageFormat.IsUndefined) return;
+    const { RelativePosition: at, BorderBottom } = line.PositionAndShape;
+    line.PositionAndShape.RelativePosition = new PointF2D(at.x, Math.max(at.y, rules.PageHeight - rules.PageBottomMargin - BorderBottom));
+  };
+
   const builder = MusicSystemBuilder.prototype as unknown as SystemBuilder;
   const optimize = builder.optimizeDistanceBetweenStaffLines;
   builder.optimizeDistanceBetweenStaffLines = function spreadStaves(system) {

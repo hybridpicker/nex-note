@@ -1,10 +1,11 @@
 'use client';
 
+import { renameBars, shownBar } from '@/src/score-core/bar-numbers';
 import { atOneOnset } from '@/src/score-input/selection-onset';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import InlineEntryPopover, { type InlineEntryAdvance } from '@/components/InlineEntryPopover';
-import type { SelectedNote } from '@/hooks/useNoteEditor';
+import { firstOfEachStaff, type SelectedNote } from '@/hooks/useNoteEditor';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { findEventReference } from '@/src/score-core/query/note-editor';
 import { pitchToMidi } from '@/src/shared/music/accidentals';
@@ -51,6 +52,8 @@ interface OpenEntry {
   top: number;
   value: string;
   rangeEnd: EntryPosition | null;
+  /** The first selected event of every other staff. */
+  otherStaves?: EntryPosition[];
   verse: number;
   /** The syllable before ended with a hyphen. */
   lyricContinues: boolean;
@@ -216,6 +219,9 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     setEntry({
       kind: request.kind, position, ...placed(request.kind, position), value,
       rangeEnd: range.length > 1 ? toPosition(range[range.length - 1]!) : null,
+      otherStaves: selectedNotes.length > 1
+        ? firstOfEachStaff([...selectedNotes].sort(byTime)).filter((note) => note.staffIndex !== anchorNote.staffIndex || note.corePartId !== anchorNote.corePartId).map(toPosition)
+        : [],
       verse, lyricContinues: false, melisma: null, step: 0,
     });
     // The selection at the moment of the request is what counts; later changes do not reopen it.
@@ -249,6 +255,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     anchor: toLocator(at.position),
     rangeEnd: at.rangeEnd ? toLocator(at.rangeEnd) : null,
     rangeStop: endOfEvent(coreDocument, at.rangeEnd ?? at.position),
+    otherStaves: at.otherStaves?.map(toLocator),
   });
   /** After a press elsewhere (FB15): what was changed and is accepted counts, the selection of the press stays. */
   const leave = (at: OpenEntry, text: string) => {
@@ -273,7 +280,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     if (kind === 'chord') return { ok: true, text: t('entry.preview.chord', { value: text.trim() }) };
     if (kind === 'lyrics') return { ok: true, text: t('entry.preview.lyrics', { value: text.trim() }) };
     const result = parse(entry, text);
-    return result.ok ? { ok: true, text: say(result.summary) } : { ok: false, text: say(result.message) };
+    return result.ok ? { ok: true, text: renameBars(say(result.summary), (bar) => shownBar(coreDocument, bar)) } : { ok: false, text: say(result.message) };
   };
 
   const moveTo = (next: EntryPosition, patch: Partial<OpenEntry>, value: string) => {

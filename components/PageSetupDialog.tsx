@@ -192,6 +192,7 @@ const HEADER_FIELDS = [
   ['composer', 'insp.composer', (value: string): ScoreCommand => ({ type: 'setComposer', composer: value })],
   ['arranger', 'insp.arranger', (value: string): ScoreCommand => ({ type: 'setArranger', arranger: value })],
   ['lyricist', 'insp.lyricist', (value: string): ScoreCommand => ({ type: 'setLyricist', lyricist: value })],
+  ['copyright', 'newScore.field.copyright', (value: string): ScoreCommand => ({ type: 'setCopyright', copyright: value })],
 ] as const;
 
 /** What stands above the music on the first page; a field is written when it is left. */

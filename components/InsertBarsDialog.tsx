@@ -10,6 +10,8 @@ interface Props {
   first: number;
   last: number;
   barCount: number;
+  /** The number a musician gives a bar. */
+  nameOf: (measureNumber: number) => number;
   onClose: () => void;
   onInsert: (commands: ScoreCommand[]) => void;
 }
@@ -17,7 +19,7 @@ interface Props {
 const MOST = 200;
 
 /** Several empty bars at once: before or after the selected ones, or at the end. */
-export default function InsertBarsDialog({ first, last, barCount, onClose, onInsert }: Props) {
+export default function InsertBarsDialog({ first, last, barCount, nameOf, onClose, onInsert }: Props) {
   const { t } = useI18n();
   const [count, setCount] = useState('4');
   const [where, setWhere] = useState<'before' | 'after' | 'end'>('after');
@@ -55,7 +57,7 @@ export default function InsertBarsDialog({ first, last, barCount, onClose, onIns
         {(['before', 'after', 'end'] as const).map((place) => (
           <button key={place} type="button" aria-pressed={where === place} onClick={() => setWhere(place)}
             className={`min-h-10 rounded-lg px-2 py-1 text-sm font-medium ${where === place ? 'bg-nex-accent-muted text-nex-accent' : 'text-nex-ink hover:bg-nex-surface'}`}>
-            {t(`insertBars.${place}`, { bar: String(place === 'before' ? first : last) })}
+            {t(`insertBars.${place}`, { bar: String(nameOf(place === 'before' ? first : last)) })}
           </button>
         ))}
       </div>

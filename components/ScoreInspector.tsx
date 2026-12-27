@@ -3,6 +3,7 @@
 import NoteEntryPanel, { type NoteEntryActions } from '@/components/NoteEntryPanel';
 import { NOTE_COLORS } from '@/lib/note-colors';
 import { drumName } from '@/components/DrumPads';
+import { shownBar } from '@/src/score-core/bar-numbers';
 import { drumKeyOfNote } from '@/src/score-core/drums';
 import { atOneOnset } from '@/src/score-input/selection-onset';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -388,6 +389,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
   const [composer, setComposer] = useState('');
   const [arranger, setArranger] = useState('');
   const [lyricist, setLyricist] = useState('');
+  const [copyright, setCopyright] = useState('');
   const [openSections, setOpenSections] = useState<Partial<Record<InspectorSectionId, boolean>>>({});
   const [partDrafts, setPartDrafts] = useState<Record<string, { name: string; abbreviation: string; instrumentName: string; chromatic: string; diatonic: string }>>({});
   const staffTextRef = useRef<HTMLInputElement>(null);
@@ -451,6 +453,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     setComposer(summary.composer ?? '');
     setArranger(summary.arranger ?? '');
     setLyricist(coreDocument?.metadata.lyricist ?? '');
+    setCopyright(coreDocument?.metadata.copyright ?? '');
     setPartDrafts(Object.fromEntries(summary.parts.map((part) => [part.id, {
       name: part.name ?? '',
       abbreviation: part.abbreviation ?? '',
@@ -624,7 +627,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
     ? t('insp.items', { count: selectionCount })
     : noteProperties ? t(noteProperties.isRest ? 'status.rest' : 'insp.note') : t('insp.groupScore');
   const context = range
-    ? t(range.start.measureNumber === range.end.measureNumber ? 'insp.inBar' : 'insp.inBars', { from: range.start.measureNumber, to: range.end.measureNumber })
+    ? t(range.start.measureNumber === range.end.measureNumber ? 'insp.inBar' : 'insp.inBars', { from: shownBar(coreDocument, range.start.measureNumber), to: shownBar(coreDocument, range.end.measureNumber) })
     : noteProperties?.position ?? (selectionCount ? t('insp.items', { count: selectionCount }) : t('insp.nothing'));
   const hasPlacement = Boolean(selectedSlur || selectedTie || (selectedNote && selectedArticulations.length));
 
@@ -1012,7 +1015,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               </button>
             </div>
           ) : null}
-          <p className="mb-2 mt-4 text-sm font-medium text-nex-ink">{t('insp.fromBar', { bar: targetMeasure })}</p>
+          <p className="mb-2 mt-4 text-sm font-medium text-nex-ink">{t('insp.fromBar', { bar: shownBar(coreDocument, targetMeasure) })}</p>
           <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => onApplyCommands([{ type: 'setSystemBreak', measureNumber: targetMeasure }], 'System break')}
@@ -1079,6 +1082,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             <input value={composer} onChange={(event) => setComposer(event.target.value)} placeholder={t('insp.composer')} aria-label={t('insp.composer')} className="nex-panel-field min-w-0" />
             <input value={arranger} onChange={(event) => setArranger(event.target.value)} placeholder={t('insp.arranger')} aria-label={t('insp.arranger')} className="nex-panel-field min-w-0" />
             <input value={lyricist} onChange={(event) => setLyricist(event.target.value)} placeholder={t('insp.lyricist')} aria-label={t('insp.lyricist')} className="nex-panel-field min-w-0" />
+            <input value={copyright} onChange={(event) => setCopyright(event.target.value)} placeholder={t('newScore.field.copyright')} aria-label={t('newScore.field.copyright')} className="nex-panel-field min-w-0" />
           </div>
           <button
             onClick={() => {
@@ -1092,6 +1096,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
               if ((summary.composer ?? '') !== nextComposer) commands.push({ type: 'setComposer', composer: nextComposer });
               if ((summary.arranger ?? '') !== nextArranger) commands.push({ type: 'setArranger', arranger: nextArranger });
               if (coreDocument && (coreDocument.metadata.lyricist ?? '') !== lyricist.trim()) commands.push({ type: 'setLyricist', lyricist: lyricist.trim() });
+              if (coreDocument && (coreDocument.metadata.copyright ?? '') !== copyright.trim()) commands.push({ type: 'setCopyright', copyright: copyright.trim() });
               if (commands.length) onApplyCommands(commands, 'Score setup');
             }}
             className="nex-panel-button"
@@ -1127,7 +1132,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             onClick={() => onApplyCommands([{ type: 'addEndRepeat', measureNumber: targetMeasure }], 'End repeat')}
             className="nex-panel-button"
           >
-            {t('insp.endRepeatOn')}{targetMeasure}
+            {t('insp.endRepeatOn')}{shownBar(coreDocument, targetMeasure)}
           </button>
           <button
             onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '1', endingType: 'start' }], 'Ending 1')}

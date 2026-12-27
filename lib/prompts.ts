@@ -60,6 +60,7 @@ Commands:
 - {"type":"setArranger","arranger":"..."}
 - {"type":"setComposer","composer":"..."}
 - {"type":"setLyricist","lyricist":"..."} (author of the words)
+- {"type":"setCopyright","copyright":"..."} (line at the foot of the first page)
 - {"type":"addStartRepeat","measureNumber":1}
 - {"type":"addEndRepeat","measureNumber":8}
 - {"type":"addVolta2"}

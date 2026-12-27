@@ -50,6 +50,7 @@ export type LegacyScoreOperation =
   | { type: 'setArranger'; arranger: string }
   /** The author of the words, at the left above the music. */
   | { type: 'setLyricist'; lyricist: string }
+  | { type: 'setCopyright'; copyright: string }
   | { type: 'setComposer'; composer: string }
   | { type: 'addStartRepeat'; measureNumber?: number }
   | { type: 'addEndRepeat'; measureNumber?: number }
@@ -631,6 +632,9 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       break;
     case 'setSubtitle':
       ensureText(command, 'subtitle', issues);
+      break;
+    case 'setCopyright':
+      ensureText(command, 'copyright', issues);
       break;
     case 'setLyricist':
       ensureText(command, 'lyricist', issues);

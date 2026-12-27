@@ -115,7 +115,7 @@ test('J4: a wind quartet that begins as a trio, with a key change, marks and a c
   const instruments = page.getByTestId('instruments-dialog');
   await instruments.getByRole('option', { name: 'Violin' }).click();
   await instruments.getByRole('button', { name: 'Replace…' }).click();
-  await instruments.getByRole('button', { name: 'Clarinet in Bb' }).click();
+  await instruments.getByRole('button', { name: 'Clarinet in Bb', exact: true }).click();
   await instruments.getByRole('option', { name: 'Clarinet in Bb' }).press('Alt+ArrowUp');
   await instruments.getByRole('searchbox').fill('horn');
   await instruments.getByRole('button', { name: 'Horn in F' }).click();

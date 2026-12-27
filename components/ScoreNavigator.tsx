@@ -23,6 +23,8 @@ interface Props {
   rehearsals: ReadonlyArray<{ label: string; measureNumber: number }>;
   onOpen: (entry: NavigatorEntry) => void;
   onOpenMeasure: (measureNumber: number) => void;
+  /** The number a musician gives a bar. */
+  nameOf: (measureNumber: number) => number;
   onClose: () => void;
 }
 
@@ -53,7 +55,7 @@ function Thumbnail({ entry, picture }: { entry: NavigatorEntry; picture: Picture
 }
 
 /** The pages of the score beside it, or in a continuous view its stretches of bars. */
-export default function ScoreNavigator({ entries, drawing, activeId, rehearsals, onOpen, onOpenMeasure, onClose }: Props) {
+export default function ScoreNavigator({ entries, drawing, activeId, rehearsals, onOpen, onOpenMeasure, nameOf, onClose }: Props) {
   const { t } = useI18n();
   const [pictures, setPictures] = useState<ReadonlyMap<SVGSVGElement, Picture>>(new Map());
   const [near, setNear] = useState<ReadonlySet<string>>(new Set());
@@ -106,7 +108,7 @@ export default function ScoreNavigator({ entries, drawing, activeId, rehearsals,
       {rehearsals.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-nex-border py-3" role="group" aria-label={t('navigator.rehearsals')}>
           {rehearsals.map((mark) => (
-            <button key={`${mark.measureNumber}:${mark.label}`} type="button" title={t('navigator.toMark', { mark: mark.label, bar: mark.measureNumber })} onClick={() => onOpenMeasure(mark.measureNumber)}
+            <button key={`${mark.measureNumber}:${mark.label}`} type="button" title={t('navigator.toMark', { mark: mark.label, bar: nameOf(mark.measureNumber) })} onClick={() => onOpenMeasure(mark.measureNumber)}
               className="min-w-7 rounded border border-nex-border px-1.5 py-0.5 text-xs font-semibold text-nex-ink hover:border-nex-accent hover:text-nex-accent">
               {mark.label}
             </button>
@@ -116,7 +118,7 @@ export default function ScoreNavigator({ entries, drawing, activeId, rehearsals,
       <ol ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4">
         {entries.map((entry) => {
           const active = entry.id === activeId;
-          const bars = entry.fromBar == null ? '' : entry.fromBar === entry.toBar ? t('insp.inBar', { from: entry.fromBar }) : t('insp.inBars', { from: entry.fromBar, to: entry.toBar ?? entry.fromBar });
+          const bars = entry.fromBar == null ? '' : entry.fromBar === entry.toBar ? t('insp.inBar', { from: nameOf(entry.fromBar) }) : t('insp.inBars', { from: nameOf(entry.fromBar), to: nameOf(entry.toBar ?? entry.fromBar) });
           return (
             <li key={entry.id} data-entry={entry.id} className="flex justify-center">
               <button type="button" onClick={() => onOpen(entry)} aria-current={active} title={bars}

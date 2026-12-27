@@ -1,3 +1,4 @@
+import { shownBar } from '@/src/score-core/bar-numbers';
 import { getEffectiveMeasureTiming } from '@/src/score-core/measure-timing';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 
@@ -38,7 +39,7 @@ export function describePosition(document: ScoreDocumentModel | null | undefined
   }) ?? getEffectiveMeasureTiming(document, { measureNumber: position.measureNumber, staffIndex: position.staffIndex });
   const beatType = timing?.timeSignature?.beatType ?? 4;
   return {
-    bar: position.measureNumber,
+    bar: shownBar(document, position.measureNumber),
     beat: formatBeat(beatOfOnset(position.timestampNum, position.timestampDen, beatType)),
   };
 }

@@ -229,6 +229,8 @@ interface VisualSelection {
 interface UseNoteEditorOptions {
   /** The language that names the prepared pitches. */
   locale?: Locale;
+  /** The part on the page when it is not the whole score: the keys stay in it. */
+  viewedPartId?: string;
   onNoteInputActivated?: () => void;
   onActiveNotePreview?: (note: SelectedNote | null) => void;
   onActiveNotesPreview?: (notes: SelectedNote[]) => void;
@@ -271,7 +273,7 @@ const DYNAMIC_SCALE: DynamicKind[] = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'];
 type VisualDeleteCommand =
   | Extract<ScoreCommand, { type: 'removeLyricLine' }>
   | Extract<ScoreCommand, { type: 'removeDirection' }>
-  | Extract<ScoreCommand, { type: 'setTitle' | 'setSubtitle' | 'setComposer' | 'setArranger' | 'setLyricist' }>;
+  | Extract<ScoreCommand, { type: 'setTitle' | 'setSubtitle' | 'setComposer' | 'setArranger' | 'setLyricist' | 'setCopyright' }>;
 
 function toSelectedNote(
   entry: SemanticSelectionEntry,
@@ -520,6 +522,12 @@ function resolveClickedRange(document: ScoreDocumentModel | null | undefined, an
       && before(entry, from) >= 0 && before(entry, to) <= 0;
   });
   return range.length > 0 ? range : [anchor, target].sort(compareSelectedNotes);
+}
+
+/** The note a change of pitch starts from: in a range that ends with a rest its nearest note. */
+function pitchedFocus(focus: SelectedNote | null, range: SelectedNote[]): SelectedNote | null {
+  if (!focus?.isRest || range.length < 2) return focus;
+  return range.findLast((entry) => !entry.isRest) ?? focus;
 }
 
 interface StaffRange { end: SelectedNote; notes: SelectedNote[]; from: SelectedNote; to: SelectedNote }
@@ -1089,6 +1097,30 @@ function oncePerChord(notes: SelectedNote[], ofStaff = false) {
   )));
 }
 
+/** The first note of every staff in a selection that is sorted by time. */
+export function firstOfEachStaff(notes: SelectedNote[]) {
+  return notes.filter((note, index) => index === notes.findIndex((other) => other.corePartId === note.corePartId && other.staffIndex === note.staffIndex));
+}
+
+/**
+ * Where a dynamic goes: to the beginning of every stretch that is selected without a gap, once for each staff, as
+ * MuseScore does with a range. Notes picked one by one get one each.
+ */
+function startsOfStretches(document: ScoreDocumentModel | null, notes: SelectedNote[]) {
+  const reached = new Map<string, SelectedNote>();
+  return splitSelectionIntoLaneRuns(document, notes, 'onsets').sort((left, right) => compareSelectedNotes(left[0]!, right[0]!)).flatMap((run) => {
+    const staff = `${run[0]!.corePartId ?? ''}/${run[0]!.staffIndex}`;
+    const last = reached.get(staff);
+    const inside = last && compareOnsets(run[0]!, last) <= 0;
+    if (!last || compareOnsets(run.at(-1)!, last) > 0) reached.set(staff, run.at(-1)!);
+    return inside ? [] : [run[0]!];
+  });
+}
+
+const compareOnsets = (left: SelectedNote, right: SelectedNote) => (
+  left.measureNumber - right.measureNumber || left.timestampNum * right.timestampDen - right.timestampNum * left.timestampDen
+);
+
 /**
  * How a selection can be addressed by range commands. A range command (`deleteRange`,
  * `transposeRangeChromatic`, ...) covers EVERY event of ONE lane (part, staff, voice) between its
@@ -1387,6 +1419,11 @@ export function useNoteEditor(
 
   const preparedCommandsRef = useRef<PreparedDocumentCommands | undefined>(undefined);
   const pointerEntryRef = useRef(false);
+  const viewedPartId = options?.viewedPartId;
+  /** What the page shows, for everything that looks for a note to go to. What is hidden cannot be meant. */
+  const shownScore = useMemo(() => (coreDocument && viewedPartId
+    ? { ...coreDocument, score: { ...coreDocument.score, parts: coreDocument.score.parts.filter((part) => part.sourcePartId === viewedPartId) } }
+    : coreDocument), [coreDocument, viewedPartId]);
   /** The part a note stands in; without one, the only part of the score with tablature. */
   const partOfNote = useCallback((note: SelectedNote | null | undefined) => {
     const parts = coreDocument?.score.parts ?? [];
@@ -1624,11 +1661,11 @@ export function useNoteEditor(
 
   const ensureNoteInputAnchor = useCallback(() => {
     if (selectedNote) return selectedNote;
-    const firstSemanticNote = getSemanticNoteOrder(coreDocument)[0] ?? null;
+    const firstSemanticNote = findScoreBoundary(shownScore, 'start');
     if (!firstSemanticNote) return null;
     selectSingleNote(firstSemanticNote, { visualOnly: false, text: null, measureNumber: firstSemanticNote.measureNumber, staffIndex: firstSemanticNote.staffIndex });
     return firstSemanticNote;
-  }, [coreDocument, selectedNote, selectSingleNote]);
+  }, [selectedNote, selectSingleNote, shownScore]);
 
   const restoreSelection = useCallback((
     anchor: ScoreDocumentSelectionAnchor | null | undefined,
@@ -1917,6 +1954,7 @@ export function useNoteEditor(
     if (coreDocument?.metadata.composer?.trim() === selectedText) return { type: 'setComposer', composer: '' };
     if (coreDocument?.metadata.arranger?.trim() === selectedText) return { type: 'setArranger', arranger: '' };
     if (coreDocument?.metadata.lyricist?.trim() === selectedText) return { type: 'setLyricist', lyricist: '' };
+    if (coreDocument?.metadata.copyright?.trim() === selectedText) return { type: 'setCopyright', copyright: '' };
 
     const matchingDirection = findDirectionByText(coreDocument, selectedText, {
       measureNumber: selectedVisual.measureNumber,
@@ -2199,7 +2237,7 @@ export function useNoteEditor(
     mode: NoteEntryMode,
     context: string,
   ) => {
-    const parts = coreDocument?.score.parts ?? [];
+    const parts = shownScore?.score.parts ?? [];
     const top = Math.max(0, parts.findIndex((part) => part.id === targetNote.corePartId));
     const { below = [], ...first } = payload;
     // Each copied instrument goes as far below the target as it was below the first one; what has no instrument there is left out.
@@ -2268,7 +2306,7 @@ export function useNoteEditor(
 
     clearSelection();
     return true;
-  }, [selectedNote, selectedNotes, coreDocument, applyEditorCommands, onApplyCommands, clearSelection, resolveSelectionByEntityId, selectMultipleNotes, warnNoOpEdit, xml]);
+  }, [selectedNote, selectedNotes, coreDocument, applyEditorCommands, onApplyCommands, clearSelection, resolveSelectionByEntityId, selectMultipleNotes, warnNoOpEdit, xml, shownScore]);
 
   const pasteContent = useCallback(() => {
     const targetNote = noteInputModeRef.current
@@ -2319,7 +2357,7 @@ export function useNoteEditor(
   const copySelection = useCallback(() => { copySelectedRange(); }, [copySelectedRange]);
   const pasteClipboard = pasteContent;
 
-  const changePitch = useCallback((letter: string, accidental: AccidentalChoice) => {
+  const changePitch = useCallback((letter: string, accidental: AccidentalChoice, ofTheKey = 0) => {
     if (!selectedNote || selectedNote.isRest) return;
     const currentPitch = extractPitchSnapshotFromDocument(coreDocument, {
       coreEntityId: selectedNote.coreEntityId ?? null,
@@ -2334,7 +2372,7 @@ export function useNoteEditor(
     const drum = drumPitchOfLetter(coreDocument, selectedNote, letter);
     const step = drum?.step ?? letter;
     const baseOctave = drum?.octave ?? currentPitch?.octave ?? selectedNote.octave;
-    const alter = drum ? 0 : writtenAccidentalToAlter(accidental);
+    const alter = drum ? 0 : accidental ? writtenAccidentalToAlter(accidental) : ofTheKey;
     dbg.editor(`changePitch → ${step}${alter===1?'#':alter===-1?'b':''}${baseOctave} (m.${selectedNote.measureNumber})`);
     const commands: ScoreCommand[] = [{
       type: 'changeNotePitch',
@@ -2366,6 +2404,17 @@ export function useNoteEditor(
     setSelectedNotes(updatedSelection);
     lastSelectedRef.current = updated;
   }, [coreDocument, selectedNote, selectedNotes, xml, applyEditorCommands, onApplyCommands, setSelectedNoteLive, warnNoOpEdit]);
+
+  /**
+   * A letter on a selected note, outside note input: the note takes the accidental of the key and of its bar, as in
+   * MuseScore. What the note bore belongs to the old letter: F sharp and `G` in D major is G.
+   */
+  const changePitchToLetter = useCallback((letter: string) => {
+    const note = selectedNoteRef.current ?? selectedNote;
+    if (!note) return;
+    const { corePartId, measureNumber, staffIndex, timestampNum, timestampDen, octave } = note;
+    changePitch(letter, null, resolveMeasureAccidentalAlter(coreDocument, { corePartId, measureNumber, staffIndex, timestampNum, timestampDen, step: letter, octave }));
+  }, [changePitch, coreDocument, selectedNote]);
 
   const replaceSelectedVoicePitchAtAnchor = useCallback((
     anchor: SelectedNote,
@@ -2480,11 +2529,11 @@ export function useNoteEditor(
   }, [coreDocument]);
 
   const changeOctave = useCallback((direction: 1 | -1, unit: 'octave' | 'diatonic' = 'octave') => {
+    const activeSelection = selectedNotesRef.current.length > 1 ? selectedNotesRef.current : selectedNotes;
     const targetNote = noteInputModeRef.current
       ? (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote)
-      : (selectedNoteRef.current ?? selectedNote);
+      : pitchedFocus(selectedNoteRef.current ?? selectedNote, activeSelection);
     if (!targetNote || targetNote.isRest) return;
-    const activeSelection = selectedNotesRef.current.length > 1 ? selectedNotesRef.current : selectedNotes;
     const selectedPitchedTargets = !noteInputModeRef.current
       ? selectedTargets(targetNote, activeSelection).filter((entry) => !entry.isRest)
       : [];
@@ -4448,6 +4497,8 @@ export function useNoteEditor(
     const prepared = prepareDocumentCommands({ xml, coreDocument }, commands);
     const rejection = prepared.result.diagnostics.find((diagnostic) => diagnostic.code.endsWith('_rejected'));
     if (rejection) return { ok: false, message: rejection.message };
+    // A barline that is there already is what was asked for: every new score ends with a final one.
+    if (prepared.result.xml === xml && commands.every((command) => command.type === 'setBarline')) return { ok: true };
     if (prepared.result.xml === xml) return { ok: false, message: 'Nothing changed.' };
     preparedCommandsRef.current = prepared;
     const target = selectedNoteRef.current ?? selectedNote;
@@ -4734,7 +4785,9 @@ export function useNoteEditor(
    */
   const toggleArticulation = useCallback((articulation: ArticulationKind) => {
     const editTargets = resolveEditTargets();
-    const targets = oncePerChord(markedTargets(coreDocument, selectedTargets(editTargets.note, editTargets.notes)));
+    // Only a fermata stands over a rest too.
+    const selected = selectedTargets(editTargets.note, editTargets.notes).filter((note) => articulation === 'fermata' || !note.isRest);
+    const targets = oncePerChord(markedTargets(coreDocument, selected));
     if (!targets.length) return;
     dbg.editor(`toggleArticulation ${articulation} count=${targets.length}`);
     const commands = targets.map((loc) => ({ type: 'toggleArticulation' as const, articulation, ...namedGrace(coreDocument, loc), coreMeasureId: loc.coreMeasureId ?? null, corePartId: loc.corePartId ?? null, measureNumber: loc.measureNumber, staffIndex: loc.staffIndex, voiceId: loc.voiceId, timestampNum: loc.timestampNum, timestampDen: loc.timestampDen }));
@@ -4893,11 +4946,11 @@ export function useNoteEditor(
       coreMeasureId: last.coreMeasureId ?? null, coreEntityId: last.coreEntityId ?? null, timestampNum: last.timestampNum, timestampDen: last.timestampDen,
     });
     if (!stop) return;
-    const commands: ScoreCommand[] = [{
+    const commands: ScoreCommand[] = firstOfEachStaff(targets).map((staff) => ({
       type: 'addWedge',
       kind,
-      ...(first.corePartId ? { corePartId: first.corePartId } : {}),
-      staffIndex: first.staffIndex,
+      ...(staff.corePartId ? { corePartId: staff.corePartId } : {}),
+      staffIndex: staff.staffIndex,
       startMeasureNumber: first.measureNumber,
       startTimestampNum: first.timestampNum,
       startTimestampDen: first.timestampDen,
@@ -4905,7 +4958,7 @@ export function useNoteEditor(
       stopTimestampNum: stop.timestampNum,
       stopTimestampDen: stop.timestampDen,
       placement: 'below',
-    } as ScoreCommand];
+    } as ScoreCommand));
     const next = applyEditorCommands(commands);
     if (next.xml === xml) return;
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
@@ -5091,7 +5144,7 @@ export function useNoteEditor(
   }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, warnNoOpEdit, xml]);
 
   const addDynamic = useCallback((dynamic: DynamicKind) => {
-    const targets = oncePerChord(selectedTargets(selectedNote, selectedNotes), true);
+    const targets = startsOfStretches(coreDocument, selectedTargets(selectedNote, selectedNotes));
     if (!targets.length) return;
     dbg.editor(`addDynamic ${dynamic} count=${targets.length}`);
     const commands = targets.map((loc) => ({ type: 'addDynamic' as const, dynamic, corePartId: loc.corePartId ?? null, measureNumber: loc.measureNumber, staffIndex: loc.staffIndex, voiceId: loc.voiceId, timestampNum: loc.timestampNum, timestampDen: loc.timestampDen }));
@@ -5101,7 +5154,7 @@ export function useNoteEditor(
       return;
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml]);
+  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml]);
 
   const toggleTie = useCallback(() => {
     const targets = selectedTargets(selectedNote, selectedNotes).filter((target) => !target.isRest);
@@ -5422,24 +5475,32 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, resolveRecentInputFromDocument, selectSingleNote, setSelectedDurationLive, warnRejectedEdit, beyondScoreCursor, xml]);
 
-  const navigateNote = useCallback((direction: 'prev' | 'next') => {
-    if (!selectedNote) return;
-    let next = findAdjacentSelection(coreDocument, selectedNote, direction);
-    // The arrows move from chord to chord (`next-chord` in MuseScore), Alt with an arrow through its tones.
-    // A grace note shares the onset of its main note and is a stop of its own.
+  /**
+   * The arrows move from chord to chord (`next-chord` in MuseScore), Alt with an arrow through its tones.
+   * A grace note shares the onset of its main note and is a stop of its own.
+   */
+  const nextOnset = useCallback((from: SelectedNote, direction: 'prev' | 'next') => {
     const graceIds = new Set((coreDocument?.graceNotes ?? []).map((grace) => grace.eventId));
     const isGrace = (entry: SelectedNote) => Boolean(entry.coreEntityId && graceIds.has(entry.coreEntityId));
     const sameOnset = (entry: SelectedNote) => (
-      !isGrace(selectedNote)
+      !isGrace(from)
       && !isGrace(entry)
-      && entry.measureNumber === selectedNote.measureNumber
-      && entry.staffIndex === selectedNote.staffIndex
-      && entry.voiceId === selectedNote.voiceId
-      && entry.timestampNum * selectedNote.timestampDen === selectedNote.timestampNum * entry.timestampDen
+      && entry.measureNumber === from.measureNumber
+      && entry.staffIndex === from.staffIndex
+      && entry.voiceId === from.voiceId
+      && entry.timestampNum * from.timestampDen === from.timestampNum * entry.timestampDen
     );
+    let next = findAdjacentSelection(coreDocument, from, direction);
     for (let step = 0; next && sameOnset(next) && step < 16; step += 1) {
       next = findAdjacentSelection(coreDocument, next, direction);
     }
+    return next;
+  }, [coreDocument]);
+
+  const navigateNote = useCallback((direction: 'prev' | 'next') => {
+    if (!selectedNote) return;
+    let next = nextOnset(selectedNote, direction);
+    const isGrace = (entry: SelectedNote) => Boolean(coreDocument?.graceNotes.some((grace) => grace.eventId === entry.coreEntityId));
     // Outside note input the top note of the chord is taken (`Score::move` selects `upNote`).
     if (next && !noteInputModeRef.current && !next.isRest && !isGrace(next)) next = findChordEnd(coreDocument, next, 'top') ?? next;
     if (!next) return;
@@ -5447,7 +5508,7 @@ export function useNoteEditor(
     announceSemanticSelectionNavigation();
     handleNoteClick(next, { keepInputVoice: true });
     options?.onActiveNotePreview?.(next);
-  }, [coreDocument, selectedNote, handleNoteClick, options]);
+  }, [coreDocument, selectedNote, handleNoteClick, nextOnset, options]);
 
   // Extend or shrink the selection by one note in the given direction.
   // The anchor (lastSelectedRef) stays fixed; selectedNote acts as the moving focus.
@@ -5466,7 +5527,7 @@ export function useNoteEditor(
     }
     const focus = startsFromEntered && entered ? entered : (selectedNote ?? anchor);
     if (direction === 'up' || direction === 'down') {
-      const range = coreDocument && extendRangeToStaff(coreDocument, startsFromEntered ? [] : selectedNotesRef.current, anchor, focus, direction, staffRangeRef.current);
+      const range = shownScore && extendRangeToStaff(shownScore, startsFromEntered ? [] : selectedNotesRef.current, anchor, focus, direction, staffRangeRef.current);
       if (!range) return;
       staffRangeRef.current = range;
       selectedNotesRef.current = range.notes;
@@ -5480,17 +5541,16 @@ export function useNoteEditor(
       ? getSelectionLaneOrder(coreDocument, focus).filter((entry) => entry.measureNumber <= (row?.last ?? -1)).at(-1)
       : getSelectionLaneOrder(coreDocument, focus).find((entry) => entry.measureNumber >= (row?.first ?? Infinity))) ?? null
       : unit === 'score' ? (getSelectionLaneOrder(coreDocument, focus).at(direction === 'next' ? -1 : 0) ?? null)
-      : unit === 'bar' ? findBarExtension(coreDocument, anchor, focus, direction) : findAdjacentSelection(coreDocument, focus, direction);
+      : unit === 'bar' ? findBarExtension(coreDocument, anchor, focus, direction) : nextOnset(focus, direction);
     if (!adjacent) return;
     dbg.editor(`extendSelection ${direction} anchor=m.${anchor.measureNumber}/ts=${anchor.timestampNum} focus=m.${focus.measureNumber}/ts=${focus.timestampNum} → m.${adjacent.measureNumber}/ts=${adjacent.timestampNum}`);
-    const sameStaff = anchor.staffIndex === adjacent.staffIndex && anchor.corePartId === adjacent.corePartId;
-    const rangeNotes = sameStaff ? resolveRangeSelection(coreDocument, anchor, adjacent)
-      : resolveClickedRange(coreDocument, anchor, adjacent, selectedNotesRef.current.map((entry) => entry.voiceId));
+    // A range holds whole chords, as after Shift and a click. On one staff the arrows stay in the voice they begin in.
+    const rangeNotes = resolveClickedRange(shownScore, anchor, adjacent, []);
     selectedNotesRef.current = rangeNotes;
     setSelectedNotes(rangeNotes);
     setSelectedNote(adjacent);
     // lastSelectedRef stays as the anchor — do not update it here
-  }, [coreDocument, selectedNote, navigateNote, resolveEditTargets]);
+  }, [coreDocument, selectedNote, navigateNote, nextOnset, resolveEditTargets, shownScore]);
 
   // Jump to the first note of the previous or next measure (within the same staff+voice).
   const navigateToMeasureBoundary = useCallback((direction: 'prev' | 'next') => {
@@ -5505,13 +5565,13 @@ export function useNoteEditor(
 
   const navigateVertical = useCallback((direction: 'up' | 'down') => {
     if (!selectedNote) return;
-    const target = findVerticalSelection(coreDocument, selectedNote, direction);
+    const target = findVerticalSelection(shownScore, selectedNote, direction);
     if (!target) return;
     dbg.editor(`navigateVertical ${direction} → m.${target.measureNumber} staff=${target.staffIndex} voice=${target.voiceId} ts=${target.timestampNum}/${target.timestampDen}`);
     announceSemanticSelectionNavigation();
     handleNoteClick(target);
     options?.onActiveNotePreview?.(target);
-  }, [coreDocument, selectedNote, handleNoteClick, options]);
+  }, [selectedNote, handleNoteClick, options, shownScore]);
 
   const navigateToChordEnd = useCallback((end: 'top' | 'bottom') => {
     const target = selectedNote && findChordEnd(coreDocument, selectedNote, end);
@@ -5522,13 +5582,13 @@ export function useNoteEditor(
   }, [coreDocument, selectedNote, handleNoteClick, options]);
 
   const navigateToScoreBoundary = useCallback((direction: 'start' | 'end') => {
-    const target = findScoreBoundary(coreDocument, direction);
+    const target = findScoreBoundary(shownScore, direction);
     if (!target) return;
     dbg.editor(`navigateScoreBoundary ${direction} → m.${target.measureNumber} ts=${target.timestampNum}/${target.timestampDen}`);
     announceSemanticSelectionNavigation();
     handleNoteClick(target, { keepInputVoice: true });
     options?.onActiveNotePreview?.(target);
-  }, [coreDocument, handleNoteClick, options]);
+  }, [handleNoteClick, options, shownScore]);
 
   /** Selected notes of a drum staff become other drums; the selection stays on them. */
   const setDrums = useCallback((targets: SelectedNote[], focus: SelectedNote, keyFor: (entry: SelectedNote) => number | undefined) => {
@@ -5592,11 +5652,10 @@ export function useNoteEditor(
     const explicitMultiSelection = selectedNotesRef.current.length > 1
       ? selectedNotesRef.current
       : null;
-    const targetNote = noteInputModeRef.current
-      ? (explicitMultiSelection
-        ? (selectedNoteRef.current ?? selectedNote ?? explicitMultiSelection[explicitMultiSelection.length - 1]!)
-        : (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote))
-      : (selectedNoteRef.current ?? selectedNote);
+    const focus = selectedNoteRef.current ?? selectedNote;
+    const targetNote = noteInputModeRef.current && !explicitMultiSelection
+      ? (lastNoteInputRef.current ?? focus)
+      : pitchedFocus(focus ?? explicitMultiSelection?.at(-1) ?? null, explicitMultiSelection ?? []);
     if (!targetNote || targetNote.isRest) return;
     const selectionTargets = noteInputModeRef.current
       ? (explicitMultiSelection ?? [targetNote])
@@ -6780,11 +6839,11 @@ export function useNoteEditor(
         setNoteInputModeLive(true);
         insertNote(pitch.step, pitch.octave, { alter: pitch.alter, drumKey: pitch.drumKey, writtenAccidental: selectedAccidentalRef.current ?? undefined });
       } else if (currentSelectedNote && !currentSelectedNote.isRest) {
-        changePitch(key, selectedAccidentalRef.current);
+        changePitchToLetter(key);
       }
       return;
     }
-  }, [coreDocument, selectedNote, selectedNotes.length, selectedVisual, Boolean(clipboard), duplicateSelection, copySelectedRange, pasteContent, deleteSelectedNote, entryToRest, rippleDelete, clearMeasureVoice, applyDurationTransform, applyAccidentalChoice, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, fillSlashMeasure, changeInputByDurationOctave, changeOctave, changePitch, replaceSelectedPitchAndAdvance, replaceSelectedVoicePitchAtAnchor, insertNote, insertGuitarFret, insertRest, moveInputByDurationPitchCursor, navigateNote, extendSelection, navigateToMeasureBoundary, navigateToScoreBoundary, navigateToChordEnd, navigateVertical, selectAllInVoice, toggleStemDirection, toggleSlashNotehead, toggleArticulation, addHairpin, moveLineEnd, stepInputByDurationPitches, takeBackLastEntry, editBars, moveSelectionToVoice, activateTie, toggleSlur, toggleHidden, handleNoteClick, clearSelection, transposeSelectedBySemitone, respellEnharmonically, moveSelectedNoteToAdjacentStaff, prepareInputByDurationPitch, prepareInputByDurationRest, removeLastPreparedDurationTone, toggleInputByDurationMode, toggleNoteInput, toggleStepInputKeyboardMode, repeatLastInput, repeatSelection, commitPreparedDurationInput, setChordInputModeLive, setDuration, setEntryModeLive, setInputByDurationModeLive, setIsDottedLive, setNoteInputModeLive, setPreparedDurationPitchesLive, setStepInputKeyboardModeLive, setSelectedDurationLive, setSelectedVoiceLive, setSelectedGuitarStringLive, resolveEditTargets, selectSingleNote, beyondScoreCursor, enterBeyondScore]);
+  }, [coreDocument, selectedNote, selectedNotes.length, selectedVisual, Boolean(clipboard), duplicateSelection, copySelectedRange, pasteContent, deleteSelectedNote, entryToRest, rippleDelete, clearMeasureVoice, applyDurationTransform, applyAccidentalChoice, addGraceNoteAtSelection, addTupletToSelection, addIntervalAbove, fillSlashMeasure, changeInputByDurationOctave, changeOctave, changePitchToLetter, replaceSelectedPitchAndAdvance, replaceSelectedVoicePitchAtAnchor, insertNote, insertGuitarFret, insertRest, moveInputByDurationPitchCursor, navigateNote, extendSelection, navigateToMeasureBoundary, navigateToScoreBoundary, navigateToChordEnd, navigateVertical, selectAllInVoice, toggleStemDirection, toggleSlashNotehead, toggleArticulation, addHairpin, moveLineEnd, stepInputByDurationPitches, takeBackLastEntry, editBars, moveSelectionToVoice, activateTie, toggleSlur, toggleHidden, handleNoteClick, clearSelection, transposeSelectedBySemitone, respellEnharmonically, moveSelectedNoteToAdjacentStaff, prepareInputByDurationPitch, prepareInputByDurationRest, removeLastPreparedDurationTone, toggleInputByDurationMode, toggleNoteInput, toggleStepInputKeyboardMode, repeatLastInput, repeatSelection, commitPreparedDurationInput, setChordInputModeLive, setDuration, setEntryModeLive, setInputByDurationModeLive, setIsDottedLive, setNoteInputModeLive, setPreparedDurationPitchesLive, setStepInputKeyboardModeLive, setSelectedDurationLive, setSelectedVoiceLive, setSelectedGuitarStringLive, resolveEditTargets, selectSingleNote, beyondScoreCursor, enterBeyondScore]);
 
   return {
     selection: {
@@ -6867,6 +6926,7 @@ export function useNoteEditor(
     clearSelection,
     restoreSelection,
     changePitch,
+    changePitchToLetter,
     prepareInputByDurationPitch,
     prepareInputByDurationRest,
     changeInputByDurationOctave,

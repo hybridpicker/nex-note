@@ -233,7 +233,7 @@ test('welcome screen buttons trigger concrete start actions', async () => {
     buttonWithText(renderer!.root, 'Open file').props.onClick();
   });
 
-  assert.deepEqual(calls, ['blank', 'piano', 'guitar-tab', 'violin,violin,viola,cello', 'soprano', 'template', 'open']);
+  assert.deepEqual(calls, ['blank', 'piano', 'guitar-tab', 'violin,violin,viola,cello', 'voice', 'template', 'open']);
 
   await act(async () => {
     renderer?.unmount();

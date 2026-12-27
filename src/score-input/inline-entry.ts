@@ -30,6 +30,8 @@ export interface InlineEntryContext {
   rangeEnd?: NoteLocatorLike | null;
   /** Onset right after the last event of the range (or of the anchor), as a fraction of a whole note. */
   rangeStop?: { measureNumber: number; timestampNum: number; timestampDen: number } | null;
+  /** The first selected event of every other staff of the selection: a dynamic counts for each staff. */
+  otherStaves?: NoteLocatorLike[];
 }
 
 export type InlineEntryResult =
@@ -190,15 +192,16 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
 
   switch (kind) {
     case 'dynamic': {
+      const staves = [anchor, ...(context.otherStaves ?? [])];
       const hairpin = /^(<|cresc\.?|crescendo)$/i.test(value) ? 'crescendo' : /^(>|dim\.?|decresc\.?|diminuendo)$/i.test(value) ? 'diminuendo' : null;
       if (hairpin) {
         const span = spanOf(context);
         if (!span) return fail('A hairpin needs a note to start from.');
-        return { ok: true, summary: `${hairpin === 'crescendo' ? 'Crescendo' : 'Diminuendo'} hairpin`, commands: [{ type: 'addWedge', kind: hairpin, ...span, placement: 'below' } as ScoreCommand] };
+        return { ok: true, summary: `${hairpin === 'crescendo' ? 'Crescendo' : 'Diminuendo'} hairpin`, commands: staves.map((staff) => ({ type: 'addWedge', kind: hairpin, ...span, ...partScope(staff), staffIndex: staff.staffIndex, placement: 'below' } as ScoreCommand)) };
       }
       const dynamic = value.toLowerCase();
       if (!DYNAMICS.includes(dynamic)) return fail(`"${value}" is not a dynamic. Try p, mf, ff, sfz, < or >.`);
-      return { ok: true, summary: `Dynamic ${dynamic}`, commands: [{ type: 'addDynamic', ...anchor, dynamic, placement: 'below' } as ScoreCommand] };
+      return { ok: true, summary: `Dynamic ${dynamic}`, commands: staves.map((staff) => ({ type: 'addDynamic', ...staff, dynamic, placement: 'below' } as ScoreCommand)) };
     }
     case 'key': {
       const key = parseKeyText(value);

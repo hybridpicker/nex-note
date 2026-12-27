@@ -1,3 +1,4 @@
+import { withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
 import JSZip from 'jszip';
 import { DOMParser } from '@xmldom/xmldom';
 import { buildExtractedPartFilename, extractPartMusicXml } from './part-extraction';
@@ -30,7 +31,7 @@ export async function buildPartsArchive(xml: string, filename: string) {
     let name = buildExtractedPartFilename(filename || 'score.musicxml', part.partName);
     if (usedNames.has(name)) name = buildExtractedPartFilename(filename || 'score.musicxml', `${part.partName}-${part.partId}`);
     usedNames.add(name);
-    zip.file(name, extractPartMusicXml(xml, part.partId));
+    zip.file(name, withBarNumbersOfFile(extractPartMusicXml(xml, part.partId)));
     entries.push({ ...part, filename: name });
   }
   const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });

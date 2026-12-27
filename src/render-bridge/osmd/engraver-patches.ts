@@ -7,6 +7,8 @@ import { patchExpressions } from './expression-patches';
 import { patchForSplicing } from './splice-drawing';
 import { patchLineFill } from './line-fill-patches';
 import { patchNoteSpacing } from './note-spacing';
+import { patchTies } from './tie-patches';
+import { patchPrintedBarNumbers } from './printed-bar-numbers';
 import { patchStems } from './stem-patches';
 import { patchSystemDistance } from './system-distance';
 import type { GraphicalChordSymbolContainer, GraphicalMeasure, MusicSystem, StaffLine } from 'opensheetmusicdisplay';
@@ -132,6 +134,18 @@ function patchLoneJumps({ RepetitionCalculator, RepetitionInstructionEnum: { Dal
   };
 }
 
+/** The engraver writes "D.S. al" and the sign of a coda; players read "D.S. al Coda", as MuseScore writes it. */
+function patchJumpWords({ VexFlowMeasure }: EngraverModule) {
+  const measure = VexFlowMeasure.prototype as unknown as { addWordRepetition(jump: unknown): { symbol_type: number; text?: string; setText(text: string): unknown } | undefined };
+  const add = measure.addWordRepetition;
+  measure.addWordRepetition = function addWholeWords(jump) {
+    const words = add.call(this, jump);
+    const whole = words && { 7: 'D.C. al Coda', 10: 'D.S. al Coda' }[words.symbol_type];
+    if (whole && !words.text) words.setText(whole);
+    return words;
+  };
+}
+
 /** Naturals cancel the old key only where the new one has no accidentals, as in MuseScore. */
 function patchKeyChanges({ VexFlowMeasure }: EngraverModule) {
   const measure = VexFlowMeasure.prototype;
@@ -144,14 +158,38 @@ function patchKeyChanges({ VexFlowMeasure }: EngraverModule) {
 /** The number of an ending, in points: the largest that fits under the line of its bracket. */
 const ENDING_NUMBER = 13;
 
-/** "1." under its bracket was half as large as the chord symbols beside it. */
+/** How much further below its bracket the number of an ending stands, in tenths of a space. */
+const ENDING_NUMBER_DOWN = 3;
+
+interface Volta {
+  getCategory(): string;
+  font?: { size: number };
+  number?: string;
+  draw(stave: { checkContext(): { fillText(text: string, x: number, y: number): void } }, x: number): unknown;
+}
+
+/** "1." under its bracket was half as large as the chord symbols beside it, touched the line, and "1" had no full stop. */
 function patchEndingNumbers({ VexFlowMeasure }: EngraverModule) {
   const measure = VexFlowMeasure.prototype as unknown as { addVolta: (ending: unknown) => void };
   const add = measure.addVolta;
-  measure.addVolta = function addLargeVolta(this: { stave: { getModifiers(): Array<{ getCategory(): string; font?: { size: number } }> } }, ending) {
+  measure.addVolta = function addLargeVolta(this: { stave: { getModifiers(): Volta[] } }, ending) {
+    const before = this.stave.getModifiers().length;
     add.call(this, ending);
     const last = this.stave.getModifiers().at(-1);
-    if (last?.font && last.getCategory() === 'voltas') last.font.size = ENDING_NUMBER;
+    if (!last?.font || last.getCategory() !== 'voltas' || this.stave.getModifiers().length === before) return;
+    last.font.size = ENDING_NUMBER;
+    if (/\d$/.test(last.number ?? '')) last.number += '.';
+    const draw = last.draw;
+    last.draw = function drawLower(stave, x) {
+      const context = stave.checkContext();
+      const write = context.fillText;
+      context.fillText = (text, left, y) => write.call(context, text, left, y + ENDING_NUMBER_DOWN);
+      try {
+        return draw.call(this, stave, x);
+      } finally {
+        context.fillText = write;
+      }
+    };
   };
 }
 
@@ -163,6 +201,8 @@ function patchLineNumbers({ MusicSheetCalculator }: EngraverModule) {
   const calculator = MusicSheetCalculator.prototype as unknown as { calculateSingleMeasureNumberPlacement(bar: unknown, line: StaffLine, system: MusicSystem, shift?: number): void };
   const place = calculator.calculateSingleMeasureNumberPlacement;
   calculator.calculateSingleMeasureNumberPlacement = function placeAboveClef(bar, line, system, shift) {
+    // The first bar has no number, after a pickup either.
+    if ((bar as GraphicalMeasure).parentSourceMeasure.getPrintedMeasureNumber() <= 1) return;
     place.call(this, bar, line, system, shift);
     const number = system.MeasureNumberLabels.at(-1);
     if (!number || bar !== line.Measures[0]) return;
@@ -199,6 +239,7 @@ interface TupletMeasure {
  * - it gives a bar no room for chord symbols between its notes, and measures their distance to the
  *   symbol before them from the wrong place, so that it put one above the other;
  * - it stops the last system short however full it is;
+ * - it counts a pickup as a bar: see `printed-bar-numbers.ts`;
  * - barlines: see `barline-patches.ts`;
  * - it reads past caesuras, falls and scoops, and past harmonics in tablature: see `note-mark-patches.ts`;
  * - it reads past chord diagrams: see `chord-diagrams.ts`;
@@ -209,7 +250,9 @@ interface TupletMeasure {
  *   small, and the number of a line beside its clef;
  * - it shares out the width of a bar in proportion to the durations: see `note-spacing.ts`;
  * - it puts the last bar before a break of the score on a line of its own where it hardly fits: see `line-fill-patches.ts`;
+ * - it writes the sign of a coda after "D.S. al";
  * - it leaves out a "D.S." that has no segno before it;
+ * - it bends every tie alike, a long one is flat: see `tie-patches.ts`;
  * - stems of beams and beside grace notes, and the side of a tuplet: see `stem-patches.ts`;
  * - it sets a hairpin between the staves of two players, and words and dynamics over the barline: see `expression-patches.ts`;
  * - it keeps the systems of a page further apart than MuseScore: see `system-distance.ts`;
@@ -226,13 +269,16 @@ export function patchEngraver(engraver: EngraverModule) {
   patchSystemDistance(engraver);
   patchForSplicing(engraver);
   patchStems(engraver);
+  patchTies(engraver);
   patchNoteSpacing(engraver);
   patchLineFill(engraver);
   patchExpressions(engraver);
   patchLoneTupletNotes(engraver);
   patchLoneCoda(engraver);
   patchLoneJumps(engraver);
+  patchJumpWords(engraver);
   patchLineNumbers(engraver);
+  patchPrintedBarNumbers(engraver);
   patchKeyChanges(engraver);
   patchSlurContinuations(engraver);
   patchEndingNumbers(engraver);

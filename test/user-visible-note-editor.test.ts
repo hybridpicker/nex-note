@@ -3940,6 +3940,8 @@ test('mouse-style note placement resolves the inserted note in the correct part 
         <time><beats>4</beats><beat-type>4</beat-type></time>
       </attributes>
       <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><rest/><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><rest/><duration>8</duration><voice>1</voice><type>half</type><staff>1</staff></note>
     </measure>
   </part>
   <part id="P2">
@@ -3949,6 +3951,8 @@ test('mouse-style note placement resolves the inserted note in the correct part 
         <time><beats>4</beats><beat-type>4</beat-type></time>
       </attributes>
       <note><pitch><step>E</step><octave>2</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><rest/><duration>4</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><rest/><duration>8</duration><voice>1</voice><type>half</type><staff>1</staff></note>
     </measure>
   </part>
 </score-partwise>`;
@@ -3979,6 +3983,9 @@ test('mouse-style note placement resolves the inserted note in the correct part 
   });
   hook.rerender();
 
+  const written = importMusicXmlToCore(hook.xml).score.parts.map((part) => part.staves[0]!.measures[0]!.voices[0]!.events
+    .map((event) => (event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : 'rest')).join(' '));
+  assert.deepEqual(written, ['E4 rest rest', 'E2 C4 rest']);
   assert.ok(hook.current.selectedNote);
   assert.equal(hook.current.selectedNote?.corePartId, lowerPart.id);
   assert.equal(hook.current.selectedNote?.coreMeasureId, lowerMeasure.id);

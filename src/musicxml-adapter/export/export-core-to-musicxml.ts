@@ -185,6 +185,24 @@ function removeDirectChildrenByTag(parent: XmlEl, tag: string) {
   for (const child of toRemove) parent.removeChild(child);
 }
 
+/** The copyright line stands after the creators and before `<encoding>`. */
+function setRights(doc: XmlDocument, root: XmlEl, value?: string) {
+  const old = getDirectChild(root, 'identification');
+  const rights = old && getDirectChild(old, 'rights');
+  if ((rights?.textContent?.trim() ?? '') === (value?.trim() ?? '')) return;
+  if (!value?.trim()) {
+    old!.removeChild(rights!);
+    if (!Array.from(old!.childNodes).some((child) => child.nodeType === 1)) old!.parentNode?.removeChild(old!);
+    return;
+  }
+  const identification = old ?? getOrCreateRootChildInMusicXmlOrder(doc, root, 'identification');
+  const line = rights ?? doc.createElement('rights');
+  line.textContent = value;
+  if (rights) return;
+  const after = Array.from(identification.childNodes).find((child) => child.nodeType === 1 && (child as XmlEl).tagName !== 'creator');
+  identification.insertBefore(line, after ?? null);
+}
+
 function setCreator(doc: XmlDocument, root: XmlEl, type: 'arranger' | 'composer' | 'lyricist', value?: string) {
   let identification = getDirectChild(root, 'identification');
   if (!identification && !value?.trim()) return;
@@ -847,6 +865,7 @@ function updateMetadata(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   setCreator(doc, root, 'composer', coreDocument.metadata.composer);
   setCreator(doc, root, 'arranger', coreDocument.metadata.arranger);
   setCreator(doc, root, 'lyricist', coreDocument.metadata.lyricist);
+  setRights(doc, root, coreDocument.metadata.copyright);
 }
 
 function buildClef(doc: XmlDocument, clefData: ClefState) {
@@ -1493,6 +1512,8 @@ function buildDirectionElement(
     const pedal = doc.createElement(kind);
     pedal.setAttribute('type', value || 'start');
     if (spanNumber != null) pedal.setAttribute('number', String(spanNumber));
+    // The page shows a line with hooks; without this a program may write "Ped." and a star instead.
+    if (kind === 'pedal') { pedal.setAttribute('line', 'yes'); pedal.setAttribute('sign', 'no'); }
     directionType.appendChild(pedal);
     direction.appendChild(directionType);
     setOrCreateTextElement(doc, direction, 'staff', String(staffIndex));

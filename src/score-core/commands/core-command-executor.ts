@@ -50,6 +50,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setComposer',
   'setArranger',
   'setLyricist',
+  'setCopyright',
   'setKey',
   'transposeDocumentChromatic',
   'transposeByInterval',
@@ -4817,6 +4818,9 @@ export function executeCoreCommands(
         break;
       case 'setComposer':
         nextDocument.metadata.composer = command.composer;
+        break;
+      case 'setCopyright':
+        nextDocument.metadata.copyright = command.copyright;
         break;
       case 'setLyricist':
         nextDocument.metadata.lyricist = command.lyricist;

@@ -150,6 +150,7 @@ export function normalizeScoreDocumentInPlace(document: ScoreDocumentModel): Sco
     subtitle: next.metadata.subtitle?.trim() || undefined,
     arranger: next.metadata.arranger?.trim() || undefined,
     lyricist: next.metadata.lyricist?.trim() || undefined,
+    copyright: next.metadata.copyright?.trim() || undefined,
     composer: next.metadata.composer?.trim() || undefined,
   };
 

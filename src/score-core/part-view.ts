@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SETUP, type PageSetup } from '../layout/page-setup';
 import { exportCoreToMusicXml } from '@/src/musicxml-adapter/export/export-core-to-musicxml';
 import type { PartLayout } from '@/src/layout/part-layout';
 import { instrumentNameOnPage } from '@/src/render-bridge/osmd/engraved-xml';
@@ -83,7 +84,7 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
     ...document,
     score: { ...document.score, parts: [part], partGroups: undefined },
     metadata: { ...document.metadata },
-    pageSetup: layout.pageSetup ?? document.pageSetup,
+    pageSetup: layout.pageSetup ?? pageOfPart(document.pageSetup),
     partLayouts: undefined,
     viewOfPart: partId,
     concertPitch: document.concertPitch && !options.forPlayer ? true : undefined,
@@ -97,6 +98,16 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
   if (options.collectRests) collectRests(document, part, layout);
   else for (const staff of part.staves) for (const measure of staff.measures) measure.multiMeasureRest = undefined;
   return { document: view, xml: withNameAtTheHead(exportCoreToMusicXml(xml, view), instrumentNameOnPage(part.name)) };
+}
+
+/**
+ * A part without a page of its own is on the paper of the score. The size of the notes is not taken from there, as in
+ * MuseScore: a score is set small to fit many staves on a page, and a player could not read a part like that.
+ */
+function pageOfPart(page: PageSetup | undefined): PageSetup | undefined {
+  if (!page) return undefined;
+  const { systemDistance: _ofTheScore, ...paper } = page;
+  return { ...paper, staffSize: DEFAULT_PAGE_SETUP.staffSize };
 }
 
 function measureDivisions(part: PartNode, index: number) {

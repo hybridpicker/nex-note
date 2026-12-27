@@ -31,7 +31,7 @@ export interface EntryHarness {
   unmount(): void;
 }
 
-export function mountEditor(initialXml: string, mountOptions: { layout?: KeyboardLayoutId } = {}): EntryHarness {
+export function mountEditor(initialXml: string, mountOptions: { layout?: KeyboardLayoutId; viewedPartId?: string } = {}): EntryHarness {
   const layout = mountOptions.layout;
   if (layout) {
     // The platform's layout map: the unmodified character of each physical key.
@@ -60,7 +60,7 @@ export function mountEditor(initialXml: string, mountOptions: { layout?: Keyboar
           return next;
         });
       },
-      {},
+      { viewedPartId: mountOptions.viewedPartId },
     );
     return null;
   }
