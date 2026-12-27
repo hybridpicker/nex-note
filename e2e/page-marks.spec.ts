@@ -254,3 +254,57 @@ test('PG61: "D.S. al Coda" is on the page also where no segno stands before it',
   const { texts } = await read(page);
   expect(texts.map((entry) => entry.text).join('|')).toMatch(/D\.S\./);
 });
+
+test('PG63: in print "Folk ♩ = 92" is one line too, over a fingering', async ({ page }, testInfo) => {
+  await open(page, testInfo, job('j5'));
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitem', { name: /print view/i }).click();
+  await page.locator('.nex-print-preview .vf-stavenote').first().waitFor();
+  const { word, number } = await page.locator('.nex-print-preview').evaluate((sheet) => {
+    const box = (element: Element) => { const { left, right, bottom, height } = element.getBoundingClientRect(); return { left, right, bottom, height }; };
+    return { word: box([...sheet.querySelectorAll('text')].find((text) => text.textContent === 'Folk')!), number: box(sheet.querySelector('.vf-stavetempo text')!) };
+  });
+  expect(number.left, 'number behind the word').toBeGreaterThan(word.right);
+  expect(Math.abs(number.bottom - word.bottom), 'on one line').toBeLessThan(word.height / 4);
+});
+
+test('PG64: a staccato dot is nearer to its note than to the metronome mark above it', async ({ page }, testInfo) => {
+  await open(page, testInfo, job('j2'));
+  const { lines, tempos, space } = await read(page);
+  const bar = lines.flatMap((line) => line.bars).filter((entry) => entry.meter && entry.notes.length === 5)[0]!;
+  const mark = tempos.find((tempo) => tempo.bottom < bar.top && bar.top - tempo.bottom < 8 * space && tempo.left > bar.left - space && tempo.left < bar.right)!;
+  // The third head stands on the first line above the staff's top, its dot over it.
+  expect((bar.notes[2]!.top - mark.bottom) / space).toBeGreaterThan(1.9);
+});
+
+test('PG65: a low note and the high note of the player below keep two spaces between them', async ({ page }, testInfo) => {
+  const half = (step: string, octave: number) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>2</duration><voice>1</voice><type>half</type></note>`;
+  const part = (id: string, clef: string, notes: string) => `<part id="${id}"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>${clef}</attributes>${notes}</measure></part>`;
+  await open(page, testInfo, `<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Trombone</part-name></score-part><score-part id="P2"><part-name>Violin</part-name></score-part></part-list>${
+    part('P1', '<clef><sign>F</sign><line>4</line></clef>', half('D', 2) + half('D', 2))}${part('P2', '<clef><sign>G</sign><line>2</line></clef>', half('C', 6) + half('C', 6))}</score-partwise>`);
+  const gaps = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+    const sheet = canvas.querySelector('svg')!;
+    const heads = [...sheet.querySelectorAll('.osmd-staffline')].map((line) => [...line.querySelectorAll('.vf-notehead')].map((head) => head.getBoundingClientRect()));
+    const space = sheet.querySelector('.vf-stave')!.getBoundingClientRect().height / 4;
+    return heads.slice(1).map((below, index) => Math.min(99, ...below.flatMap((low) => heads[index]!
+      .filter((high) => high.left < low.right + space && high.right > low.left - space).map((high) => (low.top - high.bottom) / space))));
+  });
+  expect(gaps).toHaveLength(1);
+  expect(Math.min(...gaps)).toBeGreaterThan(1.7);
+});
+
+test('PG66: a hairpin and the dynamic it leads to over the barline stand on one level', async ({ page }, testInfo) => {
+  await open(page, testInfo, job('j2'));
+  const off = await page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="score-canvas"]')!;
+    const space = canvas.querySelector('.vf-stave')!.getBoundingClientRect().height / 4;
+    const marks = [...canvas.querySelectorAll('.osmd-dynamic')].map((mark) => mark.getBoundingClientRect());
+    return [...canvas.querySelectorAll('.osmd-wedge')].map((wedge) => wedge.getBoundingClientRect()).flatMap((wedge) => {
+      const next = marks.filter((mark) => mark.left > wedge.right - 1 && mark.left - wedge.right < 3.5 * space && Math.abs(mark.top - wedge.top) < 6 * space)[0];
+      return next ? [Math.abs((next.top + next.bottom) / 2 - (wedge.top + wedge.bottom) / 2) / space] : [];
+    });
+  });
+  expect(off.length).toBeGreaterThan(1);
+  expect(Math.max(...off)).toBeLessThan(0.8);
+});

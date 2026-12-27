@@ -11,13 +11,13 @@ const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.t
  * The lowest place above the staff where the boxes touch nothing: how far they move down, or up when they
  * already stand too low. Null when nothing is free within ten spaces.
  */
-export function lowestFree(boxes: Box[], others: Box[], floor: number, space: number, margin = 0.3) {
+export function lowestFree(boxes: Box[], others: Box[], floor: number, space: number, margin = 0.3, below = margin) {
   const bottom = Math.max(...boxes.map((box) => box.bottom));
   const room = margin * space;
   for (let step = 0; step <= 80; step += 1) {
     const dy = floor - bottom - step * space / 4;
     const free = boxes.every((box) => {
-      const moved = { left: box.left - room, right: box.right + room, top: box.top + dy - room, bottom: box.bottom + dy + room };
+      const moved = { left: box.left - room, right: box.right + room, top: box.top + dy - room, bottom: box.bottom + dy + below * space };
       return !others.some((other) => overlaps(moved, other));
     });
     if (free) return dy;
@@ -45,6 +45,9 @@ function barRest(bar: Element | null, space: number) {
   const signs = parts.filter((part) => part.matches('.vf-clef, .vf-keysignature')).map((sign) => sign.getBoundingClientRect().right);
   return { right, start: Math.min(left, meter ? meter.getBoundingClientRect().left : Math.max(from, ...signs) + 0.6 * space) };
 }
+
+/** In spaces. A staccato dot as near to the note of a metronome mark as to its own reads as a part of the mark. */
+const CLEAR_BELOW_TEMPO = 1.25;
 
 const boxOf = (element: Element): Box => element.getBoundingClientRect();
 
@@ -77,11 +80,13 @@ function placeTempo(mark: SVGGElement, staff: Element, movable: Element[], matri
   const reach = rest ? Math.max(8 * space, rest.right - box.left) : 8 * space;
   const word = Array.from(staff.querySelectorAll<SVGTextElement>('.osmd-words text, .osmd-tempo text'))
     .map((element) => ({ element, box: boxOf(element) }))
-    .find(({ element, box: { left, bottom } }) => (
+    .filter(({ element, box: { left, bottom } }) => (
       element.getAttribute('font-weight') === 'bold' && !element.hasAttribute('transform')
       && Math.abs(left - box.left) < reach
-      && bottom > numberBox.bottom - 1.5 * space && bottom - numberBox.bottom < 5 * space
-    ));
+      && Math.abs(bottom - numberBox.bottom) < 5 * space
+    ))
+    // A fingering under the word lifts it well above the number; of two words the nearer one is meant.
+    .sort((a, b) => Math.abs(a.box.bottom - numberBox.bottom) - Math.abs(b.box.bottom - numberBox.bottom))[0];
   const first = Array.from(bar.children).find((part) => part.matches('.vf-stavenote'));
   const meter = Array.from(bar.children).find((part) => part.matches('.vf-timesignature'));
   const left = word ? Math.min(word.box.left, box.left) : box.left;
@@ -93,7 +98,7 @@ function placeTempo(mark: SVGGElement, staff: Element, movable: Element[], matri
   const down = word ? word.box.bottom - numberBox.bottom : 0;
   const markBox = { left: Math.min(box.left, numberBox.left) + dx, right: Math.max(box.right, numberBox.right) + dx, top: box.top + down, bottom: numberBox.bottom + down };
   const others = drawnAround(staff, [mark, ...(word ? [word.element] : []), ...movable]);
-  const dy = lowestFree(wordBox ? [wordBox, markBox] : [markBox], others, boxOf(stave).top - space, space);
+  const dy = lowestFree(wordBox ? [wordBox, markBox] : [markBox], others, boxOf(stave).top - space, space, 0.3, CLEAR_BELOW_TEMPO);
   if (dy === null) return;
   shift(mark, dx, down + dy, matrix);
   if (word) shift(word.element, start - word.box.left, dy, matrix);

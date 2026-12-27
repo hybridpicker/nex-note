@@ -18,6 +18,13 @@ const LEAST_BETWEEN_SIGNS = 2;
 const WANTED_BETWEEN_STAVES = 14;
 const WANTED_BETWEEN_SIGNS = 8;
 
+/**
+ * What the staves of two players keep free between their signs, on top of the rule for all staves. With less,
+ * a low note of the one and a high note of the other read as one stack of ledger lines. MuseScore spreads the
+ * staves over the page instead (`PageLayout::distributeStaves`), which a change of one line cannot do alone.
+ */
+const MORE_BETWEEN_PLAYERS = 1.2;
+
 /** The distance the score asks for, in spaces between the staves; kept beside the rules of the engraver. */
 const chosen = new WeakMap<object, number>();
 export function setSystemDistance(rules: EngravingRules, spaces: number | null) {
@@ -28,6 +35,7 @@ interface SystemBuilder {
   graphicalMusicSheet: GraphicalMusicSheet;
   rules: EngravingRules;
   calculateMusicSystemsRelativePositions(): void;
+  optimizeDistanceBetweenStaffLines(system: MusicSystem): void;
   findRequiredDistanceWithSkyBottomLine(upper: MusicSystem, lower: MusicSystem): number;
   snapSystemYToCrispStaffLines(system: MusicSystem, y: number): number;
   pageTopBorder(system: MusicSystem): number;
@@ -46,6 +54,33 @@ export function gapsThatFit(least: number[], wanted: number[], room: number): nu
 /** Part of `patchEngraver`; before `patchForSplicing`, which asks the engraver for the same places again. */
 export function patchSystemDistance({ MusicSystemBuilder, PointF2D }: typeof Engraver) {
   const builder = MusicSystemBuilder.prototype as unknown as SystemBuilder;
+  const optimize = builder.optimizeDistanceBetweenStaffLines;
+  builder.optimizeDistanceBetweenStaffLines = function spreadStaves(system) {
+    const { rules } = this;
+    const staves = system.StaffLines;
+    const newPlayer = (index: number) => staves[index]!.ParentStaff.ParentInstrument !== staves[index - 1]!.ParentStaff.ParentInstrument;
+    const gapsNow = () => staves.slice(1).map((staff, index) => (
+      staff.PositionAndShape.RelativePosition.y - staves[index]!.PositionAndShape.RelativePosition.y
+    ));
+    optimize.call(this, system);
+    if (!staves.some((_, index) => index > 0 && newPlayer(index))) return;
+    const close = gapsNow();
+    const regular = rules.MinSkyBottomDistBetweenStaves;
+    rules.MinSkyBottomDistBetweenStaves = regular + MORE_BETWEEN_PLAYERS;
+    try {
+      optimize.call(this, system);
+    } finally {
+      rules.MinSkyBottomDistBetweenStaves = regular;
+    }
+    // The staves of one player stay as close as they were.
+    let extra = 0;
+    gapsNow().forEach((gap, index) => {
+      if (!newPlayer(index + 1)) extra += gap - close[index]!;
+      staves[index + 1]!.PositionAndShape.RelativePosition.y -= extra;
+    });
+    system.PositionAndShape.BorderBottom -= extra;
+  };
+
   const place = builder.calculateMusicSystemsRelativePositions;
   builder.calculateMusicSystemsRelativePositions = function placeSystems() {
     const { rules } = this;

@@ -22,6 +22,9 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSet
   rules.RehearsalMarkFontSize = 18;
   // Empty bars stay bars of their own; a rest over several bars is what the file asks for.
   rules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
+  // The engraver puts signs up to two spaces apart on one level. A hairpin to the end of its bar and the
+  // dynamic it leads to stand further apart, with the barline between them.
+  rules.DynamicExpressionMaxDistance = 4;
   // Every triplet has its 3, as in MuseScore; the engraver leaves it out after the second one.
   rules.TupletNumberLimitConsecutiveRepetitions = false;
   // A drum staff has the lines its part says, five or one, and not one line where few drums play.

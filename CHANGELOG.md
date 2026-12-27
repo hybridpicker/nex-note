@@ -40,6 +40,7 @@ All notable changes to nex-note are documented here.
 - The list of keys in the **New Score** dialog names them in the language of the app.
 - Edits in very large scores show sooner, a paste most of all.
 - The page reads more like MuseScore's: notes, staves and lines have more room, the second and later pages have numbers, rehearsal marks stand at the barline, and a tempo begins at the time signature with its word first.
+- In print and in the PDF the tempo word and its number are on one line also over a fingering. Two players have more room between their staves, and a dynamic stands on the level of the hairpin before it.
 - Segno and coda in files from MuseScore are read; they were empty boxes on the page, and playback did not jump. "D.S. al Coda" is on the page also where no segno stands before it.
 - "To Coda", "Fine", "D.C." and "D.S." stand over the bar they belong to, also when it holds a single note. They were drawn one bar too early.
 - Beams are as flat as MuseScore's. Words begin with their note, dynamics keep clear of the barline, and rehearsal marks and the numbers of endings are easier to read.
