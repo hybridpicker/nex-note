@@ -13,6 +13,8 @@ import { EntrySession, type EntryGhost } from './support/entry-session';
 
 type Line = { key: string; part: number; staff: number; measure: number; voice: number; onset: number; pitch: string; type: string; dotted: boolean; chord: boolean; tie: boolean };
 
+const NOTE_LENGTHS: Record<string, number> = { whole: 1, half: 1 / 2, quarter: 1 / 4, eighth: 1 / 8, sixteenth: 1 / 16, '16th': 1 / 16 };
+
 async function noteLines(session: EntrySession): Promise<Line[]> {
   const core = await session.core();
   const out: Line[] = [];
@@ -203,6 +205,14 @@ async function clickAndCompare(session: EntrySession, fixture: MouseCorpusFixtur
   const describe = `ghost ${pitch} bar ${ghost.measure} staff ${ghost.staff} voice ${ghost.voice} at ${ghost.timestamp} (${ghost.mode})`;
   const mine = added.filter((line) => line.pitch === pitch).sort((left, right) => left.measure - right.measure || left.onset - right.onset);
   const first = mine[0];
+  // A value written as tied notes can end on a note that stood there before with the same pitch and value.
+  const written = [...mine];
+  const wanted = NOTE_LENGTHS[fixture.value ?? 'quarter']!;
+  if (mine.length === 1 && first!.tie) {
+    const end = first!.onset + NOTE_LENGTHS[first!.type]! * (first!.dotted ? 1.5 : 1);
+    const next = after.find((line) => line.part === first!.part && line.staff === first!.staff && line.measure === first!.measure && line.voice === first!.voice && line.pitch === pitch && Math.abs(line.onset - end) < 1e-6);
+    if (next && Math.abs(end - first!.onset + NOTE_LENGTHS[next.type]! * (next.dotted ? 1.5 : 1) - wanted) < 1e-6) written.push(next);
+  }
   if (added.length === 0) mismatch = `${label}: ${describe}, nothing added`;
   else if (mine.length !== added.length) mismatch = `${label}: ${describe}, added ${JSON.stringify(added.map((line) => line.key))}`;
   else if (new Set(mine.map((line) => `${line.measure}:${line.onset}`)).size !== mine.length) mismatch = `${label}: ${describe}, duplicate ${JSON.stringify(mine.map((line) => line.key))}`;
@@ -213,7 +223,7 @@ async function clickAndCompare(session: EntrySession, fixture: MouseCorpusFixtur
   } else if (ghost.mode === 'chord' && mine.length === 1 && !after.some((line) => !line.chord && line.measure === first!.measure && line.staff === first!.staff && line.voice === first!.voice && Math.abs(line.onset - first!.onset) < 1e-6 && line.type === first!.type && line.dotted === first!.dotted)) {
     // A tone added to a chord takes the chord's value (ledger, behaviour change of iteration 10).
     mismatch = `${label}: ${describe}, chord tone ${first!.key} does not have the value of its chord`;
-  } else if (ghost.mode !== 'chord' && mine.length === 1 && (first!.type !== (fixture.value ?? 'quarter') || first!.dotted)) {
+  } else if (ghost.mode !== 'chord' && written.length === 1 && (first!.type !== (fixture.value ?? 'quarter') || first!.dotted)) {
     mismatch = `${label}: ${describe}, value ${first!.type}${first!.dotted ? '.' : ''}`;
   } else if (mine.length > 1 && mine.slice(0, -1).some((line) => !line.tie)) {
     mismatch = `${label}: ${describe}, ${mine.length} notes that are not one tied value`;

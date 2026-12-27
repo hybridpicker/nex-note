@@ -136,6 +136,25 @@ const METRONOME_GLYPHS: Record<string, string> = {
   '\ueca9': '16th', '\uecaa': '16th', '\uecab': '32nd', '\uecac': '32nd',
 };
 
+/** MuseScore writes the signs of jumps as text from its music font too (SMuFL segno, coda and their variants). */
+const SEGNO_GLYPH = /^[\ue047\ue04a\ue04b]$/;
+const CODA_GLYPH = /[\ue048\ue049]/;
+
+/** A direction whose words are a segno or coda sign becomes that sign; "D.S. al" with the sign becomes "D.S. al Coda". */
+function readJumpSigns(direction: XmlElement) {
+  const types = directChildrenByTag(direction, 'direction-type');
+  const words = types.flatMap((type) => directChildrenByTag(type, 'words'));
+  if (!words.length || types.some((type) => directChildrenByTag(type, 'words').length !== Array.from(type.childNodes).filter((node) => node.nodeType === 1).length)) return;
+  const text = words.map((word) => word.textContent ?? '').join('').trim();
+  const sign = SEGNO_GLYPH.test(text) ? 'segno' : text.length === 1 && CODA_GLYPH.test(text) ? 'coda' : null;
+  if (!sign && !CODA_GLYPH.test(text)) return;
+  const [first, ...rest] = words;
+  rest.forEach((word) => word.parentNode!.removeChild(word));
+  types.filter((type) => !firstElementChild(type)).forEach((type) => direction.removeChild(type));
+  if (sign) first!.parentNode!.replaceChild(direction.ownerDocument!.createElement(sign), first!);
+  else first!.textContent = text.replace(/\s*[\ue048\ue049]\s*/, ' Coda ').trim();
+}
+
 function readTempoText(direction: XmlElement) {
   if (direction.getElementsByTagName('metronome').length > 0) return null;
   const match = Array.from(direction.getElementsByTagName('words')).map((words) => words.textContent ?? '').join('')
@@ -552,6 +571,7 @@ function directionTimestamp(element: XmlElement, cursorPositions: Map<XmlElement
 function buildDirections(measure: XmlElement, measureNumber: number, divisions: number, offsetsRepeatCursor: boolean): DirectionNode[] {
   const cursorPositions = measureChildCursorPositions(measure);
   const directions = directChildrenByTag(measure, 'direction').map((direction, index): DirectionNode | null => {
+    readJumpSigns(direction);
     const directionTypes = Array.from(direction.getElementsByTagName('direction-type'));
     // A tempo mark is a word and a metronome number in one direction ("Allegro ♩ = 120"). It is one
     // metronome direction that carries the word; read as its first part alone it lost the number.

@@ -6,13 +6,17 @@ import type { EngravingRules, GraphicalMusicSheet, MusicSystem } from 'opensheet
  * outermost signs of two systems. MuseScore asks for much less and spreads what is left of the page
  * (`SystemLayout::minDistance` and `PageLayout::distributeStaves`; `minSystemSpread` 8.5,
  * `minVerticalDistance` 0.5), so it gets more systems on a page. Here the pages break by the least
- * distance, and what is left of a page widens the gaps up to the distance of the engraver.
+ * distance, and what is left of a page widens the gaps up to a little more than the distance of the
+ * engraver, so that a system stands clearly further from the next one than its staves from each other.
  */
 
 /** From the last line of a system to the first line of the next one. */
 const LEAST_BETWEEN_STAVES = 8.5;
-/** Between the outermost signs. MuseScore has 0.5; the outline of our engraver is coarser than its. */
-const LEAST_BETWEEN_SIGNS = 1;
+/** Between the outermost signs. MuseScore has 0.5; with so little a turn stands as near to the notes above it as to its own. */
+const LEAST_BETWEEN_SIGNS = 2;
+/** What a gap gets where the page has room. */
+const WANTED_BETWEEN_STAVES = 14;
+const WANTED_BETWEEN_SIGNS = 8;
 
 /** The distance the score asks for, in spaces between the staves; kept beside the rules of the engraver. */
 const chosen = new WeakMap<object, number>();
@@ -70,8 +74,8 @@ export function patchSystemDistance({ MusicSystemBuilder, PointF2D }: typeof Eng
       const wanted = systems.slice(1).map((system, index) => {
         const upper = systems[index]!;
         const lastStaff = upper.StaffLines.at(-1)!;
-        const free = this.findRequiredDistanceWithSkyBottomLine(upper, system) + signs;
-        return Math.max(least[index]!, lastStaff.PositionAndShape.RelativePosition.y + Math.max(free, staves + lastStaff.StaffHeight));
+        const free = this.findRequiredDistanceWithSkyBottomLine(upper, system) + Math.max(signs, WANTED_BETWEEN_SIGNS);
+        return Math.max(least[index]!, lastStaff.PositionAndShape.RelativePosition.y + Math.max(free, Math.max(staves, WANTED_BETWEEN_STAVES) + lastStaff.StaffHeight));
       });
       const first = systems[0]!;
       const foot = rules.PageHeight - rules.PageBottomMargin + this.pageTopBorder(first) - (pageIndex === 0 ? this.copyrightHeightBelowSystems() : 0);

@@ -43,6 +43,7 @@ interface VoiceEntry { nexNoteMarks?: Mark[]; nexHarmonic?: boolean; Articulatio
 
 /** The Gonville code of two straight slashes, which the engraver's fonts translate. */
 const CAESURA_GLYPH = 'v34';
+const ACCENT_GLYPH = 'v42';
 
 /** The curve of an inflection from the note head or to it, in pixels of the engraver. */
 export function inflectionCurve(mark: typeof INFLECTIONS[number], head: { left: number; right: number; y: number }) {
@@ -153,6 +154,24 @@ interface TabNote {
   drawPositions(): void;
 }
 
+/** Widths of heads, in pixels of the engraver. */
+const HEAD = 12;
+const WHOLE_HEAD = 17.4;
+
+/** The engraver puts a figure of tablature at the left edge of the head above it; it stands under the middle, as in MuseScore. */
+function patchTabFigures({ VexFlowConverter }: typeof Engraver) {
+  const converter = VexFlowConverter as unknown as { CreateTabNote(entry: { parentVoiceEntry?: Engraver.VoiceEntry; notes: Engraver.GraphicalNote[] }): TabNote };
+  const create = converter.CreateTabNote;
+  converter.CreateTabNote = function createUnderHead(entry) {
+    const note = create.call(this, entry);
+    if (entry.parentVoiceEntry?.IsGrace) return note;
+    const head = (entry.notes[0]?.graphicalNoteLength.RealValue ?? 0) >= 1 ? WHOLE_HEAD : HEAD;
+    const at = note.getAbsoluteX;
+    note.getAbsoluteX = function middleOfHead() { return at.call(this) + (head - this.glyph.getWidth()) / 2; };
+    return note;
+  };
+}
+
 /** Where the circle of a harmonic stands in tablature, in pixels of the engraver: above the staff, or above a number on its first line. */
 export const harmonicHeight = (topLine: number, highestNumber: number) => topLine - (highestNumber <= topLine + 1 ? 14.8 : 8.1);
 
@@ -199,6 +218,7 @@ function patchHarmonics({ ArticulationReader, ArticulationEnum, PlacementEnum, V
 
 export function patchNoteMarks(engraver: typeof Engraver) {
   patchGlissandi(engraver);
+  patchTabFigures(engraver);
   patchHarmonics(engraver);
   patchSlashedHeads(engraver);
   const { ArticulationReader, ArticulationEnum, PlacementEnum, VexFlowConverter } = engraver;
@@ -229,6 +249,10 @@ export function patchNoteMarks(engraver: typeof Engraver) {
     waiting = [];
     generate.call(this, note, ...rest);
     slashHeads(note, (rest[0] as Engraver.GraphicalNote | undefined)?.sourceNote.ParentVoiceEntry);
+    // An accent stands outside the staff, as in MuseScore; a dot or a dash may stand between its lines.
+    for (const modifier of note?.modifiers ?? []) {
+      if (modifier.articulation?.code === ACCENT_GLYPH) modifier.articulation = { ...modifier.articulation, between_lines: false };
+    }
     const marks = waiting;
     waiting = [];
     const modifiers = (note?.modifiers ?? []).slice(-marks.length || undefined);

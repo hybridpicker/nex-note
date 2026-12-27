@@ -158,12 +158,14 @@ export class Pointer {
     const wanted = beats.findIndex((entry) => Math.abs(entry - beat) < 0.01) / Math.max(beats.length, 1);
     const heads = await this.page.locator('[data-testid="score-canvas"] .vf-notehead').evaluateAll((elements, area) => elements.map((element) => {
       const rect = element.getBoundingClientRect();
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width };
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width, height: rect.height };
     }).filter((point) => point.x > area.x - 4 && point.x < area.x + area.width + 4 && point.y > area.y - area.height && point.y < area.y + area.height * 2), box);
     heads.sort((left, right) => Math.abs((left.x - box.x) / box.width - wanted) - Math.abs((right.x - box.x) / box.width - wanted));
-    // A grace note is known by its small head, as the eye knows it.
-    const full = Math.max(...heads.map((head) => head.width));
-    for (const head of heads.filter((entry) => entry.width < full * 0.8 === grace)) {
+    // A grace note is known by its small head, as the eye knows it: lower and narrower than a space of the staff.
+    // Rests are among the heads too, some higher than a head and some flat, and a whole note is wider than others.
+    const space = box.height / 8;
+    const small = (head: { width: number; height: number }) => head.height < space * 0.85 && head.width < space;
+    for (const head of heads.filter((entry) => small(entry) === grace)) {
       await this.page.mouse.click(head.x, head.y);
       await this.session.settle();
       const chosen = (await this.session.state()).selectedNote as { measureNumber: number; staffIndex: number; coreEntityId?: string | null; corePartId?: string | null; step?: string; octave?: number; timestampNum: number; timestampDen: number } | null;

@@ -212,7 +212,7 @@ MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.
 
 Zoom, modo de vista, Navigator, Find/Go to, Layout Cleanup, saltos de sistema/pagina, espaciado y presets `Compact`, `Balanced`, `Roomy`, `Choir` ayudan a preparar paginas legibles.
 
-`Dos páginas una al lado de otra` en la barra del modo Layout pone dos paginas en cada fila. **Distancia entre sistemas** (a la derecha y en la configuracion de pagina del menu Archivo) fija en milimetros la separacion entre la ultima linea de un sistema y la primera del siguiente; los signos intermedios pueden necesitar mas espacio. `Automática` lo deja a la pagina. El valor se escribe en el archivo MusicXML, y tambien cuenta el de un archivo de otro programa.
+`Dos páginas una al lado de otra` en la barra del modo Layout pone dos paginas en cada fila. **Distancia entre sistemas** (a la derecha y en la configuracion de pagina del menu Archivo) fija en milimetros la separacion entre la ultima linea de un sistema y la primera del siguiente; los signos intermedios pueden necesitar mas espacio. `Automática` lo deja a la pagina. El valor se escribe en el archivo MusicXML, y tambien cuenta el de un archivo de otro programa. Desde la segunda pagina, el numero de pagina aparece al pie, en el lado exterior.
 
 ## Undo, Redo e historial
 

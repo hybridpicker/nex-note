@@ -105,3 +105,12 @@ test('a slice ends where a line may be cut', () => {
   const page = read(edited({ 6: `<print new-page="yes"/>${note('C')}` }));
   assert.deepEqual(sliceFrom(page, SYSTEMS, 5, 3, { pages: true }), { from: 4, to: 6 }, 'behind a page break the lines begin anew');
 });
+
+test('a line may be squeezed up to a break of the score, so the slice reaches that break', () => {
+  const broken = (bar: number, changes: Record<number, string> = {}) => edited({ ...changes, [bar]: `<print new-system="yes"/>${note('C')}` });
+  // Bars 3 to 8 are two lines of the page and one run up to the break: made narrower, they may fit on one line.
+  assert.deepEqual(plan(broken(9), broken(9, { 4: note('D') }))!.slice, { from: 2, to: 9 });
+  assert.deepEqual(plan(broken(9), broken(9, { 7: note('D') }))!.region, { from: 3, to: 8 });
+  assert.deepEqual(plan(broken(6), broken(6, { 4: note('D') }))!.slice, { from: 0, to: 6 }, 'the line above may take this one in');
+  assert.deepEqual(sliceFrom(read(broken(9)), SYSTEMS, 3, 1, { pages: false }), { from: 2, to: 9 });
+});

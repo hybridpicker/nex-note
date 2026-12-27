@@ -39,6 +39,12 @@ All notable changes to nex-note are documented here.
 - Drum staves and tablatures keep their sign when a clef is set on them.
 - The list of keys in the **New Score** dialog names them in the language of the app.
 - Edits in very large scores show sooner, a paste most of all.
+- The page reads more like MuseScore's: notes, staves and lines have more room, the second and later pages have numbers, rehearsal marks stand at the barline, and a tempo begins at the time signature with its word first.
+- Segno and coda in files from MuseScore are read; they were empty boxes on the page, and playback did not jump. "D.S. al Coda" is on the page also where no segno stands before it.
+- "To Coda", "Fine", "D.C." and "D.S." stand over the bar they belong to, also when it holds a single note. They were drawn one bar too early.
+- Beams are as flat as MuseScore's. Words begin with their note, dynamics keep clear of the barline, and rehearsal marks and the numbers of endings are easier to read.
+- Notes stand at distances that follow their durations, as in MuseScore. The widths of bars follow from the same rule, so lines can break at other bars than before; breaks you set yourself stay, and a file from another program keeps its lines also where they are a little full. Accents stand outside the staff, bar numbers above the clef, and the figures of tablature under the middle of their notes.
+- A hairpin stays at the staff of its instrument. Stems beside grace notes, beams with a wide reach and triplets below their beam point the way engravers set them.
 - A tempo over a rest of one or several bars stands on one line from the beginning of the bar, on screen and in print.
 - `Cmd/Ctrl+F` finds a bar and leaves the selected note alone. In the browser it also made that note an F, and a digit typed at once after it changed the note's value.
 - With note input on, a click writes exactly what its preview shows. Beside a barline, behind a dotted note or close to a note of another staff it could change that note's value, write on another beat or do nothing.

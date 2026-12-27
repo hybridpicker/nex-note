@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { onOneLine } from '../src/render-bridge/osmd/page-touch-up.ts';
-import { keepChordSymbolsApart, widthForChordSymbols } from '../src/render-bridge/osmd/engraver-patches.ts';
+import { lowestFree } from '../src/render-bridge/osmd/page-touch-up.ts';
+import { keepChordSymbolsApart, placeBetween, widthForChordSymbols } from '../src/render-bridge/osmd/engraver-patches.ts';
 
 const box = (left: number, right: number, top: number, bottom: number) => ({ left, right, top, bottom });
-const mark = box(100, 150, 10, 30);
-const word = box(105, 185, 40, 60);
 
-test('the tempo number goes behind its word, on the line of the word', () => {
-  assert.deepEqual(onOneLine(mark, word, [], 10), { mark: { dx: 91, dy: 30 }, word: { dx: 0, dy: 0 } });
-});
-
-test('where a slur or a note is in the way, both stand on the line above', () => {
-  assert.deepEqual(onOneLine(mark, word, [box(200, 210, 50, 80)], 10), { mark: { dx: 91, dy: 0 }, word: { dx: 0, dy: -30 } });
-  assert.equal(onOneLine(mark, word, [box(200, 210, 0, 80)], 10), null);
+test('marks above the staff go to the lowest place where they touch nothing', () => {
+  const word = box(100, 180, 40, 60);
+  const mark = box(186, 230, 40, 60);
+  // The staff begins at 200, one space of 10 is left free.
+  assert.equal(lowestFree([word, mark], [], 190, 10), 130);
+  // A note that reaches up to 150 under the number holds both.
+  assert.equal(lowestFree([word, mark], [box(200, 210, 150, 220)], 190, 10), 85);
+  assert.equal(lowestFree([word, mark], [box(0, 500, -400, 300)], 190, 10), null);
 });
 
 /** A bar of 4/4 as the engraver holds it: chord symbols at a time, over a note at `noteX` or between the notes. */
@@ -36,6 +35,14 @@ test('a chord symbol between two notes keeps its distance to the one before it',
   const wide = bar([{ at: 0, x: 0, width: 4, noteX: 3 }, { at: 0.5, x: 20, width: 3 }]);
   keepChordSymbolsApart(wide, 1);
   assert.deepEqual(positions(wide), [0, 20]);
+});
+
+test('a chord symbol on the third beat of a whole note stands where the third beat would be', () => {
+  const whole = bar([{ at: 0, x: 0, width: 3, noteX: 2 }, { at: 0.5, x: 2, width: 3 }]) as { PositionAndShape?: unknown };
+  whole.PositionAndShape = { Size: { width: 22 } };
+  keepChordSymbolsApart(whole as never, 1);
+  assert.deepEqual(positions(whole as never), [0, 12]);
+  assert.equal(placeBetween(0.75, [{ share: 0, x: 0 }, { share: 0.5, x: 10 }], 30), 20);
 });
 
 test('a bar is wide enough for the chord symbols between its notes, and others are left alone', () => {

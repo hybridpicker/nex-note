@@ -230,7 +230,7 @@ function buildLeadingRestScore() {
   return buildPianoScore([body], 'Snap Leading Rest');
 }
 
-function buildBlankInputScore() {
+function buildBlankInputScore(measureCount = 4) {
   return createNewScoreXml({
     instrumentIds: ['piano'],
     title: 'Snap Ghost Empty',
@@ -242,7 +242,7 @@ function buildBlankInputScore() {
     timeBeats: 4,
     timeBeatType: 4,
     tempo: { bpm: 120, beatUnit: 'quarter', showMarking: true },
-    measureCount: 4,
+    measureCount,
     pickup: { enabled: false, beats: 1, beatType: 4 },
   });
 }
@@ -1531,7 +1531,8 @@ test('empty score hover creates a grid-aligned ghost without forbidden Doctor di
 });
 
 test('snap grid remains stable after note input and avoids title/protected-region drift', async ({ page }) => {
-  await bootWithScore(page, buildBlankInputScore(), 'snap-after-input.musicxml');
+  // Eight bars fill the line before the entry too: a last line is stretched from 30 % on.
+  await bootWithScore(page, buildBlankInputScore(8), 'snap-after-input.musicxml');
   await enterQuarterNoteMode(page);
   const before = await waitForDebugReport(page);
   await waitForCleanDoctor(page, 'before note input');

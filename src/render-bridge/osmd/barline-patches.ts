@@ -3,7 +3,7 @@ import type { GraphicalMeasure, Instrument, StaffLine } from 'opensheetmusicdisp
 
 type EngraverModule = Pick<typeof Engraver, 'MusicSheetReader' | 'VexFlowMusicSystem' | 'SystemLinesEnum' | 'SystemLinePosition'>;
 
-export type DrawnBarStyle = 'dashed' | 'dotted' | 'heavy' | 'heavy-light' | 'tick' | 'short';
+export type DrawnBarStyle = 'dashed' | 'dotted' | 'heavy' | 'heavy-light' | 'light-heavy' | 'light-light' | 'tick' | 'short';
 export interface BarRect { x: number; y: number; width: number; height: number }
 
 interface PartListEntry {
@@ -33,6 +33,9 @@ export function barlineRects(style: DrawnBarStyle, x: number, top: number, botto
   const line = (left: number, width: number, from = top, to = bottom) => ({ x: left, y: from, width, height: to - from });
   if (style === 'heavy') return [line(x - 2, 3)];
   if (style === 'heavy-light') return [line(x - 5, 3), line(x, 1)];
+  // As in MuseScore: the engraver's gaps of one and two tenths close in print, and its heavy line is hardly heavier.
+  if (style === 'light-light') return [line(x - 4, 1), line(x, 1)];
+  if (style === 'light-heavy') return [line(x - 8, 1), line(x - 4, 5)];
   if (style === 'tick') return [line(x, 1, top - SPACE / 2, top + SPACE / 2)];
   if (style === 'short') return [line(x, 1, top + SPACE, bottom - SPACE)];
   const [mark, gap, width] = style === 'dashed' ? [5, 3, 1] : [1.5, 2, 1.5];
@@ -91,7 +94,7 @@ export function patchBarlines({ MusicSheetReader, VexFlowMusicSystem, SystemLine
 
   const styles = new Map<number, DrawnBarStyle>([
     [SystemLinesEnum.Dashed, 'dashed'], [SystemLinesEnum.Dotted, 'dotted'], [SystemLinesEnum.Bold, 'heavy'],
-    [SystemLinesEnum.BoldThin, 'heavy-light'], [SystemLinesEnum.Tick, 'tick'], [SystemLinesEnum.Short, 'short'],
+    [SystemLinesEnum.BoldThin, 'heavy-light'], [SystemLinesEnum.ThinBold, 'light-heavy'], [SystemLinesEnum.DoubleThin, 'light-light'], [SystemLinesEnum.Tick, 'tick'], [SystemLinesEnum.Short, 'short'],
   ]);
   type CreateLine = (x: number, width: number, type: number, position: number, system: unknown, top: GraphicalMeasure, bottom?: GraphicalMeasure) => unknown;
   type CreateVertical = (x: number, width: number, type: number, position: number, index: number, measure: GraphicalMeasure) => void;

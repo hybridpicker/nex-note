@@ -185,11 +185,11 @@ test('FB15: a click elsewhere closes the chord field, keeps what was typed and d
   const symbol = await center(page, '.osmd-chord-symbol', 0);
   await page.mouse.dblclick(symbol.x, symbol.y);
   await expect(chordField(page)).toBeFocused();
-  // Unchanged text writes nothing.
-  const head = await session.noteheadCenter(3);
+  // Unchanged text writes nothing. The field lies over the first two bars.
+  const head = await session.noteheadCenter(4);
   await session.click(head.x, head.y);
   await expect(chordField(page)).toHaveCount(0);
-  expect((await session.state()).selectedNote).toMatchObject({ measureNumber: 2, step: 'F' });
+  expect((await session.state()).selectedNote).toMatchObject({ measureNumber: 3, step: 'G' });
   expect((await session.state()).historyDepth).toBe(0);
   // Changed text is written, as with Enter.
   await page.mouse.dblclick(symbol.x, symbol.y);

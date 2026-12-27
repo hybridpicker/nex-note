@@ -21,6 +21,14 @@ test('a dynamic is drawn before the words of the same time', () => {
   assert.equal(engraved(`${piano()}${words('dolce')}`), `${piano()}${words('dolce')}`);
 });
 
+test('PG35: a jump written before the notes of its bar stands at the end of the bar', () => {
+  for (const jump of ['To Coda', 'Fine', 'D.C.', 'D.S. al Coda']) {
+    assert.equal(engraved(`${words(jump)}${piano()}${note('C', 4)}<barline location="right"/>`), `${piano()}${note('C', 4)}${words(jump)}<barline location="right"/>`, jump);
+    assert.equal(engraved(`${note('C', 2)}${words(jump)}${note('C', 2)}`), `${note('C', 2)}${words(jump)}${note('C', 2)}`);
+  }
+  assert.equal(engraved(`${words('Finely')}${note('C', 4)}`), `${words('Finely')}${note('C', 4)}`);
+});
+
 test('drums struck together stay one chord', () => {
   const drum = (step: string, chord = '') => `<note>${chord}<unpitched><display-step>${step}</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><voice>1</voice><staff>1</staff></note>`;
   const struck = `${drum('G')}${drum('F', '<chord/>')}`;
@@ -82,7 +90,7 @@ test('chord symbols are written out as the page shows them', () => {
 });
 
 test('the key of an instrument is written with its sign, other names stay', () => {
-  for (const [name, shown] of [['Clarinet in Bb', 'Clarinet in B♭'], ['Bb Trumpet 1', 'B♭ Trumpet 1'], ['Alto Sax (Eb)', 'Alto Sax (E♭)'], ['F# Pipe', 'F♯ Pipe'], ['Horn in F', 'Horn in F'], ['Abt Vogler', 'Abt Vogler'], ['Glockenspiel', 'Glockenspiel']]) assert.equal(instrumentNameOnPage(name), shown);
+  for (const [name, shown] of [['Clarinet in Bb', 'Clarinet in B♭'], ['Bb Trumpet 1', 'B♭ Trumpet 1'], ['Alto Sax (Eb)', 'Alto Sax (E♭)'], ['F# Pipe', 'F♯ Pipe'], ['Horn in F', 'Horn in F'], ['Abt Vogler', 'Abt Vogler'], ['Glockenspiel', 'Glockenspiel'], ['Db.', 'Db.']]) assert.equal(instrumentNameOnPage(name), shown);
   const xml = '<score-partwise><part-list><score-part id="P1"><part-name>Clarinet in Bb</part-name><part-abbreviation>Bb Cl.</part-abbreviation></score-part></part-list></score-partwise>';
   assert.match(engravedXml(xml), /<part-name>Clarinet in B♭<\/part-name><part-abbreviation>B♭ Cl\.</);
 });

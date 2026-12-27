@@ -99,6 +99,20 @@ function leaveTempoWordsBelow(measure: Element) {
   }
 }
 
+const JUMP = /^(to coda|fine|d\. ?[cs]\.?|d[cs]|da capo|dal segno)\b/i;
+
+/**
+ * A jump is made at the end of its bar, and there it stands. The engraver takes one that is written before
+ * the first note for the end of the bar before; the playhead and MuseScore keep it in its own bar.
+ */
+function putJumpsAtTheEnd(measure: Element) {
+  for (const child of childrenOf(measure)) {
+    if (child.tagName === 'note' || child.tagName === 'forward') return;
+    if (child.tagName !== 'direction' || !shownBy(child).some((shown) => shown.tagName === 'words' && JUMP.test(shown.textContent?.trim() ?? ''))) continue;
+    measure.insertBefore(child, childrenOf(measure).find((other) => other.tagName === 'barline' && other.getAttribute('location') === 'right') ?? null);
+  }
+}
+
 function putDynamicsBeforeWords(measure: Element) {
   const children = childrenOf(measure);
   for (let index = 0; index + 1 < children.length; index += 1) {
@@ -236,9 +250,9 @@ function writeChordsOut(doc: Document) {
   }
 }
 
-/** "Clarinet in Bb" and "Eb Horn" with the sign, as MuseScore prints them. The document keeps its letters. */
+/** "Clarinet in Bb" and "Eb Horn" with the sign, as MuseScore prints them; "Db." is a double bass. The document keeps its letters. */
 export function instrumentNameOnPage(name: string) {
-  return name.replace(/(^|\s|\()([A-G])([b#])(?=$|[\s),.])/g, (_, before: string, step: string, sign: string) => `${before}${step}${sign === 'b' ? '♭' : '♯'}`);
+  return name.replace(/(^|\s|\()([A-G])([b#])(?=$|[\s),])/g, (_, before: string, step: string, sign: string) => `${before}${step}${sign === 'b' ? '♭' : '♯'}`);
 }
 
 function writeInstrumentNamesOut(doc: Document) {
@@ -269,6 +283,7 @@ export function engravedDocument(xml: string) {
     let before: MeasureContent | null = null;
     for (const measure of childrenOf(part)) {
       if (measure.tagName !== 'measure') continue;
+      putJumpsAtTheEnd(measure);
       const read = readMeasure(measure);
       putLineEndsBehindTheirNotes(read, before);
       putDynamicsBeforeWords(measure);

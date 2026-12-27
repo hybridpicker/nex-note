@@ -59,6 +59,8 @@ export function planSplice(before: ScoreBars, after: ScoreBars, systems: number[
   const forced = (bar: number) => after.parts.some((part) => breaksLine(part.bars[bar]!.text));
   // The first bar of a line, made narrower, may fit on the line above.
   if (from > 0 && systems[from]![0] === first && !forced(first)) from -= 1;
+  // Up to a break of the score a line may be squeezed (`line-fill-patches.ts`): the line above may take this one in.
+  else if (from > 0 && systems[from + 1] && forced(systems[from + 1]![0]!) && !forced(systems[from]![0]!)) from -= 1;
   const drawn = systems.slice(from, to + 1);
   if (drawn.length > 4 || drawn.length * 2 > systems.length + 1) return 'most of the score';
   const region = { from: drawn[0]![0]!, to: drawn.at(-1)!.at(-1)! };
@@ -71,7 +73,13 @@ export function planSplice(before: ScoreBars, after: ScoreBars, systems: number[
 
   const reason = overTheEdge(before, after, region.from, region.from) ?? overTheEdge(before, after, region.to + 1, region.to);
   if (reason) return reason;
-  return { region, slice: { from: Math.max(0, region.from - 1), to: Math.min(count - 1, region.to + 1) }, firstSystem: from };
+  return { region, slice: { from: Math.max(0, region.from - 1), to: Math.min(count - 1, breakBehind(after, systems, to) ?? region.to + 1) }, firstSystem: from };
+}
+
+/** The bar with a break of the score that the line `system` may be squeezed up to: behind it, or behind the next line. */
+function breakBehind(score: ScoreBars, systems: number[][], system: number) {
+  return [systems[system + 1]?.[0], systems[system + 2]?.[0]]
+    .find((bar) => bar !== undefined && score.parts.some((part) => breaksLine(part.bars[bar]!.text)));
 }
 
 /** Why the drawing cannot go on before the bar `edge`, where `inside` is the bar beside it that is drawn again. */
@@ -93,7 +101,8 @@ function overTheEdge(before: ScoreBars, after: ScoreBars, edge: number, inside: 
 /** The slice that begins with the line of `start`, for about so many lines. */
 export function sliceFrom(score: ScoreBars, systems: number[][], start: number, lines: number, { pages }: SpliceOptions) {
   const first = systems.findIndex((system) => system.includes(start));
-  let to = (systems[first + lines] ?? systems.at(-1)!).at(-1)!;
+  const last = Math.min(first + lines, systems.length - 1);
+  let to = breakBehind(score, systems, last) ?? systems[last]!.at(-1)!;
   // Behind a page break the lines begin anew: nothing needs to be engraved beyond it.
   if (pages) for (let bar = start + 1; bar < to; bar += 1) if (score.parts.some((part) => breaksPage(part.bars[bar]!.text))) to = bar;
   return { from: Math.max(0, start - 1), to };

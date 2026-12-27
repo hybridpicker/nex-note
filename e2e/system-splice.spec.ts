@@ -12,7 +12,11 @@ import { EntrySession } from './support/entry-session';
  */
 
 const corpus = (name: string) => fs.readFileSync(path.join(process.cwd(), 'test/fixtures/page-corpus', `${name}.musicxml`), 'utf8');
+/** As another program writes its own lines into the file. Five bars are a little more than fit, so the lines are squeezed (PG62). */
+const withBreaks = (xml: string) => xml.replace(/<measure number="(\d+)"[^>]*>/g, (bar, number) => (number !== '1' && Number(number) % 5 === 1 ? `${bar}<print new-system="yes"/>` : bar));
 const SCORES: Array<[string, string]> = [
+  ['a break every five bars', withBreaks(syntheticScore(40))],
+  ['a break every five bars, four parts', withBreaks(syntheticScore(24, 4))],
   ['one staff', syntheticScore(40)],
   ['four parts', syntheticScore(24, 4)],
   ...['j1', 'j2', 'j3-two-staves', 'j3-four-staves', 'j4', 'j5', 'pg4-lines-to-barline', 'pg6-bar-numbers'].map((name): [string, string] => [name, corpus(name)]),
@@ -124,12 +128,13 @@ for (const [view, parts] of [['continuous-vertical', 1], ['page', 1], ['page', 4
     for (let index = 0; index < 24 && moved < 3; index += 1) {
       const count = await canvas.locator('.vf-notehead').count();
       await page.keyboard.press('Escape');
-      const head = Math.floor(count * (((index + 1) * 0.381966) % 1));
+      // Where three other parts hold the bars at their width, one bar has to take several edits.
+      const head = parts === 1 ? Math.floor(count * (((index + 1) * 0.381966) % 1)) : Math.floor(count * 0.4) + 2 * index;
       // A note outside the view takes no click (MU25).
       await canvas.locator('.vf-notehead').nth(head).scrollIntoViewIfNeeded();
       const { x, y } = await session.noteheadCenter(head);
       await session.click(x, y);
-      await session.keys(index % 2 ? '3' : '5');
+      await session.keys(parts > 1 || index % 2 ? '2' : '6');
       await session.settle();
       const [how, reason] = [await canvas.getAttribute('data-drawing'), await canvas.getAttribute('data-drawing-reason')];
       said.push(`${how} ${reason}`);

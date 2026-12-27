@@ -3,6 +3,7 @@ import { unitsPerMillimetre, type PageSetup } from '@/src/layout/page-setup';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { NOT_SHOWN } from './engraved-xml';
 import { setSystemDistance } from './system-distance';
+import { BETWEEN_SYLLABLES } from './note-spacing';
 
 // Times has no flat sign. Without a font named here the browser takes one from a font for Chinese
 // or Japanese, twice as wide as a letter.
@@ -15,6 +16,10 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSet
   rules.RenderMeasureNumbers = setup?.barNumbers !== 'none';
   rules.RenderMeasureNumbersOnlyAtSystemStart = setup?.barNumbers !== 'bar';
   rules.MeasureNumberLabelOffset = setup?.barNumbers === 'bar' ? 1 : 2;
+  // A hyphen is as wide as the engraver's own distance between two syllables and touched them.
+  rules.BetweenSyllableMinimumDistance = BETWEEN_SYLLABLES;
+  // Bold letters, so a little smaller than MuseScore's; the engraver has them at half that size.
+  rules.RehearsalMarkFontSize = 18;
   // Empty bars stay bars of their own; a rest over several bars is what the file asks for.
   rules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
   // Every triplet has its 3, as in MuseScore; the engraver leaves it out after the second one.
@@ -93,6 +98,8 @@ export function applyPageSetup(osmd: OpenSheetMusicDisplay, setup: PageSetup) {
   setSystemDistance(rules, setup.systemDistance != null ? setup.systemDistance * spaces : null);
   // The title starts at the margin like everything else on the page.
   rules.TitleTopDistance = setup.margins.top * spaces;
+  // The engraver adds the upper margin once more between title and music, more than MuseScore leaves there.
+  rules.TitleBottomDistance = 1 - Math.min(2.6, Math.max(0, rules.PageTopMargin - 5));
 }
 
 /** The distance between the staves, in tenths, if every bar of every part asks for the same one. */
@@ -108,6 +115,8 @@ export function uniformStaffSpacing(document: ScoreDocumentModel | null | undefi
   return values.size === 1 ? value ?? null : null;
 }
 
+const hasLyrics = (osmd: OpenSheetMusicDisplay) => Boolean(osmd.Sheet?.Instruments.some((instrument) => instrument.HasLyrics));
+
 /**
  * Narrower or wider staves for the whole score. The engraver knows no distance for a single bar, so only
  * one that holds everywhere is drawn. 84 to 96 is its own distance: tidying the layout writes 84.
@@ -116,6 +125,6 @@ export function uniformStaffSpacing(document: ScoreDocumentModel | null | undefi
 export function applyStaffSpacing(osmd: OpenSheetMusicDisplay, document: ScoreDocumentModel | null | undefined) {
   const value = uniformStaffSpacing(document) ?? 90;
   const extra = value < 84 ? (value - 84) / 10 : value > 96 ? (value - 96) / 10 : 0;
-  osmd.EngravingRules.MinimumStaffLineDistance = Math.max(2, 4 + extra);
-  osmd.EngravingRules.MinSkyBottomDistBetweenStaves = Math.max(0.4, 1 + extra);
+  osmd.EngravingRules.MinimumStaffLineDistance = Math.max(2, 5 + extra);
+  osmd.EngravingRules.MinSkyBottomDistBetweenStaves = Math.max(0.4, (hasLyrics(osmd) ? 2.5 : 0.8) + extra);
 }

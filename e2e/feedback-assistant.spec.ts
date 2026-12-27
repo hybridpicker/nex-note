@@ -52,20 +52,23 @@ test('FB19: a suggestion without effect offers nothing to apply and uses no word
 
 test('FB20: orders by a sentence change the score without a provider, "mach das rückgängig" takes the last one back', async ({ page }, testInfo) => {
   const session = await EntrySession.boot(page, testInfo, { xml: CHORDS });
-  let sent = 0;
-  await page.route('**/api/chat', async (route) => { sent += 1; await route.continue(); });
+  // Orders, not requests: where the server no longer has the score, the app sends the order again with all of it.
+  const sent = new Set<string>();
+  await page.route('**/api/chat', async (route) => { sent.add((route.request().postDataJSON() as { message: string }).message); await route.continue(); });
   const panel = page.locator('[data-chat-panel]');
   await say(page, 'Titel: Abendwind, Tempo 92 und Fermate auf die letzte Note');
   await expect(panel).toContainText('Titel „Abendwind“; Tempo 92; Fermate auf dem letzten Ton.');
   await expect.poll(async () => (await session.core()).metadata.title).toBe('Abendwind');
   await say(page, 'decresc in den letzten zwei takten');
   await expect(panel).toContainText('Diminuendo in Takt 7 bis 8.');
-  await expect.poll(() => sent).toBe(2);
+  await expect.poll(() => sent.size).toBe(2);
   await say(page, 'lösch den dritten Takt');
   await expect.poll(async () => (await session.core()).score.parts[0].staves[0].measures.length).toBe(7);
   await say(page, 'mach das rückgängig');
   await expect.poll(async () => (await session.core()).score.parts[0].staves[0].measures.length).toBe(8);
-  expect(sent, 'taking back needs no request').toBe(3);
+  expect([...sent], 'taking back needs no request').toEqual([
+    'Titel: Abendwind, Tempo 92 und Fermate auf die letzte Note', 'decresc in den letzten zwei takten', 'lösch den dritten Takt',
+  ]);
 });
 
 test('FB20: a piano accompaniment with broken chords stands in the score and is drawn', async ({ page }, testInfo) => {

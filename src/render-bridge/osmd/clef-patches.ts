@@ -22,7 +22,7 @@ interface ClefNote { clef_obj: Clef; stave: Stave; context: unknown; getAbsolute
 
 /** Where the number stands from the line the clef names, as in MuseScore: lines up or down, and pixels to the right. */
 const PLACES: Record<'G' | 'F' | 'C', Record<Size, { above: number; below: number; aboveX: number; belowX: number }>> = {
-  G: { default: { above: -4.2, below: 3.3, aboveX: 11, belowX: 10 }, small: { above: -3.2, below: 2.8, aboveX: 8, belowX: 6 } },
+  G: { default: { above: -4.2, below: 3.7, aboveX: 11, belowX: 10 }, small: { above: -3.2, below: 3.1, aboveX: 8, belowX: 6 } },
   F: { default: { above: -1.2, below: 3, aboveX: 6, belowX: 7 }, small: { above: -1, below: 2.5, aboveX: 5, belowX: 5 } },
   C: { default: { above: -2.7, below: 3.2, aboveX: 6, belowX: 6 }, small: { above: -2.2, below: 2.6, aboveX: 5, belowX: 5 } },
 };

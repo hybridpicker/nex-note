@@ -3,9 +3,13 @@ import { patchBarlines } from './barline-patches';
 import { patchChordDiagrams } from './chord-diagrams';
 import { patchClefs } from './clef-patches';
 import { patchNoteMarks } from './note-mark-patches';
+import { patchExpressions } from './expression-patches';
 import { patchForSplicing } from './splice-drawing';
+import { patchLineFill } from './line-fill-patches';
+import { patchNoteSpacing } from './note-spacing';
+import { patchStems } from './stem-patches';
 import { patchSystemDistance } from './system-distance';
-import type { GraphicalChordSymbolContainer, GraphicalMeasure } from 'opensheetmusicdisplay';
+import type { GraphicalChordSymbolContainer, GraphicalMeasure, MusicSystem, StaffLine } from 'opensheetmusicdisplay';
 
 type EngraverModule = typeof Engraver;
 
@@ -35,14 +39,27 @@ export function widthForChordSymbols(measure: GraphicalMeasure, spacing: number)
   }, 0);
 }
 
-/** Moves a chord symbol between two notes to the right of the one before it. */
+/** Where a time of the bar lies between the notes around it, and the end of the bar. */
+export function placeBetween(share: number, notes: Array<{ share: number; x: number }>, end: number) {
+  const before = notes.filter((note) => note.share <= share).at(-1);
+  if (!before) return Number.NEGATIVE_INFINITY;
+  const after = notes.find((note) => note.share > share) ?? { share: 1, x: end };
+  return before.x + (after.x - before.x) * (share - before.share) / (after.share - before.share);
+}
+
+/** Moves a chord symbol between two notes to its time, and to the right of the symbol before it. */
 export function keepChordSymbolsApart(measure: GraphicalMeasure, spacing: number) {
+  const length = measure.parentSourceMeasure?.Duration?.RealValue ?? 0;
+  const notes = (measure.staffEntries ?? []).filter((entry) => entry.graphicalVoiceEntries.length > 0)
+    .map((entry) => ({ share: entry.relInMeasureTimestamp.RealValue / length, x: entry.PositionAndShape.RelativePosition.x }));
+  const end = measure.PositionAndShape?.Size.width ?? 0;
   let free = Number.NEGATIVE_INFINITY;
-  for (const { container, betweenNotes, noteX } of chordsOfBar(measure)) {
+  for (const { container, share, betweenNotes, noteX } of chordsOfBar(measure)) {
     const position = container.PositionAndShape.RelativePosition;
     const label = container.GraphicalLabel.PositionAndShape.RelativePosition.x;
     const start = position.x + label + (betweenNotes ? 0 : noteX);
-    const shift = betweenNotes ? Math.max(0, free - start) : 0;
+    const place = Math.min(placeBetween(share, notes, end), end - labelWidth(container));
+    const shift = betweenNotes ? Math.max(0, free - start, place - start) : 0;
     position.x += shift;
     free = start + shift + labelWidth(container) + spacing;
   }
@@ -101,12 +118,56 @@ function patchLoneCoda({ RepetitionCalculator, RepetitionInstructionEnum, Alignm
   };
 }
 
+/** A "D.S." with no segno before it leads nowhere, but it is in the score. The engraver left it out, the page shows it. */
+function patchLoneJumps({ RepetitionCalculator, RepetitionInstructionEnum: { DalSegno, DalSegnoAlCoda, DalSegnoAlFine } }: EngraverModule) {
+  const calculator = RepetitionCalculator.prototype;
+  const calculate = calculator.calculateRepetitions;
+  calculator.calculateRepetitions = function calculateAndKeepJumps(sheet, instructions) {
+    const jumps = instructions.filter(({ type }) => type === DalSegno || type === DalSegnoAlCoda || type === DalSegnoAlFine);
+    calculate.call(this, sheet, instructions);
+    for (const jump of jumps) {
+      const drawn = sheet.SourceMeasures[jump.measureIndex]?.LastRepetitionInstructions;
+      if (drawn && !drawn.includes(jump)) drawn.push(jump);
+    }
+  };
+}
+
 /** Naturals cancel the old key only where the new one has no accidentals, as in MuseScore. */
 function patchKeyChanges({ VexFlowMeasure }: EngraverModule) {
   const measure = VexFlowMeasure.prototype;
   const add = measure.addKeyAtBegin;
   measure.addKeyAtBegin = function addKeyWithoutNaturals(key, previous, clef) {
     add.call(this, key, key.Key === 0 ? previous : undefined as unknown as typeof previous, clef);
+  };
+}
+
+/** The number of an ending, in points: the largest that fits under the line of its bracket. */
+const ENDING_NUMBER = 13;
+
+/** "1." under its bracket was half as large as the chord symbols beside it. */
+function patchEndingNumbers({ VexFlowMeasure }: EngraverModule) {
+  const measure = VexFlowMeasure.prototype as unknown as { addVolta: (ending: unknown) => void };
+  const add = measure.addVolta;
+  measure.addVolta = function addLargeVolta(this: { stave: { getModifiers(): Array<{ getCategory(): string; font?: { size: number } }> } }, ending) {
+    add.call(this, ending);
+    const last = this.stave.getModifiers().at(-1);
+    if (last?.font && last.getCategory() === 'voltas') last.font.size = ENDING_NUMBER;
+  };
+}
+
+/** Lower edge of the number of a line over its staff, in staff spaces: a treble clef reaches 1.4 above it. */
+const LINE_NUMBER = -1.6;
+
+/** The number at the beginning of a line stood beside the head of the clef, where an 8 reads as an octave clef. */
+function patchLineNumbers({ MusicSheetCalculator }: EngraverModule) {
+  const calculator = MusicSheetCalculator.prototype as unknown as { calculateSingleMeasureNumberPlacement(bar: unknown, line: StaffLine, system: MusicSystem, shift?: number): void };
+  const place = calculator.calculateSingleMeasureNumberPlacement;
+  calculator.calculateSingleMeasureNumberPlacement = function placeAboveClef(bar, line, system, shift) {
+    place.call(this, bar, line, system, shift);
+    const number = system.MeasureNumberLabels.at(-1);
+    if (!number || bar !== line.Measures[0]) return;
+    const { RelativePosition: at } = number.PositionAndShape;
+    at.y = Math.min(at.y, LINE_NUMBER);
   };
 }
 
@@ -144,7 +205,13 @@ interface TupletMeasure {
  * - it leaves a tuplet of one note without number and in plain time: a dotted quarter that fills a
  *   triplet took one and a half beats and moved the other staves;
  * - it writes "To" at a coda sign that has none, and naturals at every change of key;
- * - it draws a slur from the system before through the clef;
+ * - it draws a slur from the system before through the clef, the numbers of endings very
+ *   small, and the number of a line beside its clef;
+ * - it shares out the width of a bar in proportion to the durations: see `note-spacing.ts`;
+ * - it puts the last bar before a break of the score on a line of its own where it hardly fits: see `line-fill-patches.ts`;
+ * - it leaves out a "D.S." that has no segno before it;
+ * - stems of beams and beside grace notes, and the side of a tuplet: see `stem-patches.ts`;
+ * - it sets a hairpin between the staves of two players, and words and dynamics over the barline: see `expression-patches.ts`;
  * - it keeps the systems of a page further apart than MuseScore: see `system-distance.ts`;
  * - it notes which part of a drawing belongs to which system: see `splice-drawing.ts`.
  */
@@ -158,10 +225,17 @@ export function patchEngraver(engraver: EngraverModule) {
   patchClefs(engraver);
   patchSystemDistance(engraver);
   patchForSplicing(engraver);
+  patchStems(engraver);
+  patchNoteSpacing(engraver);
+  patchLineFill(engraver);
+  patchExpressions(engraver);
   patchLoneTupletNotes(engraver);
   patchLoneCoda(engraver);
+  patchLoneJumps(engraver);
+  patchLineNumbers(engraver);
   patchKeyChanges(engraver);
   patchSlurContinuations(engraver);
+  patchEndingNumbers(engraver);
 
   const builder = MusicSystemBuilder.prototype as unknown as { stretchMusicSystem: (this: SystemBuilder, endsPart: boolean) => void };
   const stretch = builder.stretchMusicSystem;

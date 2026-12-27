@@ -18,16 +18,16 @@ test('the spacing of the layout panel is drawn, saved, and only counts for the w
   const xml = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute', 'piano'], measureCount: 3 });
   const plain = importMusicXmlToCore(xml);
   assert.equal(uniformStaffSpacing(plain), null);
-  assert.equal(drawn(plain), 4);
+  assert.equal(drawn(plain), 5);
 
   const spaced = (value: number) => applyCoreCommands(plain, spacingCommands(plain, value));
-  assert.ok(drawn(spaced(72)) < 4);
-  assert.equal(drawn(spaced(96)), 4);
+  assert.ok(drawn(spaced(72)) < 5);
+  assert.equal(drawn(spaced(96)), 5);
   assert.ok(drawn(spaced(124)) > drawn(spaced(112)));
 
   const again = importMusicXmlToCore(exportCoreToMusicXml(xml, spaced(112)));
   assert.equal(uniformStaffSpacing(again), 112);
 
   const oneBar = applyCoreCommands(plain, spacingCommands(plain, 124).slice(0, 1));
-  assert.equal(drawn(oneBar), 4);
+  assert.equal(drawn(oneBar), 5);
 });

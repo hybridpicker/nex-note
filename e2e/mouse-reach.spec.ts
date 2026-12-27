@@ -108,7 +108,7 @@ test('MO4: a note of another staff or beat near the pointer keeps its value; the
   const before = await session.xml();
   const cello = summarizeScore(before).filter((line) => line.startsWith('P1 '));
   let inViolin = 0;
-  for (let down = 4; down < 40; down += 4) {
+  for (let down = 4; down < 56; down += 4) {
     await page.mouse.move(low.x + 2, low.y + down, { steps: 3 });
     await page.waitForTimeout(150);
     const ghost = await session.ghost();

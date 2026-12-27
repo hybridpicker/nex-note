@@ -16,7 +16,12 @@ const corpus = (name: string) => readFileSync(new URL(`./fixtures/page-corpus/${
 
 // Accepted: MuseScore writes "Più mosso ♪ = 184" as text with a glyph of its own font; here it becomes the
 // tempo mark it stands for.
-const ACCEPTED: Record<string, RegExp> = { 'j2.musescore': /bar 9 @0 staff 1 (words\((\ueca7|= 184)\)|metronome\(beat-unit\(eighth\) per-minute\(184\)\))$/ };
+// It also writes segno and coda as text with the sign of that font; here they become the signs (MU28).
+const ACCEPTED: Record<string, RegExp> = {
+  'j1.musescore': /(bar 1 @0 staff 1 (words\(\ue047\)|segno)|bar 17 @0 staff 1 (words\(\ue048\)|coda))$/,
+  'j2.musescore': /bar 9 @0 staff 1 (words\((\ueca7|= 184)\)|metronome\(beat-unit\(eighth\) per-minute\(184\)\))$/,
+  'pg9-crowded.musescore': /(bar 1 @0 staff 1 (words\(\ue047\)|segno)|bar 4 @0 staff 1 (words\(\ue048\)|coda))$/,
+};
 
 for (const name of corpusNames as string[]) {
   for (const file of [name, `${name}.musescore`]) {
