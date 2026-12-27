@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { NoteDuration } from '@/hooks/useNoteEditor';
+import { patchClefClass } from '@/src/render-bridge/osmd/clef-patches';
 import type { GhostStemDirection } from '@/src/render-bridge/utils/svg-helpers';
 
 type VexFlowNamespace = {
@@ -19,7 +20,8 @@ type VexFlowNamespace = {
     };
     Stave: new (x: number, y: number, width: number) => {
       setContext: (context: unknown) => { draw: () => unknown };
-      addClef: (clef: string) => unknown;
+      addClef: (clef: string, size?: string, number?: string) => unknown;
+      getYForLine: (line: number) => number;
     };
     StaveNote: new (options: {
       keys: string[];
@@ -232,8 +234,8 @@ export function EngravedNoteGlyph({
   );
 }
 
-/** A clef as it is engraved in the score. */
-export function EngravedClefGlyph({ clef, className = 'h-8 w-7' }: { clef: 'treble' | 'bass' | 'alto'; className?: string }) {
+/** A clef on its staff, as it is engraved in the score: "treble", "bass 8vb". Only the lines tell alto and tenor apart. */
+export function EngravedClefGlyph({ clef, className = 'h-8 w-7' }: { clef: string; className?: string }) {
   const hostRef = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -243,18 +245,24 @@ export function EngravedClefGlyph({ clef, className = 'h-8 w-7' }: { clef: 'treb
       host.innerHTML = '';
       const renderer = new Vex.Flow.Renderer(host, Vex.Flow.Renderer.Backends.SVG);
       renderer.resize(120, 120);
+      const [type, number] = clef.split(' ') as [string, string | undefined];
       const stave = new Vex.Flow.Stave(0, 0, 100);
-      stave.addClef(clef);
+      patchClefClass(stave);
+      stave.addClef(type, 'default', number);
       stave.setContext(renderer.getContext()).draw();
       const svg = host.querySelector('svg');
       if (!svg) return;
-      // The staff lines are flat; the clef is the only tall outline.
-      const sign = Array.from(svg.querySelectorAll('path')).sort((left, right) => right.getBBox().height - left.getBBox().height)[0];
-      if (!sign) return;
-      const box = sign.getBBox();
-      svg.replaceChildren(sign);
+      // The lines of the staff are flat and its barlines thin; the clef and its number are neither.
+      const signs = Array.from(svg.querySelectorAll('path')).map((path) => path.getBBox()).filter((box) => box.width > 3 && box.height > 3);
+      if (!signs.length) return;
+      const left = Math.min(...signs.map((box) => box.x)) - 4;
+      const right = Math.max(...signs.map((box) => box.x + box.width)) + 4;
+      const lines = Array.from({ length: 5 }, (_, line) => stave.getYForLine(line));
+      const middle = lines[2]!;
+      // The same height for all, so that the clefs stand side by side at one size.
+      const reach = 50;
       colorizeEngraving(svg);
-      svg.setAttribute('viewBox', `${box.x - 1} ${box.y - 1} ${box.width + 2} ${box.height + 2}`);
+      svg.setAttribute('viewBox', `${left} ${middle - reach} ${right - left} ${2 * reach}`);
       svg.setAttribute('width', '100%');
       svg.setAttribute('height', '100%');
       svg.setAttribute('aria-hidden', 'true');

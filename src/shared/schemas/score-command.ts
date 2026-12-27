@@ -60,7 +60,7 @@ export type LegacyScoreOperation =
   | { type: 'fillSlashMeasure'; measureNumber: number; staffIndex?: number; voiceId?: number; stem?: 'none'; corePartId?: string | null }
   | ({ type: 'duplicateNote' } & NoteLocatorLike)
   | { type: 'setTimeSignature'; beats: number; beatType: number; beatGroups?: number[]; symbol?: 'common' | 'cut'; measureNumber?: number }
-  | { type: 'setClef'; sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; measureNumber?: number; staffIndex?: number; corePartId?: string | null; /** Where inside the bar the clef begins; without it, at the start of the bar. */ timestampNum?: number; timestampDen?: number }
+  | { type: 'setClef'; sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; /** 1 for 8va, -1 for 8vb, 2 and -2 for 15; without it the clef sounds where it stands. */ octaveChange?: number; measureNumber?: number; staffIndex?: number; corePartId?: string | null; /** Where inside the bar the clef begins; without it, at the start of the bar. */ timestampNum?: number; timestampDen?: number }
   | { type: 'removeClefChange'; measureNumber: number; staffIndex?: number }
   | { type: 'insertMeasureAfter'; measureNumber: number }
   | { type: 'insertMeasureBefore'; measureNumber: number }
@@ -845,6 +845,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'setClef':
       ensureString(command, 'sign', issues);
       ensureNumber(command, 'line', issues, { min: 1, max: 5 });
+      if (command.octaveChange != null) ensureNumber(command, 'octaveChange', issues, { min: -2, max: 2 });
       if (command.measureNumber != null) ensureNumber(command, 'measureNumber', issues, { min: 1 });
       if (command.staffIndex != null) ensureNumber(command, 'staffIndex', issues, { min: 1 });
       if (command.timestampNum != null) ensureNumber(command, 'timestampNum', issues, { min: 0 });

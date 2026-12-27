@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NoteDuration, AccidentalChoice, NoteEntryMode, SelectedNote, ArticulationKind, BarlineKind, DynamicKind, GuitarTechniqueKind, TupletNumber } from '@/hooks/useNoteEditor';
 import { EngravedClefGlyph } from '@/components/EngravedNoteGlyph';
+import { translateMessage } from '@/lib/message-texts';
 import { PaletteGroup, PaletteQuery } from '@/components/PaletteGroup';
 import type { EditPaletteSectionId } from '@/components/EditPalette';
 import { parseInlineEntry, type InlineEntryKind } from '@/src/score-input/inline-entry';
@@ -302,7 +303,14 @@ type SidebarSectionId = 'notes' | 'rests' | 'entry' | 'intervals' | 'keyboard' |
 /** Groups that only show once their mode is on are open then. */
 const SIDEBAR_SECTION_DEFAULTS: Partial<Record<SidebarSectionId, boolean>> = { keyboard: true, guitar: true };
 
-const CLEFS = [['treble', 'palette.clefTreble'], ['bass', 'palette.clefBass'], ['alto', 'palette.clefAlto'], ['tenor', 'palette.clefTenor']] as const;
+/**
+ * Those of MuseScore's palette (`PaletteCreator::newClefsPalette`); any other is typed. Its signs for drums and
+ * tablature do nothing on another staff, there and here, so they come with the instrument.
+ */
+const CLEFS = [
+  ['treble', 'Treble clef'], ['treble 8va', 'Treble clef 8va alta'], ['treble 15ma', 'Treble clef 15ma alta'], ['treble 8vb', 'Treble clef 8va bassa'],
+  ['alto', 'Alto clef'], ['tenor', 'Tenor clef'], ['bass', 'Bass clef'], ['bass 8va', 'Bass clef 8va alta'], ['bass 8vb', 'Bass clef 8va bassa'],
+] as const;
 /** Sharps up, flats down, each with its major and its minor key. */
 const KEYS = [0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3, -4, -5, -6, -7];
 /** Those of MuseScore's palette (`PaletteCreator::newTimePalette`); any other is typed. */
@@ -1100,7 +1108,7 @@ export default function NoteInputToolbar({
           ))}
           {group('intervals', t('tool.intervals'), intervalTools)}
           {editSections?.(['dynamics', 'articulations', 'ornaments', 'playing', 'barlines'], ['dynamics', 'articulations'])}
-          {group('clefs', t('palette.clefs'), <Group>{CLEFS.map(([clef, title]) => entryButton('clef', clef, t(title), <EngravedClefGlyph clef={clef === 'tenor' ? 'alto' : clef} />))}</Group>)}
+          {group('clefs', t('palette.clefs'), <Group>{CLEFS.map(([clef, title]) => entryButton('clef', clef, translateMessage(locale, title), <EngravedClefGlyph clef={clef} />))}</Group>)}
           {group('keys', t('palette.keys'), (
             <div className="nex-palette-keys">
               {KEYS.map((fifths) => entryButton('key', `${Math.abs(fifths)}${fifths < 0 ? 'b' : '#'}`, keySignatureName(fifths, locale), (

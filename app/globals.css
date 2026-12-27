@@ -1199,6 +1199,64 @@ summary {
   filter: brightness(1.08);
 }
 
+.nex-key-sheet {
+  position: fixed;
+  right: 24px;
+  /* Above the bar with the zoom. */
+  bottom: 64px;
+  z-index: 30;
+  width: 420px;
+  max-width: calc(100vw - 48px);
+  border: 1px solid var(--color-nex-border);
+  border-radius: var(--nex-radius-control);
+  background: #ffffff;
+  padding: 10px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.14);
+  font-size: 13px;
+  color: var(--color-nex-ink);
+}
+
+.nex-key-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 6px;
+}
+
+.nex-key-sheet > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.nex-key-sheet button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border-radius: 6px;
+  padding: 2px 6px;
+  text-align: left;
+}
+
+.nex-key-sheet button:hover:not(:disabled) {
+  background: var(--color-nex-surface);
+}
+
+.nex-key-sheet button:disabled {
+  opacity: 0.5;
+}
+
+.nex-key-sheet kbd {
+  flex: none;
+  min-width: 24px;
+  border: 1px solid var(--color-nex-border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  text-align: center;
+  font: inherit;
+  font-weight: 600;
+}
+
 .nex-switch {
   appearance: none;
   position: relative;

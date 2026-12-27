@@ -11,8 +11,11 @@ All notable changes to nex-note are documented here.
 - A **Note Input** panel at the top of the inspector while note input is on: voice, pitch, value, articulation and trill of the note at the cursor, and whether a MIDI keyboard is connected.
 - **Keyboard** at the foot of the window shows piano keys below the score. The keys of the selected notes are coloured, and a click writes a note.
 - The key preset **MuseScore 4**: `I` opens the instruments, `Cmd/Ctrl+D` the dynamics, `Shift+ArrowUp/ArrowDown` extends the selection to the next staff, `F10` shows the mixer. The keys of Nex Note stay as they were unless the preset is chosen. The question at the first start offers it to people who come from MuseScore.
+- The key presets for Sibelius and Finale know the keys for clef, key and time signature, lines, text, instruments, bars, views and more. In Sibelius `F8` to `F12` switch the number pad to more notes, beams, articulations, jazz signs and accidentals, and `Space` makes a new slur or hairpin longer. In Finale a letter after `Alt/Option+A` sets the articulation. A small panel shows what each key does.
+- The key preset **Finale (Speedy Entry)**: the arrows set the pitch, a digit writes the note.
 - New keys as in MuseScore: `Alt+0` adds a tenth, `Shift+Home/End` selects to the ends of the row, `Cmd/Ctrl+Alt+ArrowUp/ArrowDown` goes to the highest or lowest note of a chord.
 - **Edit > Select up to…** selects a range without a key: click the last note or bar afterwards. It is also in the menu of the right mouse button and beside a selected note on the iPad.
+- The clefs with an 8 or a 15: the palette has nine clefs, and the clef field takes `treble 8vb`, `bass 8va`, `treble 15ma` and the like, also soprano, mezzo-soprano and baritone.
 - The palette has the time signatures 6/4, 3/2, 4/8, 5/8 and 7/8, and **Time…** for any other.
 - **Two pages side by side** in the mode Layout.
 - **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
@@ -20,6 +23,9 @@ All notable changes to nex-note are documented here.
 
 ### Changed
 
+- In the field for expression text a dynamic such as `mf`, or `<` and `>`, becomes that dynamic or hairpin, as with one key in Sibelius and Finale. Other words stay text.
+- In the preset Sibelius (laptop) `Shift` and a digit add the interval above, as in Sibelius. It was the interval below.
+- In input by duration an accidental key changes the prepared notes, and `Alt+Shift+ArrowUp/ArrowDown` moves them by one line or space.
 - Outside note input `ArrowLeft` and `ArrowRight` go from chord to chord, as in MuseScore. `Alt/Option+ArrowUp/ArrowDown` goes through the tones of a chord, now from top to bottom in the order of the page.
 - A slur over a range with several voices is one slur for each voice. It ended at the last note of the range before, whichever voice that note had.
 - A letter goes to the nearest octave by the letters alone, as in MuseScore: after B flat an E is the one a fourth above. It went a fifth down when the key had flats.
@@ -28,6 +34,10 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A file with an 8 at a C clef, an 8 above a bass clef or a 15 at any clef opens. The score showed an error instead.
+- Another clef at the start of a bar no longer keeps the 8 of the clef before, and the clef buttons of the inspector change the selected staff only. They changed the first staff of every part.
+- Drum staves and tablatures keep their sign when a clef is set on them.
+- The list of keys in the **New Score** dialog names them in the language of the app.
 - `Cmd/Ctrl+F` finds a bar and leaves the selected note alone. In the browser it also made that note an F, and a digit typed at once after it changed the note's value.
 - With note input on, a click writes exactly what its preview shows. Beside a barline, behind a dotted note or close to a note of another staff it could change that note's value, write on another beat or do nothing.
 - Marks, lyrics and slurs on a note with a grace note before it stay on that note. They went to the grace note before.

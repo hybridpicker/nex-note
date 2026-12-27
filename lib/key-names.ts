@@ -14,16 +14,22 @@ function germanNote(name: string) {
 
 const withSign = (name: string) => name.replace('#', '♯').replace(/(?<=.)b$/, '♭');
 
-export function keySignatureName(fifths: number, locale: string) {
-  const [major, minor] = [MAJOR[fifths + 7]!, MINOR[fifths + 7]!];
-  const solfege = (name: string, language: 0 | 1, sharp: string, flat: string) => (
+/** "Bb major", "B-Dur", "Si bémol mineur": one key, in letters that can be typed. */
+export function keyName(fifths: number, mode: 'major' | 'minor', locale: string) {
+  const name = (mode === 'major' ? MAJOR : MINOR)[fifths + 7]!;
+  const solfege = (language: 0 | 1, sharp: string, flat: string) => (
     `${SOLFEGE[name[0]!]![language]}${name[1] === '#' ? ` ${sharp}` : name[1] === 'b' ? ` ${flat}` : ''}`
   );
+  const of = (note: string, major: string, minor: string) => `${note}${mode === 'major' ? major : minor}`;
   switch (locale.slice(0, 2)) {
-    case 'de': return `${germanNote(major)}-Dur / ${germanNote(minor).toLowerCase()}-Moll`;
-    case 'fr': return `${solfege(major, 0, 'dièse', 'bémol')} majeur / ${solfege(minor, 0, 'dièse', 'bémol')} mineur`;
-    case 'es': return `${solfege(major, 1, 'sostenido', 'bemol')} mayor / ${solfege(minor, 1, 'sostenido', 'bemol')} menor`;
-    case 'zh': return `${withSign(major)} 大调 / ${withSign(minor)} 小调`;
-    default: return `${withSign(major)} major / ${withSign(minor)} minor`;
+    case 'de': return mode === 'major' ? `${germanNote(name)}-Dur` : `${germanNote(name).toLowerCase()}-Moll`;
+    case 'fr': return of(solfege(0, 'dièse', 'bémol'), ' majeur', ' mineur');
+    case 'es': return of(solfege(1, 'sostenido', 'bemol'), ' mayor', ' menor');
+    case 'zh': return of(name, ' 大调', ' 小调');
+    default: return of(name, ' major', ' minor');
   }
+}
+
+export function keySignatureName(fifths: number, locale: string) {
+  return (['major', 'minor'] as const).map((mode) => keyName(fifths, mode, locale).replace(/^([A-G][b#]?)(?= )/, withSign)).join(' / ');
 }

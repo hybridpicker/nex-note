@@ -35,6 +35,7 @@ import TouchKeyboard from '@/components/TouchKeyboard';
 import TouchModeBar from '@/components/TouchModeBar';
 import { usePencilInUse } from '@/hooks/usePencilInUse';
 import { homeOctave, writtenKey, type KeyboardPitch } from '@/src/score-input/touch-keyboard';
+import KeySheetPanel from '@/components/KeySheetPanel';
 import NoteInputToolbar, { GUITAR_TECHNIQUES } from '@/components/NoteInputToolbar';
 import { findEventReference } from '@/src/score-core/query/note-editor';
 import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
@@ -46,7 +47,8 @@ import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
 import type { AiConnectionState } from '@/components/AiStatus';
 import { IMPORT_FILE_ACCEPT } from '@/lib/score-import-formats';
-import { applyKeyboardPreset, KEYBOARD_PRESET_EVENT } from '@/src/score-input/keyboard-preset';
+import { getKeySheet, pressOnSheet, setKeySheet } from '@/src/score-input/key-sheets';
+import { applyKeyboardPreset, getActiveKeyboardPreset, isFormControl, KEYBOARD_PRESET_EVENT, NO_KEY } from '@/src/score-input/keyboard-preset';
 import { drumKeyOfNote, drumStaffAt } from '@/src/score-core/drums';
 import { stavesInOrder } from '@/src/score-core/spread-staves';
 import { chordOf, commandOfChord, getOwnKeys, isCapturingKey, withOwnKeys } from '@/src/score-input/own-keys';
@@ -1289,7 +1291,7 @@ export default function Home({ searchParams }: HomeProps) {
     editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
-    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur,
+    changePitch, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
     transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
   } = useNoteEditor(
     xml,
@@ -1695,7 +1697,10 @@ export default function Home({ searchParams }: HomeProps) {
   // Tooltips and lists name the keys of the chosen preset.
   const [shownPreset, setShownPreset] = useState(0);
   useEffect(() => {
-    const onPreset = () => setShownPreset((current) => current + 1);
+    const onPreset = () => {
+      setKeySheet(null);
+      setShownPreset((current) => current + 1);
+    };
     window.addEventListener(KEYBOARD_PRESET_EVENT, onPreset);
     return () => window.removeEventListener(KEYBOARD_PRESET_EVENT, onPreset);
   }, []);
@@ -1703,6 +1708,8 @@ export default function Home({ searchParams }: HomeProps) {
   const commandCenterActionsRef = useRef<CommandCenterAction[]>([]);
   /** Set while a command presses the key it stands for: neither a preset nor an own key may turn it into another. */
   const keyCommandRef = useRef(false);
+  /** The line that the last key of a Sibelius preset wrote. */
+  const lineKeyRef = useRef<'slur' | 'wedge' | null>(null);
   const pressKey = useCallback((init: KeyboardEventInit) => {
     keyCommandRef.current = true;
     try {
@@ -1723,7 +1730,28 @@ export default function Home({ searchParams }: HomeProps) {
       const typing = isTextEntryTarget(nativeEvent.target as HTMLElement | null);
       if (!fromCommand) {
         const chord = chordOf(nativeEvent, getActiveKeyboardLayoutContext());
-        const own = chord && commandOfChord(chord, getOwnKeys());
+        const mine = chord && commandOfChord(chord, getOwnKeys(), 'nexnote');
+        // The keypad layouts of Sibelius and Finale's letters for articulations go before the other keys of the preset. A focused button keeps its keys.
+        const onControl = isFormControl(nativeEvent.target) && !/^F\d+$/.test(nativeEvent.key);
+        const press = xml && !mine && !typing && !onControl ? pressOnSheet(getActiveKeyboardPreset(), getKeySheet(), nativeEvent) : null;
+        if (press) {
+          nativeEvent.preventDefault();
+          nativeEvent.stopImmediatePropagation();
+          if (nativeEvent.repeat) return;
+          setKeySheet(press.sheet);
+          const wanted = 'command' in press ? commandCenterActionsRef.current.find((entry) => entry.id === press.command) : undefined;
+          if (wanted && !wanted.disabled) wanted.onRun();
+          return;
+        }
+        // Sibelius: Space after S or H makes the slur or hairpin a note longer.
+        const line = lineKeyRef.current;
+        if (nativeEvent.key === ' ' && line && !mine && !typing && !onControl && !noteInputMode && !chord?.includes('Cmd') && moveLineEnd(line, nativeEvent.shiftKey ? -1 : 1)) {
+          nativeEvent.preventDefault();
+          nativeEvent.stopImmediatePropagation();
+          return;
+        }
+        if (nativeEvent.key !== 'Shift') lineKeyRef.current = null;
+        const own = mine || (chord && commandOfChord(chord, getOwnKeys()));
         const action = own ? commandCenterActionsRef.current.find((entry) => entry.id === own) : undefined;
         // With Cmd/Ctrl a key is a command in a text field too; without it, it is a letter there, and a note on the piano keys.
         const command = nativeEvent.metaKey || nativeEvent.ctrlKey || /^F\d+$/.test(nativeEvent.key);
@@ -1737,7 +1765,15 @@ export default function Home({ searchParams }: HomeProps) {
       }
       // A Sibelius or Finale preset turns the pressed key into Nex Note's key for the same action.
       const e = fromCommand ? nativeEvent : applyKeyboardPreset(nativeEvent);
+      if (e.key === NO_KEY.key && e !== nativeEvent) {
+        nativeEvent.preventDefault();
+        nativeEvent.stopImmediatePropagation();
+        return;
+      }
       const metaKey = e.metaKey || e.ctrlKey;
+      if (!fromCommand && !typing && !metaKey && !e.altKey && e.key !== 'Shift' && getActiveKeyboardPreset().startsWith('sibelius')) {
+        lineKeyRef.current = e.key === '<' || e.key === '>' ? 'wedge' : e.key === 's' ? 'slur' : null;
+      }
       // Letters follow the printed key (QWERTZ Z/Y); see src/score-input/keyboard-layout.ts.
       const letter = shortcutLetter(e);
       const historyShortcut = resolveKeyboardHistoryShortcut(e);
@@ -1920,6 +1956,8 @@ export default function Home({ searchParams }: HomeProps) {
     ensureMidiLoaded,
     focusInspectorTarget,
     handleKeyDown,
+    moveLineEnd,
+    noteInputMode,
     printView,
     toggleInspectorPanel,
     markMidiReady,
@@ -4409,7 +4447,8 @@ export default function Home({ searchParams }: HomeProps) {
       ? scoreRequired
       : !hasNoteSelection
         ? noteRequired
-        : selectedNote?.isRest
+        // During entry the marks go to the note just written, and the cursor behind it is on a rest.
+        : selectedNote?.isRest && (!noteInputMode || !noteInputAnchor || noteInputAnchor.isRest)
           ? pitchedNoteRequired
           : undefined;
     const targetMeasure = selectedBarlineMeasureNumber ?? selectedNote?.measureNumber ?? Math.max(currentMeasure, 1);
@@ -4945,6 +4984,23 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => handlePartChoice(choice.id),
       })),
       {
+        id: 'view-part-toggle',
+        title: t('command.partToggle.title'),
+        description: t('partView.label'),
+        group: t('command.group.layout'),
+        disabled: partChoices.length < 3 || (!viewedPartId && !selectedNote),
+        disabledReason: !hasScore ? scoreRequired : !selectedNote ? noteRequired : undefined,
+        onRun: () => handlePartChoice(viewedPartId ? '' : coreDocument?.score.parts.find((part) => part.id === selectedNote?.corePartId)?.sourcePartId ?? ''),
+      },
+      {
+        id: 'view-page-toggle',
+        title: t('command.viewToggle.title'),
+        group: viewGroup,
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => dispatchScoreViewCommand('set-view-mode', session.viewMode === 'continuous-horizontal' ? 'page' : 'continuous-horizontal'),
+      },
+      {
         id: 'concert-pitch',
         title: t('concertPitch.label'),
         description: t('concertPitch.description'),
@@ -5218,6 +5274,14 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: pitchedSelectionDisabledReason,
         onRun: () => toggleArticulation(action.articulation),
       })),
+      {
+        id: 'articulation-none',
+        title: t('palette.clearArticulations'),
+        group: t('command.group.articulations'),
+        disabled: Boolean(pitchedSelectionDisabledReason),
+        disabledReason: pitchedSelectionDisabledReason,
+        onRun: clearArticulations,
+      },
       ...[...NOTE_MARKS, ...PLAYING_MARKS].map((mark, index) => ({
         id: `note-mark-${mark}`,
         title: t(noteMarkTitleKey(mark)),
@@ -5585,6 +5649,11 @@ export default function Home({ searchParams }: HomeProps) {
     setVoice,
     stop,
     t,
+    clearArticulations,
+    noteInputAnchor,
+    handlePartChoice,
+    partChoices,
+    viewedPartId,
     toggleArticulation,
     toggleNoteMark,
     toggleDoubleDot,
@@ -6266,6 +6335,7 @@ export default function Home({ searchParams }: HomeProps) {
         onClose={() => { setCommandCenterOpen(false); setShortcutsOnlyMode(false); }}
         onSubmitQuery={handleCommandCenterQuerySubmit}
       />
+      {xml && !printView && <KeySheetPanel actions={commandCenterActions} />}
       {appDialog}
       {contextMenuAt && (
         <ContextMenu groups={contextMenuGroups} x={contextMenuAt.x} y={contextMenuAt.y} label={t('contextMenu.label')} onClose={() => setContextMenuAt(null)} />

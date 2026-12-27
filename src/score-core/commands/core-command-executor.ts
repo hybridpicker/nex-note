@@ -5007,23 +5007,18 @@ export function executeCoreCommands(
           if (staffIndex + 1 !== targetStaff) return;
           // Staff numbers restart in every part: a clef change belongs to the part that is named.
           if (!commandTargetsPart(nextDocument.score.parts[partIndex]!, command.corePartId)) return;
+          const staff = nextDocument.score.parts[partIndex]!.staves[staffIndex]!;
+          // A drum staff and a tablature keep their sign, as in MuseScore (`Score::undoChangeClef`).
+          if (/^(percussion|tab)$/i.test(clefInForce(staff, targetMeasure, command)?.sign ?? '')) return;
+          const clef = { staffIndex: targetStaff, sign: command.sign, line: command.line, ...(command.octaveChange ? { octaveChange: command.octaveChange } : {}) };
           if (command.timestampNum) {
-            const staff = nextDocument.score.parts[partIndex]!.staves[staffIndex]!;
-            setClefInsideBar(staff, staff.measures[measureIndex]!, { staffIndex: targetStaff, sign: command.sign, line: command.line }, command);
+            setClefInsideBar(staff, staff.measures[measureIndex]!, clef, command);
             return;
           }
           const attributes = ensureMeasureAttributes(nextDocument, partIndex, staffIndex, measureIndex);
-          const existing = attributes.clefs.find((clef) => clef.staffIndex === targetStaff);
-          if (existing) {
-            existing.sign = command.sign;
-            existing.line = command.line;
-          } else {
-            attributes.clefs.push({
-              staffIndex: targetStaff,
-              sign: command.sign,
-              line: command.line,
-            });
-          }
+          const index = attributes.clefs.findIndex((entry) => entry.staffIndex === targetStaff);
+          if (index < 0) attributes.clefs.push(clef);
+          else attributes.clefs[index] = clef;
         });
         break;
       }

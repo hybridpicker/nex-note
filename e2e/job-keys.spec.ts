@@ -35,8 +35,7 @@ for (const job of JOB_KEYS) {
       const dialog = page.getByRole('dialog');
       const trace: string[] = [];
       for (const [index, token] of job.nex.entries()) {
-        // Chrome on Linux keeps Ctrl+T for itself; staff text has a second key for that (ledger PG21).
-        await keyboard.press(token === 'Cmd+t' && process.platform === 'linux' ? 'Alt+Shift+x' : token);
+        await keyboard.press(token);
         // The one place where somebody has to wait: the new score has to be there before its first key.
         if (token === 'Cmd+Enter' && !job.nex.slice(0, index).includes('Cmd+Enter')) {
           await expect(dialog).toHaveCount(0);

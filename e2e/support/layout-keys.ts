@@ -17,6 +17,8 @@ const NAMED = new Set([
 
 const GERMAN_THIRD_LEVEL: Record<string, string> = { '|': 'IntlBackslash', '@': 'KeyQ', '[': 'Digit8', ']': 'Digit9', '{': 'Digit7', '}': 'Digit0', '\\': 'Minus', '~': 'BracketRight' };
 
+const NUMPAD: Record<string, string> = { Add: '+', Subtract: '-', Multiply: '*', Divide: '/', Enter: 'Enter' };
+
 export interface LayoutKey {
   key: string;
   code: string;
@@ -36,7 +38,10 @@ export function parseToken(token: string) {
 
 export function layoutKey(token: string, layout: KeyboardLayoutId): LayoutKey | null {
   const { base, shift, alt, control } = parseToken(token);
-  if (NAMED.has(base)) return null;
+  if (NAMED.has(base) || /^F\d+$/.test(base)) return null;
+  // The number pad, with its digits on. The German one has a comma where the others have a point.
+  const pad = /^Numpad(\w+)$/.exec(base)?.[1];
+  if (pad) return { key: pad === 'Decimal' ? (layout === 'de' ? ',' : '.') : NUMPAD[pad] ?? pad, code: base, shift, alt, control };
   const table = KEYBOARD_LAYOUT_TABLES[layout];
   if (/^[a-z]$/i.test(base)) {
     const letter = base.toLowerCase();
@@ -70,6 +75,13 @@ export class LayoutKeyboard {
   constructor(private readonly page: Page, readonly layout: KeyboardLayoutId) {}
 
   async press(token: string) {
+    // Chrome on Linux keeps Ctrl+N and Ctrl+T for itself (the desktop app gets them); the ways round them are keys too.
+    if (process.platform === 'linux' && token === 'Cmd+n') {
+      const german = await this.page.evaluate(() => document.documentElement.lang === 'de');
+      for (const instead of ['Cmd+Shift+k', ...(german ? 'neue partitur' : 'new score'), 'Enter']) await this.press(instead === ' ' ? 'Space' : instead);
+      return;
+    }
+    if (process.platform === 'linux' && token === 'Cmd+t') token = 'Alt+Shift+x';
     const key = layoutKey(token, this.layout);
     if (!key) {
       const { base, shift, alt, control } = parseToken(token);
@@ -80,10 +92,11 @@ export class LayoutKeyboard {
     const modifiers = (key.alt ? 1 : 0) | (key.control ? 2 : 0) | (key.shift ? 8 : 0);
     // A character reaches a focused text field only when the key event carries it as text.
     const text = !key.alt && !key.control && key.key.length === 1 ? key.key : undefined;
+    const isKeypad = key.code.startsWith('Numpad');
     const virtualKey = /^Key[A-Z]$/.test(key.code) ? key.code.charCodeAt(3) : /^Digit\d$/.test(key.code) ? 48 + Number(key.code.slice(5)) : 0;
     await this.client.send('Input.dispatchKeyEvent', {
       type: text ? 'keyDown' : 'rawKeyDown', key: key.key, code: key.code, modifiers, text, unmodifiedText: text,
-      windowsVirtualKeyCode: virtualKey, nativeVirtualKeyCode: virtualKey,
+      windowsVirtualKeyCode: virtualKey, nativeVirtualKeyCode: virtualKey, isKeypad,
     });
     await this.client.send('Input.dispatchKeyEvent', {
       type: 'keyUp', key: key.key, code: key.code, modifiers, windowsVirtualKeyCode: virtualKey, nativeVirtualKeyCode: virtualKey,

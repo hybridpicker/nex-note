@@ -206,6 +206,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         type: 'setClef',
         sign: values[0].sign as 'G' | 'F' | 'C',
         line: values[0].line as 1 | 2 | 3 | 4 | 5,
+        ...(values[0].octaveChange ? { octaveChange: values[0].octaveChange } : {}),
         measureNumber: targetMeasure,
         staffIndex: targetStaffIndex,
       });
@@ -222,6 +223,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
         type: 'setClef',
         sign: values[0].sign as 'G' | 'F' | 'C',
         line: values[0].line as 1 | 2 | 3 | 4 | 5,
+        ...(values[0].octaveChange ? { octaveChange: values[0].octaveChange } : {}),
         measureNumber: command.measureNumber,
         staffIndex: targetStaffIndex,
       });

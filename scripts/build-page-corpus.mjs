@@ -128,7 +128,7 @@ function noteXml(entry, { staff, voice, staves }, state) {
   return { xml, duration };
 }
 
-const CLEFS = { g: ['G', 2], f: ['F', 4], c: ['C', 3], tab: ['TAB', 5], g8: ['G', 2, -1] };
+const CLEFS = { g: ['G', 2], f: ['F', 4], c: ['C', 3], tab: ['TAB', 5], g8: ['G', 2, -1], g8va: ['G', 2, 1], g15ma: ['G', 2, 2], g15mb: ['G', 2, -2], c1: ['C', 1], c4_8: ['C', 4, -1], c5: ['C', 5], f8: ['F', 4, -1], f8va: ['F', 4, 1], f15ma: ['F', 4, 2], f15mb: ['F', 4, -2] };
 
 function attributesXml(bar, part, first) {
   const parts = [];
@@ -141,8 +141,8 @@ function attributesXml(bar, part, first) {
     parts.push(`<clef${part.staves > 1 ? ` number="${index + 1}"` : ''}><sign>${sign}</sign><line>${line}</line>${octave ? `<clef-octave-change>${octave}</clef-octave-change>` : ''}</clef>`);
   });
   for (const [staff, clef] of Object.entries(bar.clef ?? {})) {
-    const [sign, line] = CLEFS[clef];
-    parts.push(`<clef number="${staff}"><sign>${sign}</sign><line>${line}</line></clef>`);
+    const [sign, line, octave] = CLEFS[clef];
+    parts.push(`<clef number="${staff}"><sign>${sign}</sign><line>${line}</line>${octave ? `<clef-octave-change>${octave}</clef-octave-change>` : ''}</clef>`);
   }
   if (first && part.tab) {
     parts.push(`<staff-details number="2"><staff-lines>6</staff-lines>${['E2', 'A2', 'D3', 'G3', 'B3', 'E4'].map((name, index) => (
@@ -517,6 +517,12 @@ const scores = {
       { key: 0, time: '4/4', v: { '1.1': [['c5/4', { dyn: 'p' }], ['e5/4', { wedge: '<' }], 'g5/4', 'b5/4'], '2.5': ['c3/1'] } },
       { v: { '1.1': [['c6/4', { wedge: '!', dyn: 'f' }], ['g5/4', { wedge: '>' }], 'c5/4', 'c4/4'], '2.5': ['g2/1'] } },
       { v: { '1.1': [['a3/2', { wedge: '!', dyn: 'p' }], ['e5/2', { dyn: 'mp' }]], '2.5': ['a2/1'] } }, { v: { '1.1': [['c5/1', { dyn: 'pp' }]], '2.5': ['c3/1'] } }] }],
+  }),
+  'wf36-clefs': () => scoreXml({
+    title: 'Clefs',
+    parts: [{ name: 'Bassoon', program: 71, clefs: ['g8va'], bars: [
+      ['g8va', 'b5'], ['g15ma', 'b6'], ['g8', 'b3'], ['g15mb', 'b2'], ['c4_8', 'a2'], ['c1', 'g4'], ['c5', 'f3'], ['f8va', 'd4'], ['f8', 'd2'], ['f15ma', 'd5'], ['f15mb', 'd1'], ['f', 'd3'],
+    ].map(([clef, pitch], index) => ({ ...(index ? { clef: { 1: clef } } : { key: 0, time: '4/4' }), ...(index % 4 === 0 && index ? { system: true } : {}), v: { '1.1': Array(4).fill(`${pitch}/4`) } })) }],
   }),
 };
 const NOT_COMMITTED = new Set(['j6']);

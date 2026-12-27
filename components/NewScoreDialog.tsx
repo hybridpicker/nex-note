@@ -16,6 +16,7 @@ import {
   type UserScoreTemplate,
 } from '@/lib/score-templates';
 import { useI18n } from '@/lib/i18n';
+import { keyName } from '@/lib/key-names';
 
 export type DialogTab = 'instruments' | 'templates' | 'info';
 
@@ -79,7 +80,7 @@ export default function NewScoreDialog({
   onChooseUserTemplate,
   onImportTemplateFile,
 }: Props) {
-  const { t, say } = useI18n();
+  const { t, say, locale } = useI18n();
   const importTemplateInputRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<DialogTab>('instruments');
   const [draft, setDraft] = useState<NewScoreDraft>(createDefaultNewScoreDraft);
@@ -531,7 +532,7 @@ export default function NewScoreDialog({
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:ring-2 focus:ring-nex-accent/10"
                     >
                       {KEY_SIGNATURE_OPTIONS.map((option) => (
-                        <option key={option.id} value={option.id}>{option.label}</option>
+                        <option key={option.id} value={option.id}>{keyName(option.fifths, option.mode, locale)}</option>
                       ))}
                     </select>
                   </label>

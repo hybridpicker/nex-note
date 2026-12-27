@@ -239,8 +239,8 @@ test('J2 with the mouse: a piano study with two voices in each hand', async ({ p
   await change(9, 'Time signatures', /^Time 5\/8/);
   await change(13, 'Key signatures', /^E.? ?(b|♭|-flat)? ?major/);
   await change(13, 'Time signatures', /^Time 4\/4/);
-  await change(15, 'Clefs', /^Treble/, 2);
-  await change(17, 'Clefs', /^Bass/, 2);
+  await change(15, 'Clefs', /^Treble clef$/, 2);
+  await change(17, 'Clefs', /^Bass clef$/, 2);
 
   const inKey = (bar: number, letter: string) => signOf(bar < 13 ? 1 : -3)(bar, letter);
   await write(mouse, notesOf(J2, 's1 ', 1), 1, 1, inKey);

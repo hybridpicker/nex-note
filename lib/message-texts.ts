@@ -733,11 +733,11 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     '«{0}» no es un compás. Prueba 3/4, 6/8 o c.',
     '“{0}”不是拍号。可尝试 3/4、6/8 或 c。',
   ],
-  '"{0}" is not a clef. Try treble, bass, alto or tenor.': [
-    '„{0}“ ist kein Schlüssel. Versuche treble, bass, alto oder tenor.',
-    '« {0} » n’est pas une clé. Essayez treble, bass, alto ou tenor.',
-    '«{0}» no es una clave. Prueba treble, bass, alto o tenor.',
-    '“{0}”不是谱号。可尝试 treble、bass、alto 或 tenor。',
+  '"{0}" is not a clef. Try treble, bass, alto or tenor, or treble 8vb.': [
+    '„{0}“ ist kein Schlüssel. Versuche treble, bass, alto oder tenor, oder treble 8vb.',
+    '« {0} » n’est pas une clé. Essayez treble, bass, alto ou tenor, ou treble 8vb.',
+    '«{0}» no es una clave. Prueba treble, bass, alto o tenor, o treble 8vb.',
+    '“{0}”不是谱号。可尝试 treble、bass、alto、tenor 或 treble 8vb。',
   ],
   '"{0}" is not a repeat or barline. Try |: :| || |] 1. or 2., segno, coda, D.S. al Coda or Fine.': [
     '„{0}“ ist keine Wiederholung und kein Taktstrich. Versuche |: :| || |] 1. oder 2., segno, coda, D.S. al Coda oder Fine.',
@@ -991,6 +991,16 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Clave de do en 4.ª',
     '次中音谱号',
   ],
+  'Soprano clef': ['Sopranschlüssel', 'Clé d’ut 1', 'Clave de do en 1.ª', '女高音谱号'],
+  'Mezzo-soprano clef': ['Mezzosopranschlüssel', 'Clé d’ut 2', 'Clave de do en 2.ª', '女中音谱号'],
+  'Baritone clef': ['Baritonschlüssel', 'Clé d’ut 5', 'Clave de do en 5.ª', '男中音谱号'],
+  'Baritone clef (F clef)': ['Baritonschlüssel (F-Schlüssel)', 'Clé de fa 3', 'Clave de fa en 3.ª', '男中音谱号（F 谱号）'],
+  'Subbass clef': ['Subbassschlüssel', 'Clé de fa 5', 'Clave de fa en 5.ª', '次低音谱号'],
+  'French violin clef': ['Französischer Violinschlüssel', 'Clé de sol 1', 'Clave de sol en 1.ª', '法式小提琴谱号'],
+  '{0} 8va alta': ['{0} 8va alta', '{0} 8va alta', '{0} 8va alta', '高八度{0}'],
+  '{0} 8va bassa': ['{0} 8va bassa', '{0} 8va bassa', '{0} 8va bassa', '低八度{0}'],
+  '{0} 15ma alta': ['{0} 15ma alta', '{0} 15ma alta', '{0} 15ma alta', '倍高八度{0}'],
+  '{0} 15ma bassa': ['{0} 15ma bassa', '{0} 15ma bassa', '{0} 15ma bassa', '倍低八度{0}'],
   'This note value is longer than the rest of the bar.': [
     'Dieser Notenwert ist länger als der Rest des Taktes.',
     'Cette valeur dépasse le reste de la mesure.',

@@ -1158,7 +1158,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
           {CLEF_PRESETS.map((preset) => (
             <button
               key={preset.label}
-              onClick={() => onApplyCommands([{ type: 'setClef', sign: preset.sign, line: preset.line, measureNumber: targetMeasure, staffIndex: 1 }], `Clef ${preset.label}`)}
+              onClick={() => onApplyCommands([{ type: 'setClef', sign: preset.sign, line: preset.line, measureNumber: targetMeasure, staffIndex: selectedNote?.staffIndex ?? 1, corePartId: selectedNote?.corePartId ?? null }], `Clef ${preset.label}`)}
               className="nex-panel-button"
             >
               {t(preset.title)}

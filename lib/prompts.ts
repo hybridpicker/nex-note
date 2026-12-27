@@ -67,7 +67,7 @@ Commands:
 - {"type":"addChords","chords":"1:G,2:D,3:C"}
 - {"type":"setTimeSignature","beats":4,"beatType":4,"measureNumber":1} — with "symbol":"common" (C, 4/4) or "cut" (cut C, 2/2) the sign is drawn in place of the numbers
 - {"type":"setMeasureRepeat","measureNumber":3,"endMeasureNumber":4,"repeatCount":1,"corePartId":"…","staffIndex":1} — the sign % in these bars; repeatCount is how many bars before it repeats (1, 2 or 4), 0 takes it away
-- {"type":"setClef","sign":"G","line":2,"measureNumber":1,"staffIndex":1}
+- {"type":"setClef","sign":"G","line":2,"measureNumber":1,"staffIndex":1} — with "octaveChange":-1 the clef with an 8 below, 1 with an 8 above, 2 with a 15 above
 - {"type":"removeClefChange","measureNumber":2,"staffIndex":1} — remove an explicit clef change so the previous clef continues
 - {"type":"insertMeasureAfter","measureNumber":4}
 - {"type":"deleteMeasure","measureNumber":8}

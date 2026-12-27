@@ -96,7 +96,7 @@ export function applyLegacyXmlScoreCommands(xml: string, commands: ScoreCommand[
       case 'addChords': addChords(doc, command.chords); break;
       case 'setHarmonyAt': setHarmonyAt(doc, command); break;
       case 'setTimeSignature': setTimeSignature(doc, command.beats, command.beatType, command.measureNumber); break;
-      case 'setClef': setClef(doc, command.sign, command.line, command.measureNumber, command.staffIndex); break;
+      case 'setClef': setClef(doc, command); break;
       case 'removeClefChange': removeClefChange(doc, command.measureNumber, command.staffIndex); break;
       case 'insertMeasureAfter': insertMeasureAfter(doc, command.measureNumber); break;
       case 'deleteMeasure': deleteMeasure(doc, command.measureNumber); break;
@@ -538,7 +538,7 @@ function setTimeSignature(doc: XmlDocument, beats: number, beatType: number, mea
   getOrCreateDirectChild(doc, time, 'beat-type').textContent = String(beatType);
 }
 
-function setClef(doc: XmlDocument, sign: 'G' | 'F' | 'C', line: 1 | 2 | 3 | 4 | 5, measureNumber?: number, staffIndex?: number) {
+function setClef(doc: XmlDocument, { sign, line, octaveChange, measureNumber, staffIndex }: Extract<ScoreCommand, { type: 'setClef' }>) {
   const measure = measureNumber ? getMeasure(doc, measureNumber) : getMeasure(doc, 1) ?? doc.getElementsByTagName('measure')[0];
   if (!measure) return;
   const attributes = getOrCreateDirectChild(doc, measure as XmlEl, 'attributes');
@@ -546,6 +546,8 @@ function setClef(doc: XmlDocument, sign: 'G' | 'F' | 'C', line: 1 | 2 | 3 | 4 | 
   if (staffIndex) clef.setAttribute('number', String(staffIndex));
   getOrCreateDirectChild(doc, clef, 'sign').textContent = sign;
   getOrCreateDirectChild(doc, clef, 'line').textContent = String(line);
+  if (octaveChange) getOrCreateDirectChild(doc, clef, 'clef-octave-change').textContent = String(octaveChange);
+  else for (const change of Array.from(clef.getElementsByTagName('clef-octave-change'))) clef.removeChild(change);
 }
 
 function removeClefChange(doc: XmlDocument, measureNumber: number, staffIndex?: number) {

@@ -1,6 +1,7 @@
 import type * as Engraver from 'opensheetmusicdisplay';
 import { patchBarlines } from './barline-patches';
 import { patchChordDiagrams } from './chord-diagrams';
+import { patchClefs } from './clef-patches';
 import { patchNoteMarks } from './note-mark-patches';
 import { patchForSplicing } from './splice-drawing';
 import { patchSystemDistance } from './system-distance';
@@ -154,6 +155,7 @@ export function patchEngraver(engraver: EngraverModule) {
   marked.nexNotePatched = true;
   patchBarlines(engraver);
   patchNoteMarks(engraver);
+  patchClefs(engraver);
   patchSystemDistance(engraver);
   patchForSplicing(engraver);
   patchLoneTupletNotes(engraver);

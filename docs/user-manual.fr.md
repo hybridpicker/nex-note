@@ -60,7 +60,7 @@ Le selecteur de langue se trouve dans les reglages, sous **General**. nex-note p
 
 Toutes les fenetres, les infobulles et les messages de l'editeur s'affichent dans la langue choisie. C'est aussi le cas de la barre de menus de l'app de bureau et des noms des parties d'une nouvelle partition. Une partition ouverte garde ses noms.
 
-Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note` (par defaut, proche de MuseScore), `MuseScore 4`, `Sibelius (keypad)`, `Sibelius (laptop)` et `Finale (Simple Entry)`. Un preset ne change que les touches principales de la saisie (valeurs, alterations, silence, liaison, intervalles, voix). `MuseScore 4` donne a `I` (instruments), `Cmd/Ctrl+D` (nuances), `Shift+ArrowUp/ArrowDown` (selection vers la portee voisine) et `F10` (mixage) le sens qu'ils y ont. Le choix est enregistre par appareil; les infobulles affichent les touches du preset choisi. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui viennent d'un autre logiciel: `Nex Note` (par defaut, proche de MuseScore), `MuseScore 4`, `Sibelius (keypad)`, `Sibelius (laptop)`, `Finale (Simple Entry)` et `Finale (Speedy Entry)`. Un preset donne aux touches de la saisie et des commandes courantes le sens qu'elles ont dans l'autre logiciel; tous les autres raccourcis restent. Avec les presets Sibelius, `F8` a `F12` passent le pave numerique a d'autres signes et `F7` revient aux valeurs; avec Finale, une lettre apres `Alt/Option+A` pose l'articulation. Un petit panneau en bas a droite montre alors ce que fait chaque touche. `MuseScore 4` donne a `I` (instruments), `Cmd/Ctrl+D` (nuances), `Shift+ArrowUp/ArrowDown` (selection vers la portee voisine) et `F10` (mixage) le sens qu'ils y ont. Le choix est enregistre par appareil; les infobulles affichent les touches du preset choisi. Detail des touches: [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 ## Selection et navigation
 
@@ -159,6 +159,8 @@ Avec une note selectionnee, `Cmd/Ctrl+K` ouvre un curseur d'harmonie directement
 | Lyrics | Paroles sur notes selectionnees. |
 | Parts & Instruments | Nom, abreviation, instrument, transposition, extraction de partie, presets de mise en page. |
 
+Le champ de clef (`Alt/Option+Shift+C`) accepte aussi `treble 8vb`, `bass 8va` ou `treble 15ma`; la palette a neuf clefs.
+
 L'extraction de partie ouvre une partie separee comme partition de travail.
 
 ## Palette d'edition
@@ -224,4 +226,4 @@ En mode debug, `Report bug` exporte un bundle avec partition, etat runtime, acti
 
 ## Limites connues
 
-La qualite AI depend du fournisseur et du modele. Le PDF depend d'Audiveris. MSCZ, GuitarPro, MIDI et meilleur ABC dependent de MuseScore CLI. Certains signes sont visuels pour la lecture. Les presets Sibelius et Finale couvrent les touches principales de la saisie, pas toutes les touches de ces logiciels; voir [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+La qualite AI depend du fournisseur et du modele. Le PDF depend d'Audiveris. MSCZ, GuitarPro, MIDI et meilleur ABC dependent de MuseScore CLI. Certains signes sont visuels pour la lecture. Les presets Sibelius et Finale ne couvrent pas toutes les touches de ces logiciels, par exemple celles des filtres et des tetes de note; voir [keyboard-shortcuts.md](./keyboard-shortcuts.md).

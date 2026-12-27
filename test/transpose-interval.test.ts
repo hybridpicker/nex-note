@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { keySignatureName } from '../lib/key-names';
+import { keyName, keySignatureName } from '../lib/key-names';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands';
 import { intervalBetweenKeys } from '../src/score-core/transpose-interval';
 import { scoreXml, TREBLE } from './support/entry-fixtures';
@@ -71,6 +71,10 @@ test('keys have the names musicians use in each language', () => {
   assert.equal(keySignatureName(-3, 'en'), 'E♭ major / C minor');
   assert.equal(keySignatureName(3, 'fr'), 'La majeur / Fa dièse mineur');
   assert.equal(keySignatureName(-1, 'es'), 'Fa mayor / Re menor');
+  assert.equal(keySignatureName(-2, 'zh'), 'B♭ 大调 / G 小调');
+  // One key of the list in the New Score dialog, with signs that can be typed (DS15).
+  assert.deepEqual(['en', 'de', 'fr', 'es', 'zh'].map((locale) => keyName(-2, 'major', locale)), ['Bb major', 'B-Dur', 'Si bémol majeur', 'Si bemol mayor', 'Bb 大调']);
+  assert.deepEqual(['en', 'de', 'fr', 'es', 'zh'].map((locale) => keyName(3, 'minor', locale)), ['F# minor', 'fis-Moll', 'Fa dièse mineur', 'Fa sostenido menor', 'F# 小调']);
 });
 
 test('a file without a key signature gets one when the keys move along', () => {

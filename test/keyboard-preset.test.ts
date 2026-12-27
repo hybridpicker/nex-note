@@ -23,7 +23,14 @@ import {
   type KeyboardPresetId,
   type PresetKeyEvent,
 } from '../src/score-input/keyboard-preset.ts';
-import { commandOfChord, commandWithKey, withOwnKeys } from '../src/score-input/own-keys.ts';
+import { chordOf, commandOfChord, commandWithKey, withOwnKeys } from '../src/score-input/own-keys.ts';
+import { KEY_COMMANDS } from '../src/score-input/key-commands.ts';
+import { FINALE_ARTICULATIONS, pressOnSheet, setMacKeypad, SIBELIUS_LAYOUTS, sheetsOf, type KeySheet } from '../src/score-input/key-sheets.ts';
+import { isNoteMark } from '../lib/note-marks.ts';
+import { parseInlineEntry } from '../src/score-input/inline-entry.ts';
+
+// The signs of the keypad stand elsewhere on a Mac; one test looks at both.
+setMacKeypad(false);
 
 const EMPTY = scoreXml({ beats: 4, beatType: 4, measures: 2, parts: [{ ...TREBLE }] });
 
@@ -206,7 +213,8 @@ test('intervals below: Alt+Shift+digit, and Shift+digit for Sibelius and Finale'
   assert.match(below, /<step>E<\/step>[\s\S]*<chord\/>[\s\S]*<step>C<\/step>/, 'a third below E is C');
   assert.notEqual(below, typeNexNote('N 5 e Alt+3'));
   assert.equal(typeWithPreset('sibelius', ['KeyN', 'Numpad4', 'KeyE', 'Shift+Digit3']), below);
-  assert.equal(typeWithPreset('sibelius-laptop', ['KeyN', 'Digit4', 'KeyE', 'Shift+Digit3']), below);
+  // The laptop keys of Sibelius add the interval above with Shift (Reference Guide p. 149).
+  assert.equal(typeWithPreset('sibelius-laptop', ['KeyN', 'Digit4', 'KeyE', 'Shift+Digit3']), typeNexNote('N 5 e Alt+3'));
   assert.equal(typeWithPreset('finale', ['Shift+KeyN', 'Numpad5', 'KeyE', 'Shift+Digit3']), below);
 });
 
@@ -219,7 +227,8 @@ test('clef, key, time signature and expression open the field of the same name',
   assert.deepEqual(field('finale', 'Alt+KeyT'), ['M', true, true]);
   assert.deepEqual(field('finale', 'Alt+KeyC'), ['C', true, true]);
   assert.deepEqual(field('finale', 'Alt+KeyK'), ['K', true, true]);
-  assert.deepEqual(field('finale', 'KeyX'), ['D', true, true]);
+  assert.deepEqual(field('finale', 'KeyX'), ['e', false, false], 'the expression, which takes dynamics too');
+  assert.equal(translatePresetKey('finale', pressed('KeyX'))?.metaKey, true);
   assert.equal(field('finale', 'KeyT'), null, 'T stays the tie of Simple Entry');
 });
 
@@ -284,10 +293,19 @@ test('SW1: the MuseScore preset gives the keys of MuseScore 4 and names them', (
   }
 });
 
+/** Whether the Command Center has a command, written out or made from a list. */
+function hasCommand(app: string, id: string) {
+  if (KEY_COMMANDS.some((command) => command.id === id) || app.includes(`id: '${id}'`)) return true;
+  if (id.startsWith('note-mark-')) return isNoteMark(id.slice('note-mark-'.length));
+  return app.includes(`['${id.replace(/^note-/, '')}', toggle`)
+    || [/^(select-staff-)(up|down)$/, /^(voices-exchange-)\d-\d$/, /^(bar-repeat-)[124]$/, /^(beam-)(join|break|none|auto)$/, /^(guitar-bend-)[1-4]$/]
+      .some((pattern) => { const stem = pattern.exec(id)?.[1]; return stem && app.includes(`id: \`${stem}$`); });
+}
+
 test('SW1: every key a preset has for a command belongs to one the Command Center has', () => {
   const app = readFileSync(new URL('../components/NexNoteApp.tsx', import.meta.url), 'utf8');
   for (const id of Object.values(PRESET_COMMAND_KEYS).flatMap((keys) => Object.values(keys))) {
-    assert.ok(app.includes(`id: '${id}'`) || (id.startsWith('select-staff-') && app.includes('id: `select-staff-${direction}`')), id);
+    assert.ok(hasCommand(app, id), id);
   }
 });
 
@@ -300,4 +318,123 @@ test('SW1: Alt+0 is the tenth', () => {
 test('SW1: H is the German name of B', () => {
   assert.equal(typeNexNote('N 5 a h Shift+D 4 h'), typeNexNote('N 5 a b Shift+D 4 b'));
   assert.notEqual(typeNexNote('N 5 a h'), typeNexNote('N 5 a'));
+});
+
+/** The event of a key as the app names it: "Cmd/Ctrl+Shift+B", "Keypad /", "Shift++". */
+function eventOfLabel(label: string): PresetKeyEvent {
+  const parts = label.replace(/Cmd\/Ctrl|Ctrl\/Cmd/g, 'Cmd').replace(/Alt\/Option|Option\/Alt/g, 'Alt').split(/\+(?=.)/);
+  const base = parts.pop()!;
+  const held = { shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt'), metaKey: parts.includes('Cmd'), ctrlKey: false };
+  const cell = /^Keypad (.+)$/.exec(base)?.[1];
+  if (cell) {
+    const codes: Record<string, string> = { '.': 'Decimal', '/': 'Divide', '*': 'Multiply', '-': 'Subtract', '+': 'Add', '=': 'Equal', Enter: 'Enter' };
+    return { key: cell, code: `Numpad${codes[cell] ?? cell}`, ...held };
+  }
+  if (/^\d$/.test(base)) return { key: base, code: `Digit${base}`, ...held };
+  if (/^[A-Z]$/.test(base)) return { key: held.shiftKey ? base : base.toLowerCase(), code: `Key${base}`, ...held };
+  // Shift+- is printed as an underline, Shift+= as a plus.
+  if (base === '=' && held.shiftKey) return { key: '+', code: 'Equal', ...held };
+  if (base === '-' && held.shiftKey) return { key: '_', code: 'Minus', ...held };
+  return { key: base, code: base.length > 1 ? base : '', ...held };
+}
+
+test('SW9: a named key does in each preset what the app says it does', () => {
+  const shortcuts = [
+    ...KEY_COMMANDS.map((command) => command.shortcut),
+    'T', 'S', 'N', 'M', '<', '>', 'Shift+S', 'Shift+V', 'Shift+N', 'Shift+O', 'ArrowUp', 'ArrowDown', 'Cmd+Alt+ArrowUp', 'Alt+ArrowUp', 'Alt+ArrowDown', 'Alt+Shift+ArrowUp',
+    'Alt+3', 'Alt+8', 'Alt+9', 'Alt+Shift+3', 'Alt+Shift+9', 'Cmd+3', 'Cmd+Alt+2', 'Alt+Shift+D', 'Alt+Shift+K', 'Alt+Shift+M', 'Alt+Shift+C', 'Alt+Shift+O', 'Alt+Shift+T',
+    'Cmd+M', 'Cmd+T', 'Cmd+E', 'Cmd+D', 'Cmd+Delete', 'Insert', 'Delete', 'I', 'P', 'F8', 'F9', '0',
+  ];
+  const wrong: string[] = [];
+  for (const mac of [false, true]) for (const preset of KEYBOARD_PRESETS) {
+    setMacKeypad(mac);
+    for (const shortcut of new Set(shortcuts)) {
+      const label = presetShortcutLabel(shortcut, preset);
+      // Two steps: "F8, Keypad 4".
+      const [opens, cell] = label.includes(', ') ? label.split(', ') : [null, label];
+      let sheet: KeySheet | null = null;
+      if (opens) {
+        const press = pressOnSheet(preset, null, eventOfLabel(opens));
+        sheet = press && 'sheet' in press ? press.sheet : null;
+        if (!sheet) wrong.push(`${preset}: ${label} opens nothing`);
+      }
+      if (label === '') continue;
+      const event = eventOfLabel(cell!);
+      const press = pressOnSheet(preset, sheet, event);
+      if (press && 'command' in press) {
+        const command = KEY_COMMANDS.find((entry) => entry.id === press.command)?.shortcut ?? ({ 'articulation-tenuto': 'Shift+N' } as Record<string, string>)[press.command ?? ''];
+        if (command !== shortcut) wrong.push(`${preset}: ${label} is ${press.command}, not ${shortcut}`);
+        continue;
+      }
+      if (press) { wrong.push(`${preset}: ${label} opens a sheet, not ${shortcut}`); continue; }
+      const chord = chordOf(event);
+      if (chord && PRESET_COMMAND_KEYS[preset][chord]) { wrong.push(`${preset}: ${label} is ${PRESET_COMMAND_KEYS[preset][chord]}, not ${shortcut}`); continue; }
+      const does = chordOf(translatePresetKey(preset, event) ?? event)?.replace(/^Keypad (?=\d$)/, '') ?? null;
+      // Octaves have two keys.
+      const same = [chordOf(eventOfLabel(shortcut)), ...(/^Cmd\+Arrow/.test(shortcut) ? [shortcut.replace('Cmd', 'Shift')] : []),
+        // Finale's X takes words, dynamics and hairpins.
+        ...(preset === 'finale' && shortcut === 'Alt+Shift+D' ? ['Cmd+E'] : [])];
+      if (!same.includes(does)) wrong.push(`${preset}: ${label} is ${does}, not ${shortcut}`);
+    }
+  }
+  setMacKeypad(false);
+  assert.deepEqual(wrong, []);
+});
+
+test('SW9: the keypad layouts of Sibelius and the letters of Finale run commands the app has', () => {
+  const app = readFileSync(new URL('../components/NexNoteApp.tsx', import.meta.url), 'utf8');
+  for (const sheet of [...SIBELIUS_LAYOUTS, FINALE_ARTICULATIONS]) {
+    for (const id of Object.values(sheet.keys)) assert.ok(hasCommand(app, id), `${sheet.id}: ${id}`);
+  }
+  const on = (preset: KeyboardPresetId, sheet: KeySheet | null, token: string, mac = false) => pressOnSheet(preset, sheet, pressed(token), mac);
+  assert.deepEqual(on('sibelius', null, 'F10'), { sheet: SIBELIUS_LAYOUTS[2] });
+  assert.deepEqual(on('sibelius', SIBELIUS_LAYOUTS[2]!, 'Numpad1'), { command: 'articulation-fermata', sheet: SIBELIUS_LAYOUTS[2] });
+  assert.deepEqual(on('sibelius', SIBELIUS_LAYOUTS[2]!, 'Numpad9'), { command: null, sheet: SIBELIUS_LAYOUTS[2] }, 'an empty cell writes no note');
+  assert.equal(on('sibelius', SIBELIUS_LAYOUTS[2]!, 'Digit1'), null, 'the digit row stays the intervals');
+  assert.equal(on('sibelius', SIBELIUS_LAYOUTS[2]!, 'KeyA'), null, 'letters stay notes');
+  assert.deepEqual(on('sibelius-laptop', SIBELIUS_LAYOUTS[2]!, 'Digit1'), { command: 'articulation-fermata', sheet: SIBELIUS_LAYOUTS[2] });
+  assert.deepEqual(on('sibelius', SIBELIUS_LAYOUTS[2]!, 'F7'), { sheet: null });
+  assert.deepEqual(on('sibelius', null, 'NumpadAdd'), { sheet: SIBELIUS_LAYOUTS[0] });
+  assert.deepEqual(on('sibelius', SIBELIUS_LAYOUTS[4]!, 'NumpadAdd'), { sheet: null }, 'after the last comes the first');
+  assert.deepEqual(on('sibelius', SIBELIUS_LAYOUTS[4]!, 'NumpadDivide'), { command: 'key-double-sharp', sheet: SIBELIUS_LAYOUTS[4] });
+  assert.deepEqual(on('sibelius', SIBELIUS_LAYOUTS[4]!, 'NumpadDivide', true), { command: 'key-double-flat', sheet: SIBELIUS_LAYOUTS[4] }, 'on a Mac the signs stand one key further on');
+  assert.deepEqual(on('finale', null, 'Alt+KeyA'), { sheet: FINALE_ARTICULATIONS });
+  assert.deepEqual(on('finale', FINALE_ARTICULATIONS, 'KeyS'), { command: 'articulation-staccato', sheet: null });
+  assert.deepEqual(on('finale', FINALE_ARTICULATIONS, 'Escape'), { sheet: null });
+  assert.equal(on('nexnote', null, 'F10'), null);
+  assert.deepEqual(sheetsOf('finale-speedy'), []);
+});
+
+test('SW9: Finale Speedy Entry writes with the crossbar and a value', () => {
+  // The crossbar starts on the middle line; up, a quarter, up two, a half with a sharp, tie, then the note before becomes a rest.
+  const speedy = typeWithPreset('finale-speedy', ['Shift+KeyN', 'ArrowUp', 'Digit5', 'ArrowUp', 'ArrowUp', 'KeyS', 'Digit6']);
+  assert.equal(speedy, typeNexNote('N 5 c 6 + e'));
+  assert.notEqual(speedy, EMPTY);
+  assert.equal(typeWithPreset('finale-speedy', ['Shift+KeyN', 'Digit5', 'KeyA', 'KeyC', 'Digit5']), typeNexNote('N 5 b b'), 'letters are signs there and never notes');
+});
+
+test('SW9: input by duration goes by lines and spaces, and a sign changes the prepared note', () => {
+  const lines = (script: string) => summarizeScore(typeNexNote(script)).flatMap((line) => / v1 @([\d.]+ \+?[A-G]\S*)/.exec(line)?.[1] ?? []);
+  assert.deepEqual(lines('M Alt+Shift+ArrowUp 5 Alt+Shift+ArrowUp 5'), ['0 C5', '1 D5']);
+  assert.deepEqual(lines('M ArrowUp 5'), ['0 C5'], 'plain arrows stay semitones');
+  assert.deepEqual(lines('M c + 5'), ['0 C#5'], 'the sign after the pitch');
+  assert.deepEqual(lines('M + c 5'), ['0 C#5'], 'and before it');
+  assert.deepEqual(lines('M c + + 5'), ['0 C5'], 'the second press takes it back');
+  assert.deepEqual(lines('M c Shift+E Alt+Shift+ArrowUp 5'), ['0 D5', '0 +F5'], 'all prepared notes move');
+});
+
+test('SW9: a bare dynamic in the expression field is the dynamic', () => {
+  const context = { anchor: { measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 1 }, rangeStop: { measureNumber: 1, timestampNum: 1, timestampDen: 4 } } as Parameters<typeof parseInlineEntry>[2];
+  const of = (text: string) => { const result = parseInlineEntry('expression', text, context); return result.ok ? result.commands[0]!.type : result.message; };
+  assert.equal(of('mf'), 'addDynamic');
+  assert.equal(of('<'), 'addWedge');
+  assert.equal(of('cresc.'), 'addExpressionText');
+  assert.equal(of('mf dolce'), 'addExpressionText');
+  assert.equal(of('espressivo'), 'addExpressionText');
+});
+
+test('SW9: R of Finale turns the entry just written into a rest, and entry goes on behind it', () => {
+  const lines = (preset: KeyboardPresetId, tokens: string[]) => summarizeScore(typeWithPreset(preset, tokens)).flatMap((line) => / v1 @([\d.]+ .*)/.exec(line)?.[1] ?? []).slice(0, 4);
+  assert.deepEqual(lines('finale', ['Shift+KeyN', 'Numpad5', 'KeyC', 'KeyE', 'Digit3', 'KeyR', 'KeyD']), ['0 C5 quarter', '1 rest quarter', '2 D5 quarter', '3 rest quarter']);
+  assert.deepEqual(lines('finale-speedy', ['Shift+KeyN', 'Digit5', 'Digit5', 'Backspace', 'Digit4']), ['0 B4 quarter', '1 rest quarter', '2 B4 eighth', '2.5 rest eighth']);
 });

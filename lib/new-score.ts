@@ -37,7 +37,6 @@ export interface NewScoreTemplate {
 
 export interface KeySignatureOption {
   id: string;
-  label: string;
   mode: 'major' | 'minor';
   fifths: number;
 }
@@ -174,36 +173,36 @@ export const NEW_SCORE_TEMPLATES: NewScoreTemplate[] = [
 ];
 
 export const KEY_SIGNATURE_OPTIONS: KeySignatureOption[] = [
-  { id: 'c-major', label: 'C major', mode: 'major', fifths: 0 },
-  { id: 'g-major', label: 'G major', mode: 'major', fifths: 1 },
-  { id: 'd-major', label: 'D major', mode: 'major', fifths: 2 },
-  { id: 'a-major', label: 'A major', mode: 'major', fifths: 3 },
-  { id: 'e-major', label: 'E major', mode: 'major', fifths: 4 },
-  { id: 'b-major', label: 'B major', mode: 'major', fifths: 5 },
-  { id: 'f-sharp-major', label: 'F# major', mode: 'major', fifths: 6 },
-  { id: 'c-sharp-major', label: 'C# major', mode: 'major', fifths: 7 },
-  { id: 'f-major', label: 'F major', mode: 'major', fifths: -1 },
-  { id: 'b-flat-major', label: 'Bb major', mode: 'major', fifths: -2 },
-  { id: 'e-flat-major', label: 'Eb major', mode: 'major', fifths: -3 },
-  { id: 'a-flat-major', label: 'Ab major', mode: 'major', fifths: -4 },
-  { id: 'd-flat-major', label: 'Db major', mode: 'major', fifths: -5 },
-  { id: 'g-flat-major', label: 'Gb major', mode: 'major', fifths: -6 },
-  { id: 'c-flat-major', label: 'Cb major', mode: 'major', fifths: -7 },
-  { id: 'a-minor', label: 'A minor', mode: 'minor', fifths: 0 },
-  { id: 'e-minor', label: 'E minor', mode: 'minor', fifths: 1 },
-  { id: 'b-minor', label: 'B minor', mode: 'minor', fifths: 2 },
-  { id: 'f-sharp-minor', label: 'F# minor', mode: 'minor', fifths: 3 },
-  { id: 'c-sharp-minor', label: 'C# minor', mode: 'minor', fifths: 4 },
-  { id: 'g-sharp-minor', label: 'G# minor', mode: 'minor', fifths: 5 },
-  { id: 'd-sharp-minor', label: 'D# minor', mode: 'minor', fifths: 6 },
-  { id: 'a-sharp-minor', label: 'A# minor', mode: 'minor', fifths: 7 },
-  { id: 'd-minor', label: 'D minor', mode: 'minor', fifths: -1 },
-  { id: 'g-minor', label: 'G minor', mode: 'minor', fifths: -2 },
-  { id: 'c-minor', label: 'C minor', mode: 'minor', fifths: -3 },
-  { id: 'f-minor', label: 'F minor', mode: 'minor', fifths: -4 },
-  { id: 'b-flat-minor', label: 'Bb minor', mode: 'minor', fifths: -5 },
-  { id: 'e-flat-minor', label: 'Eb minor', mode: 'minor', fifths: -6 },
-  { id: 'a-flat-minor', label: 'Ab minor', mode: 'minor', fifths: -7 },
+  { id: 'c-major', mode: 'major', fifths: 0 },
+  { id: 'g-major', mode: 'major', fifths: 1 },
+  { id: 'd-major', mode: 'major', fifths: 2 },
+  { id: 'a-major', mode: 'major', fifths: 3 },
+  { id: 'e-major', mode: 'major', fifths: 4 },
+  { id: 'b-major', mode: 'major', fifths: 5 },
+  { id: 'f-sharp-major', mode: 'major', fifths: 6 },
+  { id: 'c-sharp-major', mode: 'major', fifths: 7 },
+  { id: 'f-major', mode: 'major', fifths: -1 },
+  { id: 'b-flat-major', mode: 'major', fifths: -2 },
+  { id: 'e-flat-major', mode: 'major', fifths: -3 },
+  { id: 'a-flat-major', mode: 'major', fifths: -4 },
+  { id: 'd-flat-major', mode: 'major', fifths: -5 },
+  { id: 'g-flat-major', mode: 'major', fifths: -6 },
+  { id: 'c-flat-major', mode: 'major', fifths: -7 },
+  { id: 'a-minor', mode: 'minor', fifths: 0 },
+  { id: 'e-minor', mode: 'minor', fifths: 1 },
+  { id: 'b-minor', mode: 'minor', fifths: 2 },
+  { id: 'f-sharp-minor', mode: 'minor', fifths: 3 },
+  { id: 'c-sharp-minor', mode: 'minor', fifths: 4 },
+  { id: 'g-sharp-minor', mode: 'minor', fifths: 5 },
+  { id: 'd-sharp-minor', mode: 'minor', fifths: 6 },
+  { id: 'a-sharp-minor', mode: 'minor', fifths: 7 },
+  { id: 'd-minor', mode: 'minor', fifths: -1 },
+  { id: 'g-minor', mode: 'minor', fifths: -2 },
+  { id: 'c-minor', mode: 'minor', fifths: -3 },
+  { id: 'f-minor', mode: 'minor', fifths: -4 },
+  { id: 'b-flat-minor', mode: 'minor', fifths: -5 },
+  { id: 'e-flat-minor', mode: 'minor', fifths: -6 },
+  { id: 'a-flat-minor', mode: 'minor', fifths: -7 },
 ];
 
 export const NEW_SCORE_FAMILIES = ['All', ...new Set(INSTRUMENT_DEFINITIONS.map((instrument) => instrument.family))];

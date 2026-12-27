@@ -74,7 +74,7 @@ Das Zahnrad in der Kopfzeile oeffnet die Einstellungen: **Allgemein** (Sprache, 
 
 Alle Fenster, Hinweise und Meldungen des Editors erscheinen in der gewaehlten Sprache. Das gilt auch fuer die Menueleiste der Desktop-App und fuer die Namen der Stimmen in einer neuen Partitur. Eine geoeffnete Partitur behaelt ihre Namen.
 
-Unter **Allgemein** steht auch die **Tastaturbelegung** fuer Umsteiger: `Nex Note` (Standard, nahe an MuseScore), `MuseScore 4`, `Sibelius (Keypad)`, `Sibelius (Laptop)` und `Finale (Simple Entry)`. Ein Preset aendert nur die Kerntasten der Noteneingabe (Notenwerte, Vorzeichen, Pause, Haltebogen, Intervalle, Stimmen); alle uebrigen Kuerzel bleiben. `MuseScore 4` gibt `I` (Instrumente), `Cmd/Ctrl+D` (Dynamik), `Shift+ArrowUp/ArrowDown` (Auswahl auf die naechste Notenzeile) und `F10` (Mixer) die Bedeutung von dort. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Unter **Allgemein** steht auch die **Tastaturbelegung** fuer Umsteiger: `Nex Note` (Standard, nahe an MuseScore), `MuseScore 4`, `Sibelius (Keypad)`, `Sibelius (Laptop)`, `Finale (Simple Entry)` und `Finale (Speedy Entry)`. Ein Preset gibt den Tasten der Noteneingabe und den haeufigen Befehlen die Bedeutung aus dem anderen Programm; alle uebrigen Kuerzel bleiben. Mit den Sibelius-Presets schalten `F8` bis `F12` den Ziffernblock auf weitere Zeichen um, `F7` schaltet zurueck; in Finale setzt nach `Alt/Option+A` ein Buchstabe die Artikulation. Ein kleines Fenster unten rechts zeigt dann, was jede Taste tut. `MuseScore 4` gibt `I` (Instrumente), `Cmd/Ctrl+D` (Dynamik), `Shift+ArrowUp/ArrowDown` (Auswahl auf die naechste Notenzeile) und `F10` (Mixer) die Bedeutung von dort. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 Das Command Center (`Cmd/Ctrl+K`) findet nicht nur Datei-, Text- und Bearbeitungsbefehle, sondern jetzt auch Navigator-, Find/Go to-, Zoom- und View-Mode-Aktionen ueber Suchbegriffe wie `navigator`, `find`, `zoom` oder `page view`.
 Strukturaktionen aus dem Inspector wie `insert measure`, `repeat`, `ending`, `system break` oder `page break` sind ebenfalls direkt ueber das Command Center such- und ausfuehrbar, ohne erst den Inspector manuell zu oeffnen.
 Die Inspector-Sektionen selbst sind jetzt als Gruppe `Inspector` auffindbar. Suchbegriffe wie `inspector score setup`, `inspector key signature`, `inspector measure tools`, `inspector lyrics` oder `inspector parts instruments` oeffnen direkt den passenden Inspector-Bereich und setzen den Fokus auf das erste relevante Feld oder Preset.
@@ -254,7 +254,7 @@ Richtungs-/Placement-Bearbeitung bleibt bewusst konservativ: Der Inspector biete
 
 **Bearbeiten > Mehr auswaehlen…**, auch im Menue der rechten Maustaste, sucht Noten, die der ausgewaehlten gleichen: Tonhoehe, Notenname, Notenwert, Zaehlzeit, Stimme und Notenzeile lassen sich verbinden. Sind mehrere Noten ausgewaehlt, sucht der Dialog zuerst nur darin; so bleibt zum Beispiel von Akkorden nur die Oberstimme ausgewaehlt.
 
-Ein Schluessel, der mit `Alt/Option+Shift+C` auf einer Note im Takt eingegeben wird, beginnt bei dieser Note.
+Ein Schluessel, der mit `Alt/Option+Shift+C` auf einer Note im Takt eingegeben wird, beginnt bei dieser Note. Das Feld nimmt `treble` (auch `violin`), `bass`, `alto`, `tenor`, `soprano`, `mezzo`, `baritone` und die Kurzformen `G2`, `F4`, `C3`, jeweils mit `8va`, `8vb`, `15ma` oder `15mb` dahinter, zum Beispiel `treble 8vb`. Die Palette **Schluessel** hat die neun, die MuseScore zeigt. Schlagzeugsysteme und Tabulaturen behalten ihr eigenes Zeichen.
 
 ## Klingende Notation
 
@@ -492,7 +492,7 @@ Doctor Mode und Visual Debug helfen bei Note-Input-, Rhythmus-, Layout- und Sema
 | MSCZ/GuitarPro/ABC/MIDI | Benoetigt MuseScore CLI fuer beste Ergebnisse. |
 | MuseScore CLI Roundtrip | Der Harness unterscheidet nex-note Exportfehler von lokalen MuseScore-Abstuerzen. Auf der aktuellen macOS-Testmaschine stuerzt MuseScore 4.7.3 teils auch bei Source-Baseline-Konvertierungen mit `mutex lock failed` ab; MSCZ-Paritaet bleibt deshalb ein akzeptiertes Alpha-Limit bis zur Pruefung auf einer stabilen MuseScore-Installation. |
 | Playback | Manche Notationszeichen sind je nach Engine visuell, aber nicht zwingend hoerbar. |
-| Keyboard | Die Sibelius- und Finale-Presets decken die Kerntasten der Noteneingabe ab, nicht jede Taste dieser Programme; siehe [keyboard-shortcuts.md](./keyboard-shortcuts.md). |
+| Keyboard | Die Sibelius- und Finale-Presets decken nicht jede Taste dieser Programme ab, zum Beispiel nicht die fuer Filter und Notenkoepfe; siehe [keyboard-shortcuts.md](./keyboard-shortcuts.md). |
 | Text- und Layoutfeinheiten | Nicht alle Desktop-Notation-Feinheiten aus MuseScore/Finale sind bereits als direkte UI-Funktion vorhanden. |
 
 ## Schnelle Workflows

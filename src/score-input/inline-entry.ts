@@ -16,7 +16,7 @@ import type { NoteLocatorLike, ScoreCommand } from '@/src/shared/schemas/score-c
  *   repeat      |: start repeat, :| end repeat, || double, |] final, 1. 2. endings over the range
  *   line        8va, 8vb, 15ma, 15mb, ped, rit. or cresc. (or any text with `--`) over the selected range
  *   fingering   3, or 1,3,5 for a chord from its lowest note up; Space goes to the next note
- *   staffText ("Capo 2" also raises the sound), systemText, expression, rehearsal, tempo (Allegro, q=96, Allegro q.=60, q=e.)
+ *   staffText ("Capo 2" also raises the sound), systemText, expression (a bare mf or < is the dynamic or hairpin), rehearsal, tempo (Allegro, q=96, Allegro q.=60, q=e.)
  */
 
 export type InlineEntryKind =
@@ -85,14 +85,31 @@ export function parseTimeText(text: string): { beats: number; beatType: number; 
   return groups.length > 1 ? { beats, beatType, beatGroups: groups } : { beats, beatType };
 }
 
-export function parseClefText(text: string): { sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; name: string } | null {
-  switch (text.trim().toLowerCase()) {
-    case 'treble': case 'g': case 'violin': return { sign: 'G', line: 2, name: 'Treble clef' };
-    case 'bass': case 'f': return { sign: 'F', line: 4, name: 'Bass clef' };
-    case 'alto': case 'c': case 'c3': case 'viola': return { sign: 'C', line: 3, name: 'Alto clef' };
-    case 'tenor': case 'c4': return { sign: 'C', line: 4, name: 'Tenor clef' };
-    default: return null;
-  }
+type ClefText = { sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; octaveChange?: number; name: string };
+const CLEF_WORDS: Array<[words: string, ClefText]> = [
+  ['treble g g2 violin sol', { sign: 'G', line: 2, name: 'Treble clef' }],
+  ['bass f f4 fa', { sign: 'F', line: 4, name: 'Bass clef' }],
+  ['alto c c3 viola alt', { sign: 'C', line: 3, name: 'Alto clef' }],
+  ['tenor c4 tenore', { sign: 'C', line: 4, name: 'Tenor clef' }],
+  ['soprano c1 sopran', { sign: 'C', line: 1, name: 'Soprano clef' }],
+  ['mezzo mezzo-soprano c2', { sign: 'C', line: 2, name: 'Mezzo-soprano clef' }],
+  ['baritone c5 bariton', { sign: 'C', line: 5, name: 'Baritone clef' }],
+  ['french g1', { sign: 'G', line: 1, name: 'French violin clef' }],
+  ['f3', { sign: 'F', line: 3, name: 'Baritone clef (F clef)' }],
+  ['subbass f5', { sign: 'F', line: 5, name: 'Subbass clef' }],
+];
+const CLEF_OCTAVES: Array<[RegExp, octaves: number, name: string]> = [
+  [/^(8va|8va alta|\+8|\^8)$/, 1, '8va alta'], [/^(8vb|8va bassa|-8|_8|8)$/, -1, '8va bassa'],
+  [/^(15ma|15ma alta|\+15|\^15|15)$/, 2, '15ma alta'], [/^(15mb|15ma bassa|-15|_15)$/, -2, '15ma bassa'],
+];
+
+/** "treble", "alto", "bass 8vb", "g8va"; a number alone belongs to the treble clef. */
+export function parseClefText(text: string): ClefText | null {
+  const [, word = '', number = ''] = /^(.*?)\s*((?:[+^_-]?(?:8|15)|8v[ab]|15m[ab])(?:\s+(?:alta|bassa))?)?$/.exec(text.trim().toLowerCase().replace(/\s+/g, ' ')) ?? [];
+  const clef = CLEF_WORDS.find(([words]) => words.split(' ').includes(word || (number ? 'treble' : '')))?.[1];
+  if (!clef || !number) return clef ?? null;
+  const octave = CLEF_OCTAVES.find(([pattern]) => pattern.test(number));
+  return octave ? { ...clef, octaveChange: octave[1], name: `${clef.name} ${octave[2]}` } : null;
 }
 
 const BEAT_UNITS: Record<string, { unit: string; sign: string }> = {
@@ -195,10 +212,10 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
     }
     case 'clef': {
       const clef = parseClefText(value);
-      if (!clef) return fail(`"${value}" is not a clef. Try treble, bass, alto or tenor.`);
+      if (!clef) return fail(`"${value}" is not a clef. Try treble, bass, alto or tenor, or treble 8vb.`);
       // On a note inside a bar the clef begins at that note.
       const inside = anchor.timestampNum ? { timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } : {};
-      return { ok: true, summary: `${clef.name} from ${anchor.timestampNum ? 'the selected note in ' : ''}bar ${anchor.measureNumber}`, commands: [{ type: 'setClef', sign: clef.sign, line: clef.line, ...inside, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, ...partScope(anchor) } as ScoreCommand] };
+      return { ok: true, summary: `${clef.name} from ${anchor.timestampNum ? 'the selected note in ' : ''}bar ${anchor.measureNumber}`, commands: [{ type: 'setClef', sign: clef.sign, line: clef.line, ...(clef.octaveChange ? { octaveChange: clef.octaveChange } : {}), ...inside, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, ...partScope(anchor) } as ScoreCommand] };
     }
     case 'repeat': {
       if (value === '|:') return { ok: true, summary: `Start repeat at bar ${anchor.measureNumber}`, commands: [{ type: 'addStartRepeat', measureNumber: anchor.measureNumber } as ScoreCommand] };
@@ -265,6 +282,8 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
     case 'systemText':
       return { ok: true, summary: `System text "${value}"`, commands: [{ type: 'addWords', text: value, measureNumber: anchor.measureNumber, staffIndex: 1, placement: 'above', system: true, timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } as ScoreCommand] };
     case 'expression':
+      // Sibelius and Finale write all of them with one key, and a bare "mf" or "<" is never meant as words.
+      if (DYNAMICS.includes(value) || value === '<' || value === '>') return parseInlineEntry('dynamic', value, context);
       return { ok: true, summary: `Expression "${value}"`, commands: [{ type: 'addExpressionText', text: value, measureNumber: anchor.measureNumber, staffIndex: anchor.staffIndex, placement: 'below', ...partScope(anchor), timestampNum: anchor.timestampNum, timestampDen: anchor.timestampDen } as ScoreCommand] };
     case 'rehearsal':
       return { ok: true, summary: `Rehearsal mark ${value} at bar ${anchor.measureNumber}`, commands: [{ type: 'addRehearsalMark', text: value, measureNumber: anchor.measureNumber }] };

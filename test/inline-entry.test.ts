@@ -34,7 +34,9 @@ test('K5: time signatures, clefs and tempo marks', () => {
   assert.equal(parseTimeText('3/5'), null);
   assert.deepEqual(parseClefText('bass'), { sign: 'F', line: 4, name: 'Bass clef' });
   assert.deepEqual(parseClefText('Tenor'), { sign: 'C', line: 4, name: 'Tenor clef' });
-  assert.equal(parseClefText('soprano'), null);
+  assert.deepEqual(parseClefText('soprano'), { sign: 'C', line: 1, name: 'Soprano clef' });
+  assert.equal(parseClefText('harp'), null);
+  assert.equal(parseClefText('treble 9va'), null);
   assert.deepEqual(parseTempoText('Allegro'), { text: 'Allegro' });
   assert.deepEqual(parseTempoText('q=96'), { text: '♩ = 96', bpm: 96 });
   assert.deepEqual(parseTempoText('Andante q=72'), { text: 'Andante ♩ = 72', bpm: 72 });

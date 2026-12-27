@@ -228,7 +228,7 @@ Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. 
 | `Alt/Option+Shift+T` | Tempo (wie MuseScore) | `Allegro`, `q=96`, `Allegro q.=60`; Notenwerte `w` `h` `q` `e` `s`, mit Punkt; `q=e.` schreibt ♩ = ♪. und rechnet das Tempo um; steht an der gewählten Note |
 | `Shift+K` (wie MuseScore) oder `Alt/Option+Shift+K` | Tonart ab dem Takt der Auswahl | `D`, `Bb`, `f#m`, `2#`, `3b`, `0` |
 | `Shift+T` (wie MuseScore) oder `Alt/Option+Shift+M` | Taktart ab dem Takt | `3/4`, `6/8`, `c`, `c\|`, `3+2/8` |
-| `Alt/Option+Shift+C` | Schlüssel ab dem Takt, bei einer Note im Takt ab dieser Note; nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor` (auch `g`, `f`, `c3`, `c4`) |
+| `Alt/Option+Shift+C` | Schlüssel ab dem Takt, bei einer Note im Takt ab dieser Note; nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor`, `soprano`, `mezzo`, `baritone` (auch `g`, `f`, `c1` … `c5`), dahinter `8va`, `8vb`, `15ma` oder `15mb`: `treble 8vb` |
 | `Alt/Option+Shift+R` | Wiederholungen, Taktstriche, Voltenklammern | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (Klammern über die gewählten Takte; `2.-` bleibt am Ende offen), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (auch `al Fine`), `%1`, `%2`, `%4` (die gewählten Takte wiederholen den Takt oder die zwei, vier Takte davor) |
 | `Alt/Option+Shift+O` | Linien über die Auswahl | `8va`, `8vb`, `15ma`, `15mb`, `ped`; `rit.`, `accel.`, `cresc.`, `dim.` oder beliebiger Text mit `--` dahinter ergeben den Text mit gestrichelter Linie, Tempowörter wirken bis zum Ende der Linie auf das Playback |
 | `Alt/Option+Shift+F` | Fingersatz | `3` oder `p`, `1,3,5` für einen Akkord von unten nach oben; `Space` nächste Note, `Enter` fertig |
@@ -271,7 +271,7 @@ Verglichen am 2026-12-24 und 2026-12-26 mit [`shortcuts.xml` von MuseScore 4.6.0
 
 ## Tastatur-Presets für Umsteiger (November 2026)
 
-Im Kopfbereich neben der Sprachauswahl steht die Auswahl `Tastaturbelegung`. Sie wird pro Gerät gespeichert (`nex-note.keyboardPreset`). Ein Preset ändert nur die unten genannten Tasten der Noteneingabe; alle übrigen Tasten dieser Datei gelten weiter. Tooltips und Kurzbefehl-Anzeigen nennen die Taste des gewählten Presets.
+Im Kopfbereich neben der Sprachauswahl steht die Auswahl `Tastaturbelegung`. Sie wird pro Gerät gespeichert (`nex-note.keyboardPreset`). Ein Preset ändert nur die unten genannten Tasten; alle übrigen Tasten dieser Datei gelten weiter. Tooltips und Kurzbefehl-Anzeigen nennen die Taste des gewählten Presets.
 
 Technisch übersetzt ein Preset die gedrückte Taste in die Nex-Note-Taste derselben Aktion, bevor die bestehenden Handler sie sehen (`src/score-input/keyboard-preset.ts`, Test: `test/keyboard-preset.test.ts`). In Eingabefeldern und Menüs greift es nicht.
 
@@ -292,42 +292,152 @@ Alle übrigen Tasten von Nex Note sind ohnehin die von MuseScore; was fehlt, ste
 
 | Taste | Aktion |
 | --- | --- |
-| Ziffernblock `1` … `6` | 32tel, 16tel, Achtel, Viertel, Halbe, Ganze |
-| Ziffernblock `7` / `8` / `9` | Auflösungszeichen / Kreuz / B |
-| Ziffernblock `0` | Pause |
-| Ziffernblock `.` | Punktierung |
-| Ziffernblock `Enter` | Haltebogen |
-| Ziffernblock `/` `*` `-` | Akzent, Staccato, Tenuto |
-| `1` … `9` (Ziffernreihe) | Intervall darüber hinzufügen |
-| `Shift+1` … `9` | Intervall darunter hinzufügen |
-| `T` | Taktart (der Haltebogen liegt auf dem Ziffernblock) |
-| `Alt/Option+1` … `4` | Stimme 1 … 4 |
-| `H` / `Shift+H` | Crescendo- / Decrescendo-Gabel |
+| `Ziffernblock 1 … 6` | 32tel, 16tel, Achtel, Viertel, Halbe, Ganze |
+| `Ziffernblock 7 / 8 / 9` | Auflösungszeichen / Kreuz / Be |
+| `Ziffernblock 0` | Pause |
+| `Ziffernblock .` | Punkt |
+| `Ziffernblock Enter` | Haltebogen |
+| `Ziffernblock / * -` | Akzent, Staccato, Tenuto |
+| `1 … 9` | Intervall darüber hinzufügen |
+| `Shift+1 … 9` | Intervall darunter hinzufügen |
+| `F8 … F12, F7` | Weitere Noten, Balken, Artikulation, Jazz, Vorzeichen auf dem Ziffernblock; zurück |
+| `Alt/Option+1 … 4` | Stimme 1 … 4 |
+| `Shift+V` | Stimmen 1 und 2 tauschen |
+| `H / Shift+H` | Crescendo- / Diminuendo-Gabel |
+| `Space (S, H)` | Nach S oder H: eine Note länger (Umschalt: kürzer) |
+| `ArrowUp / ArrowDown` | Schritt höher / tiefer |
+| `Shift+PageUp / PageDown` | Halbton höher / tiefer |
+| `T` | Taktart |
+| `Q / K / L` | Schlüssel, Tonart, Linie |
+| `I / M` | Instrumente, Mischpult |
+| `Cmd/Ctrl+Alt/Option+T / Cmd/Ctrl+R` | Tempo, Studierzeichen |
+| `Enter` | Enharmonisch umdeuten |
+| `J` | Bending (Tabulatur) |
+| `Shift+T` | Transponieren |
+| `Cmd/Ctrl+Shift+B / Cmd/Ctrl+Backspace` | Takt einfügen / Takte löschen |
+| `Cmd/Ctrl+Shift+H` | Aus- oder einblenden |
+| `Cmd/Ctrl+Shift+A` | Mehr auswählen |
+| `Shift+ArrowUp / ArrowDown` | Auswahl auf die Notenzeile darüber / darunter erweitern |
+| `W` | Partitur oder Stimme |
+| `Shift+P` | Seiten- oder fortlaufende Ansicht |
+| `Cmd/Ctrl+Shift+T` | Klingende Notation |
+| `Cmd/Ctrl+Alt/Option+G` | Gehe zu Takt |
+| `Cmd/Ctrl+D` | Seite einrichten |
+| `N, A–G, R, S, X` | Noteneingabe, Tonhöhen, Wiederholen, Bogen, Hals umdrehen (wie in Nex Note) |
 
-`N`, `A`–`G`, `R` (wiederholen), `S` (Bindebogen) und `X` (Hals umdrehen) sind in Nex Note ohnehin wie in Sibelius belegt.
+**Keypad-Layouts.** `F8` bis `F12` schalten den Ziffernblock um, `Ziffernblock +` geht zum nächsten Layout, `F7` zurück zu den Notenwerten. Solange ein Layout offen ist, zeigt ein kleines Fenster unten rechts seine Tasten; ein Klick darauf tut dasselbe.
+
+| Layout | Tasten des Ziffernblocks |
+| --- | --- |
+| `F8` weitere Noten | `0` Ganztaktpause, `2` Doppelpunkt, `4` 64tel, `5` 128tel, `8` Doppelganze, `/` langer Vorschlag, `*` kurzer Vorschlag, `.` Glissando, `Enter` Stichnoten |
+| `F9` Balken und Tremolos | `1` Tremolo 1 Strich, `2` 2 Striche, `3` 3 Striche, `7` Balken trennen, `8` Balken verbinden, `*` ohne Balken |
+| `F10` Artikulation | `0` alle Artikulationen weg, `1` Fermate, `4` gestopft, `5` Aufstrich, `6` Abstrich, `8` Marcato, `.` leere Saite |
+| `F11` Jazz, Arpeggios, Taktwiederholungen | `1` Takt wiederholen, `2` zwei Takte, `4` vier Takte, `5` Plop, `7` Scoop, `8` Fall, `9` Doit, `/` Arpeggio, `*` Arpeggio aufwärts, `-` Arpeggio abwärts |
+| `F12` Vorzeichen | `7` Auflösungszeichen, `8` Kreuz, `9` B, `/` Doppelkreuz, `*` Doppel-B |
+
+Die Zeichen stehen hier wie auf einem Windows-Ziffernblock. Auf dem Mac liegen sie wie in Sibelius eine Taste weiter: `=` statt `/`, `/` statt `*`, `*` statt `-`; `-` führt zum ersten Layout.
 
 ### Sibelius (Laptop)
 
-Wie oben, aber die Ziffernreihe ist das Keypad: `1` … `6` Notenwerte, `7`/`8`/`9` Vorzeichen, `0` Pause. Intervalle bleiben auf `Alt/Option+5` … `9`; ein angeschlossener Ziffernblock funktioniert wie im Keypad-Preset.
+| Taste | Aktion |
+| --- | --- |
+| `1 … 6` | 32tel, 16tel, Achtel, Viertel, Halbe, Ganze |
+| `7 / 8 / 9` | Auflösungszeichen / Kreuz / Be |
+| `0` | Pause |
+| `Shift+1 … 9` | Intervall darüber hinzufügen |
+| `Ziffernblock` | Wie in der Belegung Sibelius mit Ziffernblock |
+| `F8 … F12, F7` | Weitere Noten, Balken, Artikulation, Jazz, Vorzeichen auf dem Ziffernblock; zurück |
+| `Alt/Option+1 … 4` | Stimme 1 … 4 |
+| `Shift+V` | Stimmen 1 und 2 tauschen |
+| `H / Shift+H` | Crescendo- / Diminuendo-Gabel |
+| `Space (S, H)` | Nach S oder H: eine Note länger (Umschalt: kürzer) |
+| `ArrowUp / ArrowDown` | Schritt höher / tiefer |
+| `Shift+PageUp / PageDown` | Halbton höher / tiefer |
+| `T` | Taktart |
+| `Q / K / L` | Schlüssel, Tonart, Linie |
+| `I / M` | Instrumente, Mischpult |
+| `Cmd/Ctrl+Alt/Option+T / Cmd/Ctrl+R` | Tempo, Studierzeichen |
+| `Enter` | Enharmonisch umdeuten |
+| `J` | Bending (Tabulatur) |
+| `Shift+T` | Transponieren |
+| `Cmd/Ctrl+Shift+B / Cmd/Ctrl+Backspace` | Takt einfügen / Takte löschen |
+| `Cmd/Ctrl+Shift+H` | Aus- oder einblenden |
+| `Cmd/Ctrl+Shift+A` | Mehr auswählen |
+| `Shift+ArrowUp / ArrowDown` | Auswahl auf die Notenzeile darüber / darunter erweitern |
+| `W` | Partitur oder Stimme |
+| `Shift+P` | Seiten- oder fortlaufende Ansicht |
+| `Cmd/Ctrl+Shift+T` | Klingende Notation |
+| `Cmd/Ctrl+Alt/Option+G` | Gehe zu Takt |
+| `Cmd/Ctrl+D` | Seite einrichten |
+| `N, A–G, R, S, X` | Noteneingabe, Tonhöhen, Wiederholen, Bogen, Hals umdrehen (wie in Nex Note) |
+
+Die Ziffernreihe ist das Keypad, auch in den Layouts `F8` bis `F12`. Der Haltebogen liegt in Sibelius auf dem `Enter` des Ziffernblocks; ohne Ziffernblock ist das `Fn+Enter`.
 
 ### Finale (Simple Entry)
 
 | Taste | Aktion |
 | --- | --- |
-| Ziffernblock `1` … `8`, `Cmd/Ctrl+Option+1` … `8` | 64tel … Doppelganze (wie die Nex-Note-Ziffern) |
-| `1` … `8` (Ziffernreihe) | Intervall darüber hinzufügen |
-| `Shift+1` … `8` | Intervall darunter hinzufügen |
-| `Option/Alt+C` / `T` / `K` | Schlüssel / Taktart / Tonart |
-| `X` | Vortragsangabe (Dynamik und Gabeln) |
+| `Ziffernblock 1 … 8, Cmd/Ctrl+Option+1 … 8` | 64tel … Doppelganze (wie die Ziffern von Nex Note) |
+| `Alt/Option+1 … 8` | Notenwert ändern |
+| `1 … 8` | Intervall darüber hinzufügen |
+| `Shift+1 … 9` | Intervall darunter hinzufügen |
 | `9` | Triole |
-| `=` oder `+` / `-` / `N` | Kreuz / B / Auflösungszeichen |
-| `Shift+N` | Noteneingabe ein/aus (statt `N`) |
+| `= / +, -, N` | Kreuz, Be, Auflösungszeichen |
+| `Shift+= / Shift+-` | Doppelkreuz / Doppel-B |
+| `\ / Alt/Option+E` | Enharmonisch umdeuten |
+| `ArrowUp / ArrowDown` | Schritt höher / tiefer |
+| `Ziffernblock + / -` | Halbton höher / tiefer |
+| `Cmd/Ctrl+ArrowUp / ArrowDown` | Nächste Note des Akkords |
+| `Shift+Enter` | Pause |
+| `R` | In eine Pause verwandeln |
+| `/` | Balken trennen |
 | `L` | Hals umdrehen |
-| `\` | enharmonisch verwechseln |
+| `H` | Aus- oder einblenden |
 | `Option/Alt+G` | Vorschlagsnote |
-| `Shift+Option/Alt+1` … `4` | Ebene (Stimme) 1 … 4 |
+| `Alt/Option+A / Ziffernblock *` | Artikulation: danach ein Buchstabe (A Akzent, S Staccato, E Tenuto, F Fermate …) |
+| `X / Alt/Option+X` | Ausdruck (Dynamik und Gabeln) |
+| `Option/Alt+C / T / K` | Schlüssel, Taktart, Tonart |
+| `Shift+Option/Alt+1 … 4` | Ebene (Stimme) 1 … 4 |
+| `Shift+N` | Noteneingabe ein/aus |
+| `Cmd/Ctrl+Shift+G` | Gehe zu Takt |
+| `Cmd/Ctrl+E` | Seiten- oder fortlaufende Ansicht |
+| `A–G, T, .` | Tonhöhen, Haltebogen, Punkt (wie in Nex Note) |
 
-Nicht abgebildet: Sibelius' weitere Keypad-Layouts (F7–F12) und Tasten für Schlüssel, Tonart, Linien, Instrumente und Text, Finales Speedy Entry und die Meta-Tools. Im Finale-Preset entfällt `Shift+N` für Tenuto (`Shift+-` bleibt).
+**Artikulation mit einem Buchstaben.** Nach `Alt/Option+A` (oder `Ziffernblock *`) zeigt ein Fenster die Buchstaben, der nächste setzt das Zeichen: `S` Staccato, `A` Akzent, `E` Tenuto, `V` Marcato, `X` Marcato, `F` Fermate, `T` Triller, `K` Mordent, `J` Doppelschlag, `U` Aufstrich, `D` Abstrich, `O` leere Saite, `R` Arpeggio, `B` Atemzeichen, `C` Zäsur. `Escape` bricht ab.
+
+Im Finale-Preset entfällt `Shift+N` für Tenuto (`Shift+-` bleibt).
+
+### Finale (Speedy Entry)
+
+| Taste | Aktion |
+| --- | --- |
+| `Shift+N` | Speedy Entry ein/aus |
+| `ArrowUp / ArrowDown` | Tonhöhe wählen |
+| `1 … 8` | Note schreiben: 64tel … Doppelganze |
+| `S / F / N / X / V` | Kreuz, Be, Auflösungszeichen, Doppelkreuz, Doppel-B |
+| `+ / -` | Halbton höher / tiefer |
+| `9` | Enharmonisch umdeuten |
+| `T / =` | Haltebogen |
+| `.` | Punkt |
+| `R / Backspace` | In eine Pause verwandeln |
+| `Delete` | Note entfernen und Lücke schließen |
+| `; / G` | Vorschlagsnote |
+| `Cmd/Ctrl+2 … 8` | Duole … Oktole |
+| `/ / B` | Balken trennen |
+| `Shift+B` | Balken nach der Taktart |
+| `L` | Hals umdrehen |
+| `H / O` | Aus- oder einblenden |
+| `[ / ]` | Voriger / nächster Takt |
+| `Shift+ArrowUp / ArrowDown` | Zur Notenzeile darüber / darunter |
+| `0` | Speedy Entry verlassen |
+
+Das Preset schaltet beim Start der Eingabe die Eingabe nach Dauer ein: Die Pfeile stellen die Tonhöhe, eine Ziffer schreibt den Wert.
+
+### Was den Vorbildern fehlt
+
+Ohne Gegenstück in Nex Note und deshalb nicht belegt: 256tel und 512tel, dreifache Punkte, Tremolo mit mehr als drei Strichen und zwischen zwei Noten, Wirbel, teilweise verbundene Balken, Vorzeichen nach Auflösungszeichen; in Sibelius Notenkopf-Tasten, Filter, Ideen, Farben, die Symbolauswahl `Z` und die Tasten für Layout-Rücksetzung; in Finale die übrigen Meta-Tools. Diese Tasten behalten die Bedeutung von Nex Note.
+
+Quellen: Sibelius First 8.7 Reference Guide (Avid), die Tastenliste von Sibelius (`keyboard_shortcuts.pdf`), das Finale-Handbuch für Windows und Mac, Seiten „Keyboard Shortcuts and Special Mouse Clicks“ und „Metatools“.
 
 ## Aktuelle Lücken im Vergleich zu MuseScore und Finale
 

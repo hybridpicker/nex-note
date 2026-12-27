@@ -176,7 +176,8 @@ test('J2: a piano study with two voices in each hand, from the empty app', async
   await goTo(24);
   await mark('Alt+Shift+R', '|]');
   await goTo(7);
-  await session.keys('/ ArrowLeft Alt+Shift+ArrowDown');
+  // The new grace note is selected at once (KB6).
+  await session.keys('/ Alt+Shift+ArrowDown');
   if (process.env.NEX_JOB_OUT) writeFileSync(process.env.NEX_JOB_OUT, await session.xml());
   const all = /^(s\d(?!.* direction$)|slur|tie)/;
   // The end of bar 17 and the beginning of bar 18 are one place.

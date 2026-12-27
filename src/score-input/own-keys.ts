@@ -1,4 +1,5 @@
 import { getActiveKeyboardPreset, KEYBOARD_PRESET_EVENT, PRESET_COMMAND_KEYS, presetShortcutLabel, type KeyboardPresetId, type PresetKeyEvent } from '@/src/score-input/keyboard-preset';
+import { cellLabel, sheetsOf } from '@/src/score-input/key-sheets';
 import { shortcutCharacter, shortcutLetter, type KeyboardLayoutContext } from '@/src/score-input/keyboard-layout';
 
 /**
@@ -88,15 +89,20 @@ export function withOwnKeys<T extends KeyedCommand>(commands: T[], own: OwnKeys)
   const presetKeys = Object.entries(PRESET_COMMAND_KEYS[getActiveKeyboardPreset()]).filter(([chord, id]) => !ownChords.has(chord) && !own[id]);
   const taken = new Set([...ownChords, ...presetKeys.map(([chord]) => chord)]);
   if (taken.size === 0) return commands;
+  // What only another keypad layout or letter has: "F10, Keypad 4".
+  const onSheets = new Map(sheetsOf(getActiveKeyboardPreset()).flatMap((sheet) => Object.entries(sheet.keys).map(([cell, id]) => (
+    [id, `${sheet.key}, ${sheet.once ? '' : 'Keypad '}${cellLabel(sheet, cell)}`] as const
+  ))));
   return commands.map((command) => {
     const ownKey = own[command.id];
     if (ownKey) return { ...command, shortcut: ownKey, ownKey, literalKey: true };
     const given = presetKeys.filter(([, id]) => id === command.id).map(([chord]) => chord);
     if (given.length > 0) return { ...command, shortcut: given.join(' / '), literalKey: true };
-    if (!command.shortcut) return command;
+    const sheetKey = onSheets.get(command.id);
+    if (!command.shortcut) return sheetKey ? { ...command, shortcut: sheetKey, literalKey: true } : command;
     const keys = keysOf(command);
     const lost = keys.length > 0 ? keys.every((chord) => taken.has(chord)) : !presetShortcutLabel(command.shortcut);
-    return lost ? { ...command, shortcut: undefined } : command;
+    return lost ? { ...command, shortcut: sheetKey, literalKey: Boolean(sheetKey) } : command;
   });
 }
 
