@@ -1,6 +1,9 @@
 /*
  * Gate 1 of docs/first-class-editor-prompt.md in the desktop app: the packaged server, the real
  * profile folder, real restarts. Needs `npm run build` first (it starts `.next/standalone`).
+ *
+ * NEX_E2E_ELECTRON_APP="dist/macos/mac-arm64/Nex Note Dev.app" runs the packaged app instead. It runs
+ * from a copy that does not know its checkout: the Developer App would first build itself anew there.
  */
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -11,7 +14,24 @@ import path from 'node:path';
 import { pianoScoreOfSize } from '../test/support/safety-fixtures';
 
 test.describe.configure({ mode: 'parallel', timeout: 150_000 });
-test.skip(!fs.existsSync('.next/standalone/server.js'), 'run `npm run build` first');
+const PACKAGED = process.env.NEX_E2E_ELECTRON_APP ?? '';
+test.skip(!PACKAGED && !fs.existsSync('.next/standalone/server.js'), 'run `npm run build` first');
+
+/** The program of the packaged app in a copy of its own for each worker, or null for the checkout. */
+let packagedProgram: string | null = null;
+let copies = '';
+test.beforeAll(() => {
+  if (!PACKAGED) return;
+  copies = fs.mkdtempSync(path.join(os.tmpdir(), 'nex-note-packaged-'));
+  const bundle = path.join(copies, path.basename(PACKAGED));
+  fs.cpSync(PACKAGED, bundle, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+  const buildInfo = path.join(bundle, 'Contents/Resources/app/.next/standalone/nex-note-build.json');
+  const { sourceRepo: _checkout, ...build } = JSON.parse(fs.readFileSync(buildInfo, 'utf8')) as { sourceRepo?: string };
+  fs.writeFileSync(buildInfo, JSON.stringify(build));
+  const programs = path.join(bundle, 'Contents', 'MacOS');
+  packagedProgram = path.join(programs, fs.readdirSync(programs)[0]!);
+});
+test.afterAll(() => { if (copies) fs.rmSync(copies, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
 
 interface Desktop { app: ElectronApplication; page: Page }
 
@@ -23,7 +43,14 @@ function portFor(offset: number) {
 async function launch(userData: string, port: number): Promise<Desktop> {
   const env = { ...process.env, NEX_NOTE_ELECTRON_STANDALONE: '1', NEX_NOTE_APP_PORT: String(port) } as Record<string, string>;
   delete env.NEX_NOTE_ELECTRON_DEV;
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`, ...(process.env.NEX_E2E_ELECTRON_ARGS?.split(' ') ?? [])], env });
+  const app = await electron.launch({
+    ...(packagedProgram ? { executablePath: packagedProgram } : {}),
+    args: [...(packagedProgram ? [] : ['.']), `--user-data-dir=${userData}`, ...(process.env.NEX_E2E_ELECTRON_ARGS?.split(' ') ?? [])],
+    env,
+  });
+  // Never the profile of the person whose machine this is.
+  expect(await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))).toBe(fs.realpathSync(userData));
+  if (packagedProgram) expect(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged)).toBe(true);
   const page = await app.firstWindow();
   await expect(page.locator('input[type="file"]').first()).toBeAttached({ timeout: 60_000 });
   return { app, page };

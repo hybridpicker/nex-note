@@ -39,6 +39,7 @@ All notable changes to nex-note are documented here.
 - Drum staves and tablatures keep their sign when a clef is set on them.
 - The list of keys in the **New Score** dialog names them in the language of the app.
 - Edits in very large scores show sooner, a paste most of all.
+- A tempo over a rest of one or several bars stands on one line from the beginning of the bar, on screen and in print.
 - `Cmd/Ctrl+F` finds a bar and leaves the selected note alone. In the browser it also made that note an F, and a digit typed at once after it changed the note's value.
 - With note input on, a click writes exactly what its preview shows. Beside a barline, behind a dotted note or close to a note of another staff it could change that note's value, write on another beat or do nothing.
 - Marks, lyrics and slurs on a note with a grace note before it stay on that note. They went to the grace note before.

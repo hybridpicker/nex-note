@@ -65,3 +65,71 @@ test('all parts are printed one after another, each on pages of its own', async 
   for (const [index, name] of ['Flute', 'Clarinet in B♭', 'Horn in F', 'Cello'].entries()) await expect(heads.nth(index)).toContainText(name);
   expect(pages(await page.pdf({ preferCSSPageSize: true }))).toBe(await page.locator('.nex-print-page').count());
 });
+
+test('gate 7: the score and every part hold everything on A4 and on Letter', async ({ page }, testInfo) => {
+  await page.addInitScript(() => { window.print = () => { (window as typeof window & { __printed?: number }).__printed = ((window as typeof window & { __printed?: number }).__printed ?? 0) + 1; }; });
+  const session = await EntrySession.boot(page, testInfo, { xml: J4, screenshots: false });
+  const menu = async (name: string | RegExp) => {
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.getByRole('menuitem', { name }).click();
+  };
+  const preview = page.locator('.nex-print-preview');
+  /** What is on the sheets, without the breaks of the lines. */
+  const printed = () => preview.evaluateAll((parts) => parts.map((part) => ({
+    notes: part.querySelectorAll('.vf-notehead').length,
+    words: [...part.querySelectorAll('svg text')].map((text) => text.textContent!.trim()).filter((text) => text && !/^\d+$/.test(text)).sort(),
+    outside: [...part.querySelectorAll('.nex-print-page')].flatMap((sheet) => {
+      const page = sheet.getBoundingClientRect();
+      return [...sheet.querySelectorAll('svg path:not([d=""]), svg text')].map((shape) => shape.getBoundingClientRect())
+        .filter((box) => box.width + box.height > 0 && (box.left < page.left || box.right > page.right + 1 || box.top < page.top || box.bottom > page.bottom + 1));
+    }).length,
+  })));
+  const sizes = async () => [...new Set([...(await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)].map((match) => `${Math.round(Number(match[1]) * 25.4 / 72)}x${Math.round(Number(match[2]) * 25.4 / 72)}`))];
+  const setPaper = async (paper: string) => {
+    for (const part of ['', 'P1', 'P2', 'P3', 'P4']) {
+      await page.getByLabel('Score or part').selectOption(part);
+      await session.settle();
+      await menu(/^Page Setup/);
+      const dialog = page.getByTestId('page-setup-dialog');
+      await dialog.getByLabel('Paper size').selectOption(paper);
+      await dialog.getByRole('button', { name: 'Apply' }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await page.getByLabel('Score or part').selectOption('');
+    await session.settle();
+  };
+  const printAll = async (time: number) => {
+    await menu('Print all parts');
+    await expect.poll(() => page.evaluate(() => (window as typeof window & { __printed?: number }).__printed)).toBe(time);
+    const sheets = { size: await sizes(), content: await printed() };
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Back to edit view|Print View/ }).click();
+    await expect(preview).toHaveCount(0);
+    return sheets;
+  };
+
+  const a4 = await printAll(1);
+  expect(a4.size).toEqual(['210x297']);
+  expect(a4.content.map(({ outside }) => outside)).toEqual([0, 0, 0, 0]);
+  await setPaper('letter');
+  const letter = await printAll(2);
+  expect(letter.size).toEqual(['216x279']);
+  expect(letter.content, 'nothing is lost or cut off').toEqual(a4.content);
+});
+
+test('WF37: a tempo over rests stands on one line from the beginning of its bar', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: J4, screenshots: false });
+  await page.getByLabel('Score view mode').selectOption('page');
+  await page.getByLabel('Score or part').selectOption('P3');
+  const canvas = page.getByTestId('score-canvas');
+  await expect(canvas.locator('.vf-multirest').first()).toBeVisible();
+  await expect.poll(() => canvas.evaluate((element) => {
+    const word = [...element.querySelectorAll('svg text')].find((text) => text.textContent!.trim() === 'Allegretto')?.getBoundingClientRect();
+    const number = element.querySelector('.vf-stavetempo text')?.getBoundingClientRect();
+    const note = element.querySelector('.vf-stavetempo path')?.getBoundingClientRect();
+    const meter = element.querySelector('.vf-measure > .vf-timesignature')?.getBoundingClientRect();
+    if (!word || !number || !note || !meter) return null;
+    const space = meter.height / 4;
+    return { line: Math.abs(word.bottom - number.bottom) < space / 2, behind: note.left > word.right && note.left - word.right < 2 * space, start: Math.abs(word.left - meter.left) < space / 2 };
+  })).toEqual({ line: true, behind: true, start: true });
+});

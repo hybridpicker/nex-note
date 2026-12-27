@@ -21,6 +21,26 @@ export function onOneLine(mark: Box, word: Box, others: Box[], space: number) {
   return null;
 }
 
+/**
+ * The engraver sets a word in the middle of a bar that is one rest, or a collected rest, and the number
+ * at the bar line. Both belong to the beginning of the bar, at its meter if it has one, as in MuseScore.
+ */
+function barRest(bar: Element | null, space: number) {
+  if (!bar) return null;
+  const parts = Array.from(bar.children);
+  // The rest of a whole bar is a flat block; a whole note alone in its bar is as high as a space.
+  const entries = parts.filter((part) => part.matches('.vf-stavenote'));
+  const rest = parts.find((part) => part.matches('.vf-multirest'))
+    ?? (entries.length === 1 && entries[0]!.getBoundingClientRect().height < 0.7 * space ? entries[0] : null);
+  const stave = parts.find((part) => part.matches('.vf-stave'));
+  if (!rest || !stave) return null;
+  const { left, right } = rest.getBoundingClientRect();
+  const from = stave.getBoundingClientRect().left;
+  const meter = parts.find((part) => part.matches('.vf-timesignature'));
+  const signs = parts.filter((part) => part.matches('.vf-clef, .vf-keysignature')).map((sign) => sign.getBoundingClientRect().right);
+  return { right, start: Math.min(left, meter ? meter.getBoundingClientRect().left : Math.max(from, ...signs) + 0.6 * space) };
+}
+
 /** "Andante ♩ = 76" on one line; the engraver puts the number above the word. */
 function putTempoBesideItsWord(svg: SVGSVGElement, drawn?: ReadonlySet<Element>) {
   const isNew = (mark: Element) => { for (let node: Element | null = mark; node && node !== svg; node = node.parentElement) if (drawn!.has(node)) return true; return false; };
@@ -36,14 +56,18 @@ function putTempoBesideItsWord(svg: SVGSVGElement, drawn?: ReadonlySet<Element>)
     if (!number || !staff || mark.hasAttribute('transform')) continue;
     const box = mark.getBoundingClientRect();
     const numberBox = number.getBoundingClientRect();
-    const word = Array.from(staff.querySelectorAll<SVGTextElement>('.osmd-words text, .osmd-tempo text'))
+    const rest = barRest(mark.closest('.vf-measure'), space);
+    const reach = rest ? Math.max(8 * space, rest.right - box.left) : 8 * space;
+    const found = Array.from(staff.querySelectorAll<SVGTextElement>('.osmd-words text, .osmd-tempo text'))
       .map((element) => ({ element, box: element.getBoundingClientRect() }))
       .find(({ element, box: { left, bottom } }) => (
         element.getAttribute('font-weight') === 'bold'
-        && Math.abs(left - box.left) < 8 * space
+        && Math.abs(left - box.left) < reach
         && bottom > numberBox.bottom && bottom - numberBox.bottom < 5 * space
       ));
-    if (!word) continue;
+    if (!found) continue;
+    const aside = rest ? rest.start - found.box.left : 0;
+    const word = { element: found.element, box: { left: found.box.left + aside, right: found.box.right + aside, top: found.box.top, bottom: found.box.bottom } };
     // Boxes of a line of text are higher than its letters; the number and the word share a baseline.
     const others = Array.from(svg.querySelectorAll('text, .vf-notehead, .vf-beam, .vf-stem, .vf-flag, .vf-curve, .vf-modifiers > *'))
       .filter((element) => element !== word.element && !mark.contains(element))
@@ -59,7 +83,7 @@ function putTempoBesideItsWord(svg: SVGSVGElement, drawn?: ReadonlySet<Element>)
       if (dx || dy) element.setAttribute('transform', `translate(${dx / matrix.a} ${dy / matrix.d})`);
     };
     shift(mark, move.mark);
-    shift(word.element, move.word);
+    shift(word.element, { dx: aside, dy: move.word.dy });
   }
 }
 

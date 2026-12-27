@@ -2550,11 +2550,7 @@ function overwriteAbsoluteTimelineEvents(
   for (const entry of events) {
     const eventEnd = entry.absStart + entry.event.durationDivisions;
     if (eventEnd <= overwriteStart || entry.absStart >= overwriteEnd) {
-      nextEvents.push({
-        event: copyDocument(entry.event),
-        absStart: entry.absStart,
-        divisions: entry.divisions,
-      });
+      nextEvents.push(entry);
       continue;
     }
 
@@ -2801,6 +2797,8 @@ function cloneTimedEventWithDuration(
 function flattenVoiceEventsToAbsoluteTimeline(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
   voiceId: number,
+  /** For callers that only read the events, or hand them to `rewriteVoiceFromAbsoluteTimeline`, which copies them. */
+  shared = false,
 ) {
   const timeline = buildStaffTimeline(staff);
   const events: AbsoluteVoiceEvent[] = [];
@@ -2810,7 +2808,7 @@ function flattenVoiceEventsToAbsoluteTimeline(
     if (!voice) continue;
     for (const event of voice.events) {
       events.push({
-        event: copyDocument(event),
+        event: shared ? event : copyDocument(event),
         absStart: entry.startOffset + event.timestampNum,
         divisions: entry.divisions,
       });
@@ -4187,7 +4185,7 @@ function collapseTiedFragmentsAcrossMeasures(
   const timeline = buildStaffTimeline(staff);
   const tupletEventIds = buildTupletEventIdSet(document);
   const collapsedIdMap = new Map<string, string>();
-  const flattened = dropTrailingRestOnlyMeasures(staff, flattenVoiceEventsToAbsoluteTimeline(staff, voiceId));
+  const flattened = dropTrailingRestOnlyMeasures(staff, flattenVoiceEventsToAbsoluteTimeline(staff, voiceId, true));
   const collapsed: AbsoluteVoiceEvent[] = [];
   let changed = false;
 
@@ -4233,11 +4231,7 @@ function collapseTiedFragmentsAcrossMeasures(
     );
 
     if (!canCollapse || !previous) {
-      collapsed.push({
-        event: copyDocument(entry.event),
-        absStart: entry.absStart,
-        divisions: entry.divisions,
-      });
+      collapsed.push({ ...entry });
       continue;
     }
 
@@ -7406,7 +7400,7 @@ export function executeCoreCommands(
           transformed.deletedEventIds.forEach((eventId) => deletedEventIds.add(eventId));
 
           const refreshedTimeline = buildStaffTimeline(laneStaff);
-          const refreshedEvents = flattenVoiceEventsToAbsoluteTimeline(laneStaff, mapping.targetVoiceId);
+          const refreshedEvents = flattenVoiceEventsToAbsoluteTimeline(laneStaff, mapping.targetVoiceId, true);
           const lastAbsoluteEnd = refreshedEvents.reduce(
             (max, entry) => Math.max(max, entry.absStart + entry.event.durationDivisions),
             laneAbsoluteOffset + clipboardData.durationDivisions,
