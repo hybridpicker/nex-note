@@ -494,9 +494,13 @@ function toSelectedNote(entry: ReturnType<typeof buildSemanticSelectionEntries>[
 
 function resolveSimultaneousNoteSelection(coreDocument: ScoreDocumentModel | null, note: SelectedNote | null) {
   if (!coreDocument || !note || note.isRest) return note ? [note] : [];
+  // A grace note has the place of its main note, but it sounds before it: a click means the one or the other.
+  const grace = new Set(coreDocument.graceNotes.map((link) => link.eventId));
+  const isGrace = (id: string | null | undefined) => id != null && grace.has(id);
   const entries = buildSemanticSelectionEntries(coreDocument)
     .filter((entry) => (
       !entry.isRest
+      && isGrace(entry.coreEntityId) === isGrace(note.coreEntityId)
       && entry.measureNumber === note.measureNumber
       && entry.staffIndex === note.staffIndex
       && (!note.coreMeasureId || entry.coreMeasureId === note.coreMeasureId)
@@ -927,7 +931,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [inputAuditionEnabled]);
   const offerToLibraryRef = useRef<(music: string) => void>(() => {});
   const {
-    xml, sourceMusicXml, coreDocument, diagnostics, session, updateSession, loadXml, hydrateCurrentXml, loadFromNxn, replaceXml, applyCommands, undo, redo, reset,
+    xml, openedCount, sourceMusicXml, coreDocument, diagnostics, session, updateSession, loadXml, hydrateCurrentXml, loadFromNxn, replaceXml, applyCommands, undo, redo, reset,
     canUndo, canRedo, lastCommands, historyMeta,
   } = useScoreDocument('', { onDocumentChange: (state) => offerToLibraryRef.current(state.xml) });
 
@@ -1290,7 +1294,7 @@ export default function Home({ searchParams }: HomeProps) {
 
   // Note editor
   const {
-    selection, noteInputAnchor, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
+    selection, noteInputAnchor, selectedText, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
     isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel: preparedLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
@@ -2821,6 +2825,7 @@ export default function Home({ searchParams }: HomeProps) {
     });
   }, [initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadFromNxn, loadXml, mayLeaveScore, stop, t]);
 
+  const viewedPartName = coreDocument?.score.parts.find((part) => part.sourcePartId === viewedPartId)?.name ?? viewedPartId;
   const handleOpenExtractedPart = useCallback(async (partId: string, partName: string) => {
     if (!xml || !(await mayLeaveScore())) return;
     const extractedXml = extractPartMusicXml(xml, partId);
@@ -3091,6 +3096,13 @@ export default function Home({ searchParams }: HomeProps) {
         }
         return;
       }
+      if (normalizedKey === 'p' && !event.shiftKey && !event.altKey && xml) {
+        // The browser would print the window with its tools instead of the pages.
+        event.preventDefault();
+        event.stopPropagation();
+        handlePrintScore();
+        return;
+      }
       if (normalizedKey === 'o') {
         event.preventDefault();
         event.stopPropagation();
@@ -3112,7 +3124,21 @@ export default function Home({ searchParams }: HomeProps) {
 
     window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [handleCloseScore, handleOpenFilePicker, handleOpenNewScoreDialog, handleSave, handleSaveAs]);
+  }, [handleCloseScore, handleOpenFilePicker, handleOpenNewScoreDialog, handlePrintScore, handleSave, handleSaveAs, xml]);
+
+  // Escape leaves the print view, unless a menu or a dialog takes it.
+  useEffect(() => {
+    if (!printView) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const open = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((element) => element.getClientRects().length > 0);
+      if (event.key !== 'Escape' || open || isTypingTarget(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      handlePrintViewToggle();
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [handlePrintViewToggle, printView]);
 
   // Edits are offered by `onDocumentChange`; this covers a new name and the first save of a score.
   // Embedded scores have no id and are not in the library.
@@ -3722,6 +3748,13 @@ export default function Home({ searchParams }: HomeProps) {
     const downloadName = getMxlFilename(filename);
     recordBugReportEvent('workspace', 'download-mxl:start', { filename: downloadName });
     await exportFile(async () => new Blob([await packMxl(withBarNumbersOfFile(xml))], { type: 'application/vnd.recordare.musicxml+zip' }), downloadName, 'download-mxl');
+  }
+
+  /** The part on the page as a file of its own, with its layout. */
+  async function handleDownloadPart() {
+    if (!viewedPartId) return;
+    const name = getMxlFilename(buildExtractedPartFilename(filename || 'score.musicxml', viewedPartName));
+    await exportFile(async () => new Blob([await packMxl(withBarNumbersOfFile(extractPartMusicXml(xml, viewedPartId)))], { type: 'application/vnd.recordare.musicxml+zip' }), name, 'download-part-mxl');
   }
 
   async function handleDownloadAbc() {
@@ -4538,6 +4571,13 @@ export default function Home({ searchParams }: HomeProps) {
         disabledReason: !hasScore ? scoreRequired : undefined,
         onRun: handleCloseScore,
       },
+      ...(viewedPartId ? [{
+        id: 'export-part-mxl',
+        title: t('command.exportPartMxl.title', { part: viewedPartName }),
+        description: t('command.exportPartMxl.description'),
+        group: t('command.group.export'),
+        onRun: () => { void handleDownloadPart(); },
+      }] : []),
       {
         id: 'export-mxl',
         title: t('command.exportMxl.title'),
@@ -5759,9 +5799,15 @@ export default function Home({ searchParams }: HomeProps) {
         label: t('projectFolder.menu'),
         onRun: handleProjectFolder,
       },
+      ...(viewedPartId ? [{
+        id: 'export-part-mxl',
+        label: t('command.exportPartMxl.title', { part: viewedPartName }),
+        separatorBefore: true,
+        onRun: () => { void handleDownloadPart(); },
+      }] : []),
       {
         id: 'export-mxl',
-        label: t('app.downloadMxl'),
+        label: viewedPartId ? t('app.downloadMxlScore') : t('app.downloadMxl'),
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
         separatorBefore: true,
@@ -5854,7 +5900,8 @@ export default function Home({ searchParams }: HomeProps) {
     return [
       ...(writesPdf ? print.map((item): FileMenuItem => ({ ...item, id: 'export-pdf', icon: 'file', label: t('export.pdf'), shortcut: 'Shift Cmd E', onRun: handleExportPdf })) : []),
       ...print.map((item) => ({ ...item, heading: writesPdf ? undefined : item.heading })),
-      ...entry('export-mxl', { icon: 'code', label: 'MusicXML', hint: '.mxl', heading: t('export.exchange') }),
+      ...entry('export-part-mxl', { icon: 'code', hint: '.mxl', heading: t('export.exchange') }),
+      ...entry('export-mxl', { icon: 'code', label: viewedPartId ? t('app.downloadMxlScore') : 'MusicXML', hint: '.mxl', heading: viewedPartId ? undefined : t('export.exchange') }),
       ...entry('export-midi', { icon: 'note', label: 'MIDI', hint: '.mid' }),
       ...entry('export-audio', { icon: 'note', label: t('export.audio'), hint: '.wav' }),
       ...entry('export-abc', { icon: 'abc', label: t('export.abc'), hint: '.abc' }),
@@ -5862,7 +5909,7 @@ export default function Home({ searchParams }: HomeProps) {
       ...entry('save-as', { icon: 'save', heading: t('export.save') }),
       ...entry('save-project', { icon: 'folder', label: t('export.project'), hint: '.nxn' }),
     ];
-  }, [fileMenuItems, handleExportPdf, t]);
+  }, [fileMenuItems, handleExportPdf, t, viewedPartId]);
 
   /** Behind the name of the score: what is done with the file as a whole. The Mac app has no other menu in the window. */
   const scoreMenuItems = useMemo<FileMenuItem[]>(
@@ -6157,6 +6204,7 @@ export default function Home({ searchParams }: HomeProps) {
       statusSlotRef={viewOnly ? undefined : setStatusSlot}
       pianoToggle={viewOnly || workspaceMode !== 'write' || fingerEntry || onDrumStaff ? undefined : { open: pianoOpen, onToggle: togglePiano }}
       xml={shownXml}
+      pageKey={`${openedCount}:${viewedPartId}`}
       coreDocument={shownDocument}
       partChoices={viewOnly ? undefined : partChoices}
       partChoiceLabel={t('partView.label')}
@@ -6665,6 +6713,7 @@ export default function Home({ searchParams }: HomeProps) {
                 )}
                 {!printView && (
                   <NotationToolbar
+                    selectedText={selectedText}
                     statusSlot={statusSlot}
                     mode={workspaceMode}
                     panel={workspaceMode === 'playback' ? (mixerOpen ? 'mixer' : null) : notePanel}
@@ -6793,8 +6842,9 @@ export default function Home({ searchParams }: HomeProps) {
                 {printView ? (
                   <div className="nex-score-stage nex-print-preview-shell flex-1 overflow-auto bg-nex-score-bg p-6">
                     <div className="mx-auto w-full max-w-[980px] rounded-[2rem] border border-nex-border bg-white shadow-[0_24px_80px_-36px_rgba(11,15,20,0.35)]">
-                      <div className="border-b border-nex-border px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
-                        {t('app.printViewTitle')}
+                      <div className="flex items-center justify-between gap-4 border-b border-nex-border px-5 py-3 text-xs font-semibold text-slate-500">
+                        <span className="uppercase tracking-[0.24em]">{t('app.printViewTitle')}</span>
+                        <button type="button" className="nex-panel-button" onClick={handlePrintViewToggle}>{t('app.editView')}</button>
                       </div>
                       <div className="overflow-auto px-6 py-8">
                         {allPartViews.length > 0

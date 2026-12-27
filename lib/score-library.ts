@@ -312,3 +312,8 @@ export async function deleteLibraryScores(ids: string[]) {
   await getStore()?.remove(ids);
   persistList(readList().filter((item) => !gone.has(item.id)));
 }
+
+/** The name of a score as a card shows it: without the ending of the file it came from. */
+export function withoutFileEnding(name: string) {
+  return name.replace(/\.(nxn|mxl|musicxml|xml|mscz|mscx|mid|midi|gp[345x]?|pdf)$/i, '') || name;
+}

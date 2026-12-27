@@ -31,6 +31,12 @@ export function setSystemDistance(rules: EngravingRules, spaces: number | null) 
   if (spaces == null) chosen.delete(rules); else chosen.set(rules, spaces);
 }
 
+/** Engravers that draw one part: its name stands beside the title, as in MuseScore, not close above the first staff. */
+const parts = new WeakSet<object>();
+export function putPartNameBesideTitle(rules: EngravingRules) {
+  parts.add(rules);
+}
+
 interface SystemBuilder {
   graphicalMusicSheet: GraphicalMusicSheet;
   rules: EngravingRules;
@@ -55,14 +61,20 @@ export function gapsThatFit(least: number[], wanted: number[], room: number): nu
 export function patchSystemDistance({ MusicSheetCalculator, MusicSystemBuilder, PointF2D }: typeof Engraver) {
   // The copyright line stood right under the last line of music. MuseScore has it at the foot of the page.
   const calculator = MusicSheetCalculator.prototype as unknown as {
-    graphicalMusicSheet: { Copyright?: GraphicalLabel };
+    graphicalMusicSheet: { Copyright?: GraphicalLabel; Lyricist?: GraphicalLabel; Title?: GraphicalLabel };
     rules: EngravingRules;
     calculatePageLabels(page: unknown): void;
   };
   const label = calculator.calculatePageLabels;
   calculator.calculatePageLabels = function placeAtTheFoot(page) {
     label.call(this, page);
-    const { graphicalMusicSheet: { Copyright: line }, rules } = this;
+    const { graphicalMusicSheet: { Copyright: line, Lyricist: name, Title: title }, rules } = this;
+    if (parts.has(rules) && name && title && rules.RenderTitle && rules.RenderLyricist) {
+      const { RelativePosition: { x, y }, Size: { width, height } } = name.PositionAndShape;
+      const { RelativePosition: middle, Size: { width: wide } } = title.PositionAndShape;
+      // A long title needs the place beside it for itself.
+      if (x + width + 2 < middle.x - wide / 2) name.PositionAndShape.RelativePosition = new PointF2D(x, Math.min(y, rules.TitleTopDistance + height));
+    }
     if (!line || !rules.RenderCopyright || !rules.PageFormat || rules.PageFormat.IsUndefined) return;
     const { RelativePosition: at, BorderBottom } = line.PositionAndShape;
     line.PositionAndShape.RelativePosition = new PointF2D(at.x, Math.max(at.y, rules.PageHeight - rules.PageBottomMargin - BorderBottom));

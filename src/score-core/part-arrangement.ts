@@ -1,6 +1,7 @@
 import type { Locale } from '@/lib/locales';
 import { instrumentAbbreviation, instrumentName } from '@/lib/instrument-names';
 import { getInstrumentDefinition, type InstrumentDefinition } from '@/lib/new-score';
+import type { ArrangedGroup } from './family-groups';
 import { buildEffectiveMeasureTimingsFromStaff, type EffectiveTimeSignature } from './measure-timing';
 import { newDrumInstruments } from './drums';
 import { concertKey, writtenKey } from './part-key';
@@ -20,7 +21,6 @@ export interface ArrangedPart {
   instrumentId?: string;
   name?: string;
 }
-export interface ArrangedGroup { from: number; to: number; symbol: NonNullable<PartGroup['symbol']>; barlines: boolean }
 
 export interface ArrangementHelpers {
   rests: (measure: MeasureNode, divisions: number, staffIndex: number, voiceId: number, start: number, duration: number, chunk: number, meter: EffectiveTimeSignature | null) => TimedEvent[];
@@ -166,7 +166,7 @@ const SYSTEM_KINDS = new Set(['metronome', 'rehearsal', 'segno', 'coda']);
 const SYSTEM_WORDS = /^(d\.? ?[cs]\.?\b|da capo|dal segno|fine\b|to coda)/i;
 /** A tempo that is heard and not seen: `<sound tempo>` in a direction of its own. */
 export const isSilentTempo = (direction: DirectionNode) => direction.kind === 'direction' && /<sound\b[^>]*\btempo=/.test(direction.source?.xml ?? '');
-export const isForTheSystem = (direction: DirectionNode) => isSilentTempo(direction) || SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
+export const isForTheSystem = (direction: DirectionNode) => Boolean(direction.forSystem) || isSilentTempo(direction) || SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
 
 /** Tempo, rehearsal marks and jumps stand over the system: they stay at the top when another part gets there. */
 function keepSystemMarksOnTop(oldTop: PartNode, newTop: PartNode) {
@@ -260,19 +260,4 @@ function groupsThatStillHold(groups: PartGroup[], before: PartNode[], after: Par
     if (from < 0 || places.length === 0 || places.at(-1)! - places[0]! !== places.length - 1) return [];
     return [{ ...group, startPartId: after[places[0]!]!.sourcePartId, endPartId: after[places.at(-1)!]!.sourcePartId }];
   });
-}
-
-const BRACKETED = new Set(['Woodwinds', 'Brass', 'Strings', 'Voices']);
-
-/** Brackets as MuseScore sets them: neighbours of one family, with barlines through all but the voices. */
-export function familyGroups(families: Array<string | null>): ArrangedGroup[] {
-  const groups: ArrangedGroup[] = [];
-  for (let from = 0; from < families.length; from += 1) {
-    const family = families[from];
-    let to = from;
-    while (family && families[to + 1] === family) to += 1;
-    if (family && BRACKETED.has(family) && to > from) groups.push({ from, to, symbol: 'bracket', barlines: family !== 'Voices' });
-    from = to;
-  }
-  return groups;
 }

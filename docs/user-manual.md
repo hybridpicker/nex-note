@@ -47,7 +47,7 @@ Im New-Score-Dialog gibt es drei Bereiche:
 | --- | --- |
 | Choose instruments | Instrumente suchen, nach Familie filtern, hinzufuegen, entfernen und umsortieren. |
 | Create from template | Vordefinierte Besetzungen auswaehlen. |
-| Score information | Titel, Untertitel, Komponist, Arrangeur, Textautor, Tonart, Taktart und Beat Unit setzen. |
+| Score information | Titel, Untertitel, Komponist, Textautor, Copyright, Tonart, Taktart und Beat Unit setzen. |
 
 Die Reihenfolge der ausgewaehlten Instrumente bestimmt die Reihenfolge der Systeme in der Partitur.
 
@@ -103,7 +103,7 @@ Du kannst Noten direkt im Score anklicken. Die aktive Note wird markiert und in 
 | Click auf Note | Note auswaehlen und kurz vorhoeren. |
 | Click auf leere Flaeche | Auswahl loeschen. |
 | Klick auf einen Ton | Waehlt alle Toene, die dort im System beginnen, auch die der anderen Stimme, und spielt sie zusammen. Ein weiterer Klick auf einen Ton waehlt nur diesen. |
-| Doppelklick | Auf ein Akkordsymbol, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. |
+| Doppelklick | Auf ein Akkordsymbol, eine Silbe, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. |
 | Shift+Click | Markiert alles vom letzten Ton bis zu diesem, beide eingeschlossen. |
 | Klick zwischen die Noten | Waehlt den Takt, auch auf einer Notenlinie. |
 | Note ziehen | Nach oben oder unten auf eine andere Linie; es gilt das Vorzeichen, das dort im Takt gilt. |
@@ -141,8 +141,8 @@ Note Input wird mit dem Button `Note Input` oder `N` aktiviert. Die Eingabe ist 
 | Zeichen an der Einfuegemarke tippen | Mit einer gewaehlten Note oder in der Noteneingabe oeffnet sich ein kleines Feld an der Einfuegemarke: `Cmd/Ctrl+L` Liedtext (`Space` naechste Note, `-` Trennstrich, `_` Melisma, `Pfeil ab` naechste Strophe), `Cmd/Ctrl+K` Akkordsymbole (`Space` naechster Schlag, `Tab` naechster Takt, `Cmd/Ctrl+6` eine Halbe weiter), `Alt/Option+Shift+D` Dynamik (`mf`, oder `<` und `>` fuer eine Gabel ueber der Auswahl), `Cmd/Ctrl+T` Notenzeilentext, `Cmd/Ctrl+Shift+T` Systemtext, `Cmd/Ctrl+E` Vortragsbezeichnung, `Cmd/Ctrl+M` Studierzeichen, `Alt/Option+Shift+T` Tempo (`Allegro q=96`), `Alt/Option+Shift+K` Tonart (`D`, `Bb`, `f#m`, `2#`), `Alt/Option+Shift+M` Taktart (`3/4`), `Alt/Option+Shift+C` Schluessel (`bass`), `Alt/Option+Shift+R` Wiederholungen, Taktstriche und Voltenklammern (`|:`, `:|`, `1.`), `Alt/Option+Shift+O` Linien (`8va`, `ped`). Das Feld zeigt, was es verstanden hat, bevor etwas geschrieben wird; `Enter` schreibt als ein Undo-Schritt, `Esc` schliesst ohne Aenderung. Dieselben Eingaben stehen im Command Center unter "An der Eingabestelle tippen". |
 | Korrigieren per Tastatur | Ausserhalb der Noteneingabe aendern die Werttasten `1`–`9`, der Punkt `.` sowie `Q`/`W` die gewaehlte Note oder Pause: ein kuerzerer Wert hinterlaesst eine Pause, ein laengerer ueberschreibt die folgende Musik. `Alt/Option+Shift+Pfeil auf/ab` versetzt die gewaehlte Note um eine Stufe der Tonart. In der Noteneingabe nimmt `Backspace` die gerade eingegebene Note zurueck und setzt den Cursor an ihre Stelle; erneut druecken geht weiter zurueck. |
 | Takte und Stimmen per Tastatur | `Insert` fuegt einen leeren Takt vor dem Takt der Auswahl ein, `Cmd/Ctrl+B` haengt einen Takt am Ende an, `Cmd/Ctrl+Delete` (Mac-Laptop: `Fn+Cmd+Backspace`) loescht die Takte der Auswahl; Schluessel, Tonart und Taktart bleiben bei der Musik. Ausserhalb der Noteneingabe verschiebt `Cmd/Ctrl+Alt/Option+1`–`4` die gewaehlten Noten in diese Stimme und laesst Pausen zurueck; steht in der Zielstimme dort andere Musik, wird nichts verschoben und ein Satz sagt, wo. |
-| Auswaehlen und zwischen Parts kopieren | `Cmd/Ctrl+Shift+Pfeil links/rechts` erweitert die Auswahl taktweise, `Alt/Option+Pfeil auf/ab` geht ins System darueber oder darunter, auch in einen anderen Part. In einen anders transponierenden Part eingefuegte Musik behaelt ihren Klang: die notierte Tonhoehe aendert sich um die Differenz. Nach `Delete` oder `Cmd/Ctrl+X` ist die verbleibende Pause ausgewaehlt. |
-| Was kopiert wird | Die Auswahl eines oder mehrerer Instrumente (`Shift`+Klick reicht ueber die Notenzeilen dazwischen), mit Akkordsymbolen, Texten, Dynamik, Gabeln, Liedtext und den Zeichen der Noten. Eine einzelne Note geht ohne Akkordsymbol und Silbe mit; Tempo, Probenzeichen und Spruenge bleiben, wo sie sind. Eingefuegt wird ab der ausgewaehlten Note und in den Instrumenten darunter. Bei Gitarre mit Tabulatur fuellt das Einfuegen beide Zeilen und behaelt Saite und Bund, wo es geht; Musik ausserhalb des Umfangs der Saiten wird abgelehnt. |
+| Auswaehlen und zwischen Parts kopieren | `Cmd/Ctrl+Shift+Pfeil links/rechts` erweitert die Auswahl taktweise, mit allen Stimmen dieser Takte, `Alt/Option+Pfeil auf/ab` geht ins System darueber oder darunter, auch in einen anderen Part. In einen anders transponierenden Part eingefuegte Musik behaelt ihren Klang: die notierte Tonhoehe aendert sich um die Differenz. Nach `Delete` oder `Cmd/Ctrl+X` ist die verbleibende Pause ausgewaehlt. |
+| Was kopiert wird | Die Auswahl eines oder mehrerer Instrumente (`Shift`+Klick reicht ueber die Notenzeilen dazwischen), mit Akkordsymbolen, Texten, Dynamik, Gabeln, Liedtext und den Zeichen der Noten. Eine einzelne Note geht ohne Akkordsymbol und Silbe mit; Tempo, Probenzeichen und Spruenge bleiben, wo sie sind. Eingefuegt wird ab der ausgewaehlten Note und in den Instrumenten darunter. Bei Gitarre mit Tabulatur fuellt das Einfuegen beide Zeilen und behaelt Saite und Bund, wo es geht; Musik ausserhalb des Umfangs der Saiten wird abgelehnt. Wird eine Kopie von zwei Zeilen auf der unteren Zeile eines Klaviers eingefuegt, hat ihre untere Zeile keinen Platz: sie entfaellt, und die Statuszeile sagt es. |
 | Gabeln und Artikulationen per Tastatur | `<` schreibt eine Crescendo-Gabel, `>` eine Decrescendo-Gabel ueber die gewaehlten Noten (bei einer Note bis zu deren Ende). `Shift+S` Staccato, `Shift+V` Akzent, `Shift+N` Tenuto, `Shift+O` Marcato, wie in MuseScore; in der Noteneingabe wirken sie auf die gerade eingegebene Note. |
 | Statuszeile und Inspector | Die Statuszeile neben dem Transport nennt die Auswahl in Musikersprache: `Takt 3, Schlag 2.5 · Fis5 · Achtelnote · Floete · Stimme 1`. Der Inspector (`F8`) zeigt Tonhoehe, Notenwert, Position und Stimme der gewaehlten Note oder Pause, mit Bedienelementen fuer Halsrichtung und Sichtbarkeit. Die Modus-Buttons der Notationswerkzeuge heissen `Standard`/`Replace` (Eingabemodus), `Akkord`, `Tasten` (Computertastatur als Klavier), `Tonhoehe zuerst` (erst Toene, dann Wert) und `Leadsheet`. |
 | Mauseingabe | In der Noteneingabe schreibt ein Klick auf eine Pause eine Note mit dem aktiven Wert. Ein Klick genau auf einen Notenkopf gibt der Note, bei einem Akkord allen Toenen, den aktiven Wert; die Tonhoehe bleibt, Pausen fuellen die freie Zeit. Ein Klick ueber oder unter einer Note mit demselben Wert fuegt einen Akkordton hinzu; bei einem anderen Wert ersetzt er sie. Ein Klick schiebt nie die folgende Musik nach hinten. `Shift`+Klick ersetzt, was dort steht, `Alt/Option`+Klick fuegt immer einen Akkordton hinzu, `Cmd/Ctrl+Shift`+Klick fuegt ein und schiebt den Rest des Takts nach hinten. Im Eingabemodus Replace ersetzt jeder Klick. |
@@ -442,12 +442,16 @@ Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im ge
 | Save as library score | Speichert die aktuelle Partitur in der lokalen Library. |
 | Save project `.nxn` | Exportiert ein editierbares nex-note Projekt. |
 | Exportieren → Als PDF sichern | Desktop-App: schreibt eine PDF-Datei. Im Browser und auf dem iPad sichert der Druckdialog das PDF (**Drucken oder als PDF sichern**). |
-| Exportieren → MusicXML | Laedt eine `.mxl` Datei herunter. |
+| Exportieren → MusicXML | Laedt eine `.mxl` Datei herunter. Mit einer Stimme auf der Seite hat das Menue zwei Eintraege: die Stimme allein als eigene Datei und die ganze Partitur. |
 | Exportieren → MIDI | Sichert den Klang der Partitur als `.mid`, Wiederholungen ausgespielt; nutzt MuseScore CLI oder den eigenen Klang. |
 | Exportieren → Audio | Schreibt die Partitur, wie sie abgespielt wird, als `.wav`: gleiche Instrumente, Lautstaerke, Stumm und Solo aus dem Mixer, notiertes Tempo. Hoechstens 40 Minuten. |
 | Exportieren → ABC-Notation | Laedt `.abc`; nutzt MuseScore CLI oder internen Fallback. |
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
-| Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. |
+| Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. `Cmd/Ctrl+P` druckt die Seiten; `Escape` oder **Zurück zur Bearbeitung** verlaesst die Druckansicht. |
+
+Eine Halbe auf Schlag 2 im 4/4-Takt bleibt eine Halbe, wie in MuseScore. Im Liedtext ist jede Silbe ein eigener Undo-Schritt; ein geleertes Feld entfernt die Silbe. Systemtext steht einmal ueber der obersten Zeile und in jeder Stimme.
+
+Die fortlaufende Ansicht fuellt das Fenster und bricht deshalb an anderen Takten um als die Seite. Seitenansicht und Modus Layout zeigen die Zeilen des Drucks.
 
 MXL ist der wichtigste Rueckweg nach MuseScore, Finale, Dorico oder Sibelius. Fuer Entwickler- und Release-Pruefungen gibt es zusaetzlich `npm run smoke:musescore-roundtrip`; dieser Harness prueft MusicXML, app-style MXL und MSCZ ueber MuseScore CLI und schreibt Diagnose-Artefakte unter `.nex/musescore-roundtrip-smoke-*`.
 

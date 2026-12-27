@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Midi } from '@tonejs/midi';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
-import { familyGroups } from '../src/score-core/part-arrangement.ts';
+import { familyGroups } from '../src/score-core/family-groups.ts';
 import { buildFallbackMidiFromMusicXml } from '../lib/midi-export.ts';
 import { createDefaultNewScoreDraft, createNewScoreXml, INSTRUMENT_DEFINITIONS } from '../lib/new-score.ts';
 import type { ScoreCommand } from '../src/shared/schemas/score-command.ts';

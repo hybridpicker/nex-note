@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/lib/i18n';
 import { instrumentName } from '@/lib/instrument-names';
 import { byNameMatch, getInstrumentDefinition, INSTRUMENT_DEFINITIONS } from '@/lib/new-score';
-import { familyGroups, type ArrangedGroup, type ArrangedPart } from '@/src/score-core/part-arrangement';
+import { familyGroups, type ArrangedGroup } from '@/src/score-core/family-groups';
+import type { ArrangedPart } from '@/src/score-core/part-arrangement';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
 

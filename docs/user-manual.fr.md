@@ -29,7 +29,7 @@ Le dialogue de creation contient trois onglets:
 | --- | --- |
 | Instruments | Rechercher, filtrer par famille, ajouter, supprimer et reordonner. |
 | Modeles | Demarrer avec des ensembles predefinis. |
-| Informations | Titre, sous-titre, compositeur, arrangeur, tonalite, mesure et unite de pulsation. |
+| Informations | Titre, sous-titre, compositeur, auteur des paroles, copyright, tonalite, mesure et unite de pulsation. |
 
 L'ordre des instruments devient l'ordre des portees.
 
@@ -72,7 +72,7 @@ Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui vien
 
 Les fleches gauche et droite vont d'accord en accord ; `Alt/Option+Fleche haut/bas` parcourt les notes d'un accord.
 
-Un clic sur une note selectionne et joue tout ce qui commence a cet endroit de la portee, l'autre voix comprise; un nouveau clic sur l'une de ces notes ne selectionne qu'elle. Un double clic sur un symbole d'accord, le titre, le sous-titre ou le compositeur ouvre un champ sur place. Cliquez dans le vide pour vider la selection. `Shift+Click` marque tout depuis la derniere note jusqu'a celle-ci, `Cmd/Ctrl+Click` ajoute ou retire une note. Les fleches gauche/droite naviguent entre notes; `Shift+Fleche` etend la selection; `Cmd/Ctrl+Fleche gauche/droite` saute par mesure; `Alt/Option+Fleche haut/bas` navigue verticalement entre voix ou portees au meme instant.
+Un clic sur une note selectionne et joue tout ce qui commence a cet endroit de la portee, l'autre voix comprise; un nouveau clic sur l'une de ces notes ne selectionne qu'elle. Un double clic sur un symbole d'accord, une syllabe, le titre, le sous-titre ou le compositeur ouvre un champ sur place. Cliquez dans le vide pour vider la selection. `Shift+Click` marque tout depuis la derniere note jusqu'a celle-ci, `Cmd/Ctrl+Click` ajoute ou retire une note. Les fleches gauche/droite naviguent entre notes; `Shift+Fleche` etend la selection; `Cmd/Ctrl+Fleche gauche/droite` saute par mesure; `Alt/Option+Fleche haut/bas` navigue verticalement entre voix ou portees au meme instant.
 
 Un clic entre les notes d’une mesure, ou sur une ligne de la portee, selectionne la mesure. Une note tiree vers le haut ou le bas prend la hauteur de la ligne, avec l’alteration qui y vaut.
 
@@ -216,10 +216,14 @@ La bibliotheque stocke les partitions dans le stockage local du navigateur. Vous
 | --- | --- |
 | Save as library score | Sauvegarde dans la bibliotheque locale. |
 | Save project `.nxn` | Telecharge un projet nex-note editable. |
-| Exporter → MusicXML | Telecharge `.mxl`. |
+| Exporter → MusicXML | Telecharge `.mxl`. Avec une partie sur la page, le menu a deux entrees : la partie seule, dans un fichier a elle, et la partition complete. |
 | Exporter → Notation ABC | Telecharge `.abc`. |
 | Exporter → Pack de travail | Cree un pack JSON. |
 | Print view / Print score | Ouvre l'aperçu page ou l'impression navigateur. |
+
+`Cmd/Ctrl+P` imprime les pages; `Echap` ou **Retour à l’édition** quitte la vue d'impression. La vue continue remplit la fenetre et coupe donc les lignes a d'autres mesures que la page; la vue de page et le mode Layout montrent les lignes de l'impression.
+
+Une blanche sur le temps 2 d'un 4/4 reste une blanche, comme dans MuseScore. `Cmd/Ctrl+Shift+Fleche gauche/droite` etend la selection par mesures, avec toutes les voix de ces mesures. Dans les paroles, chaque syllabe est une etape d'annulation; un champ vide la supprime. Le texte de systeme figure une fois, au-dessus de la premiere portee, et dans chaque partie. Si une copie de deux portees est collee sur la portee inferieure d'un piano, la portee inferieure de la copie n'a pas de place : elle est laissee de cote et la barre d'etat le dit.
 
 MXL est le format principal pour MuseScore, Finale, Dorico et Sibelius.
 

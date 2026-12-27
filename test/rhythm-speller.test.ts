@@ -5,7 +5,7 @@ import { applyRhythmSpellingToDocument, buildRhythmSpellingProjection } from '..
 import { executeCoreCommands } from '../src/score-core/commands/core-command-executor.ts';
 import type { ScoreDocumentModel } from '../src/score-core/model/types.ts';
 
-function buildHalfNoteOnBeatTwoDocument(input: { tieStart?: boolean } = {}): ScoreDocumentModel {
+function buildDottedHalfOnBeatTwoDocument(input: { tieStart?: boolean } = {}): ScoreDocumentModel {
   return {
     score: {
       id: 'score:test',
@@ -23,15 +23,16 @@ function buildHalfNoteOnBeatTwoDocument(input: { tieStart?: boolean } = {}): Sco
               id: 'P1:S1:M1:V1',
               voiceId: 1,
               events: [{
-                id: 'event:half-on-beat-two',
+                id: 'event:dotted-half-on-beat-two',
                 kind: 'note',
                 measureNumber: 1,
                 staffIndex: 1,
                 voiceId: 1,
                 timestampNum: 1,
                 timestampDen: 4,
-                durationDivisions: 2,
+                durationDivisions: 3,
                 durationType: 'half',
+                isDotted: true,
                 isChord: false,
                 tieStart: input.tieStart,
                 pitch: {
@@ -63,7 +64,7 @@ function buildHalfNoteOnBeatTwoDocument(input: { tieStart?: boolean } = {}): Sco
     index: {
       measureIds: { 1: ['P1:S1:M1'] },
       voiceIds: { 'P1:S1:M1:1': 'P1:S1:M1:V1' },
-      eventIds: { 'event:half-on-beat-two': 'event:half-on-beat-two' },
+      eventIds: { 'event:dotted-half-on-beat-two': 'event:dotted-half-on-beat-two' },
     },
     slurs: [],
     beams: [],
@@ -80,8 +81,8 @@ function buildHalfNoteOnBeatTwoDocument(input: { tieStart?: boolean } = {}): Sco
   };
 }
 
-test('rhythm speller splits a logical half note crossing the 4/4 half-bar', () => {
-  const projection = buildRhythmSpellingProjection(buildHalfNoteOnBeatTwoDocument());
+test('rhythm speller splits a dotted half note crossing the 4/4 half-bar', () => {
+  const projection = buildRhythmSpellingProjection(buildDottedHalfOnBeatTwoDocument());
   const voice = projection.voices[0];
 
   assert.equal(projection.diagnostics.length, 0);
@@ -95,7 +96,7 @@ test('rhythm speller splits a logical half note crossing the 4/4 half-bar', () =
     tieStop: Boolean(fragment.tieStop),
   })), [
     {
-      sourceEventId: 'event:half-on-beat-two',
+      sourceEventId: 'event:dotted-half-on-beat-two',
       startDivisions: 1,
       durationDivisions: 1,
       durationType: 'quarter',
@@ -103,10 +104,10 @@ test('rhythm speller splits a logical half note crossing the 4/4 half-bar', () =
       tieStop: false,
     },
     {
-      sourceEventId: 'event:half-on-beat-two',
+      sourceEventId: 'event:dotted-half-on-beat-two',
       startDivisions: 2,
-      durationDivisions: 1,
-      durationType: 'quarter',
+      durationDivisions: 2,
+      durationType: 'half',
       tieStart: false,
       tieStop: true,
     },
@@ -114,7 +115,7 @@ test('rhythm speller splits a logical half note crossing the 4/4 half-bar', () =
 });
 
 test('rhythm speller preserves a full-measure whole note as one glyph event', () => {
-  const document = buildHalfNoteOnBeatTwoDocument();
+  const document = buildDottedHalfOnBeatTwoDocument();
   const event = document.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events[0]!;
   event.timestampNum = 0;
   event.timestampDen = 4;
@@ -141,7 +142,7 @@ test('rhythm speller preserves a full-measure whole note as one glyph event', ()
 });
 
 test('rhythm speller preserves a core tie start on the final projected fragment', () => {
-  const projection = buildRhythmSpellingProjection(buildHalfNoteOnBeatTwoDocument({ tieStart: true }));
+  const projection = buildRhythmSpellingProjection(buildDottedHalfOnBeatTwoDocument({ tieStart: true }));
   const voice = projection.voices[0];
 
   assert.equal(projection.diagnostics.length, 0);
@@ -155,7 +156,7 @@ test('rhythm speller preserves a core tie start on the final projected fragment'
     tieStop: Boolean(fragment.tieStop),
   })), [
     {
-      sourceEventId: 'event:half-on-beat-two',
+      sourceEventId: 'event:dotted-half-on-beat-two',
       startDivisions: 1,
       durationDivisions: 1,
       durationType: 'quarter',
@@ -163,10 +164,10 @@ test('rhythm speller preserves a core tie start on the final projected fragment'
       tieStop: false,
     },
     {
-      sourceEventId: 'event:half-on-beat-two',
+      sourceEventId: 'event:dotted-half-on-beat-two',
       startDivisions: 2,
-      durationDivisions: 1,
-      durationType: 'quarter',
+      durationDivisions: 2,
+      durationType: 'half',
       tieStart: true,
       tieStop: true,
     },
@@ -174,7 +175,7 @@ test('rhythm speller preserves a core tie start on the final projected fragment'
 });
 
 test('rhythm speller exposes the dotted-beat boundary in compound 6/8', () => {
-  const document = buildHalfNoteOnBeatTwoDocument();
+  const document = buildDottedHalfOnBeatTwoDocument();
   const measure = document.score.parts[0]!.staves[0]!.measures[0]!;
   measure.attributes[0]!.divisions = 2;
   measure.attributes[0]!.time = { beats: 6, beatType: 8 };
@@ -196,7 +197,7 @@ test('rhythm speller exposes the dotted-beat boundary in compound 6/8', () => {
 });
 
 test('rhythm speller exposes a crossed beat in simple 3/4 without splitting an on-beat value', () => {
-  const offbeatDocument = buildHalfNoteOnBeatTwoDocument();
+  const offbeatDocument = buildDottedHalfOnBeatTwoDocument();
   const offbeatMeasure = offbeatDocument.score.parts[0]!.staves[0]!.measures[0]!;
   offbeatMeasure.attributes[0]!.divisions = 2;
   offbeatMeasure.attributes[0]!.time = { beats: 3, beatType: 4 };
@@ -226,7 +227,7 @@ test('rhythm speller exposes a crossed beat in simple 3/4 without splitting an o
 });
 
 test('rhythm speller honors explicit additive grouping in 3+2/8', () => {
-  const document = buildHalfNoteOnBeatTwoDocument();
+  const document = buildDottedHalfOnBeatTwoDocument();
   const measure = document.score.parts[0]!.staves[0]!.measures[0]!;
   measure.attributes[0]!.divisions = 2;
   measure.attributes[0]!.time = { beats: 5, beatType: 8, beatGroups: [3, 2] };
@@ -248,7 +249,7 @@ test('rhythm speller honors explicit additive grouping in 3+2/8', () => {
 });
 
 test('materialized rhythm spelling creates real tied score events for rendering and export', () => {
-  const document = buildHalfNoteOnBeatTwoDocument();
+  const document = buildDottedHalfOnBeatTwoDocument();
   const result = applyRhythmSpellingToDocument(document, [{
     partId: 'P1',
     staffIndex: 1,
@@ -268,24 +269,24 @@ test('materialized rhythm spelling creates real tied score events for rendering 
     tieStart: Boolean(event.tieStart),
   })), [
     {
-      id: 'event:half-on-beat-two',
+      id: 'event:dotted-half-on-beat-two',
       timestamp: '1/4',
       duration: 1,
       type: 'quarter',
       tieStart: true,
     },
     {
-      id: 'event:half-on-beat-two:spell:0:1',
+      id: 'event:dotted-half-on-beat-two:spell:0:1',
       timestamp: '2/4',
-      duration: 1,
-      type: 'quarter',
+      duration: 2,
+      type: 'half',
       tieStart: false,
     },
   ]);
 });
 
 test('materialized rhythm spelling repairs stop endpoints and keeps first-fragment marks anchored', () => {
-  const document = buildHalfNoteOnBeatTwoDocument();
+  const document = buildDottedHalfOnBeatTwoDocument();
   const event = document.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events[0]!;
   event.articulations = ['accent'];
   event.lyrics = [{ verseNumber: 1, text: 'hold' }];
@@ -319,10 +320,10 @@ test('materialized rhythm spelling repairs stop endpoints and keeps first-fragme
 });
 
 test('core rhythmic commands materialize rhythm spelling before beam and tie repair', () => {
-  const document = buildHalfNoteOnBeatTwoDocument();
+  const document = buildDottedHalfOnBeatTwoDocument();
   const execution = executeCoreCommands(document, [{
     type: 'changeNotePitch',
-    coreEntityId: 'event:half-on-beat-two',
+    coreEntityId: 'event:dotted-half-on-beat-two',
     coreMeasureId: 'P1:S1:M1',
     corePartId: 'P1',
     measureNumber: 1,
@@ -335,7 +336,7 @@ test('core rhythmic commands materialize rhythm spelling before beam and tie rep
     alter: 0,
   }, {
     type: 'changeNoteDuration',
-    coreEntityId: 'event:half-on-beat-two',
+    coreEntityId: 'event:dotted-half-on-beat-two',
     coreMeasureId: 'P1:S1:M1',
     corePartId: 'P1',
     measureNumber: 1,
@@ -344,12 +345,24 @@ test('core rhythmic commands materialize rhythm spelling before beam and tie rep
     timestampNum: 1,
     timestampDen: 4,
     durationType: 'half',
-    isDotted: false,
+    isDotted: true,
   }]);
   const events = execution.coreDocument.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events
     .filter((event) => event.kind === 'note');
 
   assert.equal(events.length, 2);
   assert.equal(events[0]?.tieStart, true);
-  assert.equal(events[1]?.id, 'event:half-on-beat-two:spell:1:1');
+  assert.equal(events[1]?.id, 'event:dotted-half-on-beat-two:spell:1:1');
+});
+
+test('WF58: a half note on beat 2 of 4/4 is one value: quarter, half, quarter', () => {
+  const document = buildDottedHalfOnBeatTwoDocument();
+  const event = document.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events[0]!;
+  event.durationDivisions = 2;
+  event.isDotted = false;
+  const shape = () => buildRhythmSpellingProjection(document).voices[0]!.fragments.map((entry) => [entry.startDivisions, entry.durationDivisions, entry.durationType]);
+  assert.deepEqual(shape(), [[1, 2, 'half']]);
+  // A rest there still shows beat 3.
+  (event as { kind: string }).kind = 'rest';
+  assert.deepEqual(shape(), [[1, 1, 'quarter'], [2, 1, 'quarter']]);
 });

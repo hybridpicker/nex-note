@@ -11,6 +11,7 @@ import {
   subscribeToLibrary,
   toggleLibraryFavorite,
   type LibraryScore,
+  withoutFileEnding,
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
 import { useI18n } from '@/lib/i18n';
@@ -235,7 +236,7 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
         <ul className="mt-4 divide-y divide-nex-border">
           {trashed.map((item) => (
             <li key={item.id} className="py-3">
-              <p className="truncate text-sm font-semibold text-nex-ink" title={item.name}>{item.name}</p>
+              <p className="truncate text-sm font-semibold text-nex-ink" title={item.name}>{withoutFileEnding(item.name)}</p>
               <p className="mt-0.5 text-xs text-slate-500">{formatRelativeTime(item.trashedAt ?? item.updatedAt, t)}</p>
               <div className="mt-2 flex gap-2">
                 <button
@@ -370,7 +371,7 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className={`truncate text-sm font-semibold ${isActive ? 'text-white' : 'text-gray-900'}`}>{item.name}</p>
+                    <p className={`truncate text-sm font-semibold ${isActive ? 'text-white' : 'text-gray-900'}`} title={item.name}>{withoutFileEnding(item.name)}</p>
                     {isActive && (
                       <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] uppercase tracking-wide text-white">
                         {t('library.selected')}

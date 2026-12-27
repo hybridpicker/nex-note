@@ -70,7 +70,12 @@ function MiniatureStaff({ parts }: { parts: number }) {
   );
 }
 
-export default function NewScoreDialog({
+/** Closed it is not there at all: every New Score begins afresh, with the keyboard in the first field. */
+export default function NewScoreDialog(props: Props) {
+  return props.open ? <OpenNewScoreDialog {...props} /> : null;
+}
+
+function OpenNewScoreDialog({
   open,
   initialTab = 'instruments',
   onClose,
@@ -82,7 +87,7 @@ export default function NewScoreDialog({
 }: Props) {
   const { t, say, locale } = useI18n();
   const importTemplateInputRef = useRef<HTMLInputElement | null>(null);
-  const [tab, setTab] = useState<DialogTab>('instruments');
+  const [tab, setTab] = useState<DialogTab>(initialTab);
   const [draft, setDraft] = useState<NewScoreDraft>(createDefaultNewScoreDraft);
   const [family, setFamily] = useState('All');
   const [search, setSearch] = useState('');

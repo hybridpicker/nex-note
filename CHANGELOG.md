@@ -24,10 +24,19 @@ All notable changes to nex-note are documented here.
 - Twenty more instruments for new scores, among them harpsichord, piccolo, bass clarinet, more saxophones, timpani, vibraphone and voice.
 - Notes an instrument cannot play are red on the screen, those only a good player reaches are olive, with the ranges of MuseScore. The status bar says "too low" or "too high". `Settings > Note input` switches the colours off; print and PDF stay black.
 - The keyboard shortcuts are described in English and in German. The manuals explain the pickup, the copyright line, octave lines, cue notes and the staff size of parts.
+- With a part on the page the export offers the part as a MusicXML file of its own, beside the full score.
+- A double click on a syllable opens it for correction. An emptied field takes it away.
+- The print view has a button back to the edit view, and `Escape` leaves it. `Cmd/Ctrl+P` prints the pages in the browser too.
+- New scores have the brackets of their instrument families, and two of a kind are numbered ("Vln. 1", "Vln. 2").
 
 ### Changed
 
 - A letter typed on a selected note takes the accidental of the key and the bar. The sharp or flat of the note before went over to it.
+- A half on beat 2 of 4/4 stays one half, as in MuseScore. It was written as two tied quarters.
+- Selecting whole bars, rows or to the end of the score with the keys takes every voice.
+- System text stands once in the file, above the top staff, and is shown in every part.
+- The name of a part stands at the top left beside the title.
+- A click on a note no longer selects its grace note with it.
 - A pickup bar is not counted: the first full bar is bar 1 on the page, in the status line and in the dialogs.
 - A dynamic on a selected range is set once for each staff, and an articulation leaves out the rests.
 - A part has the usual staff size, also where the full score has a small one. A new score ends with a final barline.
@@ -42,6 +51,14 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A range taken to other staves with the keys ends with the first staff. The copy lost the end of the others.
+- The final barline moves to the end when a new time signature needs more bars.
+- A part taken out of the score keeps its own line breaks, staff size and collected rests.
+- With a pickup, Go to, the playback line and the cards of the start screen count the bars as the page does.
+- A copy of two staves no longer goes twice into the lower staff of a piano.
+- A grace note with a slash is short in the exported MIDI file.
+- Text above the staff looks the same whatever it says; "D.S. al Coda" ends at its barline; the last syllable of a bar keeps clear of the next bar.
+- Another part or another score opens at the head of the page.
 - A file whose bars have numbers such as "X1" or "2a", or one number twice, no longer loses a bar at the first edit.
 - In the view of one part, keys and the palette change only that part.
 - The toolbar fits a window of 1440 points with both side panels open, and arrows at its ends reach what does not fit in a narrower one. The button for note input looks pressed only while note input is on.

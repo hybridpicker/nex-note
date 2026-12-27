@@ -242,6 +242,8 @@ export interface DirectionNode {
   beatUnitDots?: number;
   /** The element of the file, see `direction-source.ts`. */
   source?: { xml: string; says: string };
+  /** A text for everyone, written once over the top staff (MusicXML `system="only-top"`): every part shows it. */
+  forSystem?: boolean;
   // Span-direction pairing number (used by wedge and octave-shift to match start/stop).
   number?: number;
   placement?: string;

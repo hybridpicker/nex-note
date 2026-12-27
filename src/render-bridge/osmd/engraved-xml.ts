@@ -85,6 +85,24 @@ function putTempoMarksAbove(measure: Element) {
   }
 }
 
+/** Words that name a tempo of their own: the engraver sets them in bold, as MuseScore does. */
+const TEMPO_NAME = /^(larg|lent|langsam|breit|grave|schwer|adag|ruhig|andant|gehend|moder|m[aä](ß|ss)ig|allegr|animato|maestoso|viva|vivo|vite|rasch|schnell|lebhaft|lebendig|prest|geschwind|rubato|doppio|sehr|etwas|ziemlich)/i;
+
+/**
+ * A text without a style of its own has one look and begins at its note. The engraver sets some it knows from its
+ * lists ("poco meno mosso", "a little faster") in italics or in bold, and in the middle of the note.
+ */
+function leaveTextsPlain(measure: Element) {
+  for (const direction of childrenOf(measure)) {
+    if (direction.tagName !== 'direction' || direction.getAttribute('placement') !== 'above' || !shownBy(direction).every((shown) => shown.tagName === 'words')) continue;
+    for (const words of shownBy(direction)) {
+      const text = words.textContent?.trim() ?? '';
+      if (!text || text.startsWith('\u2060') || words.getAttribute('font-weight') === 'bold' || TEMPO_CHANGE.test(text) || TEMPO_NAME.test(text) || JUMP.test(text)) continue;
+      words.textContent = `\u2060${text}`;
+    }
+  }
+}
+
 /**
  * The engraver sets a word like "rit." above the staff in bold, wherever the file puts it. Below the
  * staff an invisible character keeps it a text with its own place and style.
@@ -288,6 +306,7 @@ export function engravedDocument(xml: string) {
       putLineEndsBehindTheirNotes(read, before);
       putDynamicsBeforeWords(measure);
       leaveTempoWordsBelow(measure);
+      leaveTextsPlain(measure);
       putTempoMarksAbove(measure);
       pointStemsAtBeamBetweenStaves(read.events);
       pointStemsApart(read.events);

@@ -2,7 +2,8 @@ import { isSupportedLocale, type Locale } from '@/lib/locales';
 import { barlineKind } from '@/src/score-core/barlines';
 import { readPartLayout, type PartLayout } from '@/src/layout/part-layout';
 import { pageSetupProblem, type PageSetup } from '@/src/layout/page-setup';
-import type { ArrangedGroup, ArrangedPart } from '@/src/score-core/part-arrangement';
+import type { ArrangedGroup } from '@/src/score-core/family-groups';
+import type { ArrangedPart } from '@/src/score-core/part-arrangement';
 import { SOUND_CHOICES } from '@/lib/midi-instruments';
 import type { NoteValueName } from '@/src/score-core/model/direction-source';
 import { isNoteMark, type NoteMark } from '@/lib/note-marks';
@@ -81,7 +82,8 @@ export type LegacyScoreOperation =
   | ({ type: 'setSlurPlacement'; placement: 'above' | 'below'; stopLocator: NoteLocatorLike } & NoteLocatorLike)
   | { type: 'addRehearsalMark'; text: string; measureNumber: number }
   | { type: 'addRehearsalMarksEvery'; interval: number; startMeasureNumber?: number; endMeasureNumber?: number; style?: 'letters' | 'numbers' }
-  | { type: 'addWords'; text: string; measureNumber: number; placement?: 'above' | 'below'; corePartId?: string | null; staffIndex?: number; timestampNum?: number; timestampDen?: number }
+  /** With `system` the text stands once, over the top staff, and in every part. */
+  | { type: 'addWords'; text: string; measureNumber: number; system?: boolean; placement?: 'above' | 'below'; corePartId?: string | null; staffIndex?: number; timestampNum?: number; timestampDen?: number }
   | { type: 'addExpressionText'; text: string; measureNumber: number; placement?: 'above' | 'below'; corePartId?: string | null; staffIndex?: number; timestampNum?: number; timestampDen?: number }
   | {
       type: 'addAnalysisAnnotation';
@@ -1061,7 +1063,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       if (!['pitch', 'chord', 'rest'].includes(String(command.action))) issues.push('Invalid tuplet edit');
       if (!['C','D','E','F','G','A','B'].includes(String(command.step))) issues.push('Invalid tuplet pitch');
       ensureNumber(command, 'alter', issues, { min: -2, max: 2 });
-      ensureNumber(command, 'octave', issues, { min: 0, max: 8 });
+      ensureNumber(command, 'octave', issues, { min: 0, max: 9 });
       break;
     case 'moveGraceNote':
       ensureLocator(command, issues);

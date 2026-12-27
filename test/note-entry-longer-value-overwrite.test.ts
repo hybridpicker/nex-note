@@ -38,10 +38,10 @@ test('F19: a half note typed on a quarter overwrites the following quarter', () 
   try {
     click(app, 1);
     app.press('N 6 a');
-    assert.deepEqual(summary(app), ['m1@0 C5 quarter', 'm1@1 A4 quarter~', 'm1@2 A4 quarter', 'm1@3 F5 quarter', ...BAR2]);
+    assert.deepEqual(summary(app), ['m1@0 C5 quarter', 'm1@1 A4 half', 'm1@3 F5 quarter', ...BAR2]);
     assert.equal(app.editor.editorError, null);
     app.press('5 b');
-    assert.deepEqual(summary(app).slice(0, 4), ['m1@0 C5 quarter', 'm1@1 A4 quarter~', 'm1@2 A4 quarter', 'm1@3 B4 quarter'], 'the cursor stands after the half note');
+    assert.deepEqual(summary(app).slice(0, 3), ['m1@0 C5 quarter', 'm1@1 A4 half', 'm1@3 B4 quarter'], 'the cursor stands after the half note');
   } finally {
     app.unmount();
   }

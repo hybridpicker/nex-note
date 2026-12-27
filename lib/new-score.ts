@@ -1,4 +1,5 @@
 import { newDrumInstruments } from '@/src/score-core/drums';
+import { familyGroups } from '@/src/score-core/family-groups';
 import { writtenKey } from '@/src/score-core/part-key';
 import type { Locale } from './locales';
 import { instrumentAbbreviation, instrumentName } from './instrument-names';
@@ -455,6 +456,7 @@ export function createNewScoreXml(draft: NewScoreDraft, locale: Locale = 'en') {
     return acc;
   }, {});
 
+  const brackets = familyGroups(instruments.map((instrument) => instrument.family));
   const partListXml = instruments.map((instrument, index) => {
     const nextOccurrence = (partOccurrenceMap.get(instrument.id) ?? 0) + 1;
     partOccurrenceMap.set(instrument.id, nextOccurrence);
@@ -463,15 +465,19 @@ export function createNewScoreXml(draft: NewScoreDraft, locale: Locale = 'en') {
     const partName = buildScoreInstrumentName(name, nextOccurrence, partTotals[instrument.id] ?? 1);
     const partId = buildPartId(index);
     const midiSound = resolveMidiInstrumentSound(instrument.id);
+    const begins = brackets.findIndex((group) => group.from === index);
+    const ends = brackets.findIndex((group) => group.to === index);
     return [
+      begins < 0 ? '' : `<part-group type="start" number="${begins + 1}"><group-symbol>bracket</group-symbol><group-barline>${brackets[begins]!.barlines ? 'yes' : 'no'}</group-barline></part-group>`,
       `<score-part id="${partId}">`,
       `<part-name>${escapeXml(partName)}</part-name>`,
-      abbreviation ? `<part-abbreviation>${escapeXml(abbreviation)}</part-abbreviation>` : '',
+      abbreviation ? `<part-abbreviation>${escapeXml(buildScoreInstrumentName(abbreviation, nextOccurrence, partTotals[instrument.id] ?? 1))}</part-abbreviation>` : '',
       ...(instrument.drums ? drumPartList(partId) : [
         `<score-instrument id="${partId}-I1"><instrument-name>${escapeXml(name)}</instrument-name></score-instrument>`,
         `<midi-instrument id="${partId}-I1">${midiSound.midiChannel ? `<midi-channel>${midiSound.midiChannel}</midi-channel>` : ''}<midi-program>${midiSound.midiProgram}</midi-program></midi-instrument>`,
       ]),
       '</score-part>',
+      ends < 0 ? '' : `<part-group type="stop" number="${ends + 1}"/>`,
     ].filter(Boolean).join('');
   }).join('');
 

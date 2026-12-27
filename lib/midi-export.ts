@@ -1238,6 +1238,17 @@ function writeSilentNotesAsCues(doc: XmlDocument) {
   }
 }
 
+/**
+ * MuseScore plays a grace note before the beat for as long as its written value, half a beat for an eighth. The one with
+ * a stroke is crushed: a 32nd is about as long as the app's own playback gives it.
+ */
+function shortenCrushedNotes(doc: XmlDocument) {
+  for (const note of Array.from(doc.getElementsByTagName('note')) as XmlEl[]) {
+    const type = directChildrenByTag(note, 'type')[0];
+    if (type && directChildrenByTag(note, 'grace')[0]?.getAttribute('slash') === 'yes') type.textContent = '32nd';
+  }
+}
+
 /** A capo raises the part: MuseScore hears it as a transposition of the written notes. */
 function writeCapoAsTransposition(doc: XmlDocument) {
   for (const part of Array.from(doc.getElementsByTagName('part')) as XmlEl[]) {
@@ -1271,6 +1282,7 @@ export function sanitizeXmlForMidiExport(xml: string) {
   const removedMalformedTieStarts = stripMalformedTieStarts(doc);
   writeSilentNotesAsCues(doc);
   writeCapoAsTransposition(doc);
+  shortenCrushedNotes(doc);
   // Read the source's <instrument-sound> and <midi-program> before they are stripped.
   const partInfos = readScorePartsPlaybackInfo(doc);
   const percussionPartIds = new Set([...partInfos.values()].filter((info) => info.percussion).map((info) => info.id));

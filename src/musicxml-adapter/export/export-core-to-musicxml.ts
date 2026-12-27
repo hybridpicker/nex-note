@@ -1604,7 +1604,9 @@ function writeDirection(doc: XmlDocument, direction: DirectionNode) {
   const oneText = source && ['words', 'rehearsal'].includes(direction.kind) && source.getElementsByTagName(direction.kind).length === 1
     && source.getElementsByTagName('direction-type').length === 1 && Boolean(direction.value);
   if (!source || !(unchanged || oneText)) {
-    return buildDirectionElement(doc, direction.kind, direction.value ?? '', direction.staffIndex ?? 1, direction.placement, direction.number, onDownbeat, direction);
+    const built = buildDirectionElement(doc, direction.kind, direction.value ?? '', direction.staffIndex ?? 1, direction.placement, direction.number, onDownbeat, direction);
+    if (direction.forSystem) built.setAttribute('system', 'only-top');
+    return built;
   }
   const element = doc.importNode(source, true) as XmlEl;
   if (!unchanged) {

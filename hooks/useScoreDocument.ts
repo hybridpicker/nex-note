@@ -130,6 +130,8 @@ function buildRawXmlState(xml: string, sourceMusicXml = xml): DocumentState {
 
 export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOptions) {
   const buildXmlState = options?.buildXmlState ?? buildDocumentState;
+  /** Counts the scores opened, so that the page can begin each at its head. */
+  const [openedCount, setOpenedCount] = useState(0);
   const buildCoreState = options?.buildCoreState ?? buildDocumentStateFromCore;
 
   const [baseDocument, setBaseDocument] = useState<DocumentState>(() => buildXmlState(initialXml));
@@ -278,6 +280,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
 
   const loadXml = useCallback((nextXml: string, options?: LoadXmlOptions) => {
     const loaded = options?.deferCoreHydration ? buildRawXmlState(nextXml) : buildXmlState(nextXml);
+    setOpenedCount((count) => count + 1);
     setBaseDocumentLive(loaded);
     setDocumentLive(loaded);
     clearHistoryStacks();
@@ -356,6 +359,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
   const loadFromNxn = useCallback((nxnData: NxnFileV1) => {
     const loaded = buildCoreState(nxnData.document, { sourceMusicXml: nxnData.sourceMusicXml });
     const nextSession = structuredClone(nxnData.session);
+    setOpenedCount((count) => count + 1);
     setBaseDocumentLive(loaded);
     setDocumentLive(loaded);
     clearHistoryStacks();
@@ -617,6 +621,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
   }, [buildXmlState, clearHistoryStacks, setBaseDocumentLive, setDocumentLive, updateSession]);
 
   return {
+    openedCount,
     xml: document.xml,
     sourceMusicXml: document.sourceMusicXml,
     coreDocument: document.coreDocument as ScoreDocumentModel | null,

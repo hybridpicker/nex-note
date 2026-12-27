@@ -5,7 +5,8 @@ import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musi
 import { EntrySession } from './support/entry-session';
 
 /* WF1 of docs/first-class-editor-ledger.md: the instruments of an open score. Job J4 starts with three and adds the fourth. */
-const TRIO = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute', 'clarinet-bb', 'cello'], measureCount: 4 });
+// Without the brackets of a new score: the tests set their own.
+const TRIO = createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute', 'clarinet-bb', 'cello'], measureCount: 4 }).replace(/<part-group[\s\S]*?<\/part-group>/g, '');
 
 const score = async (session: EntrySession) => importMusicXmlToCore(await session.xml()).score;
 const names = async (session: EntrySession) => (await score(session)).parts.map((part) => part.name);

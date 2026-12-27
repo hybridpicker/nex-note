@@ -1363,40 +1363,50 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                   <span className="text-xs text-slate-600">{part.name}</span>
                 </div>
                 <div className="space-y-2">
-                  <input
-                    ref={(element) => { partNameRefs.current[part.id] = element; }}
-                    value={draft.name}
-                    onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, name: event.target.value } }))}
-                    placeholder={t('insp.partName')}
-                    className="nex-panel-field w-full"
-                  />
+                  <label className="block min-w-0 text-xs text-slate-600">
+                    {t('insp.partName')}
+                    <input
+                      ref={(element) => { partNameRefs.current[part.id] = element; }}
+                      value={draft.name}
+                      onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, name: event.target.value } }))}
+                      className="nex-panel-field w-full"
+                    />
+                  </label>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={draft.abbreviation}
-                      onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, abbreviation: event.target.value } }))}
-                      placeholder={t('insp.abbrev')}
-                      className="nex-panel-field min-w-0"
-                    />
-                    <input
-                      value={draft.instrumentName}
-                      onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, instrumentName: event.target.value } }))}
-                      placeholder={t('insp.instrument')}
-                      className="nex-panel-field min-w-0"
-                    />
+                    <label className="block min-w-0 text-xs text-slate-600">
+                      {t('insp.abbrev')}
+                      <input
+                        value={draft.abbreviation}
+                        onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, abbreviation: event.target.value } }))}
+                        className="nex-panel-field w-full"
+                      />
+                    </label>
+                    <label className="block min-w-0 text-xs text-slate-600">
+                      {t('insp.instrument')}
+                      <input
+                        value={draft.instrumentName}
+                        onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, instrumentName: event.target.value } }))}
+                        className="nex-panel-field w-full"
+                      />
+                    </label>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={draft.chromatic}
-                      onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, chromatic: event.target.value } }))}
-                      placeholder={t('insp.chromatic')}
-                      className="nex-panel-field min-w-0"
-                    />
-                    <input
-                      value={draft.diatonic}
-                      onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, diatonic: event.target.value } }))}
-                      placeholder={t('insp.diatonic')}
-                      className="nex-panel-field min-w-0"
-                    />
+                    <label className="block min-w-0 text-xs text-slate-600">
+                      {t('insp.chromatic')}
+                      <input
+                        value={draft.chromatic}
+                        onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, chromatic: event.target.value } }))}
+                        className="nex-panel-field w-full"
+                      />
+                    </label>
+                    <label className="block min-w-0 text-xs text-slate-600">
+                      {t('insp.diatonic')}
+                      <input
+                        value={draft.diatonic}
+                        onChange={(event) => setPartDrafts((state) => ({ ...state, [part.id]: { ...draft, diatonic: event.target.value } }))}
+                        className="nex-panel-field w-full"
+                      />
+                    </label>
                   </div>
                   <button
                     onClick={() => {

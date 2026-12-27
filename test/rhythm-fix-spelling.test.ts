@@ -187,8 +187,8 @@ test('the speller keeps a dotted half and a whole on beat 1 of 4/4 and still spl
     ...common,
     event: makeEvent({ start: 0, length: 14, divisions: 4, durationType: 'half', isDotted: true, dotCount: 2 }),
   }).fragments), ['0:half.']);
-  // A half on beat 2 must show beat 3.
-  assert.deepEqual(shape(spell({ ...common, event: makeEvent({ start: 4, length: 8, divisions: 4 }) }).fragments), ['4:quarter', '8:quarter']);
+  // A half on beat 2 is one value (WF58).
+  assert.deepEqual(shape(spell({ ...common, event: makeEvent({ start: 4, length: 8, divisions: 4 }) }).fragments), ['4:half']);
   // A dotted half on beat 2 still shows beat 3.
   assert.deepEqual(shape(spell({ ...common, event: makeEvent({ start: 4, length: 12, divisions: 4 }) }).fragments), ['4:quarter', '8:half']);
   // A dotted half rest on beat 1 of 4/4 is written as half + quarter rest.
@@ -197,8 +197,8 @@ test('the speller keeps a dotted half and a whole on beat 1 of 4/4 and still spl
   assert.deepEqual(shape(spell({ ...common, event: makeEvent({ start: 0, length: 7, divisions: 4 }) }).fragments), ['0:quarter', '4:eighth.']);
 });
 
-test('the projection keeps the existing half-note-on-beat-2 split with ties', () => {
-  const staff = buildStaff({ beats: 4, beatType: 4, divisions: 1, events: [makeEvent({ start: 1, length: 2, divisions: 1 })] });
+test('the projection splits a dotted half on beat 2 with ties', () => {
+  const staff = buildStaff({ beats: 4, beatType: 4, divisions: 1, events: [makeEvent({ start: 1, length: 3, divisions: 1 })] });
   const document = {
     score: { id: 'score:test', parts: [{ id: 'P1', sourcePartId: 'P1', name: 'Piano', staves: [staff] }] },
     tuplets: [],
@@ -207,7 +207,7 @@ test('the projection keeps the existing half-note-on-beat-2 split with ties', ()
   const fragments = buildRhythmSpellingProjection(document).voices[0]!.fragments;
   assert.deepEqual(fragments.map((fragment) => [fragment.startDivisions, fragment.durationType, Boolean(fragment.tieStart), Boolean(fragment.tieStop)]), [
     [1, 'quarter', true, false],
-    [2, 'quarter', false, true],
+    [2, 'half', false, true],
   ]);
 });
 

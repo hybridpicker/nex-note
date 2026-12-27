@@ -30,7 +30,7 @@ export interface InlineEntryRequest {
   /** A new number for every request, also for the same kind. */
   serial: number;
   /** Open at this position instead of the selection (a click on an existing chord symbol). */
-  at?: { note: SelectedNote; left: number; top: number; value: string };
+  at?: { note: SelectedNote; left: number; top: number; value: string; verse?: number };
 }
 
 interface InlineEntryHostProps {
@@ -140,7 +140,7 @@ function fingeringAt(document: ScoreDocumentModel | null, position: EntryPositio
 }
 
 /** What a syllable (or the end of a line) at the place of the entry writes, and the state it leaves behind. */
-function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance | null) {
+function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance | null, document: ScoreDocumentModel | null) {
   const { position } = entry;
   const here = toLocator(position);
   const commands: ScoreCommand[] = [];
@@ -154,7 +154,10 @@ function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance |
       else commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: melisma.startText, syllabic: melisma.startSyllabic, ...toLocator(melisma.start) } as ScoreCommand);
       melisma = null;
     }
-    const syllabic = lyricSyllabic(lyricContinues, advance === 'hyphen');
+    // A syllable that is corrected, and not written on from, keeps its place in the word.
+    const before = entry.value.trim() ? lyricAt(document, position.coreEntityId, entry.verse) : null;
+    const goesOn = advance === 'hyphen' || advance === 'next' || advance === 'melisma';
+    const syllabic = before?.syllabic && !goesOn ? before.syllabic : lyricSyllabic(lyricContinues || before?.syllabic === 'middle' || before?.syllabic === 'end', advance === 'hyphen');
     commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text, syllabic, ...(advance === 'melisma' ? { extend: 'start' } : {}), ...here } as ScoreCommand);
     lyricContinues = advance === 'hyphen';
     if (advance === 'melisma') melisma = { start: position, startText: text, startSyllabic: syllabic, last: null };
@@ -165,6 +168,9 @@ function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance |
       commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...here } as ScoreCommand);
       melisma = null;
     }
+  } else if (entry.value.trim()) {
+    // An emptied field takes the syllable away.
+    commands.push({ type: 'removeLyricLine', verseNumber: entry.verse, ...here } as ScoreCommand);
   }
   return { commands, melisma, lyricContinues };
 }
@@ -194,7 +200,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     if (request.at) {
       setEntry({
         kind: request.kind, position: toPosition(request.at.note), left: request.at.left, top: request.at.top,
-        value: request.at.value, rangeEnd: null, verse: 1, lyricContinues: false, melisma: null, step: 0,
+        value: request.at.value, rangeEnd: null, verse: request.at.verse ?? 1, lyricContinues: false, melisma: null, step: 0,
       });
       return;
     }
@@ -264,7 +270,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     const value = text.trim();
     if (value === at.value.trim() && !at.melisma) return;
     if (at.kind === 'chord') { writeChord(at, value, true); return; }
-    const parsed = at.kind === 'lyrics' ? { ok: true as const, commands: lyricStep(at, value, null).commands } : parse(at, value);
+    const parsed = at.kind === 'lyrics' ? { ok: true as const, commands: lyricStep(at, value, null, coreDocument).commands } : parse(at, value);
     if (parsed.ok && parsed.commands.length > 0) onApplyInlineEntry?.(parsed.commands);
   };
   const leaveRef = useRef(leave);
@@ -299,7 +305,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     }
 
     if (kind === 'lyrics') {
-      const { commands, melisma, lyricContinues } = lyricStep(entry, text.trim(), advance);
+      const { commands, melisma, lyricContinues } = lyricStep(entry, text.trim(), advance, coreDocument);
       if (commands.length > 0) {
         const applied = onApplyInlineEntry?.(commands) ?? { ok: false };
         if (!applied.ok) return false;

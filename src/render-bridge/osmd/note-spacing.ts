@@ -121,6 +121,8 @@ function onsetsOfBar(measure: Measure) {
 /** Between two words and between two syllables, where a hyphen stands, in staff spaces. */
 const BETWEEN_WORDS = 0.8;
 export const BETWEEN_SYLLABLES = 1.2;
+/** From the end of the notes of a bar to the first note of the next one, in staff spaces. */
+const OVER_THE_BARLINE = 1.3;
 
 /** The verses and the chord symbols of a staff, each a row of texts that begin at their notes. */
 function rowsOfTexts(entries: GraphicalStaffEntry[]) {
@@ -140,10 +142,14 @@ function textPairs(measure: Measure, contexts: TickContext[]): TextPair[] {
   const place = (entry: GraphicalStaffEntry) => entry.graphicalVoiceEntries
     .map((voice) => contexts.indexOf((voice as unknown as { vfStaveNote?: { getTickContext(): TickContext } }).vfStaveNote?.getTickContext() as TickContext))
     .find((index) => index >= 0) ?? -1;
-  return measure.parentSourceMeasure.VerticalMeasureList.flatMap((staff) => rowsOfTexts(staff?.staffEntries ?? [])).flatMap((row) => row.slice(1).flatMap((next, index) => {
-    const { entry, label, gap } = row[index]!;
-    const [from, to] = [place(entry), place(next.entry)];
-    return from >= 0 && to > from ? [{ from, to, need: (label.PositionAndShape.Size.width + gap) * 10 }] : [];
+  return measure.parentSourceMeasure.VerticalMeasureList.flatMap((staff) => rowsOfTexts(staff?.staffEntries ?? [])).flatMap((row) => row.flatMap(({ entry, label, gap }, index) => {
+    const next = row[index + 1];
+    const from = place(entry);
+    const need = label.PositionAndShape.Size.width + gap;
+    // The last text may reach over the barline, but not to the first one of the next bar.
+    if (!next) return from >= 0 && need > OVER_THE_BARLINE ? [{ from, to: contexts.length, need: (need - OVER_THE_BARLINE) * 10 }] : [];
+    const to = place(next.entry);
+    return from >= 0 && to > from ? [{ from, to, need: need * 10 }] : [];
   }));
 }
 

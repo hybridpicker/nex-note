@@ -9,6 +9,7 @@ import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-music
 import { collectRenderedNotes } from '@/src/render-bridge/osmd/note-selection';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
 import { applyEngravingRules, applyPageSetup, applyStaffSpacing, keepBreaksOfXml, leaveRhythmToTheStaff } from '@/src/render-bridge/osmd/engraving-rules';
+import { putPartNameBesideTitle } from '@/src/render-bridge/osmd/system-distance';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
 import { DEFAULT_PAGE_SETUP, pageWidthInUnits } from '@/src/layout/page-setup';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
@@ -67,6 +68,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
         applyNotationFont(osmd);
         applyPageSetup(osmd, setup);
         applyEngravingRules(osmd, setup, core);
+        if (ofPart) putPartNameBesideTitle(osmd.EngravingRules);
         publishEngraver('print', osmd, container);
         const drawnXml = engravedXml(nestedTupletRenderXml(xml, core));
         await osmd.load(drawnXml);

@@ -1,7 +1,7 @@
 'use client';
 
 import ScoreNavigator, { type NavigatorEntry } from '@/components/ScoreNavigator';
-import { shownBar } from '@/src/score-core/bar-numbers';
+import { barFromShown, shownBar } from '@/src/score-core/bar-numbers';
 import { barsOnPage, continuousStretches, indexAt, type Box, type DrawnBar } from '@/src/layout/navigator-entries';
 import { createPortal } from 'react-dom';
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
@@ -11,6 +11,7 @@ import { publishEngraver } from '@/lib/engraver-handle';
 import { applyNotationFont } from '@/lib/notation-font';
 import { engravedDocument, engravedXml, withoutIndents } from '@/src/render-bridge/osmd/engraved-xml';
 import { applyEngravingRules, applyPageSetup, applyStaffSpacing, uniformStaffSpacing, keepBreaksOfXml, leaveGapsEmpty, leaveRhythmToTheStaff, showHiddenNotes } from '@/src/render-bridge/osmd/engraving-rules';
+import { putPartNameBesideTitle } from '@/src/render-bridge/osmd/system-distance';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
 import { DEFAULT_PAGE_SETUP, pageWidthInUnits, unitsPerMillimetre } from '@/src/layout/page-setup';
@@ -58,7 +59,7 @@ import {
   resolveSemanticMeasureClickTarget as bridgeResolveSemanticMeasureClickTarget,
   selectedNoteEquals as bridgeSelectedNoteEquals,
 } from '@/src/render-bridge/osmd/note-selection';
-import { drawnMarkAt, drawnMarks, headingAt, scoreMarkOf, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { drawnLyricAt, drawnMarkAt, drawnMarks, headingAt, scoreMarkOf, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import {
   buildOsmdLayoutBridge,
   buildRenderedMeasureLayoutOverlays,
@@ -287,6 +288,8 @@ interface Props {
   clearMeasureSelectionSignal?: number;
   sessionViewMode?: ScoreViewMode;
   /** The parts one can look at alone; the first entry is the whole score, with an empty id. */
+  /** Names the score or part on the page: another one begins at its head. */
+  pageKey?: string;
   partChoices?: Array<{ id: string; name: string }>;
   partChoiceLabel?: string;
   /** Colours notes their instrument cannot play. */
@@ -5829,7 +5832,7 @@ function resolveFindTarget(query: string, coreDocument: ScoreDocumentModel | nul
   }
 
   if (/^\d+$/.test(trimmed)) {
-    return { mode: 'measure', value: trimmed, measureNumber: Number.parseInt(trimmed, 10) };
+    return { mode: 'measure', value: trimmed, measureNumber: barFromShown(coreDocument, Number.parseInt(trimmed, 10)) };
   }
 
   if (!coreDocument) return null;
@@ -12066,6 +12069,7 @@ export default function ScoreEditor({
   onMeasureSelectionChange,
   clearMeasureSelectionSignal = 0,
   sessionViewMode,
+  pageKey,
   partChoices,
   partChoiceLabel = 'Part',
   colorOutOfRange = true,
@@ -12442,6 +12446,14 @@ export default function ScoreEditor({
   // so without the viewport. What listens to the viewport starts again once it is there.
   const viewportShown = Boolean(xml);
 
+  /** Gives the keys to the score. Only Tab shows that with a frame, not a click or a field that closes. */
+  const focusScore = useCallback((options?: FocusOptions) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    viewport.dataset.pointerFocus = 'true';
+    viewport.focus(options);
+  }, []);
+
   const syncViewportBox = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
@@ -12522,6 +12534,8 @@ export default function ScoreEditor({
     viewport.scrollTo({ left: nextLeft, top: nextTop, behavior });
     return true;
   }, []);
+
+  useEffect(() => { viewportRef.current?.scrollTo({ left: 0, top: 0, behavior: 'instant' }); }, [pageKey]);
 
   const scrollToPageNumber = useCallback((pageNumber: number, behavior: ScrollBehavior = 'smooth') => {
     const viewport = viewportRef.current;
@@ -12763,7 +12777,7 @@ export default function ScoreEditor({
       const part = coreDocument.score.parts.find((entry) => entry.id === from?.corePartId) ?? coreDocument.score.parts[0];
       const staff = part?.staves.find((entry) => entry.staffIndex === from?.staffIndex) ?? part?.staves[0];
       const measure = staff?.measures.find((entry) => entry.measureNumber === target.measureNumber);
-      const [first] = (measure?.voices ?? []).flatMap((voice) => voice.events.filter((event) => !event.hidden).map((event) => ({ voice, event })))
+      const [first] = (measure?.voices ?? []).flatMap((voice) => voice.events.filter((event) => !event.hidden && event.durationDivisions > 0).map((event) => ({ voice, event })))
         .sort((left, right) => left.event.timestampNum / left.event.timestampDen - right.event.timestampNum / right.event.timestampDen || left.voice.voiceId - right.voice.voiceId);
       const note = part && measure && first ? selectedNoteFromTimedEvent(first.event, first.voice.id, measure.id, part.id) : null;
       if (note) onNoteClick(note);
@@ -12796,6 +12810,7 @@ export default function ScoreEditor({
     // In page view the canvas is the paper, so that the page on screen is the page of the PDF.
     if (viewMode === 'page') applyPageSetup(osmd, coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP);
     applyEngravingRules(osmd, coreDocument?.pageSetup, coreDocument);
+    if (coreDocument?.viewOfPart) putPartNameBesideTitle(osmd.EngravingRules);
     showHiddenNotes(osmd);
     return osmd;
   }, [coreDocument, unitPx, viewMode]);
@@ -13522,6 +13537,30 @@ export default function ScoreEditor({
     }));
   }, [coreDocument, onSetChordSymbol, overlayLayerOffset]);
 
+  /** Opens the field of the lyrics over a syllable that is there. */
+  const openLyricEntry = useCallback((syllable: NonNullable<ReturnType<typeof drawnLyricAt>>) => {
+    const container = containerRef.current;
+    const part = coreDocument?.score.parts.find((entry) => entry.sourcePartId === syllable.partId);
+    const measure = part?.staves.find((staff) => staff.staffIndex === syllable.staffIndex)?.measures.find((entry) => entry.measureNumber === syllable.measureNumber);
+    const sung = coreDocument?.lyricLines.filter((line) => line.verseNumber === syllable.verse && line.text) ?? [];
+    const event = measure?.voices.flatMap((voice) => voice.events).find((entry) => (
+      Math.abs(entry.timestampNum / entry.timestampDen - syllable.onset) < 1e-6 && sung.some((line) => line.eventId === entry.id)
+    ));
+    const note = event && notesOfBars(coreDocument, [measure!.id]).find((entry) => entry.coreEntityId === event.id);
+    if (!container || !note) return false;
+    const rect = clientRectToContainer(container, syllable.element.getBoundingClientRect());
+    inlineEntrySerialRef.current += 1;
+    const serial = inlineEntrySerialRef.current;
+    flushSync(() => setInlineEntryRequest({
+      kind: 'lyrics', serial,
+      at: {
+        note, verse: syllable.verse, value: sung.find((line) => line.eventId === note.coreEntityId)!.text!,
+        left: clamp(rect.x - 2, 4, Math.max(4, container.getBoundingClientRect().width - 260)) + overlayLayerOffset.x, top: Math.max(4, rect.y - 6) + overlayLayerOffset.y,
+      },
+    }));
+    return true;
+  }, [coreDocument, overlayLayerOffset]);
+
   /** Opens the field over a line of the heading (FB17). */
   const openHeadingEditor = useCallback((field: HeadingField, element: SVGElement) => {
     const container = containerRef.current;
@@ -13613,7 +13652,7 @@ export default function ScoreEditor({
       recordBugReportEvent('input-doctor', 'note-input-commit-miss', { reason: 'drawing-pending' });
       return;
     }
-    viewportRef.current?.focus({ preventScroll: true });
+    focusScore({ preventScroll: true });
     if (upToHere) onExtendedClick?.();
 
     const startDirectNoteDrag = (directNote: SelectedNote) => {
@@ -14834,6 +14873,11 @@ export default function ScoreEditor({
       openHarmonyEntry(mark, markHit.mark.elements[0]!);
       return;
     }
+    const syllable = noteInputMode || !onApplyInlineEntry ? null : drawnLyricAt(osmdRef.current, nodes);
+    if (syllable && openLyricEntry(syllable)) {
+      event.preventDefault();
+      return;
+    }
     if (!onSetGuitarFret) return;
     const rect = container.getBoundingClientRect();
     const domPoint = {
@@ -14875,7 +14919,7 @@ export default function ScoreEditor({
       targetKey: selectedNoteKeyFor(guitarFretTextHit) ?? 'guitar-fret',
       targetNote: guitarFretTextHit,
     });
-  }, [applyMeasureSelection, coreDocument, noteInputMode, onApplyInlineEntry, onNoteClick, onSetGuitarFret, openHarmonyEntry, openHeadingEditor]);
+  }, [applyMeasureSelection, coreDocument, noteInputMode, onApplyInlineEntry, onNoteClick, onSetGuitarFret, openHarmonyEntry, openLyricEntry, openHeadingEditor]);
   handlePointerDownRef.current = handlePointerDown;
   handleDoubleClickRef.current = handleDoubleClick;
 
@@ -15490,12 +15534,12 @@ export default function ScoreEditor({
   const closeInlineEntry = useCallback((reason: 'key' | 'outside' = 'key') => {
     setInlineEntryRequest(null);
     // The next key is a note or a shortcut again, unless the press that closed the field went elsewhere.
-    if (reason === 'key') viewportRef.current?.focus();
-  }, []);
+    if (reason === 'key') focusScore();
+  }, [focusScore]);
   const closeHeadingEditor = useCallback((reason: 'key' | 'outside') => {
     setHeadingEditor(null);
-    if (reason === 'key') viewportRef.current?.focus();
-  }, []);
+    if (reason === 'key') focusScore();
+  }, [focusScore]);
 
   // The selected mark keeps its colour over a redraw, and loses it with the selection.
   const markIsShownRef = useRef(false);
@@ -18062,10 +18106,7 @@ export default function ScoreEditor({
           }}
           // A click puts the keys on the score without a frame around it; Tab still shows where it is.
           onPointerDown={() => {
-            const viewport = viewportRef.current;
-            if (!viewport) return;
-            viewport.dataset.pointerFocus = 'true';
-            viewport.focus();
+            focusScore();
           }}
           onBlur={(event) => { if (event.target === event.currentTarget) delete event.currentTarget.dataset.pointerFocus; }}
           onClick={handlePlaybackSeekClick}

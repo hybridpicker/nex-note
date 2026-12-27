@@ -1602,6 +1602,13 @@ function dashesOf(measure: MeasureNode, words: DirectionNode): DirectionNode | n
 }
 
 function removeDirectionById(document: ScoreDocumentModel, directionId: string, measureNumber: number, corePartId?: string | null) {
+  // A mark for everyone stands in the top part; the view of another part shows it under an id that names where it is from.
+  const top = document.score.parts[0]!;
+  const borrowed = corePartId && corePartId !== top.id && directionId.endsWith(`:${top.sourcePartId}`);
+  if (borrowed && !document.score.parts.some((part) => part.id === corePartId && part.staves.some((staff) => staff.measures.some((measure) => measure.directions.some((direction) => direction.id === directionId))))) {
+    removeDirectionById(document, directionId.slice(0, -top.sourcePartId.length - 1), measureNumber, top.id);
+    return;
+  }
   for (const part of document.score.parts) {
     if (corePartId && part.id !== corePartId) continue;
     for (const staff of part.staves) {
@@ -2490,8 +2497,9 @@ function resolveClipboardLaneMappings(
 
   for (const lane of lanes) {
     const offsetStaffIndex = targetStaffIndex + (lane.sourceStaffIndex - firstSourceStaffIndex);
-    // More copied staves than the target part has below the paste point (a piano bar on a
-    // flute): the remaining lanes become further voices of the last staff, never lost.
+    // Pasted on the left hand, the left hand of the copy has no staff there and is left out, as in MuseScore; both hands
+    // on one staff were unreadable. An instrument with a single staff takes them as further voices (a piano bar on a flute).
+    if (offsetStaffIndex > lastTargetStaffIndex && targetPart.staves.length > 1) continue;
     const laneTargetStaffIndex = Math.min(offsetStaffIndex, lastTargetStaffIndex);
     if (!targetPart.staves.some((staff) => staff.staffIndex === laneTargetStaffIndex)) continue;
     const location = { corePartId: targetPart.id, staffIndex: laneTargetStaffIndex };
@@ -3038,6 +3046,13 @@ function buildAppendedBar(
   return inserted;
 }
 
+/** A bar appended after the last one takes the final barline over: it stands at the end of the music. */
+function moveFinalBarline(last: MeasureNode, appended: MeasureNode) {
+  if (last.rightBarline !== 'final') return;
+  appended.rightBarline = 'final';
+  last.rightBarline = undefined;
+}
+
 function ensureStaffTimelineDuration(
   document: ScoreDocumentModel,
   partId: string,
@@ -3057,7 +3072,9 @@ function ensureStaffTimelineDuration(
       candidatePart.staves.forEach((candidateStaff) => {
         const reference = candidateStaff.measures[candidateStaff.measures.length - 1];
         if (!reference) return;
-        candidateStaff.measures.push(buildAppendedBar(candidateStaff, reference, reference.measureNumber + 1));
+        const appended = buildAppendedBar(candidateStaff, reference, reference.measureNumber + 1);
+        moveFinalBarline(reference, appended);
+        candidateStaff.measures.push(appended);
       });
     });
     renumberMeasures(document);
@@ -5250,11 +5267,7 @@ export function executeCoreCommands(
             if (index < 0) return;
             const reference = staff.measures[index];
             const inserted = buildAppendedBar(staff, reference, command.measureNumber + 1);
-            // Appending after the last bar moves the final barline to the new end.
-            if (index === staff.measures.length - 1 && reference.rightBarline === 'final') {
-              inserted.rightBarline = 'final';
-              reference.rightBarline = undefined;
-            }
+            if (index === staff.measures.length - 1) moveFinalBarline(reference, inserted);
             staff.measures.splice(index + 1, 0, inserted);
           });
         });
@@ -6298,10 +6311,10 @@ export function executeCoreCommands(
         break;
       }
       case 'addWords': {
-        nextDocument.score.parts.forEach((part) => {
-          if (!commandTargetsPart(part, command.corePartId)) return;
+        nextDocument.score.parts.forEach((part, partIndex) => {
+          if (command.system ? partIndex > 0 : !commandTargetsPart(part, command.corePartId)) return;
           part.staves.forEach((staff) => {
-            if (command.staffIndex != null && staff.staffIndex !== command.staffIndex) return;
+            if (command.system ? staff !== part.staves[0] : command.staffIndex != null && staff.staffIndex !== command.staffIndex) return;
             const measure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber);
             if (!measure) return;
             measure.directions.push({
@@ -6309,6 +6322,7 @@ export function executeCoreCommands(
               kind: 'words',
               value: command.text,
               placement: command.placement ?? 'above',
+              ...(command.system ? { forSystem: true } : {}),
               measureNumber: command.measureNumber,
               staffIndex: staff.staffIndex,
               timestampNum: command.timestampNum ?? 0,

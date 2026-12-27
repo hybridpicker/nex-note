@@ -498,6 +498,21 @@ function resolveRangeSelection(document: ScoreDocumentModel | null | undefined, 
 }
 
 /**
+ * Whether a note starts before the last of `notes` has ended. A range ends where its last note ends, not where it begins
+ * (MuseScore): under a whole note all four quarters of another staff belong to it.
+ */
+function startsBeforeEndOf(document: ScoreDocumentModel, notes: SelectedNote[]) {
+  const ids = new Set(notes.map((note) => note.coreEntityId).filter(Boolean));
+  let last = { bar: Number.NEGATIVE_INFINITY, at: 0 };
+  const reach = (bar: number, at: number) => { if (bar > last.bar || (bar === last.bar && at > last.at)) last = { bar, at }; };
+  for (const note of notes) reach(note.measureNumber, note.timestampNum / note.timestampDen);
+  for (const part of document.score.parts) for (const staff of part.staves) for (const measure of staff.measures) for (const voice of measure.voices) for (const event of voice.events) {
+    if (ids.has(event.id)) reach(event.measureNumber, (event.timestampNum + event.durationDivisions) / event.timestampDen);
+  }
+  return (note: SelectedNote) => note.measureNumber < last.bar || (note.measureNumber === last.bar && note.timestampNum / note.timestampDen < last.at - 1e-9);
+}
+
+/**
  * What Shift-click marks (FB13 in docs/first-class-editor-ledger.md): everything that starts between
  * the two notes, both included, in either direction. On one staff it stays in the voices that take
  * part (those of the two notes and of `voices`); across staves it takes every staff between them.
@@ -516,19 +531,25 @@ function resolveClickedRange(document: ScoreDocumentModel | null | undefined, an
   if (top < 0) return resolveRangeSelection(document, anchor, target);
   const [from, to] = before(anchor, target) <= 0 ? [anchor, target] : [target, anchor];
   const taken = new Set([anchor.voiceId, target.voiceId, ...voices]);
+  const within = startsBeforeEndOf(document, [to]);
   const range = getSemanticNoteOrder(document).filter((entry) => {
     const staff = staffOf(entry);
     return staff >= top && staff <= bottom && (top !== bottom || taken.has(entry.voiceId))
-      && before(entry, from) >= 0 && before(entry, to) <= 0;
+      && before(entry, from) >= 0 && (within(entry) || before(entry, to) === 0);
   });
   return range.length > 0 ? range : [anchor, target].sort(compareSelectedNotes);
 }
+
+const everyVoice = (document: ScoreDocumentModel | null | undefined) => (document?.score.parts ?? [])
+  .flatMap((part) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.map((voice) => voice.voiceId))));
 
 /** The note a change of pitch starts from: in a range that ends with a rest its nearest note. */
 function pitchedFocus(focus: SelectedNote | null, range: SelectedNote[]): SelectedNote | null {
   if (!focus?.isRest || range.length < 2) return focus;
   return range.findLast((entry) => !entry.isRest) ?? focus;
 }
+
+const STAFF_LEFT_OUT = 'The lower staff of the copy has no staff here and was left out.';
 
 interface StaffRange { end: SelectedNote; notes: SelectedNote[]; from: SelectedNote; to: SelectedNote }
 
@@ -552,9 +573,10 @@ function extendRangeToStaff(
   const [top, bottom] = [staffOf(anchor), target].sort((left, right) => left - right) as [number, number];
   const voices = new Set(ends.filter((entry) => staffOf(entry) === staffOf(anchor)).map((entry) => entry.voiceId));
   const order = getSemanticNoteOrder(document);
+  const within = startsBeforeEndOf(document, last && last.notes === selected ? [to] : ends);
   const notes = order.filter((entry) => {
     const staff = staffOf(entry);
-    return staff >= top && staff <= bottom && (top !== bottom || voices.has(entry.voiceId)) && before(entry, from) >= 0 && before(entry, to) <= 0;
+    return staff >= top && staff <= bottom && (top !== bottom || voices.has(entry.voiceId)) && before(entry, from) >= 0 && (within(entry) || before(entry, to) === 0);
   });
   const onTarget = notes.filter((entry) => staffOf(entry) === target);
   // Nothing begins there within the range, as with a rest for the whole bar: what sounds at its start.
@@ -1388,6 +1410,8 @@ export function useNoteEditor(
   /** The input cursor slot a Shift+Arrow range was started from; the range does not move it. */
   const rangeCursorRef = useRef<SelectedNote | null>(null);
   const staffRangeRef = useRef<StaffRange | null>(null);
+  /** The range last made over whole bars, with every voice; the arrows go on from it with all of them. */
+  const everyVoiceRangeRef = useRef<SelectedNote[] | null>(null);
   /** The last entered note when the input position is past the end of the score (MuseScore beyondScore). */
   const beyondScoreRef = useRef<SelectedNote | null>(null);
   const onNoteInputActivatedRef = useRef(options?.onNoteInputActivated);
@@ -2298,6 +2322,13 @@ export function useNoteEditor(
         }
         : toSelectionAnchor(selectedNote, selectedNotes),
     });
+
+    // Pasted too far down the lower staves of the copy have no staff left; nothing is left out in silence.
+    const targetStaves = parts[top]?.staves ?? [];
+    const copied = first.lanes.map((lane) => lane.sourceStaffIndex);
+    if (targetStaves.length > 1 && targetNote.staffIndex + Math.max(...copied) - Math.min(...copied) > Math.max(...targetStaves.map((staff) => staff.staffIndex))) {
+      setEditorError(STAFF_LEFT_OUT);
+    }
 
     if (pastedSelection.length > 0) {
       selectMultipleNotes(pastedSelection);
@@ -5544,8 +5575,10 @@ export function useNoteEditor(
       : unit === 'bar' ? findBarExtension(coreDocument, anchor, focus, direction) : nextOnset(focus, direction);
     if (!adjacent) return;
     dbg.editor(`extendSelection ${direction} anchor=m.${anchor.measureNumber}/ts=${anchor.timestampNum} focus=m.${focus.measureNumber}/ts=${focus.timestampNum} → m.${adjacent.measureNumber}/ts=${adjacent.timestampNum}`);
-    // A range holds whole chords, as after Shift and a click. On one staff the arrows stay in the voice they begin in.
-    const rangeNotes = resolveClickedRange(shownScore, anchor, adjacent, []);
+    // A range holds whole chords, as after Shift and a click. Note by note the arrows stay in the voice they begin in; whole
+    // bars, rows and the way to the end take every voice, so that a copy holds the music of the bars, and keep it so.
+    const rangeNotes = resolveClickedRange(shownScore, anchor, adjacent, unit !== 'note' || everyVoiceRangeRef.current === selectedNotesRef.current ? everyVoice(shownScore) : []);
+    if (unit !== 'note' || everyVoiceRangeRef.current === selectedNotesRef.current) everyVoiceRangeRef.current = rangeNotes;
     selectedNotesRef.current = rangeNotes;
     setSelectedNotes(rangeNotes);
     setSelectedNote(adjacent);
@@ -6858,6 +6891,7 @@ export function useNoteEditor(
       voiceId: (lastSelectedRef.current ?? selectedNote)?.voiceId,
     } satisfies EditorSelection,
     noteInputAnchor: noteInputMode ? (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote) : (selectedNoteRef.current ?? selectedNote),
+    selectedText: selectedVisual?.visualOnly && selectedVisual.text?.trim() ? { text: selectedVisual.text.trim(), measureNumber: selectedVisual.measureNumber } : null,
     selectedNote,
     selectedNotes,
     clipboardCount: [clipboard, ...(clipboard?.below ?? []).map((entry) => entry.content)].reduce((count, content) => count + (content?.timeline.length ?? 0), 0),

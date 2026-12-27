@@ -631,6 +631,7 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       ...(counted && (counted !== 'quarter' || dots) ? { beatUnit: counted, ...(dots ? { beatUnitDots: dots } : {}) } : {}),
       number: spanNumber,
       placement: direction.getAttribute('placement') ?? undefined,
+      ...(kind === 'words' && /^(only|also)-top$/.test(direction.getAttribute('system') ?? '') ? { forSystem: true } : {}),
       measureNumber,
       staffIndex,
       timestampNum: timestamp?.timestampNum,

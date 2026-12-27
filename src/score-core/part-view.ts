@@ -61,7 +61,7 @@ export function addSystemMarks(top: PartNode, part: PartNode) {
 }
 
 /** The score with this one part, as it is to be read and printed on its own. */
-export function partViewOf(document: ScoreDocumentModel, xml: string, partId: string, options: { collectRests: boolean; forPlayer?: boolean }): PartView | null {
+export function partViewOf(document: ScoreDocumentModel, xml: string, partId: string, options: { collectRests: boolean; forPlayer?: boolean; nameAtTheHead?: boolean }): PartView | null {
   const source = document.score.parts.find((part) => part.sourcePartId === partId);
   const top = document.score.parts[0];
   if (!source || !top) return null;
@@ -97,7 +97,8 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
   };
   if (options.collectRests) collectRests(document, part, layout);
   else for (const staff of part.staves) for (const measure of staff.measures) measure.multiMeasureRest = undefined;
-  return { document: view, xml: withNameAtTheHead(exportCoreToMusicXml(xml, view), instrumentNameOnPage(part.name)) };
+  const written = exportCoreToMusicXml(xml, view);
+  return { document: view, xml: options.nameAtTheHead === false ? written : withNameAtTheHead(written, instrumentNameOnPage(part.name)) };
 }
 
 /**

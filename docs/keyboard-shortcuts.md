@@ -53,6 +53,8 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | --- | --- | --- |
 | `Cmd/Ctrl+F` | open Find/Go to | score or search field |
 | `Enter` | search | Find/Go to field |
+| `Cmd/Ctrl+P` | print the pages | score |
+| `Escape` | leave the print view | print view |
 | `Escape` | close Find/Go to, otherwise clear the selection | score |
 | `Cmd/Ctrl+0` | zoom to 100 percent | score |
 | `Cmd/Ctrl++` / `Cmd/Ctrl+=` | zoom in | score |
@@ -68,7 +70,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | --- | --- | --- |
 | `ArrowLeft` / `ArrowRight` | previous or next chord or rest, not through the notes of a chord (as in MuseScore); `Alt/Option+ArrowUp/ArrowDown` goes through those | note editor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` | extend the selection | note editor |
-| `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | extend the selection by bars or take it back: first to the end of the bar, then bar by bar (as in MuseScore) | note editor |
+| `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | extend the selection by bars or take it back: first to the end of the bar, then bar by bar; all voices of these bars (as in MuseScore) | note editor |
 | `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | previous or next barline | note editor |
 | `Cmd/Ctrl+Home` / `Cmd/Ctrl+End` | start or end of the score | note editor |
 | `Cmd/Ctrl+Shift+Home` / `Cmd/Ctrl+Shift+End` | extend the selection to the start or end of the voice (as in MuseScore) | note editor |

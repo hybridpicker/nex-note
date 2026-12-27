@@ -53,6 +53,8 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | --- | --- | --- |
 | `Cmd/Ctrl+F` | Find/Go to öffnen | Score-Viewport oder Suchfeld |
 | `Enter` | Find/Go to Suche ausführen | Find/Go to Suchfeld |
+| `Cmd/Ctrl+P` | Seiten drucken | Score-Viewport |
+| `Escape` | Druckansicht verlassen | Druckansicht |
 | `Escape` | Find/Go to schließen; sonst Measure-/Notenauswahl löschen | Score-Viewport |
 | `Cmd/Ctrl+0` | Zoom auf 100 Prozent setzen | Score-Viewport |
 | `Cmd/Ctrl++` / `Cmd/Ctrl+=` | hineinzoomen | Score-Viewport |
@@ -69,7 +71,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | --- | --- | --- |
 | `ArrowLeft` / `ArrowRight` | zum vorherigen/nächsten Akkord oder zur nächsten Pause, nicht durch die Töne eines Akkords (wie MuseScore); durch die Töne geht `Alt/Option+ArrowUp/ArrowDown` | Noteneditor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` | Auswahl nach links/rechts erweitern | Noteneditor |
-| `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | Auswahl taktweise erweitern bzw. zurücknehmen: zuerst bis zum Ende des Takts, dann Takt für Takt (wie MuseScore) | Noteneditor |
+| `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | Auswahl taktweise erweitern bzw. zurücknehmen: zuerst bis zum Ende des Takts, dann Takt für Takt; alle Stimmen dieser Takte (wie MuseScore) | Noteneditor |
 | `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | zur vorherigen/nächsten Taktgrenze springen | Noteneditor |
 | `Cmd/Ctrl+Home` / `Cmd/Ctrl+End` | zum Anfang/Ende der Partitur springen | Noteneditor |
 | `Cmd/Ctrl+Shift+Home` / `Cmd/Ctrl+Shift+End` | Auswahl bis zum Anfang/Ende der Stimme erweitern (wie MuseScore) | Noteneditor |

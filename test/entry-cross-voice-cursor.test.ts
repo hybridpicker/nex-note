@@ -43,7 +43,7 @@ test('a note goes into a whole-bar rest of the voice switched to, with rests kep
 
 test('a value longer than the bar ties into the next bar from a rest of the voice switched to', () => {
   const result = run('N Cmd+Alt+2 5 c d e Cmd+Alt+1 6 f g');
-  assert.deepEqual(result.voice1, ['m1@0 r half.', 'm1@3 F4 quarter~', 'm2@0 F4 quarter', 'm2@1 G4 quarter~', 'm2@2 G4 quarter', 'm2@3 r quarter']);
+  assert.deepEqual(result.voice1, ['m1@0 r half.', 'm1@3 F4 quarter~', 'm2@0 F4 quarter', 'm2@1 G4 half', 'm2@3 r quarter']);
   assert.deepEqual(result.issues, []);
 });
 
@@ -51,7 +51,7 @@ test('voice 2 ties into a next bar that has no voice 2 yet', () => {
   const result = run('N Cmd+Alt+2 5 c d e 6 f g');
   assert.deepEqual(result.voice2, [
     'm1@0 C5 quarter', 'm1@1 D5 quarter', 'm1@2 E5 quarter', 'm1@3 F5 quarter~',
-    'm2@0 F5 quarter', 'm2@1 G5 quarter~', 'm2@2 G5 quarter', 'm2@3 r quarter',
+    'm2@0 F5 quarter', 'm2@1 G5 half', 'm2@3 r quarter',
   ]);
   assert.deepEqual(result.voice1, ['m1@0 r whole', 'm2@0 r whole']);
   assert.deepEqual(result.issues, []);

@@ -134,14 +134,30 @@ function patchLoneJumps({ RepetitionCalculator, RepetitionInstructionEnum: { Dal
   };
 }
 
+/** VexFlow `Repetition.type`: "D.C." to "Fine"; what comes before are signs, behind it is "To" and a sign. */
+const FIRST_JUMP_WORD = 6;
+const LAST_JUMP_WORD = 12;
+const ROOM_OF_THE_SIGN = 20;
+
 /** The engraver writes "D.S. al" and the sign of a coda; players read "D.S. al Coda", as MuseScore writes it. */
+/** `leaveTextsPlain` hides words from the guesses of the engraver with a sign that must not come to the page, where a search for the word would miss it. */
+function patchHiddenSigns({ SvgVexFlowBackend }: EngraverModule) {
+  const backend = SvgVexFlowBackend.prototype;
+  const draw = backend.renderText;
+  backend.renderText = function withoutHiddenSigns(height, style, font, text, ...rest) {
+    return draw.call(this, height, style, font, text.replace(/\u2060/g, ''), ...rest);
+  };
+}
+
 function patchJumpWords({ VexFlowMeasure }: EngraverModule) {
-  const measure = VexFlowMeasure.prototype as unknown as { addWordRepetition(jump: unknown): { symbol_type: number; text?: string; setText(text: string): unknown } | undefined };
+  const measure = VexFlowMeasure.prototype as unknown as { addWordRepetition(jump: unknown): { symbol_type: number; text?: string; x_shift: number; setText(text: string): unknown } | undefined };
   const add = measure.addWordRepetition;
   measure.addWordRepetition = function addWholeWords(jump) {
     const words = add.call(this, jump);
     const whole = words && { 7: 'D.C. al Coda', 10: 'D.S. al Coda' }[words.symbol_type];
     if (whole && !words.text) words.setText(whole);
+    // The engraver leaves room for the sign of a coda behind every word; the words end at the barline, as in MuseScore.
+    if (words && words.symbol_type >= FIRST_JUMP_WORD && words.symbol_type <= LAST_JUMP_WORD) words.x_shift -= ROOM_OF_THE_SIGN;
     return words;
   };
 }
@@ -277,6 +293,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchLoneCoda(engraver);
   patchLoneJumps(engraver);
   patchJumpWords(engraver);
+  patchHiddenSigns(engraver);
   patchLineNumbers(engraver);
   patchPrintedBarNumbers(engraver);
   patchKeyChanges(engraver);

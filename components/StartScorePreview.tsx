@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { readLibraryScoreXml, type LibraryScore } from '@/lib/score-library';
 import { applyNotationFont } from '@/lib/notation-font';
 import { useI18n } from '@/lib/i18n';
+import { withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
 import { engravedXml } from '@/src/render-bridge/osmd/engraved-xml';
 import { patchEngraver } from '@/src/render-bridge/osmd/engraver-patches';
 import { applyEngravingRules } from '@/src/render-bridge/osmd/engraving-rules';
@@ -43,7 +44,7 @@ async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, 
   osmd.EngravingRules.PageLeftMargin = 3;
   osmd.EngravingRules.PageRightMargin = 2;
   applyEngravingRules(osmd);
-  await osmd.load(engravedXml(new XMLSerializer().serializeToString(music)));
+  await osmd.load(engravedXml(withBarNumbersOfFile(new XMLSerializer().serializeToString(music))));
   if (signal.aborted) return false;
   osmd.render();
   touchUpPage(container);

@@ -13,7 +13,7 @@ import { createDefaultNewScoreDraft, NEW_SCORE_TEMPLATES, type NewScoreDraft } f
 import { clearRecentFiles, getRecentFiles } from '@/lib/recent-files';
 import {
   deleteLibraryScores, getLibraryScores, getTrashedScores, hydrateLibrary, setLibraryScoresTrashed,
-  subscribeToLibrary, toggleLibraryFavorite, type LibraryScore,
+  subscribeToLibrary, toggleLibraryFavorite, withoutFileEnding, type LibraryScore,
 } from '@/lib/score-library';
 
 type WelcomeScreenProps = {
@@ -65,7 +65,7 @@ function ScoreCard({ score, grid, open, remove }: {
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [parts, setParts] = useState('');
-  const title = score.name.replace(/\.(nxn|mxl|musicxml|xml|mscz|mscx|mid|midi|gp[345x]?|pdf)$/i, '') || score.name;
+  const title = withoutFileEnding(score.name);
   const time = score.trashedAt ?? score.lastOpenedAt ?? score.updatedAt ?? score.createdAt;
   const restore = () => setLibraryScoresTrashed([score.id], false);
   function closeActions() {

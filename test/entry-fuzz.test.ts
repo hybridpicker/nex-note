@@ -41,3 +41,7 @@ test('entry fuzzer, kept: a rest without a note value stays as it is when anothe
 test('MU30: a unit of a tuplet made shorter and longer again keeps the other rests of the tuplet', () => {
   assert.equal(runSequence('tuplets and graces', 682004, ['click:528', 'Cmd+3', '4', '3', '4']), null);
 });
+
+test('MU31: a letter that goes to octave 9 is written in a tuplet as it is outside one', () => {
+  assert.equal(runSequence('pickup bar', 811000, ['N', 'T', '0', 'J', 'e', 'a', 'b', 'Cmd+3', 'e', 'Shift+ArrowUp', 'a', 'd']), null);
+});

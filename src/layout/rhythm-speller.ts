@@ -198,7 +198,7 @@ function buildMetricSplitPoints(input: {
   // that began cleanly on beat 2. This is the most visible Gould/MuseScore
   // regrouping rule and prevents beat 3 from disappearing inside syncopation.
   // A note that starts on beat 1 and is one value (dotted half, double-dotted
-  // half, whole) is exempt: it is correct 4/4 notation (see `halfBar`).
+  // half, whole) is exempt: it is correct 4/4 notation (see `halfBar`). So is a half note on beat 2.
   if (input.beats === 4 && input.beatType === 4) {
     const halfBar = 2 * quarterDivisions;
     const existing = points.find((entry) => entry.point === halfBar);
@@ -235,10 +235,12 @@ function splitEventAtMetricBoundaries(input: {
       divisions: input.divisions,
       tuplet: input.tuplet,
     }) !== null;
+  // Quarter, half, quarter: a half note on beat 2 is written as one value (MuseScore, Dorico, Gould).
+  const halfOnBeatTwo = input.event.kind === 'note' && start === input.divisions && end - start === 2 * input.divisions;
   const metricPoints = spansFullMeasure
     ? []
     : input.metricSplitPoints
-      .filter((boundary) => !(boundary.halfBar && singleValueOnDownbeat))
+      .filter((boundary) => !(boundary.halfBar && (singleValueOnDownbeat || halfOnBeatTwo)))
       .filter((boundary) => boundary.strength === 'hard' || start % Math.max(boundary.gridDivisions, 1) !== 0)
       .map((boundary) => boundary.point);
   const splitPoints = normalizeSplitPoints([

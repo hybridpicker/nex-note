@@ -556,7 +556,7 @@ test('engravedXml keeps the metronome mark and removes empty direction-type node
   assert.ok(sanitized.includes('<metronome'));
   assert.ok(!sanitized.includes('tempo="120"'));
   assert.ok(!sanitized.includes('<direction-type>\n          \n        </direction-type>'));
-  assert.ok(sanitized.includes('<words>dolce</words>'));
+  assert.ok(sanitized.includes('<words>\u2060dolce</words>'));
 });
 
 test('engravedXml strips direct chord markers from unpitched notes', () => {

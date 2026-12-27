@@ -19,6 +19,7 @@ import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import type { PlaybackState, PlaybackTransport } from '@/hooks/usePlayback';
 import type { NoteDuration, AccidentalChoice, NoteEntryMode, SelectedNote, ArticulationKind, BarlineKind, DynamicKind, GuitarTechniqueKind, TupletNumber } from '@/hooks/useNoteEditor';
 import type { GuitarTuningId, GuitarTuningPreset } from '@/src/score-input/guitar-fretboard';
+import { shownBar } from '@/src/score-core/bar-numbers';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { MidiInputStatus } from '@/hooks/useMidiInput';
 import type {
@@ -61,6 +62,8 @@ interface Props {
   /** Live playback clock: while playing, the progress bar follows it every frame. */
   playbackTransport?: PlaybackTransport | null;
   coreDocument: ScoreDocumentModel | null;
+  /** A text of the page that is selected instead of a note. */
+  selectedText?: { text: string; measureNumber: number | null } | null;
   midiLoading: boolean;
   hasMidi: boolean;
   playbackError: string | null;
@@ -382,7 +385,7 @@ function PlaybackPosition({ transport, beat, totalBeats, tempo, playing, onSeek 
 }
 
 export default function NotationToolbar({
-  statusSlot = null, mode, panel = null, onTogglePanel, recordSlot = null, tupletLabel = null, layoutTools = null, printButton = null, loopEnabled = false, onToggleLoop, followPlayback = true, onToggleFollowPlayback,
+  statusSlot = null, selectedText = null, mode, panel = null, onTogglePanel, recordSlot = null, tupletLabel = null, layoutTools = null, printButton = null, loopEnabled = false, onToggleLoop, followPlayback = true, onToggleFollowPlayback,
   playbackState, currentMeasure, totalBeats, currentBeat, playbackTransport = null, midiLoading,
   playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, mixerState, onMixerChange,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, microphoneInputEnabled, microphoneInputStatus, microphoneDetectedPitchLabel, microphoneDetectedSoundingPitchLabel, microphoneSignalLevelDb, microphoneSignalQuality, microphoneInputDevices, microphoneSelectedDeviceId, microphoneDetectionMode, microphoneInstrumentMode, microphoneInputProfile = 'microphone', microphoneAmpInputChoice = null, leadsheetMode, selectedDuration, selectedAccidental, isDotted, selectedVoice,
@@ -452,9 +455,11 @@ export default function NotationToolbar({
     return () => cancelAnimationFrame(frame);
   }, [followsTransport, playbackTransport, totalBeats]);
   const selectionDescription = describeSelectionStatus(coreDocument, selectedNote, t, pitchText);
-  const selectionStatus = selectionDescription?.text ?? null;
+  const selectionStatus = selectionDescription?.text ?? (selectedText
+    ? [selectedText.measureNumber == null ? null : `${t('toolbar.measure')} ${shownBar(coreDocument, selectedText.measureNumber)}`, selectedText.text].filter(Boolean).join(' · ')
+    : null);
   const toolbarStatus = (isPlaying || isPaused)
-    ? `${t('toolbar.measure')} ${currentMeasure}`
+    ? `${t('toolbar.measure')} ${shownBar(coreDocument, currentMeasure)}`
     : selectionStatus ?? t('toolbar.ready');
   const undoDisabledReason = !canUndo ? t('command.disabled.undoEmpty') : undefined;
   const redoDisabledReason = !canRedo ? t('command.disabled.redoEmpty') : undefined;

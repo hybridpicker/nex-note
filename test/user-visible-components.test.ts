@@ -668,7 +668,7 @@ test('NotationToolbar surfaces playback, history, tempo, metronome, and error UI
   assert.ok(!titles.includes('Diatonic drag transpose'));
 
   const statusText = root.findAll((node) => typeof node.children?.[0] === 'string').map((node) => String(node.children.join('')));
-  assert.ok(statusText.includes('Measure 3'));
+  assert.ok(statusText.includes('Bar 3'));
   assert.ok(statusText.includes('Playback failed: No MIDI loaded for playback.'));
 
   const progressBar = root.findAll((node) => typeof node.props.onClick === 'function' && String(node.props.className ?? '').includes('cursor-pointer overflow-hidden rounded-full'))[0];
@@ -1778,21 +1778,21 @@ test('ScoreLibrary filters, favorites, opens, removes, and clears saved scores',
 
   const root = renderer!.root;
   assert.equal(root.findAllByType('input')[0].props.placeholder, 'Filter by title or format...');
-  assert.ok(root.findAll((node) => node.children?.includes?.('alpha.musicxml')).length > 0);
-  assert.ok(root.findAll((node) => node.children?.includes?.('beta.mxl')).length > 0);
+  assert.ok(root.findAll((node) => node.children?.includes?.('alpha')).length > 0);
+  assert.ok(root.findAll((node) => node.children?.includes?.('beta')).length > 0);
   assert.ok(root.findAll((node) => String(node.props.className ?? '').includes('bg-nex-accent text-white')).length > 0);
 
   await act(async () => {
     root.findAllByType('input')[0].props.onChange({ target: { value: 'beta' } });
   });
-  assert.equal(root.findAll((node) => node.children?.includes?.('alpha.musicxml')).length, 0);
-  assert.ok(root.findAll((node) => node.children?.includes?.('beta.mxl')).length > 0);
+  assert.equal(root.findAll((node) => node.children?.includes?.('alpha')).length, 0);
+  assert.ok(root.findAll((node) => node.children?.includes?.('beta')).length > 0);
 
   await act(async () => {
     root.findAll((node) =>
       node.props.role === 'button'
       && typeof node.props.onClick === 'function'
-      && node.findAll?.((child) => child.children?.includes?.('beta.mxl')).length > 0
+      && node.findAll?.((child) => child.children?.includes?.('beta')).length > 0
     )[0].props.onClick();
   });
   assert.equal(root.findAll((node) => node.children?.includes?.('selected')).length, 1);
@@ -1803,7 +1803,7 @@ test('ScoreLibrary filters, favorites, opens, removes, and clears saved scores',
   await act(async () => {
     root.findAllByType('button').find((button) => button.children.includes('Favorites'))?.props.onClick();
   });
-  assert.equal(root.findAll((node) => node.children?.includes?.('beta.mxl')).length, 1);
+  assert.equal(root.findAll((node) => node.children?.includes?.('beta')).length, 1);
 
   await act(async () => {
     root.findAllByType('button').find((button) => button.children.includes('Open'))?.props.onClick();

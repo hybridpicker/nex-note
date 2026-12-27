@@ -117,6 +117,22 @@ export function drawnMarks(osmd: OpenSheetMusicDisplay | null | undefined): Draw
   return marks;
 }
 
+/** The syllable drawn at one of these nodes: its verse and where it stands. */
+export function drawnLyricAt(osmd: OpenSheetMusicDisplay | null | undefined, path: Node[]) {
+  const nodes = new Set(path);
+  for (const page of osmd?.GraphicSheet?.MusicPages ?? []) for (const system of page.MusicSystems) for (const line of system.StaffLines) {
+    for (const measure of line.Measures as GraphicalMeasure[]) for (const entry of measure.staffEntries ?? []) for (const lyric of entry.LyricsEntries ?? []) {
+      const [element] = elementOf(lyric.GraphicalLabel?.SVGNode);
+      if (!element || !(nodes.has(element) || path.some((node) => element.contains(node)))) continue;
+      return {
+        ...staffOf(line.ParentStaff), measureNumber: barNumber(measure.parentSourceMeasure), element,
+        onset: entry.relInMeasureTimestamp.RealValue, verse: Number.parseInt(String(lyric.LyricsEntry.VerseNumber), 10) || 1,
+      };
+    }
+  }
+  return null;
+}
+
 /** Points along what is drawn, in the coordinates of the window. */
 export function outlineOf(elements: SVGElement[], steps = 40): Array<{ x: number; y: number }> {
   return elements.flatMap((element) => (element instanceof SVGGeometryElement ? [element] : [...element.querySelectorAll<SVGGeometryElement>('path, line')])).flatMap((shape) => {

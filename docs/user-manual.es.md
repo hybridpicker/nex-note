@@ -27,7 +27,7 @@ Formatos admitidos: `.musicxml`, `.xml`, `.mxl`, `.pdf`, `.mscz` y `.mscx`, Guit
 | --- | --- |
 | Instrumentos | Buscar, filtrar por familia, agregar, quitar y reordenar. |
 | Plantillas | Empezar desde conjuntos predefinidos. |
-| Informacion | Titulo, subtitulo, compositor, arreglista, tonalidad, compas y unidad de pulso. |
+| Informacion | Titulo, subtitulo, compositor, autor de la letra, copyright, tonalidad, compas y unidad de pulso. |
 
 El orden de instrumentos seleccionado define el orden de pentagramas.
 
@@ -70,7 +70,7 @@ En el mismo lugar esta el selector **Atajos de teclado** para quien viene de otr
 
 Las flechas izquierda y derecha van de acorde en acorde; `Alt/Option+Flecha arriba/abajo` recorre las notas de un acorde.
 
-Un clic en una nota selecciona y toca todo lo que empieza en ese punto del pentagrama, tambien la otra voz; otro clic en una de esas notas selecciona solo esa. Un doble clic en un acorde cifrado, el titulo, el subtitulo o el compositor abre un campo en el mismo lugar. Clic en espacio vacio limpia la seleccion. `Shift+Click` marca todo desde la ultima nota hasta esta y `Cmd/Ctrl+Click` agrega o quita notas. Las flechas izquierda/derecha navegan por notas; `Shift+Flecha` extiende seleccion; `Cmd/Ctrl+Flecha izquierda/derecha` salta por compas; `Alt/Option+Flecha arriba/abajo` navega verticalmente entre voces o pentagramas en el mismo tiempo.
+Un clic en una nota selecciona y toca todo lo que empieza en ese punto del pentagrama, tambien la otra voz; otro clic en una de esas notas selecciona solo esa. Un doble clic en un acorde cifrado, una silaba, el titulo, el subtitulo o el compositor abre un campo en el mismo lugar. Clic en espacio vacio limpia la seleccion. `Shift+Click` marca todo desde la ultima nota hasta esta y `Cmd/Ctrl+Click` agrega o quita notas. Las flechas izquierda/derecha navegan por notas; `Shift+Flecha` extiende seleccion; `Cmd/Ctrl+Flecha izquierda/derecha` salta por compas; `Alt/Option+Flecha arriba/abajo` navega verticalmente entre voces o pentagramas en el mismo tiempo.
 
 Un clic entre las notas de un compas, o en una linea del pentagrama, selecciona el compas. Una nota arrastrada arriba o abajo toma la altura de la linea, con la alteracion que rige alli.
 
@@ -214,10 +214,14 @@ La Biblioteca guarda partituras en el almacenamiento local del navegador. Puedes
 | --- | --- |
 | Save as library score | Guarda en la biblioteca local. |
 | Save project `.nxn` | Descarga un proyecto editable. |
-| Exportar → MusicXML | Descarga `.mxl`. |
+| Exportar → MusicXML | Descarga `.mxl`. Con una parte en la pagina el menu tiene dos entradas: la parte sola, como archivo propio, y la partitura completa. |
 | Exportar → Notacion ABC | Descarga `.abc`. |
 | Exportar → Paquete de practica | Crea un pack JSON. |
 | Print view / Print score | Abre vista de pagina o impresion del navegador. |
+
+`Cmd/Ctrl+P` imprime las paginas; `Escape` o **Volver a la edición** sale de la vista de impresion. La vista continua llena la ventana y por eso corta las lineas en otros compases que la pagina; la vista de pagina y el modo Layout muestran las lineas de la impresion.
+
+Una blanca en el tiempo 2 de 4/4 queda como una blanca, como en MuseScore. `Cmd/Ctrl+Shift+Flecha izquierda/derecha` amplia la seleccion por compases, con todas las voces de esos compases. En la letra cada silaba es un paso propio de Deshacer; un campo vaciado la quita. El texto de sistema esta una vez, sobre el primer pentagrama, y en todas las partes. Si una copia de dos pentagramas se pega en el pentagrama inferior de un piano, el inferior de la copia no tiene sitio: se omite y la barra de estado lo dice.
 
 MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.
 

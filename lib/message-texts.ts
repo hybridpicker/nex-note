@@ -1025,6 +1025,12 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Esta entrada daría una partitura incorrecta y no se ha aplicado.',
     '该输入会使乐谱出错，未被接受。',
   ],
+  'The lower staff of the copy has no staff here and was left out.': [
+    'Das untere System der Kopie hat hier kein System und wurde weggelassen.',
+    'La portée inférieure de la copie n’a pas de portée ici et a été laissée de côté.',
+    'El pentagrama inferior de la copia no tiene pentagrama aquí y se ha omitido.',
+    '副本的下方谱表在此处没有对应的谱表，已略去。',
+  ],
   'Copy needs whole tuplets: select all notes of the tuplet.': [
     'Kopieren geht nur mit ganzen N-Tolen: Wähle alle Noten der N-Tole.',
     'La copie demande des n-olets entiers : choisissez toutes leurs notes.',
