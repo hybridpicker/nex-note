@@ -230,7 +230,7 @@ const en = {
   'chat.example.transpose': 'Transpose to G major',
   'chat.example.dynamics': 'Remove all dynamics',
   'chat.example.tempo': 'Tempo 90',
-  'presets.title': 'Library',
+  'presets.title': 'Saved commands',
   'presets.builtIn': 'Built-in',
   'presets.saved': 'Saved',
   'presets.saveLast': 'Save last edit as preset',

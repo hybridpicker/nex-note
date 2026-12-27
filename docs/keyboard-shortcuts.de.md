@@ -69,7 +69,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 
 | Shortcut | Aktion | Kontext |
 | --- | --- | --- |
-| `ArrowLeft` / `ArrowRight` | zum vorherigen/nächsten Akkord oder zur nächsten Pause, nicht durch die Töne eines Akkords (wie MuseScore); durch die Töne geht `Alt/Option+ArrowUp/ArrowDown` | Noteneditor |
+| `ArrowLeft` / `ArrowRight` | zum vorherigen/nächsten Akkord oder zur nächsten Pause, nicht durch die Töne eines Akkords (wie MuseScore); eine Vorschlagsnote kommt vor ihrer Hauptnote; durch die Töne geht `Alt/Option+ArrowUp/ArrowDown` | Noteneditor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` | Auswahl nach links/rechts erweitern | Noteneditor |
 | `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | Auswahl taktweise erweitern bzw. zurücknehmen: zuerst bis zum Ende des Takts, dann Takt für Takt; alle Stimmen dieser Takte (wie MuseScore) | Noteneditor |
 | `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | zur vorherigen/nächsten Taktgrenze springen | Noteneditor |
@@ -125,7 +125,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Shift+W` | punktierte Dauer eine Stufe größer | Noteneditor |
 | `Cmd/Ctrl+Alt/Option+1` ... `4` | Stimme 1 ... 4 wählen | Noteneditor |
 | `A` ... `G`, `H` | Tonhöhe ändern oder Note eingeben (`H` und `B` geben denselben Ton, wie MuseScore); bei laufender Noteneingabe wird die zum vorherigen Ton nächste Oktave verwendet. Ohne neu gesetztes Vorzeichen gilt zuerst das letzte gleichnamige Vorzeichen derselben Staff-Position im aktuellen Takt, danach die aktive Tonart; ein bereits identischer Ton gilt als erfolgreiche Eingabe und bewegt den Cursor weiter | Noteneditor |
-| `J` | Ausgewählte Note(n) enharmonisch umdeuten; wiederholtes Drücken durchläuft alle Standard-Schreibweisen bei unveränderter klingender Tonhöhe | Noteneditor oder Noteneingabe, QWERTY-Step-Keyboard inaktiv |
+| `J` | Ausgewählte Note(n) enharmonisch umdeuten; wiederholtes Drücken durchläuft die üblichen Schreibweisen (eine schwarze Taste nur als Kreuz oder B) bei unveränderter klingender Tonhöhe | Noteneditor oder Noteneingabe, QWERTY-Step-Keyboard inaktiv |
 | `Cmd/Ctrl+Shift+H` | Chord Input Mode ein-/ausschalten | Noteneingabe |
 | `P` | QWERTY-Step-Keyboard ein-/ausblenden; aktiviert bei Bedarf zugleich die Noteneingabe | Noteneditor |
 | `Shift+A` ... `Shift+G` | Akkordton oberhalb des höchsten Tons zur zuletzt eingegebenen Note hinzufügen (wie MuseScore); der Eingabecursor bleibt auf dem nächsten Einsatz. Ohne vorherige Eingabe gilt die ausgewählte Note | Noteneingabe |

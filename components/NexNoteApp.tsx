@@ -5,7 +5,7 @@ import { useOpeningProgress } from '@/hooks/useOpeningProgress';
 import { openingKind } from '@/lib/opening-estimate';
 import { shownBar, withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
 import { breaksForPart } from '@/src/layout/part-layout';
-import { partViewOf } from '@/src/score-core/part-view';
+import { pageSetupOfPart, partViewOf } from '@/src/score-core/part-view';
 import { prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 import { refreshActiveKeyboardLayout, shortcutLetter } from '@/src/score-input/keyboard-layout';
 import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/score-input/inline-entry';
@@ -497,10 +497,13 @@ function resolveSimultaneousNoteSelection(coreDocument: ScoreDocumentModel | nul
   // A grace note has the place of its main note, but it sounds before it: a click means the one or the other.
   const grace = new Set(coreDocument.graceNotes.map((link) => link.eventId));
   const isGrace = (id: string | null | undefined) => id != null && grace.has(id);
+  // Several grace notes before one note sound one after the other: only the tones of a chord belong together.
+  const chord = isGrace(note.coreEntityId) ? coreDocument.chordGroups.find((group) => group.eventIds.includes(note.coreEntityId!))?.eventIds ?? [note.coreEntityId] : null;
   const entries = buildSemanticSelectionEntries(coreDocument)
     .filter((entry) => (
       !entry.isRest
       && isGrace(entry.coreEntityId) === isGrace(note.coreEntityId)
+      && (!chord || chord.includes(entry.coreEntityId ?? ''))
       && entry.measureNumber === note.measureNumber
       && entry.staffIndex === note.staffIndex
       && (!note.coreMeasureId || entry.coreMeasureId === note.coreMeasureId)
@@ -6397,7 +6400,7 @@ export default function Home({ searchParams }: HomeProps) {
       )}
       {pageSetupOpen && coreDocument && (
         <PageSetupDialog
-          setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
+          setup={viewedPartId ? pageSetupOfPart(coreDocument, viewedPartId) : coreDocument.pageSetup}
           onClose={() => setPageSetupOpen(false)}
           onApply={(setup) => {
             handlePageSetup(setup);
@@ -7010,7 +7013,7 @@ export default function Home({ searchParams }: HomeProps) {
             {/* Right panel: Workspace */}
             {workspaceMode === 'layout' && coreDocument ? (
               <PageLayoutPanel
-                setup={coreDocument.partLayouts?.[viewedPartId]?.pageSetup ?? coreDocument.pageSetup}
+                setup={viewedPartId ? pageSetupOfPart(coreDocument, viewedPartId) : coreDocument.pageSetup}
                 onApply={handlePageSetup}
                 document={coreDocument}
                 onApplyCommands={handleApplyCommands}

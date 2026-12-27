@@ -75,7 +75,7 @@ async function openFromLibrary(page: Page, name: string) {
     await waitForScore(page, name);
     return;
   }
-  const entry = page.getByRole('button').filter({ hasText: name }).filter({ has: page.getByRole('button', { name: 'Open', exact: true }) }).first();
+  const entry = page.getByRole('button').filter({ has: page.getByTitle(name, { exact: true }) }).filter({ has: page.getByRole('button', { name: 'Open', exact: true }) }).first();
   await entry.getByRole('button', { name: 'Open', exact: true }).click({ timeout: 15_000 });
   await waitForScore(page, name);
 }
@@ -311,7 +311,7 @@ test('a removed score comes back from the trash, and nothing is deleted without 
   const trash = page.getByTestId('library-trash');
   await trash.getByRole('button', { name: 'Delete for good' }).click();
   await page.getByTestId('app-dialog').getByRole('button', { name: 'Cancel' }).click();
-  await expect(trash).toContainText('thrown.musicxml');
+  await expect(trash.getByTitle('thrown.musicxml', { exact: true })).toHaveText('thrown');
   await trash.getByRole('button', { name: 'Restore' }).click();
   await trash.getByRole('button', { name: 'Back to the library' }).click();
   await reload(page);

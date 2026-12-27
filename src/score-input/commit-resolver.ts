@@ -9,6 +9,8 @@ export interface BuildNoteEntryCommitCommandsInput {
   durationType: string;
   isDotted: boolean;
   existingEventKind: ExistingEventKind;
+  /** The note that is typed over is a cue note: what is typed is music of its own. */
+  existingIsCue?: boolean;
   preserveOverflow?: boolean;
   writtenAccidental?: WrittenAccidental;
   notehead?: 'slash';
@@ -26,6 +28,17 @@ export function buildNoteEntryCommitCommands(input: BuildNoteEntryCommitCommands
 
   if (replaceExistingNote) {
     const commands: ScoreCommand[] = [
+      ...(input.existingIsCue ? [{
+        type: 'setCueNote' as const,
+        isCue: false,
+        coreMeasureId: target.measureId,
+        corePartId: target.corePartId,
+        measureNumber: target.measureNumber,
+        staffIndex: target.staffIndex,
+        voiceId: target.voiceId,
+        timestampNum: target.timestampNum,
+        timestampDen: target.timestampDen,
+      }] : []),
       {
         type: 'changeNotePitch',
         coreMeasureId: target.measureId,

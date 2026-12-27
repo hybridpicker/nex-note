@@ -252,7 +252,9 @@ function j2(program: Program): KeyScript {
       { bar: 20, do: () => [...bars(1), '>'], away: true },
       { bar: 21, do: (which) => [...dynamic('p')(which), ...mark(which, 'expression', 'dolce')] },
       { bar: 23, do: (which) => mark(which, 'expression', 'rit.') },
-      { bar: 24, do: (which) => [...dynamic('pp')(which), ...named(which, 'fermata'), ...mark(which, 'repeat', '|]', 'final bar'), ...times(3, 'Alt+ArrowDown'), ...named(which, 'fermata')], away: true },
+      { bar: 24, do: (which) => [...dynamic('pp')(which), ...named(which, 'fermata'), ...times(3, 'Alt+ArrowDown'), ...named(which, 'fermata')], away: true },
+      // The bars of 5/8 made the score two bars longer; the final barline comes back with the end.
+      { bar: 25, do: () => [...bars(2), 'Cmd+Delete'], away: true },
     ]),
     ...voice(1, 2, 0),
   ];

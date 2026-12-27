@@ -2366,7 +2366,7 @@ test('applyDocumentCommands can add expression text below the staff through the 
     { type: 'addExpressionText', measureNumber: 1, text: 'sotto voce', placement: 'below' },
   ]);
 
-  assert.match(result.xml, /<direction placement="below">[\s\S]*?<words>sotto voce<\/words>/);
+  assert.match(result.xml, /<direction placement="below">[\s\S]*?<words font-style="italic">sotto voce<\/words>/);
   assert.equal(
     result.coreDocument?.score.parts[0].staves[0].measures[0].directions.find((direction) => direction.kind === 'words')?.placement,
     'below',

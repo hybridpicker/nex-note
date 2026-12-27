@@ -223,7 +223,7 @@ test('score navigation supports wheel scroll, zoom, view switching, navigator, a
   await page.getByRole('button', { name: 'Find/Go to' }).click();
   await page.getByPlaceholder('Measure, p2, r1, A').fill('1');
   await page.getByRole('button', { name: 'Go', exact: true }).click();
-  await expect(page.getByText('measure 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('bar 1', { exact: true })).toBeVisible();
   await expect.poll(
     () => viewport.evaluate((node) => node.scrollTop),
     { message: 'find/go to measure 1 should scroll back toward the top' },

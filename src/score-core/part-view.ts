@@ -4,7 +4,7 @@ import type { PartLayout } from '@/src/layout/part-layout';
 import { instrumentNameOnPage } from '@/src/render-bridge/osmd/engraved-xml';
 import { buildEffectiveMeasureTimingsFromStaff } from './measure-timing';
 import { toWritten } from './concert-pitch';
-import { isForTheSystem } from './part-arrangement';
+import { systemMarksOf } from './part-arrangement';
 import type { DirectionNode, MeasureNode, PartNode, ScoreDocumentModel } from './model/types';
 
 /*
@@ -46,15 +46,19 @@ function collectRests(document: ScoreDocumentModel, part: PartNode, layout: Part
 
 /** Gives a part what stands over the top staff of the score for everyone. */
 export function addSystemMarks(top: PartNode, part: PartNode) {
+  const forAll = systemMarksOf(top);
+  // The lines of the part keep their numbers; those that come in count on from there.
+  const taken = Math.max(0, ...part.staves.flatMap((staff) => staff.measures).flatMap((measure) => measure.directions).flatMap((direction) => (direction.kind === 'dashes' ? [direction.number ?? 1] : [])));
   top.staves[0]?.measures.forEach((measure, index) => {
     const target = part.staves[0]?.measures[index];
-    const marks = measure.directions.filter(isForTheSystem);
+    const marks = measure.directions.filter((direction) => forAll.has(direction));
     if (!target || marks.length === 0) return;
     const there = (mark: DirectionNode) => target.directions.some((direction) => direction.kind === mark.kind && direction.value === mark.value && (direction.timestampNum ?? 0) === (mark.timestampNum ?? 0));
     const timing = { from: measureDivisions(top, index), to: measureDivisions(part, index) };
     target.directions.unshift(...marks.filter((mark) => !there(mark)).map((mark) => ({
       ...mark,
       id: `${mark.id}:${top.sourcePartId}`,
+      ...(mark.kind === 'dashes' && taken ? { number: (mark.number ?? 1) + taken } : {}),
       ...(mark.timestampNum && timing.from !== timing.to ? { timestampNum: (mark.timestampNum * timing.to) / timing.from, timestampDen: ((mark.timestampDen ?? 1) * timing.to) / timing.from } : {}),
     })));
   });
@@ -84,7 +88,7 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
     ...document,
     score: { ...document.score, parts: [part], partGroups: undefined },
     metadata: { ...document.metadata },
-    pageSetup: layout.pageSetup ?? pageOfPart(document.pageSetup),
+    pageSetup: pageSetupOfPart(document, partId),
     partLayouts: undefined,
     viewOfPart: partId,
     concertPitch: document.concertPitch && !options.forPlayer ? true : undefined,
@@ -99,6 +103,11 @@ export function partViewOf(document: ScoreDocumentModel, xml: string, partId: st
   else for (const staff of part.staves) for (const measure of staff.measures) measure.multiMeasureRest = undefined;
   const written = exportCoreToMusicXml(xml, view);
   return { document: view, xml: options.nameAtTheHead === false ? written : withNameAtTheHead(written, instrumentNameOnPage(part.name)) };
+}
+
+/** The page a part is drawn on: its own, else the paper of the score. */
+export function pageSetupOfPart(document: ScoreDocumentModel, partId: string) {
+  return document.partLayouts?.[partId]?.pageSetup ?? pageOfPart(document.pageSetup);
 }
 
 /**

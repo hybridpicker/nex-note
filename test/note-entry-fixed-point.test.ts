@@ -118,7 +118,7 @@ test('K11, F22b: T with another value on the first note of a triplet writes it i
 });
 
 test('K11: a rest of another value on a later triplet note stays in the triplet', () => {
-  const app = drive('tuplets and graces', ['3', 'N', 'ArrowRight', 'ArrowRight', 'ArrowRight', '0']);
+  const app = drive('tuplets and graces', ['3', 'N', 'ArrowRight', 'ArrowRight', '0']);
   try {
     assert.deepEqual(voiceSummary(app.xml, {}).filter((line) => line.startsWith('m1@1.')), ['m1@1.333 r 16th', 'm1@1.5 r 16th', 'm1@1.667 G5 eighth']);
     assert.deepEqual(importMusicXmlToCore(app.xml).tuplets.map((tuplet) => tuplet.eventIds.length), [4]);
@@ -343,7 +343,7 @@ test('F32: a note typed at another voice\'s cursor inside a tuplet is rejected w
 });
 
 test('F32: a chord tone on a note with a grace note takes the main note\'s value', () => {
-  const app = drive('tuplets and graces', ['N', 'ArrowRight', 'Shift+ArrowLeft', 'Shift+g']);
+  const app = drive('tuplets and graces', ['N', 'ArrowLeft', 'Shift+ArrowRight', 'Shift+g']);
   try {
     assert.deepEqual(voiceSummary(app.xml, {}).slice(0, 3), ['m1@0 E5 eighth', 'm1@0 D5 quarter', 'm1@0 G5(chord) quarter']);
   } finally {
@@ -366,7 +366,7 @@ test('F33: an appended bar does not copy the <divisions> of the bar before it', 
 });
 
 test('F34: Q and W change a triplet note inside the triplet', () => {
-  const app = drive('tuplets and graces', ['N', 'ArrowRight', 'ArrowRight', 'Q']);
+  const app = drive('tuplets and graces', ['N', 'ArrowRight', 'Q']);
   const warn = console.warn;
   console.warn = () => {};
   try {

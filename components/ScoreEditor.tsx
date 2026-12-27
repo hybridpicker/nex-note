@@ -12728,7 +12728,9 @@ export default function ScoreEditor({
     };
     const overlay = findMeasureOverlayForPoint(measureLayoutOverlaysRef.current, domPoint)
       ?? findNearestMeasureOverlayForPoint(measureLayoutOverlaysRef.current, domPoint);
-    if (!overlay) return;
+    // A click beside the page or in its empty part means no bar.
+    if (!overlay || domPoint.x < 0 || domPoint.x > rect.width || domPoint.y < 0 || domPoint.y > rect.height
+      || rectDistanceToPoint(overlay.domRect, domPoint) > Math.max(48, overlay.domRect.height)) return;
     // Seek to the musical position under the click, through the same note geometry the playhead
     // uses, so the playhead lands where the user clicked. Cursor targets are in whole notes.
     const timing = getEffectiveMeasureTiming(coreDocument, { measureId: overlay.measureId, measureNumber: overlay.measureNumber });
@@ -16627,7 +16629,9 @@ export default function ScoreEditor({
       else if (before && overlay) {
         // After the last event of the bar: towards the right barline, by the share of the bar left.
         const barEnd = overlay.domRect.x + overlay.domRect.width;
-        const span = Math.max(1 - before.onset, 1e-9);
+        const timing = getEffectiveMeasureTiming(coreDocument, { measureId: position.coreMeasureId, measureNumber: position.measureNumber });
+        const length = timing ? timing.durationDivisions / Math.max(timing.divisions, 1) / 4 : 1;
+        const span = Math.max(length - before.onset, 1e-9);
         domX = before.domX + Math.min(1, (onset - before.onset) / span) * (barEnd - before.domX - 8);
       } else if (after) domX = after.domX;
     }

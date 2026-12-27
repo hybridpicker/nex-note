@@ -1,4 +1,5 @@
 import type { NoteValueName } from '@/src/score-core/model/direction-source';
+import { TEMPO_CHANGE } from '@/src/shared/music/tempo-words';
 import { gradualTempoFactor } from '@/lib/playback-tempo-changes';
 import { capoFret } from '@/src/score-core/capo';
 import type { NoteLocatorLike, ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -261,7 +262,7 @@ export function parseInlineEntry(kind: InlineEntryKind, text: string, context: I
       const louder = /^(?:(?:poco|molto) )?(?:poco a poco )?(?:cresc|dim|decresc)/i.test(value);
       if (dashed || louder || gradualTempoFactor(value) !== null) {
         const words = dashed ?? value;
-        return { ok: true, summary: `"${words}" with a line`, commands: [{ type: 'addTextLine', text: words, ...span, placement: louder ? 'below' : 'above' }] };
+        return { ok: true, summary: `"${words}" with a line`, commands: [{ type: 'addTextLine', text: words, ...span, placement: louder ? 'below' : 'above', ...(TEMPO_CHANGE.test(words) || gradualTempoFactor(words) !== null ? { system: true } : {}) }] };
       }
       const ottava = ({ '8va': '8va', '8': '8va', '8vb': '8vb', '8ba': '8vb', '15ma': '15ma', '15': '15ma', '15mb': '15mb' } as const)[lower as '8va'];
       if (!ottava) return fail(`"${value}" is not a line. Try 8va, 8vb, 15ma, ped., rit. or cresc.`);

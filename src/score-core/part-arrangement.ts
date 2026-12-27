@@ -1,3 +1,4 @@
+import { TEMPO_CHANGE, TEMPO_NAME } from '@/src/shared/music/tempo-words';
 import type { Locale } from '@/lib/locales';
 import { instrumentAbbreviation, instrumentName } from '@/lib/instrument-names';
 import { getInstrumentDefinition, type InstrumentDefinition } from '@/lib/new-score';
@@ -166,15 +167,44 @@ const SYSTEM_KINDS = new Set(['metronome', 'rehearsal', 'segno', 'coda']);
 const SYSTEM_WORDS = /^(d\.? ?[cs]\.?\b|da capo|dal segno|fine\b|to coda)/i;
 /** A tempo that is heard and not seen: `<sound tempo>` in a direction of its own. */
 export const isSilentTempo = (direction: DirectionNode) => direction.kind === 'direction' && /<sound\b[^>]*\btempo=/.test(direction.source?.xml ?? '');
-export const isForTheSystem = (direction: DirectionNode) => Boolean(direction.forSystem) || isSilentTempo(direction) || SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && SYSTEM_WORDS.test(direction.value ?? ''));
+export const isForTheSystem = (direction: DirectionNode) => Boolean(direction.forSystem) || isSilentTempo(direction) || SYSTEM_KINDS.has(direction.kind) || (direction.kind === 'words' && (SYSTEM_WORDS.test(direction.value ?? '') || (direction.placement !== 'below' && isTempoWord(direction.value ?? ''))));
+const isTempoWord = (text: string) => TEMPO_CHANGE.test(text.trim()) || TEMPO_NAME.test(text.trim());
+
+/** What stands over the first staff of a part for everyone, with the dashed lines behind such words and their ends. */
+export function systemMarksOf(part: PartNode): Set<DirectionNode> {
+  const marks = new Set<DirectionNode>();
+  const open = new Set<number>();
+  const onset = (direction: DirectionNode) => (direction.timestampNum ?? 0) / Math.max(direction.timestampDen ?? 1, 1);
+  for (const measure of part.staves[0]?.measures ?? []) {
+    let words: DirectionNode | null = null;
+    for (const direction of measure.directions) {
+      const number = direction.number ?? 1;
+      if (direction.kind === 'dashes') {
+        const belongs = direction.value === 'start' ? Boolean(direction.forSystem || (words && onset(words) === onset(direction))) : open.has(number);
+        if (belongs) marks.add(direction);
+        if (direction.value === 'start' && belongs) open.add(number); else if (direction.value === 'stop') open.delete(number);
+        continue;
+      }
+      const counts = isForTheSystem(direction);
+      if (counts) marks.add(direction);
+      if (direction.kind !== 'words') continue;
+      words = counts ? direction : null;
+      // Another program writes the line inside the direction of its words.
+      const inside = counts ? /<dashes\b(?=[^>]*\btype="start")[^>]*>/.exec(direction.source?.xml ?? '')?.[0] : undefined;
+      if (inside) open.add(Number(/\bnumber="(\d+)"/.exec(inside)?.[1] ?? 1));
+    }
+  }
+  return marks;
+}
 
 /** Tempo, rehearsal marks and jumps stand over the system: they stay at the top when another part gets there. */
 function keepSystemMarksOnTop(oldTop: PartNode, newTop: PartNode) {
   if (oldTop.id === newTop.id) return;
+  const forAll = systemMarksOf(oldTop);
   oldTop.staves[0]?.measures.forEach((measure, index) => {
     const target = newTop.staves[0]?.measures[index];
     if (!target) return;
-    const marks = measure.directions.filter(isForTheSystem);
+    const marks = measure.directions.filter((direction) => forAll.has(direction));
     if (marks.length === 0) return;
     // A mark that names no staff stands in every staff of its part, under one id.
     const ids = new Set(marks.map((mark) => mark.id));

@@ -37,12 +37,12 @@ test('Shift and a click with a longer value writes over the notes that follow', 
   const second = await session.noteheadCenter(1);
   // One step above the note: its own pitch would only take hold of the note.
   await session.click(second.x, second.y - 5, { modifiers: ['Shift'] });
-  // A half from the second beat is written over the middle of the bar, as from the keys.
+  // A half from the second beat stays one half, as from the keys (WF58).
   const [first, ...rest_] = await session.voice();
   expect(first).toBe('m1@0 C5 quarter');
-  const entered = /^m1@1 ([A-G]5) quarter~$/.exec(rest_[0] ?? '')?.[1];
+  const entered = /^m1@1 ([A-G]5) half$/.exec(rest_[0] ?? '')?.[1];
   expect(entered).toBeTruthy();
-  expect(rest_.slice(1)).toEqual([`m1@2 ${entered} quarter`, 'm1@3 F5 quarter', 'm2@0 r whole']);
+  expect(rest_.slice(1)).toEqual(['m1@3 F5 quarter', 'm2@0 r whole']);
 });
 
 test('clicks made while the score is drawn again are entered where they were aimed', async ({ page }, testInfo) => {

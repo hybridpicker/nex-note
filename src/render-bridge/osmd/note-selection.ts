@@ -98,19 +98,25 @@ function eventDurationRatio(event: TimedEvent, divisions: number) {
   return Math.max(event.durationDivisions, 0) / Math.max(divisions * 4, 1);
 }
 
-function effectiveMeasureDivisions(measure: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number]) {
-  const attribute = [...measure.attributes].reverse().find((entry) => typeof entry.divisions === 'number');
-  return Math.max(attribute?.divisions ?? 1, 1);
+type StaffNode = ScoreDocumentModel['score']['parts'][number]['staves'][number];
+
+/** The divisions in force in a bar; most bars have none of their own (WF80). */
+function effectiveMeasureDivisions(staff: StaffNode, measure: StaffNode['measures'][number]) {
+  for (let index = staff.measures.indexOf(measure); index >= 0; index -= 1) {
+    const attribute = [...staff.measures[index]!.attributes].reverse().find((entry) => typeof entry.divisions === 'number');
+    if (attribute) return Math.max(attribute.divisions ?? 1, 1);
+  }
+  return 1;
 }
 
 function findRestSpanEventInVoice(
   note: SelectedNote,
-  measure: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
-  voice: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number]['voices'][number],
+  staff: StaffNode,
+  measure: StaffNode['measures'][number],
+  voice: StaffNode['measures'][number]['voices'][number],
 ) {
   if (!note.isRest) return null;
   const noteRatio = note.timestampNum / Math.max(note.timestampDen, 1);
-  const divisions = effectiveMeasureDivisions(measure);
 
   const restEvents = voice.events.filter((entry) => (
     entry.kind === 'rest'
@@ -118,6 +124,9 @@ function findRestSpanEventInVoice(
     && entry.staffIndex === note.staffIndex
     && entry.voiceId === note.voiceId
   ));
+  const begins = restEvents.find((entry) => Math.abs(eventStartRatio(entry) - noteRatio) < 1e-6);
+  if (begins) return begins;
+  const divisions = effectiveMeasureDivisions(staff, measure);
   const spanMatch = restEvents.find((entry) => {
     if (entry.kind !== 'rest') return false;
     const start = eventStartRatio(entry);
@@ -147,7 +156,7 @@ function findRestSpanEventMatches(note: SelectedNote, coreDocument?: ScoreDocume
       const voice = measure.voices.find((entry) => entry.voiceId === note.voiceId);
       if (!voice) continue;
 
-      const event = findRestSpanEventInVoice(note, measure, voice);
+      const event = findRestSpanEventInVoice(note, staff, measure, voice);
       if (!event) continue;
 
       matches.push({
@@ -187,7 +196,7 @@ function findCoreIdentity(note: SelectedNote, coreDocument?: ScoreDocumentModel 
       if (!measure) continue;
       const voice = measure.voices.find((entry) => entry.voiceId === note.voiceId);
       if (!voice) continue;
-      const restSpanMatch = findRestSpanEventInVoice(note, measure, voice);
+      const restSpanMatch = findRestSpanEventInVoice(note, staff, measure, voice);
       if (restSpanMatch) {
         return {
           coreEntityId: restSpanMatch.id,
@@ -394,8 +403,9 @@ export function normalizeSelectedNote(graphicalNote: any, coreDocument?: ScoreDo
     const fundamentalNote = pitch.FundamentalNote ?? pitch.fundamentalNote ?? 0;
     const accidental = pitch.Accidental ?? pitch.accidental ?? 2;
     step = NOTE_ENUM_TO_STEP[fundamentalNote] ?? 'C';
-    octave = pitch.Octave ?? pitch.octave ?? 4;
-    alter = accidental === 0 ? 1 : accidental === 1 ? -1 : 0;
+    // The engraver counts its octaves from another one than the file.
+    octave = (pitch.Octave ?? pitch.octave ?? 4) + (pitch.constructor?.OctaveXmlDifference ?? 0);
+    alter = accidental === 0 ? 1 : accidental === 1 ? -1 : accidental === 4 ? 2 : accidental === 5 ? -2 : 0;
   }
 
   const normalized = attachCoreSelectionIdentity({

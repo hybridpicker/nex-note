@@ -631,7 +631,7 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       ...(counted && (counted !== 'quarter' || dots) ? { beatUnit: counted, ...(dots ? { beatUnitDots: dots } : {}) } : {}),
       number: spanNumber,
       placement: direction.getAttribute('placement') ?? undefined,
-      ...(kind === 'words' && /^(only|also)-top$/.test(direction.getAttribute('system') ?? '') ? { forSystem: true } : {}),
+      ...((kind === 'words' || kind === 'dashes') && /^(only|also)-top$/.test(direction.getAttribute('system') ?? '') ? { forSystem: true } : {}),
       measureNumber,
       staffIndex,
       timestampNum: timestamp?.timestampNum,
@@ -1226,25 +1226,30 @@ function buildVoices(
   }
 
   return Array.from(eventsByVoice.entries()).map(([voiceId, events]) => {
-    const eventsByTimestamp = new Map<string, string[]>();
+    // The notes of one moment are a chord. A grace note stands at the time of its main note and is no tone of
+    // its chord, nor is one of two grace notes a tone of the other.
+    const moments = new Map<string, { at: TimedEvent; eventIds: string[]; isChord: boolean }>();
+    let grace = '';
     for (const event of events) {
-      const key = `${event.timestampNum}/${event.timestampDen}`;
-      const existing = eventsByTimestamp.get(key) ?? [];
-      existing.push(event.id);
-      eventsByTimestamp.set(key, existing);
+      const timestamp = `${event.timestampNum}/${event.timestampDen}`;
+      const isGrace = event.kind === 'note' && event.durationDivisions === 0;
+      if (isGrace && !event.isChord) grace = event.id;
+      const key = isGrace ? `${timestamp} ${grace}` : timestamp;
+      const moment = moments.get(key) ?? { at: event, eventIds: [], isChord: false };
+      moment.eventIds.push(event.id);
+      moment.isChord ||= event.isChord;
+      moments.set(key, moment);
     }
 
-    for (const [timestamp, eventIds] of eventsByTimestamp.entries()) {
-      const groupEvents = events.filter((event) => eventIds.includes(event.id));
-      if (eventIds.length <= 1 && !groupEvents.some((event) => event.isChord)) continue;
-      const [timestampNumText, timestampDenText] = timestamp.split('/');
+    for (const [key, { at, eventIds, isChord }] of moments) {
+      if (eventIds.length <= 1 && !isChord) continue;
       collectors.chordGroups.push({
-        id: makeId('chord', partId, measureNumber, staffIndex, voiceId, timestamp),
+        id: makeId('chord', partId, measureNumber, staffIndex, voiceId, key.replace(' ', ':')),
         measureNumber,
         staffIndex,
         voiceId,
-        timestampNum: parseIntSafe(timestampNumText, 0),
-        timestampDen: parseIntSafe(timestampDenText, 1),
+        timestampNum: at.timestampNum,
+        timestampDen: at.timestampDen,
         eventIds,
       });
     }

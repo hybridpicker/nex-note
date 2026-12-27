@@ -68,7 +68,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 
 | Shortcut | Action | Where |
 | --- | --- | --- |
-| `ArrowLeft` / `ArrowRight` | previous or next chord or rest, not through the notes of a chord (as in MuseScore); `Alt/Option+ArrowUp/ArrowDown` goes through those | note editor |
+| `ArrowLeft` / `ArrowRight` | previous or next chord or rest, not through the notes of a chord (as in MuseScore); a grace note comes before its main note; `Alt/Option+ArrowUp/ArrowDown` goes through those | note editor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` | extend the selection | note editor |
 | `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | extend the selection by bars or take it back: first to the end of the bar, then bar by bar; all voices of these bars (as in MuseScore) | note editor |
 | `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | previous or next barline | note editor |
@@ -115,7 +115,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Q` / `W` | halve or double the value; outside note input of the selected note, in note input of the note just entered, with the cursor moving behind it; time that is set free becomes rests | note editor |
 | `Shift+Q` / `Shift+W` | dotted value one step smaller or larger | note editor |
 | `A` … `G`, `H` | change the pitch or enter a note (`H` and `B` give the same note, as in MuseScore). In note input the octave nearest to the previous note is taken. Without a sign of your own the last sign on the same line of this bar counts, then the key | note editor |
-| `J` | respell the selected notes; each press goes on to the next usual spelling, the sound stays | note editor or note input, QWERTY piano off |
+| `J` | respell the selected notes; each press goes on to the next usual spelling (a black key only as sharp or flat), the sound stays | note editor or note input, QWERTY piano off |
 | `Cmd/Ctrl+Shift+H` | chord input on or off | note input |
 | `P` | show or hide the QWERTY piano; switches note input on when needed | note editor |
 | `Shift+A` … `Shift+G` | add a note above the highest one of the chord just entered (as in MuseScore); the cursor stays at the next position. Without an earlier entry the selected note counts | note input |

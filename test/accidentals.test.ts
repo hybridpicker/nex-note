@@ -3,16 +3,15 @@ import assert from 'node:assert/strict';
 
 import { pitchToMidi, resolveNextEnharmonicPitch } from '../src/shared/music/accidentals.ts';
 
-test('enharmonic cycling preserves sounding MIDI and returns after all conventional spellings', () => {
+test('enharmonic cycling changes a black key between its sharp and its flat and keeps its sound', () => {
   const start = { step: 'C', alter: 1, octave: 4 };
   const first = resolveNextEnharmonicPitch(start);
   const second = resolveNextEnharmonicPitch(first);
-  const third = resolveNextEnharmonicPitch(second);
 
   assert.deepEqual(first, { step: 'D', alter: -1, octave: 4 });
-  assert.deepEqual(second, { step: 'B', alter: 2, octave: 3 });
-  assert.deepEqual(third, start);
-  assert.deepEqual([start, first, second, third].map(pitchToMidi), [61, 61, 61, 61]);
+  assert.deepEqual(second, start);
+  assert.deepEqual([start, first, second].map(pitchToMidi), [61, 61, 61]);
+  assert.deepEqual(resolveNextEnharmonicPitch({ step: 'B', alter: 2, octave: 3 }), start);
 });
 
 test('enharmonic cycling handles natural and double-accidental octave boundaries', () => {

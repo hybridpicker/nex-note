@@ -13,6 +13,12 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Solo las corcheas y las figuras más breves llevan barra.',
     '只有八分音符及更短的音符才有符杠。',
   ],
+  'Short grace notes in a row are joined on their own.': [
+    'Kurze Vorschlagsnoten hintereinander werden von selbst verbunden.',
+    'Les appoggiatures brèves qui se suivent sont reliées automatiquement.',
+    'Las notas de adorno breves seguidas se unen por sí solas.',
+    '相连的短装饰音会自动连上符杠。',
+  ],
   'There is no eighth note or shorter one right before this note in the bar.': [
     'Direkt vor dieser Note steht im Takt keine Achtel oder kürzere Note.',
     'Aucune croche ou valeur plus courte ne précède cette note dans la mesure.',

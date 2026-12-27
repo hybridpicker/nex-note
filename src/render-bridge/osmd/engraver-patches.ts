@@ -134,6 +134,24 @@ function patchLoneJumps({ RepetitionCalculator, RepetitionInstructionEnum: { Dal
   };
 }
 
+/**
+ * A start repeat without an end got an end repeat at the last bar of the score, and a start repeat that goes with a jump
+ * lost its sign. The page shows the signs the score has, and no others.
+ */
+function patchLoneRepeats({ RepetitionCalculator, RepetitionInstructionEnum: { BackJumpLine } }: EngraverModule) {
+  const calculator = RepetitionCalculator.prototype;
+  const calculate = calculator.calculateRepetitions;
+  calculator.calculateRepetitions = function calculateWithoutInventing(sheet, instructions) {
+    const ends = new Set(instructions.filter(({ type }) => type === BackJumpLine).map(({ measureIndex }) => measureIndex));
+    calculate.call(this, sheet, instructions);
+    sheet.SourceMeasures.forEach((measure, index) => {
+      if (ends.has(index)) return;
+      const signs = measure.LastRepetitionInstructions;
+      for (let at = signs.length - 1; at >= 0; at -= 1) if (signs[at]!.type === BackJumpLine) signs.splice(at, 1);
+    });
+  };
+}
+
 /** VexFlow `Repetition.type`: "D.C." to "Fine"; what comes before are signs, behind it is "To" and a sign. */
 const FIRST_JUMP_WORD = 6;
 const LAST_JUMP_WORD = 12;
@@ -267,7 +285,7 @@ interface TupletMeasure {
  * - it shares out the width of a bar in proportion to the durations: see `note-spacing.ts`;
  * - it puts the last bar before a break of the score on a line of its own where it hardly fits: see `line-fill-patches.ts`;
  * - it writes the sign of a coda after "D.S. al";
- * - it leaves out a "D.S." that has no segno before it;
+ * - it leaves out a "D.S." that has no segno before it, and closes a repeat that has no end;
  * - it bends every tie alike, a long one is flat: see `tie-patches.ts`;
  * - stems of beams and beside grace notes, and the side of a tuplet: see `stem-patches.ts`;
  * - it sets a hairpin between the staves of two players, and words and dynamics over the barline: see `expression-patches.ts`;
@@ -291,6 +309,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchExpressions(engraver);
   patchLoneTupletNotes(engraver);
   patchLoneCoda(engraver);
+  patchLoneRepeats(engraver);
   patchLoneJumps(engraver);
   patchJumpWords(engraver);
   patchHiddenSigns(engraver);

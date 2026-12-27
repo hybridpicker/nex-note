@@ -149,7 +149,7 @@ export default function QuickNoteTools({
                 {modeLabel}
               </button>
             </div>
-            <div className="px-1 text-xs font-semibold text-slate-600" data-armed-field="tuplet" data-armed-value={tupletLabel ?? 'none'}
+            <div className="min-h-4 min-w-4 px-1 text-xs font-semibold text-slate-600" data-armed-field="tuplet" data-armed-value={tupletLabel ?? 'none'}
               title={tupletLabel ? `${t('noteInputBar.tuplet')} ${tupletLabel}` : t('noteInputBar.noTuplet')}>
               {tupletLabel}
             </div>

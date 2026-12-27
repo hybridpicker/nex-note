@@ -8,7 +8,9 @@ import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score.
 import { extractPartMusicXml } from '../lib/part-extraction.ts';
 import { engravedXml } from '../src/render-bridge/osmd/engraved-xml.ts';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
-import { partViewOf } from '../src/score-core/part-view.ts';
+import { pageSetupOfPart, partViewOf } from '../src/score-core/part-view.ts';
+import { parseInlineEntry } from '../src/score-input/inline-entry.ts';
+import { DEFAULT_PAGE_SETUP } from '../src/layout/page-setup.ts';
 import type { ScoreCommand } from '../src/shared/schemas/score-command.ts';
 import { scoreXml } from './support/entry-fixtures.ts';
 import { mountEditor, type EntryHarness } from './support/entry-harness.ts';
@@ -131,4 +133,180 @@ test('PG72: a new score has the brackets of its families and numbers for two of 
   assert.deepEqual(buildDocumentState(quartet).coreDocument!.score.partGroups, [{ startPartId: 'P1', endPartId: 'P4', symbol: 'bracket', barlines: true }]);
   assert.equal(buildDocumentState(blank(['flute', 'piano'])).coreDocument!.score.partGroups, undefined);
   assert.deepEqual(buildDocumentState(blank(['soprano', 'alto', 'tenor', 'bass', 'piano'])).coreDocument!.score.partGroups, [{ startPartId: 'P1', endPartId: 'P4', symbol: 'bracket', barlines: false }]);
+});
+
+/* WF72 to WF85, PG79 and PG80: what the copyists of rounds 4 and 5 found. */
+const eventsOf = (xml: string, bar: number, part = 0) => buildDocumentState(xml).coreDocument!.score.parts[part]!.staves[0]!.measures[bar - 1]!.voices
+  .map((voice) => voice.events.map((event) => (event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}${event.tieStart ? '~' : ''}` : 'rest')).join(' '));
+
+test('WF72: 0 writes a rest, the zoom key Cmd+0 writes nothing', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 c d e f Escape Cmd+Home');
+  const before = editor.xml;
+  editor.press('Cmd+0');
+  assert.equal(editor.xml, before);
+  assert.equal(editor.current.noteInputMode, false);
+  editor.press('0');
+  assert.deepEqual(eventsOf(editor.xml, 1), ['rest D5 E5 F5']);
+});
+
+test('WF73: a tempo word stands in every part, whichever part it was typed in', () => {
+  const words = (text: string, measureNumber: number) => ({ type: 'addTempoText', text, measureNumber, timestampNum: 0, timestampDen: 32 });
+  const state = run(blank(['flute', 'cello']), words('Allegro', 3), words('rit.', 5), words('Im Zeitmaß', 7));
+  const view = partViewOf(state.coreDocument!, state.xml, 'P2', { collectRests: true })!;
+  const bars = view.document.score.parts[0]!.staves[0]!.measures;
+  for (const [bar, text] of [[3, 'Allegro'], [5, 'rit.'], [7, 'Im Zeitmaß']] as const) assert.ok(bars[bar - 1]!.directions.some((direction) => direction.value === text), text);
+  assert.deepEqual(bars.map((bar) => bar.multiMeasureRest ?? 0), [2, 0, 2, 0, 2, 0, 2, 0]);
+  // A file of another program marks nothing: the words say it.
+  const plain = state.xml.replace(/ system="only-top"/g, '');
+  const part = extractPartMusicXml(plain, 'P2');
+  assert.match(part, />Allegro</);
+  assert.match(part, />rit\.</);
+});
+
+test('WF74: a tempo line stands over the score and in every part, with its end', () => {
+  const editor = mountEditor(blank(['flute', 'cello']));
+  const line = { type: 'addTextLine', text: 'rit.', startMeasureNumber: 3, startTimestampNum: 0, startTimestampDen: 32, stopMeasureNumber: 4, stopTimestampNum: 32, stopTimestampDen: 32, staffIndex: 1, placement: 'above', system: true, corePartId: buildDocumentState(editor.xml).coreDocument!.score.parts[1]!.id };
+  const state = run(editor.xml, line);
+  const kinds = (parts: NonNullable<typeof state.coreDocument>['score']['parts']) => parts.map((part) => part.staves[0]!.measures.flatMap((bar) => bar.directions.filter((direction) => ['words', 'dashes'].includes(direction.kind)).map((direction) => `${bar.measureNumber}:${direction.kind}:${direction.value}`)).join(' '));
+  assert.deepEqual(kinds(state.coreDocument!.score.parts), ['3:words:rit. 3:dashes:start 4:dashes:stop', '']);
+  const again = buildDocumentState(state.xml);
+  for (const id of ['P1', 'P2']) assert.deepEqual(kinds(partViewOf(again.coreDocument!, again.xml, id, { collectRests: false })!.document.score.parts), ['3:words:rit. 3:dashes:start 4:dashes:stop'], id);
+});
+
+test('WF75: a note typed over a cue note is a normal note', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 c d e f Escape Cmd+Home');
+  const at = { measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 32 };
+  const cued = run(editor.xml, { type: 'setCueNote', isCue: true, ...at });
+  assert.match(cued.xml, /<cue\/>/);
+  const again = mountEditor(cued.xml);
+  again.press('Cmd+Home N 5 g Escape');
+  assert.deepEqual(eventsOf(again.xml, 1), ['G4 D5 E5 F5']);
+  assert.doesNotMatch(again.xml, /<cue\/>/);
+});
+
+test('WF76: T ties a second voice into a bar where it has no notes yet', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 c d e f g a b c Escape Cmd+Home N Cmd+Alt+2 6 e f 5 t');
+  assert.equal(editor.current.editorError ?? null, null);
+  assert.deepEqual(eventsOf(editor.xml, 1)[1], 'E5 F5~');
+  assert.match(eventsOf(editor.xml, 2)[1] ?? '', /^F5 rest/);
+});
+
+test('WF77: a hairpin keeps its place over the bars that are left when its first or last bar goes', () => {
+  const at = (startMeasureNumber: number, stopMeasureNumber: number) => ({ startMeasureNumber, startTimestampNum: 0, startTimestampDen: 32, stopMeasureNumber, stopTimestampNum: 32, stopTimestampDen: 32, staffIndex: 1 });
+  const start = run(blank(['flute']), { type: 'addWedge', kind: 'crescendo', placement: 'below', ...at(3, 4) }, { type: 'addPedalSpan', ...at(3, 4) });
+  const marks = (xml: string) => buildDocumentState(xml).coreDocument!.score.parts[0]!.staves[0]!.measures.flatMap((bar) => bar.directions.filter((direction) => ['wedge', 'pedal'].includes(direction.kind)).map((direction) => `${bar.measureNumber}:${direction.kind}:${direction.value}`)).sort();
+  assert.equal(marks(start.xml).length, 4);
+  for (const gone of [3, 4]) {
+    const left = marks(run(start.xml, { type: 'deleteMeasure', measureNumber: gone }).xml);
+    assert.deepEqual(left, ['3:pedal:start', '3:pedal:stop', '3:wedge:crescendo', '3:wedge:stop'], `bar ${gone}`);
+  }
+  const whole = run(start.xml, { type: 'deleteMeasure', measureNumber: 4 }, { type: 'deleteMeasure', measureNumber: 3 });
+  assert.deepEqual(marks(whole.xml), [], 'a line whose bars are all gone goes too');
+});
+
+test('WF74: a tempo change typed with dashes is a line for everyone', () => {
+  const editor = mountEditor(blank(['flute', 'cello']));
+  editor.press('Cmd+Home');
+  const place = editor.current.selectedNote!;
+  const line = (text: string) => {
+    const result = parseInlineEntry('line', text, { anchor: place, rangeStop: { measureNumber: 2, timestampNum: 0, timestampDen: 32 } });
+    assert.ok(result.ok, text);
+    const [command] = result.commands;
+    return command?.type === 'addTextLine' ? [command.text, command.system] : [];
+  };
+  assert.deepEqual(line('rit. ---'), ['rit.', true]);
+  assert.deepEqual(line('cresc. ---'), ['cresc.', undefined]);
+});
+
+test('WF78: a part without a page of its own has the paper of the score, not its staff size', () => {
+  const { coreDocument, xml } = run(blank(['flute', 'cello']), { type: 'setPageSetup', setup: { ...DEFAULT_PAGE_SETUP, staffSize: 5 } });
+  const document = coreDocument!;
+  const view = partViewOf(document, xml, 'P2', { collectRests: true })!;
+  assert.deepEqual(pageSetupOfPart(document, 'P2'), view.document.pageSetup);
+  assert.equal(pageSetupOfPart(document, 'P2')?.staffSize, DEFAULT_PAGE_SETUP.staffSize);
+});
+
+test('WF81: J changes a black key between its sharp and its flat only', () => {
+  const xml = run(blank(['flute']), { type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4, step: 'C', octave: 5, alter: 1, durationType: 'quarter' }).xml;
+  const editor = mountEditor(xml);
+  editor.press('Cmd+Home');
+  const seen = [];
+  for (let press = 0; press < 3; press += 1) { editor.press('j'); const note = editor.current.selectedNote!; seen.push(`${note.step}${note.alter}`); }
+  assert.deepEqual(seen, ['D-1', 'C1', 'D-1']);
+});
+
+test('WF83: the score still ends with its final barline when its last bar goes', () => {
+  for (const instruments of [['flute'], ['flute', 'piano']]) {
+    const { coreDocument } = run(blank(instruments), { type: 'deleteMeasure', measureNumber: 8 });
+    for (const part of coreDocument!.score.parts) for (const staff of part.staves) assert.deepEqual(staff.measures.map((bar) => bar.rightBarline === 'final'), [false, false, false, false, false, false, true]);
+  }
+});
+
+test('WF84: the value a note already has is no error', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 c d e f Escape Cmd+Home');
+  const before = editor.xml;
+  editor.press('5');
+  assert.equal(editor.xml, before);
+  assert.equal(editor.current.editorError ?? null, null);
+});
+
+test('WF85: the arrow keys visit the grace notes before their main note', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 g a b c Escape Cmd+Home ArrowRight / E Escape Cmd+Home ArrowRight ArrowRight / F');
+  editor.press('Escape Cmd+Home');
+  const seen = [];
+  for (let press = 0; press < 5; press += 1) { seen.push(editor.current.selectedNote!.step); editor.press('ArrowRight'); }
+  const back = [];
+  editor.press('Cmd+Home ArrowRight ArrowRight ArrowRight ArrowRight');
+  for (let press = 0; press < 5; press += 1) { back.push(editor.current.selectedNote!.step); editor.press('ArrowLeft'); }
+  assert.deepEqual(back, [...seen].reverse());
+  assert.equal(seen.length, 5);
+  assert.deepEqual([seen[0], seen[3], seen[4]], ['G', 'A', 'B']);
+});
+
+test('PG80: the command for beams on a grace note says that they are joined on their own', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 g a b c Escape Cmd+Home ArrowRight / /');
+  const before = editor.xml;
+  act(() => editor.current.setBeam('join'));
+  assert.equal(editor.xml, before);
+  assert.equal(editor.current.editorError, 'Short grace notes in a row are joined on their own.');
+});
+
+test('PG79: an expression under the staff says that it is in italics, a staff text does not', () => {
+  const at = { measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 32 };
+  const { xml } = run(blank(['flute']), { type: 'addExpressionText', text: 'pizz.', placement: 'above', ...at }, { type: 'addExpressionText', text: 'dolce', placement: 'below', ...at });
+  assert.match(xml, /<words font-style="italic">dolce</);
+  assert.match(xml, /<words>pizz\.</);
+});
+
+test('PG80: short grace notes before one note are drawn under a beam, unless the file has its own', () => {
+  const grace = (step: string, type: string, beam = '') => `<note><grace slash="yes"/><pitch><step>${step}</step><octave>4</octave></pitch><voice>1</voice><type>${type}</type>${beam}<staff>1</staff></note>`;
+  const beams = (notes: string) => [...engravedXml(scoreXml({ beats: 4, beatType: 4, measures: 1, parts: [{ id: 'P1', name: 'Flute', clefs: [{ sign: 'G', line: 2 }], content: { '1:1': `${notes}${note('C', 5, 16, 'whole')}` } }] })).matchAll(/<beam number="(\d)">(\w+)</g)].map((match) => `${match[1]}${match[2]}`);
+  assert.deepEqual(beams(grace('E', 'eighth') + grace('F', 'eighth')), ['1begin', '1end']);
+  assert.deepEqual(beams(grace('E', '16th') + grace('F', '16th') + grace('G', '16th')), ['1begin', '2begin', '1continue', '2continue', '1end', '2end']);
+  assert.deepEqual(beams(grace('E', 'eighth')), []);
+  assert.deepEqual(beams(grace('E', 'eighth') + grace('F', 'quarter')), []);
+});
+
+test('WF82: the arrow keys change the selected one of two grace notes alone', () => {
+  const editor = mountEditor(blank(['flute']));
+  editor.press('N 5 g a b c Escape Cmd+Home ArrowRight / E Escape Cmd+Home ArrowRight ArrowRight / F Escape Cmd+Home ArrowRight');
+  const before = eventsOf(editor.xml, 1)[0]!;
+  assert.match(before, /^G4 [EF][45] [EF][45] A4 B4 C5$/);
+  editor.press('ArrowUp');
+  const [old, now] = [before.split(' '), eventsOf(editor.xml, 1)[0]!.split(' ')];
+  assert.equal(now.length, 6);
+  assert.deepEqual(now.slice(2), old.slice(2), 'the other notes stay');
+});
+
+test('WF82: grace notes of a file belong to no chord with each other or with their main note', () => {
+  const grace = (step: string, chord = '') => `<note><grace slash="yes"/>${chord}<pitch><step>${step}</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type><staff>1</staff></note>`;
+  const chords = (notes: string) => buildDocumentState(scoreXml({ beats: 4, beatType: 4, measures: 1, parts: [{ id: 'P1', name: 'Flute', clefs: [{ sign: 'G', line: 2 }], content: { '1:1': notes } }] })).coreDocument!.chordGroups.map((chord) => chord.eventIds.length);
+  assert.deepEqual(chords(grace('E') + grace('F') + note('A', 4, 16, 'whole')), []);
+  assert.deepEqual(chords(grace('E') + grace('G', '<chord/>') + grace('F') + note('A', 4, 16, 'whole')), [2]);
 });

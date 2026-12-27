@@ -6654,17 +6654,10 @@ test('J cycles enharmonic spellings without changing pitch or entity identity', 
   hook.rerender();
   selected = hook.current.selectedNote;
   assert.deepEqual(selected ? { step: selected.step, alter: selected.alter, octave: selected.octave } : null, {
-    step: 'B', alter: 2, octave: 3,
-  });
-
-  act(() => hook.current.handleKeyDown(makeKeyboardEvent('j')));
-  hook.rerender();
-  selected = hook.current.selectedNote;
-  assert.deepEqual(selected ? { step: selected.step, alter: selected.alter, octave: selected.octave } : null, {
     step: 'C', alter: 1, octave: 4,
   });
   assert.equal(selected?.coreEntityId, entityId);
-  assert.deepEqual(hook.appliedCommands.map((batch) => batch.length), [1, 1, 1]);
+  assert.deepEqual(hook.appliedCommands.map((batch) => batch.length), [1, 1]);
   hook.unmount();
 });
 

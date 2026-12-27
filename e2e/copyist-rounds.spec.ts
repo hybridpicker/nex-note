@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
+import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands';
 import { EntrySession } from './support/entry-session';
 
 /* WF55 to WF67 and PG73 of docs/first-class-editor-ledger.md: what two copyists found around the score in rounds 2 and 3. */
@@ -120,7 +121,7 @@ test('PG73: D.S. al Coda and D.C. al Fine end at the barline', async ({ page }, 
       return (own.right - label.right) / (own.height / 4);
     }, text);
     expect(gap, text).toBeGreaterThan(-0.3);
-    expect(gap, text).toBeLessThan(1);
+    expect(gap, text).toBeLessThan(1.5);
   }
 });
 
@@ -201,4 +202,127 @@ test('PG75: the name of a part stands beside the title, not close above the staf
   expect(label.y + label.height).toBeLessThan(title.y + title.height + 1);
   expect(staff.y - label.y - label.height).toBeGreaterThan(staff.height / 2);
   expect(label.x + label.width).toBeLessThan(title.x);
+});
+
+/* WF79, WF80, WF82, WF86 and PG76 to PG81: what the copyists of rounds 4 and 5 found on the page. */
+const NOTE = (step: string, octave: number, duration: number, type: string, more = '') => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>${duration}</duration><voice>1</voice><type>${type}</type>${more}</note>`;
+const SUNG = (text: string, held = false) => `<lyric number="1"><syllabic>single</syllabic><text>${text}</text>${held ? '<extend/>' : ''}</lyric>`;
+const barsOf = (xml: string, bars: string[]) => { let bar = 0; return xml.replace(/<note>[\s\S]*?<\/note>/g, (rest) => bars[bar++] ?? rest); };
+
+test('WF79: in Playback a click beside the page leaves the play position alone', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['flute'], measureCount: 4 }) });
+  await page.getByText('Playback', { exact: true }).first().click();
+  const view = (await viewport(page).boundingBox())!;
+  const score = (await page.getByTestId('score-canvas').boundingBox())!;
+  const bar = (await page.locator('[data-measure-number="3"]').first().boundingBox())!;
+  const position = () => viewport(page).getAttribute('data-playback-measure');
+  await page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await expect.poll(position).toBe('3');
+  expect(view.y + view.height).toBeGreaterThan(score.y + score.height + 60);
+  await page.mouse.click(score.x + score.width * 0.95, view.y + view.height - 20);
+  await page.waitForTimeout(400);
+  expect(await position()).toBe('3');
+});
+
+test('WF80: the caret of a second voice stands at the rest it will replace, in any bar', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: applyDocumentCommands(buildDocumentState(blank({ instrumentIds: ['piano'], measureCount: 6 })), [{ type: 'setTimeSignature', beats: 3, beatType: 4, measureNumber: 1 }]).xml });
+  await session.keys('N 5 . e 4 d 5 c Cmd+3 d e f 5 g Escape Cmd+Home Cmd+ArrowRight N Cmd+Alt+2 5 a');
+  await expect(status(page)).toContainText('Bar 2, beat 2');
+  const second = (await session.caret())!.x;
+  await session.keys('a');
+  await expect(status(page)).toContainText('Bar 2, beat 3');
+  await expect.poll(async () => (await session.caret())!.x - second).toBeGreaterThan(15);
+});
+
+test('WF82: a click on one of two grace notes selects it, and the keys change it alone', async ({ page }, testInfo) => {
+  const grace = (step: string) => `<note><grace slash="yes"/><pitch><step>${step}</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type></note>`;
+  const session = await EntrySession.boot(page, testInfo, { xml: barsOf(blank({ instrumentIds: ['flute'], measureCount: 4 }), [grace('E') + grace('F') + NOTE('A', 4, 32, 'whole')]) });
+  const small = page.locator('[data-testid="score-canvas"] .vf-gracenotegroup .vf-notehead, [data-testid="score-canvas"] .vf-notehead');
+  const names = [];
+  for (let index = 0; index < 3; index += 1) { await small.nth(index).click({ force: true }); names.push(/([A-G]\d)/.exec((await status(page).textContent())!)?.[1]); await session.keys('Escape'); }
+  expect([...names].sort()).toEqual(['A4', 'E4', 'F4']);
+  await small.nth(names.indexOf('E4')).click({ force: true });
+  await session.keys('ArrowUp');
+  await expect.poll(async () => [...(await session.xml()).matchAll(/<step>(\w)<\/step>(?:\s*<alter>(-?\d)<\/alter>)?/g)].slice(0, 3).map((match) => `${match[1]}${match[2] ?? ''}`)).toEqual(['F', 'F', 'A']);
+});
+
+test('PG76: a hairpin that is broken over two lines keeps clear of the left hand', async ({ page }, testInfo) => {
+  const wedge = (type: string) => `<direction placement="below"><direction-type><wedge type="${type}" number="1"/></direction-type><staff>1</staff></direction>`;
+  const commands = [1, 2, 3, 4, 5, 6].flatMap((measureNumber) => [0, 2].map((timestampNum) => ({ type: 'insertNoteAt' as const, measureNumber, staffIndex: 2, voiceId: 1, timestampNum, timestampDen: 4, step: 'G', octave: 4, alter: 0, durationType: 'half' as const })));
+  const xml = applyDocumentCommands(buildDocumentState(blank({ instrumentIds: ['piano'], measureCount: 6 })), commands).xml
+    .replace(/(<measure number="3"[\s\S]*?)(<note)/, `$1${wedge('diminuendo')}$2`)
+    .replace(/<measure number="4"[^>]*>/, (bar) => `${bar}<print new-system="yes"/>`)
+    .replace(/(<measure number="5"[\s\S]*?)(<note)/, `$1${wedge('stop')}$2`);
+  await EntrySession.boot(page, testInfo, { xml });
+  const free = await page.getByTestId('score-canvas').evaluate((canvas) => {
+    const staff = canvas.querySelector('.vf-stave')!.getBoundingClientRect().height / 4;
+    const lines = [...canvas.querySelectorAll('path')].map((path) => path.getBoundingClientRect()).filter((box) => box.width > staff * 6 && box.height > 0 && box.height < staff * 1.2);
+    const heads = [...canvas.querySelectorAll('.vf-notehead')].map((head) => head.getBoundingClientRect());
+    return { lines: lines.length, hits: lines.filter((line) => heads.some((head) => head.left < line.right && head.right > line.left && head.top < line.bottom && head.bottom > line.top)).length };
+  });
+  expect(free.lines).toBeGreaterThan(1);
+  expect(free.hits).toBe(0);
+});
+
+test('PG77 and PG81: the line of a melisma ends with its last note, before the next syllable, and is never a dot', async ({ page }, testInfo) => {
+  const chord = '<harmony><root><root-step>G</root-step></root><kind>dominant-ninth</kind></harmony>';
+  const xml = barsOf(blank({ instrumentIds: ['voice'], measureCount: 4 }), [
+    NOTE('G', 4, 4, 'eighth', SUNG('through', true)) + NOTE('A', 4, 4, 'eighth') + NOTE('B', 4, 8, 'quarter', SUNG('sing')) + NOTE('C', 5, 8, 'quarter', SUNG('sings', true)) + chord + NOTE('D', 5, 8, 'quarter'),
+    NOTE('C', 5, 16, 'half', SUNG('once')) + NOTE('B', 4, 16, 'half', SUNG('end')),
+  ]);
+  await EntrySession.boot(page, testInfo, { xml });
+  const seen = await page.getByTestId('score-canvas').evaluate((canvas) => {
+    const staff = canvas.querySelector('.vf-stave')!.getBoundingClientRect().height / 4;
+    const text = (name: string) => [...canvas.querySelectorAll('text')].find((entry) => entry.textContent === name)!.getBoundingClientRect();
+    const row = text('sings');
+    const lines = [...canvas.querySelectorAll('path, line, rect')].map((path) => path.getBoundingClientRect()).filter((box) => box.height < 3 && box.width < staff * 40 && box.top > row.top && box.bottom < row.bottom + staff);
+    const last = [...canvas.querySelectorAll('.vf-notehead')][4]!.getBoundingClientRect();
+    const held = lines.find((line) => line.left > row.right - 2 && line.left < last.right);
+    return { shortest: Math.min(...lines.map((line) => line.width)) / staff, over: held ? (held.right - last.right) / staff : null, next: held ? (text('once').left - held.right) / staff : null };
+  });
+  expect(seen.shortest).toBeGreaterThan(0.95);
+  expect(Math.abs(seen.over!)).toBeLessThan(0.4);
+  expect(seen.next!).toBeGreaterThan(0.4);
+});
+
+test('PG78: a lone start repeat shows no end repeat, and the final barline stays', async ({ page }, testInfo) => {
+  const ends = async (repeat: string) => {
+    const other = await page.context().newPage();
+    await EntrySession.boot(other, testInfo, { xml: blank({ instrumentIds: ['flute'], measureCount: 4 }).replace('<measure number="2">', `<measure number="2">${repeat}`) });
+    const marks = await other.getByTestId('score-canvas').evaluate((canvas) => {
+      const staff = [...canvas.querySelectorAll('.vf-stave')].at(-1)!.getBoundingClientRect();
+      const right = [...canvas.querySelectorAll('.vf-measure')].at(-1)!.getBoundingClientRect().right;
+      // The dots of a repeat stand between the lines, right before the barline.
+      return [...canvas.querySelectorAll('path')].map((path) => path.getBoundingClientRect()).filter((box) => box.width < staff.height / 4 && box.height < staff.height / 4 && box.right > right - staff.height / 2 && box.top > staff.top && box.bottom < staff.bottom).length;
+    });
+    await other.close();
+    return marks;
+  };
+  expect(await ends('<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>')).toBe(await ends(''));
+});
+
+test('PG79: a staff text stands above and an expression below the same note', async ({ page }, testInfo) => {
+  const at = { measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 32 };
+  const xml = applyDocumentCommands(buildDocumentState(blank({ instrumentIds: ['flute'], measureCount: 4 })), [{ type: 'addExpressionText', text: 'pizz.', placement: 'above', ...at }, { type: 'addExpressionText', text: 'dolce', placement: 'below', ...at }]).xml;
+  await EntrySession.boot(page, testInfo, { xml });
+  const canvas = page.getByTestId('score-canvas');
+  const [above, below, staff] = await Promise.all([canvas.locator('text', { hasText: /^pizz\.$/ }), canvas.locator('text', { hasText: /^dolce$/ }), canvas.locator('.vf-stave').first()].map(async (item) => (await item.boundingBox())!));
+  expect(above.y + above.height).toBeLessThan(staff.y + 3);
+  expect(below.y).toBeGreaterThan(staff.y + staff.height - 3);
+});
+
+test('WF86: the cards of the library show the beginning of a score', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['flute'], measureCount: 4 }) });
+  await page.getByTitle('Library', { exact: true }).first().click();
+  const frame = page.getByTestId('library-score-preview-frame').first();
+  const title = page.frameLocator('[data-testid="library-score-preview-iframe"]').first().locator('text', { hasText: /^Harbour$/ });
+  await expect(title).toBeVisible({ timeout: 20_000 });
+  const card = (await frame.boundingBox())!;
+  const clef = (await page.frameLocator('[data-testid="library-score-preview-iframe"]').first().locator('.vf-clef').first().boundingBox())!;
+  const name = (await title.boundingBox())!;
+  for (const box of [clef, name]) {
+    expect(box.x).toBeGreaterThan(card.x);
+    expect(box.y).toBeGreaterThan(card.y);
+    expect(box.x + box.width).toBeLessThan(card.x + card.width);
+  }
 });

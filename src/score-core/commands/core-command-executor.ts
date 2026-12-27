@@ -352,6 +352,32 @@ function cloneMeasureForInsertion(
  * What a deleted bar says about divisions, key, time signature and clefs goes to the bar after it,
  * unless that bar says so itself: the music that follows keeps the state it was written in (K8).
  */
+/** A line that reaches over a bar that goes keeps its end in the bar before, or its start in the bar behind. */
+function keepLinesOfRemovedBar(staff: StaffNode, index: number) {
+  const LINES = new Set(['wedge', 'octave-shift', 'pedal', 'dashes']);
+  const removed = staff.measures[index]!;
+  const lines = removed.directions.filter((direction) => LINES.has(direction.kind));
+  const isStop = (direction: DirectionNode) => (direction.value ?? '').split(':')[0] === 'stop';
+  const nameOf = (direction: DirectionNode) => `${direction.kind}:${direction.number ?? 1}`;
+  const before = staff.measures[index - 1];
+  const behind = staff.measures[index + 1];
+  const open = new Map<string, DirectionNode>();
+  const ends: DirectionNode[] = [];
+  for (const line of lines) {
+    if (!isStop(line)) open.set(nameOf(line), line);
+    else if (!open.delete(nameOf(line))) ends.push(line);
+  }
+  if (before && ends.length) {
+    const timing = resolveMeasureTiming(staff, before);
+    before.directions.push(...ends.map((line) => ({ ...line, measureNumber: before.measureNumber, timestampNum: timing.durationDivisions, timestampDen: Math.max(timing.divisions * 4, 1) })));
+  }
+  if (behind && open.size) {
+    // The words of a line stand in front of it and go along.
+    const starts = removed.directions.filter((direction) => [...open.values()].some((line) => direction === line || (line.kind === 'dashes' && dashesOf(removed, direction) === line)));
+    behind.directions.unshift(...starts.map((line) => ({ ...line, measureNumber: behind.measureNumber, timestampNum: 0, timestampDen: line.timestampDen ?? 1 })));
+  }
+}
+
 function carryAttributesToFollowingBar(
   removed: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
   following: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
@@ -5314,6 +5340,10 @@ export function executeCoreCommands(
               const removed = staff.measures[index]!;
               const following = staff.measures[index + 1];
               if (following) carryAttributesToFollowingBar(removed, following);
+              keepLinesOfRemovedBar(staff, index);
+              // The score still ends where it ends.
+              const last = staff.measures[index - 1];
+              if (!following && last && removed.rightBarline === 'final' && (!last.rightBarline || last.rightBarline === 'regular')) last.rightBarline = 'final';
               removed.voices.forEach((voice) => voice.events.forEach((event) => removedEventIds.add(event.id)));
               staff.measures.splice(index, 1);
             }
@@ -7202,10 +7232,13 @@ export function executeCoreCommands(
         const used = nextDocument.score.parts.flatMap((part) => part.staves).flatMap((staff) => staff.measures).flatMap((measure) => measure.directions)
           .flatMap((direction) => (direction.kind === 'dashes' && direction.number ? [direction.number] : []));
         const number = Math.max(0, ...used) + 1;
-        const start = ensureMeasure(nextDocument, command.startMeasureNumber, command.staffIndex, commandScope(command));
-        const stop = ensureMeasure(nextDocument, command.stopMeasureNumber, command.staffIndex, commandPartScope(command));
+        // A change of tempo is for everyone: it stands over the top staff.
+        const top = command.system ? nextDocument.score.parts[0] : undefined;
+        const staffIndex = top?.staves[0]?.staffIndex ?? command.staffIndex;
+        const start = ensureMeasure(nextDocument, command.startMeasureNumber, staffIndex, top ? { corePartId: top.id } : commandScope(command));
+        const stop = ensureMeasure(nextDocument, command.stopMeasureNumber, staffIndex, top ? { corePartId: top.id } : commandPartScope(command));
         if (!start || !stop) break;
-        const common = { placement: command.placement ?? 'above', staffIndex: command.staffIndex };
+        const common = { placement: command.placement ?? 'above', staffIndex, ...(top ? { forSystem: true } : {}) };
         const at = { ...common, measureNumber: command.startMeasureNumber, timestampNum: command.startTimestampNum, timestampDen: command.startTimestampDen };
         // The words come first in the file: the line belongs to the words before it.
         start.measure.directions.push(
@@ -8019,6 +8052,7 @@ export function executeCoreCommands(
           if (command.bpm == null && command.text) {
             dir.kind = 'words';
             dir.value = command.text;
+            dir.forSystem = true;
           }
           // "Allegro ♩ = 120" is a word and a number: the word stays with the metronome mark (F52:
           // only the number was stored).

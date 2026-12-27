@@ -4,6 +4,7 @@
  * touched.
  */
 
+import { TEMPO_CHANGE, TEMPO_NAME } from '@/src/shared/music/tempo-words';
 import { chordSuffixText, type ChordDegree } from '@/src/musicxml-adapter/chord-symbol';
 
 // "più f", "sempre p", "poco f": the word belongs before the dynamic.
@@ -50,8 +51,6 @@ function dropWhatCannotBeDrawn(doc: Document) {
  * OSMD draws a dynamic and words of the same time on one line in the order of the file. "p dolce" is
  * right in either order in the file, so the dynamic goes first unless the words modify it.
  */
-const TEMPO_CHANGE = /^(rit|ritard|ritardando|riten|ritenuto|rall|rallentando|accel|accelerando|string|stringendo|allarg|allargando|stretto|calando|a tempo|tempo i|tempo primo)\b/i;
-
 const NOTE_SIGNS: Record<string, string> = { whole: '𝅝', half: '𝅗𝅥', quarter: '♩', eighth: '♪', '16th': '𝅘𝅥𝅯' };
 
 /** "♩ = ♪.": the engraver knows a note value with a number only, so the two values go in as text. */
@@ -84,9 +83,6 @@ function putTempoMarksAbove(measure: Element) {
     if (!direction.getAttribute('placement') && direction.getElementsByTagName('metronome').length > 0) direction.setAttribute('placement', 'above');
   }
 }
-
-/** Words that name a tempo of their own: the engraver sets them in bold, as MuseScore does. */
-const TEMPO_NAME = /^(larg|lent|langsam|breit|grave|schwer|adag|ruhig|andant|gehend|moder|m[aä](ß|ss)ig|allegr|animato|maestoso|viva|vivo|vite|rasch|schnell|lebhaft|lebendig|prest|geschwind|rubato|doppio|sehr|etwas|ziemlich)/i;
 
 /**
  * A text without a style of its own has one look and begins at its note. The engraver sets some it knows from its
@@ -219,6 +215,38 @@ function pointStemsAtBeamBetweenStaves(events: Sounding[]) {
   }
 }
 
+/** Two or more short grace notes in a row share a beam, as in MuseScore. A file that has beams of its own keeps them. */
+const FLAGS: Record<string, number> = { eighth: 1, '16th': 2, '32nd': 3, '64th': 4 };
+function beamGraceNotes(measure: Element) {
+  const flush = (run: Element[]) => {
+    if (run.length < 2 || run.some((note) => childOf(note, 'beam'))) return;
+    const flags = run.map((note) => FLAGS[childOf(note, 'type')?.textContent?.trim() ?? ''] ?? 0);
+    const least = Math.min(...flags);
+    run.forEach((note, index) => {
+      for (let number = 1; number <= least; number += 1) {
+        const beam = note.ownerDocument.createElement('beam');
+        beam.setAttribute('number', String(number));
+        beam.textContent = index === 0 ? 'begin' : index === run.length - 1 ? 'end' : 'continue';
+        note.insertBefore(beam, childrenOf(note).find((child) => ['notations', 'lyric', 'play', 'listen'].includes(child.tagName)) ?? null);
+      }
+    });
+  };
+  let run: Element[] = [];
+  const voiceOf = (note: Element) => `${numberIn(note, 'voice', 1)}:${numberIn(note, 'staff', 1)}`;
+  for (const child of childrenOf(measure)) {
+    if (child.tagName === 'note' && childOf(child, 'grace')) {
+      if (childOf(child, 'chord')) continue;
+      if (run.length && voiceOf(run[0]!) !== voiceOf(child)) { flush(run); run = []; }
+      run.push(child);
+      continue;
+    }
+    if (child.tagName !== 'note' && child.tagName !== 'backup' && child.tagName !== 'forward') continue;
+    flush(run);
+    run = [];
+  }
+  flush(run);
+}
+
 /** Where two voices sound together, the upper one has its stems up and the lower one down. */
 function pointStemsApart(events: Sounding[]) {
   for (const staff of new Set(events.map((event) => event.staff))) {
@@ -302,6 +330,7 @@ export function engravedDocument(xml: string) {
     for (const measure of childrenOf(part)) {
       if (measure.tagName !== 'measure') continue;
       putJumpsAtTheEnd(measure);
+      beamGraceNotes(measure);
       const read = readMeasure(measure);
       putLineEndsBehindTheirNotes(read, before);
       putDynamicsBeforeWords(measure);

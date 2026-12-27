@@ -241,6 +241,8 @@ export type LegacyScoreOperation =
       stopTimestampNum: number;
       stopTimestampDen: number;
       placement?: 'above' | 'below';
+      /** A change of tempo: it stands over the top staff and in every part. */
+      system?: boolean;
     }
   | {
       type: 'addOttava';

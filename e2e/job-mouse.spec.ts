@@ -283,8 +283,12 @@ test('J2 with the mouse: a piano study with two voices in each hand', async ({ p
   await mouse.again();
   await mouse.palette('Ornaments', /^Turn/);
   for (const [bar, words] of [[21, 'dolce'], [23, 'rit.']] as const) { await mouse.select(...at(bar)); await mouse.field(/Expression/, words); }
-  await mouse.select(...at(24));
-  await mouse.palette('Barlines', /^Final barline/);
+  // The bars of 5/8 made the score two bars longer; the final barline comes back with the end.
+  await mouse.press(page.getByTitle(/Show panel/));
+  await mouse.press(page.getByRole('button', { name: 'Inspector', exact: true }).last());
+  for (const id of ['score', 'measure']) await mouse.press(page.locator(`button[aria-controls="score-inspector-section-${id}"]`));
+  for (const bar of [26, 25]) { await mouse.selectBars(bar, bar); await mouse.press(page.getByRole('button', { name: `Delete m.${bar}` })); }
+  await mouse.press(page.getByTitle(/Hide panel/));
   await mouse.select(...at(7));
   await mouse.palette('Tuplets', /grace/i);
   const grace = facts(await session.xml(), /\[grace\]/)[0]!;

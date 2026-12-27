@@ -173,8 +173,9 @@ test('J2: a piano study with two voices in each hand, from the empty app', async
   await mark('Cmd+e', 'dolce');
   await goTo(23);
   await mark('Cmd+e', 'rit.');
-  await goTo(24);
-  await mark('Alt+Shift+R', '|]');
+  // The bars of 5/8 made the score two bars longer; the final barline comes back with the end.
+  await goTo(25);
+  await session.keys('Cmd+Shift+ArrowRight Cmd+Shift+ArrowRight Cmd+Delete');
   await goTo(7);
   // The new grace note is selected at once (KB6).
   await session.keys('/ Alt+Shift+ArrowDown');

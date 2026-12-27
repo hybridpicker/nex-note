@@ -106,7 +106,7 @@ La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para co
 | Insert/overwrite | `I` cambia el comportamiento de entrada. |
 | Acordes | Chord Input o `Shift+A...G` agrega notas al acorde. |
 | Alteraciones | Bemol, natural, sostenido, doble bemol y doble sostenido se aplican una sola vez a la siguiente entrada de altura valida. |
-| Enarmonia | `J` recorre escrituras enarmonicas equivalentes sin cambiar el sonido. |
+| Enarmonia | `J` recorre las escrituras enarmonicas usuales sin cambiar el sonido. |
 | Insertar en cursor | `Cmd/Ctrl+Shift+A...G`. |
 | Octavas | `Shift+Flecha arriba/abajo` o `Cmd/Ctrl+Flecha arriba/abajo`. |
 
@@ -137,7 +137,7 @@ En pantalla, las notas que un instrumento no puede tocar son rojas y las que sol
 | Tie | Une con la siguiente nota de la misma altura. Atajo: `T`. |
 | Slur | Liga expresiva sobre seleccion o siguiente nota. Atajo: `S`. |
 | Notas guía (cue) | El comando correspondiente del Command Center hace pequeñas las notas seleccionadas. No suenan y están tanto en la partitura como en la parte: ambas muestran la misma música. |
-| Grace note | `/` inserta una nota de adorno separada y sin tiempo antes del ancla, sin cambiar la nota principal; admite inicios de compas y notation/TAB emparejados. |
+| Grace note | `/` inserta una nota de adorno separada y sin tiempo antes del ancla, sin cambiar la nota principal; varias notas de adorno cortas ante una nota llevan una barra comun, y las flechas `←`/`→` las recorren en el orden en que suenan; admite inicios de compas y notation/TAB emparejados. |
 | Tuplets | Seleccione una sola nota, acorde o silencio y divida su duracion con las relaciones 2:3 a 9:8 o `Cmd/Ctrl+2...9`; las unidades restantes son silencios editables. |
 
 Algunos signos pueden ser solo visuales segun el motor de reproduccion.

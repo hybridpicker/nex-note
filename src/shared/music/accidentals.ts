@@ -65,7 +65,8 @@ export function pitchToMidi(pitch: EnharmonicPitch): number {
 /**
  * Cycles to the next conventional spelling for the same sounding MIDI pitch.
  * Spellings are ordered upward by diatonic staff position and are limited to
- * standard double-flat through double-sharp accidentals.
+ * standard double-flat through double-sharp accidentals. A note between two white keys changes
+ * between its sharp and its flat, as in MuseScore; a double accidental is there for no one to read.
  */
 export function resolveNextEnharmonicPitch(pitch: EnharmonicPitch): EnharmonicPitch {
   const midi = pitchToMidi(pitch);
@@ -81,12 +82,13 @@ export function resolveNextEnharmonicPitch(pitch: EnharmonicPitch): EnharmonicPi
     return candidates;
   }).sort((left, right) => left.diatonicIndex - right.diatonicIndex);
 
-  if (spellings.length < 2) return { ...pitch };
-  const currentIndex = spellings.findIndex((candidate) => (
+  const plain = spellings.some((entry) => entry.alter === 0) ? spellings : spellings.filter((entry) => Math.abs(entry.alter) === 1);
+  if (plain.length < 2) return { ...pitch };
+  const currentIndex = plain.findIndex((candidate) => (
     candidate.step === pitch.step.toUpperCase()
     && candidate.alter === pitch.alter
     && candidate.octave === pitch.octave
   ));
-  const next = spellings[(currentIndex < 0 ? 0 : currentIndex + 1) % spellings.length]!;
+  const next = plain[(currentIndex < 0 ? 0 : currentIndex + 1) % plain.length]!;
   return { step: next.step, alter: next.alter, octave: next.octave };
 }

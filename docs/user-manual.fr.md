@@ -108,7 +108,7 @@ L'application iPad fonctionne sans l'ordinateur. Chaque export ouvre le menu de 
 | Insert/overwrite | `I` change le comportement de saisie. |
 | Accords | Mode Chord Input ou `Shift+A...G`. |
 | Alterations | Bemol, becarre, diese, double bemol et double diese ne s'appliquent qu'a la prochaine hauteur saisie avec succes. |
-| Enharmonie | `J` parcourt les graphies enharmoniques equivalentes sans changer le son. |
+| Enharmonie | `J` parcourt les graphies enharmoniques usuelles sans changer le son. |
 | Insertion au curseur | `Cmd/Ctrl+Shift+A...G`. |
 | Octaves | `Shift+Fleche haut/bas` ou `Cmd/Ctrl+Fleche haut/bas`. |
 
@@ -139,7 +139,7 @@ Appuyez plusieurs fois sur `J` pour parcourir les graphies enharmoniques d'une n
 | Tie | Lie a la prochaine note de meme hauteur. Raccourci: `T`. |
 | Slur | Liaison d'expression sur la selection ou la note suivante. Raccourci: `S`. |
 | Petites notes (cue) | La commande correspondante du Command Center réduit les notes sélectionnées. Elles ne sont pas jouées et figurent dans la partition comme dans la partie séparée : les deux montrent la même musique. |
-| Grace note | `/` insere une appoggiature distincte sans duree avant l'ancrage, sans modifier la note principale; les debuts de mesure et notation/TAB appairee sont pris en charge. |
+| Grace note | `/` insere une appoggiature distincte sans duree avant l'ancrage, sans modifier la note principale; plusieurs appoggiatures breves devant une note ont une ligature commune, et les fleches `←`/`→` les parcourent dans l'ordre ou elles sonnent; les debuts de mesure et notation/TAB appairee sont pris en charge. |
 | Tuplets | Selectionnez une seule note, un accord ou un silence, puis divisez sa duree avec les rapports 2:3 a 9:8 ou `Cmd/Ctrl+2...9`; les unites restantes sont des silences modifiables. |
 
 Certains signes peuvent etre seulement visuels selon le moteur de lecture.

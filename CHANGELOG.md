@@ -34,6 +34,13 @@ All notable changes to nex-note are documented here.
 - A letter typed on a selected note takes the accidental of the key and the bar. The sharp or flat of the note before went over to it.
 - A half on beat 2 of 4/4 stays one half, as in MuseScore. It was written as two tied quarters.
 - Selecting whole bars, rows or to the end of the score with the keys takes every voice.
+- A tempo word without a number ("Più mosso") and a tempo line ("rit. --") stand in every part. They belonged to the staff they were typed in.
+- `J` offers a black key as sharp or flat only, no longer the double sharps and flats between.
+- The arrow keys reach a grace note before its main note, in the order in which they sound.
+- Two or more short grace notes before a note share a beam, with one stroke.
+- Expression text below the staff is exported in italics.
+- The cards of the library show the title and the first bars. The list of commands beside it is called "Saved commands" in English too.
+- A message of the editor goes away after eight seconds.
 - System text stands once in the file, above the top staff, and is shown in every part.
 - The name of a part stands at the top left beside the title.
 - A click on a note no longer selects its grace note with it.
@@ -52,7 +59,19 @@ All notable changes to nex-note are documented here.
 ### Fixed
 
 - A range taken to other staves with the keys ends with the first staff. The copy lost the end of the others.
-- The final barline moves to the end when a new time signature needs more bars.
+- The final barline moves to the end when a new time signature needs more bars, and stays when the last bar is deleted.
+- `Cmd/Ctrl+0` resets the zoom. It also wrote a rest over the selected note.
+- A note typed over a cue note is an ordinary note. It stayed small and silent.
+- `T` in the second voice works when the next bar has no second voice yet.
+- Deleting the last bar of a hairpin shortens the hairpin. It was gone.
+- Of several grace notes before a note, a click takes the one under the pointer, and the keys change that one.
+- With a part on the page the Layout panel shows the page setup of that part.
+- In the mode Playback a click beside the page no longer moves the play position.
+- Beside a triplet the cursor of the second voice stands at its beat.
+- The value a note already has is no longer refused with a message.
+- A start repeat without an end no longer shows an end repeat at the last bar.
+- Text above a note and expression below it are two texts, no longer one line.
+- The line of a melisma ends at its last note, before the next syllable. A hairpin over two lines keeps clear of the notes.
 - A part taken out of the score keeps its own line breaks, staff size and collected rests.
 - With a pickup, Go to, the playback line and the cards of the start screen count the bars as the page does.
 - A copy of two staves no longer goes twice into the lower staff of a piano.

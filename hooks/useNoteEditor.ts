@@ -484,7 +484,30 @@ function getSimultaneousPitchedNotes(
 
 function getSelectionLaneOrder(document: ScoreDocumentModel | null | undefined, reference: SelectedNote) {
   const ordered = getSemanticNoteOrder(document).filter((entry) => matchesSelectionLane(entry, reference));
-  return ordered.length > 0 ? ordered : getSemanticNoteOrder(document);
+  return gracesBeforeTheirNotes(document, ordered.length > 0 ? ordered : getSemanticNoteOrder(document));
+}
+
+/** The grace notes of a moment stand before its main note, in the order they sound in. */
+function gracesBeforeTheirNotes(document: ScoreDocumentModel | null | undefined, ordered: SelectedNote[]) {
+  const graces = new Set((document?.graceNotes ?? []).map((grace) => grace.eventId));
+  if (!graces.size) return ordered;
+  const isGrace = (note: SelectedNote) => Boolean(note.coreEntityId && graces.has(note.coreEntityId));
+  const sameMoment = (a: SelectedNote, b: SelectedNote) => a.measureNumber === b.measureNumber && a.staffIndex === b.staffIndex && a.voiceId === b.voiceId
+    && a.corePartId === b.corePartId && timestampsEqual(a.timestampNum, a.timestampDen, b.timestampNum, b.timestampDen);
+  const result: SelectedNote[] = [];
+  for (let from = 0; from < ordered.length;) {
+    let to = from + 1;
+    while (to < ordered.length && sameMoment(ordered[from]!, ordered[to]!)) to += 1;
+    const moment = ordered.slice(from, to);
+    from = to;
+    const small = moment.filter(isGrace);
+    if (small.length > 1) {
+      const events = findEventReference(document, small[0]!)?.voice.events.map((event) => event.id) ?? [];
+      small.sort((a, b) => events.indexOf(a.coreEntityId!) - events.indexOf(b.coreEntityId!));
+    }
+    result.push(...(small.length ? [...small, ...moment.filter((note) => !isGrace(note))] : moment));
+  }
+  return result;
 }
 
 function resolveRangeSelection(document: ScoreDocumentModel | null | undefined, anchor: SelectedNote, target: SelectedNote): SelectedNote[] {
@@ -758,6 +781,20 @@ function findCursorAfterSilentValue(
   return nextBar.find((entry) => entry.voiceId === voiceId) ?? nextBar[0] ?? null;
 }
 
+const isCue = (event: TimedEvent | null | undefined) => Boolean(event?.preservedXml?.beforePitch?.some((fragment) => fragment.trim().startsWith('<cue')));
+
+function isCueAt(document: ScoreDocumentModel | null | undefined, target: ResolvedEditTarget) {
+  return isCue(findEventReference(document, {
+    coreMeasureId: target.measureId ?? null,
+    corePartId: target.corePartId ?? null,
+    measureNumber: target.measureNumber,
+    staffIndex: target.staffIndex,
+    voiceId: target.voiceId,
+    timestampNum: target.timestampNum,
+    timestampDen: target.timestampDen,
+  })?.event);
+}
+
 function findNextRhythmicSelection(document: ScoreDocumentModel | null | undefined, current: SelectedNote, skipThroughOnset: number | null = null) {
   const ordered = getSelectionLaneOrder(document, current);
   const currentIndex = findSelectionIndex(ordered, current);
@@ -772,6 +809,7 @@ function findNextRhythmicSelection(document: ScoreDocumentModel | null | undefin
 }
 
 const ONSET_EPSILON = 1e-9;
+const MESSAGE_MS = 8000;
 
 /** Written length in whole notes of an input value (single dot only, as note input sets it). */
 function inputValueWholeNotes(duration: NoteDuration, dotted: boolean) {
@@ -1498,6 +1536,13 @@ export function useNoteEditor(
       ...details,
     });
   }, []);
+
+  // A message is there to be read once, not to cover the page for good.
+  useEffect(() => {
+    if (!editorError) return undefined;
+    const timer = setTimeout(() => setEditorError(null), MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [editorError]);
 
   const warnRejectedEdit = useCallback((context: string, details: Record<string, unknown>) => {
     setEditorError(formatRejectedEditMessage(details));
@@ -3175,6 +3220,13 @@ export function useNoteEditor(
     const commands = [command];
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
+      const written = findEventReference(coreDocument, target)?.event;
+      if (written && written.durationType === command.durationType && Boolean(written.isDotted) === dotted && (written.dotCount ?? 0) < 2) {
+        // It has this value already.
+        setSelectedDurationLive(duration);
+        setIsDottedLive(dotted);
+        return;
+      }
       warnNoOpEdit('changeNoteDuration', command);
       // Say why nothing happened, unless the core already did: a rejected action gives visible feedback.
       if (!next.diagnostics.some((entry) => entry.code.endsWith('_rejected'))) setEditorError('This note value does not fit at this position.');
@@ -3518,6 +3570,7 @@ export function useNoteEditor(
       durationType,
       isDotted: dotted,
       existingEventKind: validatedTarget.existingEventKind ?? null,
+      existingIsCue: isCueAt(coreDocument, validatedTarget),
       preserveOverflow: Boolean(validatedTarget.preserveOverflow),
       writtenAccidental,
       notehead: input.notehead,
@@ -4024,6 +4077,7 @@ export function useNoteEditor(
       durationType,
       isDotted: dotted,
       existingEventKind: validatedTarget.existingEventKind ?? null,
+      existingIsCue: isCueAt(coreDocument, validatedTarget),
       preserveOverflow: Boolean(validatedTarget.preserveOverflow),
       writtenAccidental: (firstPitch as PreparedDurationPitch).writtenAccidental,
     });
@@ -4167,9 +4221,11 @@ export function useNoteEditor(
     const durationType = DURATION_TYPE_MAP[selectedDurationRef.current];
     const dotted = isDottedRef.current;
     const firstPitch = sourceChord[0]!;
+    // A second voice may have nothing in the next bar yet: the note is written there, nothing is replaced.
+    const isNewInBar = targetAnchor.voiceId !== sourceAnchor.voiceId && !findEventReference(coreDocument, { ...targetAnchor, coreEntityId: null, voiceId: sourceAnchor.voiceId });
     const target: ResolvedEditTarget = {
       source: 'keyboard',
-      mode: 'replace',
+      mode: isNewInBar ? 'insert' : 'replace',
       measureId: targetAnchor.coreMeasureId ?? null,
       corePartId: targetAnchor.corePartId ?? null,
       measureNumber: targetAnchor.measureNumber,
@@ -4232,7 +4288,7 @@ export function useNoteEditor(
       voiceId: targetSlot.voiceId,
       timestampNum: targetSlot.timestampNum,
       timestampDen: targetSlot.timestampDen,
-    })) : [{
+    })) : isNewInBar ? [] : [{
       type: 'replaceWithRest',
       coreEntityId: targetAnchor.coreEntityId ?? null,
       coreMeasureId: targetAnchor.coreMeasureId ?? null,
@@ -4864,7 +4920,7 @@ export function useNoteEditor(
   const toggleCueNotes = useCallback(() => {
     let on: boolean | null = null;
     changeSelectedOnsets('setCueNote', (at, event) => {
-      on ??= !event.preservedXml?.beforePitch?.some((fragment) => fragment.trim().startsWith('<cue'));
+      on ??= !isCue(event);
       return { type: 'setCueNote', ...at, isCue: on } as ScoreCommand;
     }, true);
   }, [changeSelectedOnsets]);
@@ -4951,7 +5007,10 @@ export function useNoteEditor(
   const setBeam = useCallback((mode: BeamMode) => {
     const editTargets = resolveEditTargets();
     const at = (note: SelectedNote) => note.timestampNum / Math.max(note.timestampDen, 1);
-    const onsets = selectedTargets(editTargets.note, editTargets.notes).filter((note) => !note.isRest)
+    const notes = selectedTargets(editTargets.note, editTargets.notes).filter((note) => !note.isRest);
+    const main = notes.filter((note) => !Object.keys(namedGrace(coreDocument, note)).length);
+    if (notes.length && !main.length) { setEditorError('Short grace notes in a row are joined on their own.'); return; }
+    const onsets = main
       .filter((note, index, notes) => index === 0 || note.measureNumber !== notes[index - 1]!.measureNumber || note.staffIndex !== notes[index - 1]!.staffIndex || note.voiceId !== notes[index - 1]!.voiceId || Math.abs(at(note) - at(notes[index - 1]!)) > 1e-6);
     const sameBar = (note: SelectedNote, other: SelectedNote | undefined) => other?.measureNumber === note.measureNumber && other.staffIndex === note.staffIndex && other.voiceId === note.voiceId && other.corePartId === note.corePartId;
     const targets = mode === 'none' ? onsets
@@ -6638,7 +6697,8 @@ export function useNoteEditor(
     }
 
     // Rest insert
-    if (key === 'R' || e.key === '0') {
+    // Cmd+0 is the zoom.
+    if (!metaKey && (key === 'R' || e.key === '0')) {
       if (inputByDurationModeRef.current && e.key === '0') {
         e.preventDefault();
         prepareInputByDurationRest();

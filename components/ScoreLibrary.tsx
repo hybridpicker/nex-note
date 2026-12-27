@@ -51,11 +51,13 @@ export const SCORE_LIBRARY_PREVIEW_CONTAINER_STYLE = {
 
 export const SCORE_LIBRARY_PREVIEW_IFRAME_STYLE = {
   position: 'absolute',
-  left: '50%',
-  top: '-154px',
-  width: '136%',
+  // The beginning of the score at half its size: the title, the clef and the first bars.
+  left: 0,
+  top: '-10px',
+  width: '200%',
   height: '560px',
-  transform: 'translateX(-50%)',
+  transform: 'scale(0.5)',
+  transformOrigin: 'top left',
   border: 0,
   pointerEvents: 'none',
 } satisfies CSSProperties;

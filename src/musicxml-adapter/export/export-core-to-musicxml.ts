@@ -1539,6 +1539,8 @@ function buildDirectionElement(
     const safeKind = /^[A-Za-z_][\w.-]*$/.test(kind) ? kind : 'words';
     const words = doc.createElement(safeKind);
     words.textContent = value;
+    // The page shows an expression under the staff in italics; other programs only do when told.
+    if (safeKind === 'words' && placement === 'below') words.setAttribute('font-style', 'italic');
     directionType.appendChild(words);
   }
   if (kind === 'metronome' && tempoText) {

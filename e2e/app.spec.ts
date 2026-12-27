@@ -498,19 +498,49 @@ async function openInspectorSection(page: Page, name: RegExp | string) {
   }
 }
 
+/** Waits until the first note head has stood in one place for ten frames and nothing covers it: no palette that slides in, no message of the drawing. */
+async function waitForStillScore(page: Page) {
+  // `waitForFunction` would take a promise for a yes, so the frames are counted in one call.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const place = () => {
+      const box = document.querySelector('[data-testid="score-canvas"] .vf-notehead')?.getBoundingClientRect();
+      if (!box) return '';
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return top?.closest('.nex-note-sidebar-section, .bg-white\\/80') ? '' : `${box.x}:${box.y}`;
+    };
+    let last = '';
+    let frames = 0;
+    const next = () => {
+      const now = place();
+      frames = now && now === last ? frames + 1 : 0;
+      last = now;
+      if (frames >= 10) resolve(); else requestAnimationFrame(next);
+    };
+    next();
+  }));
+}
+
 async function clickRenderedNotehead(
   page: Page,
   index: number,
   modifiers?: Array<'Shift' | 'Meta' | 'Control' | 'Alt'>,
 ) {
-  await page.locator('[data-testid="score-canvas"] .vf-notehead').nth(index).click({
-    force: true,
-    modifiers,
-  });
+  // `force` clicks at once, also while a panel slides in and the score moves beside it.
+  await waitForStillScore(page);
+  // A click at the place, as by hand: the head itself can be drawn anew at any moment.
+  const { x, y } = await noteheadCenter(page, index);
+  for (const modifier of modifiers ?? []) await page.keyboard.down(modifier);
+  await page.mouse.click(x, y);
+  for (const modifier of modifiers ?? []) await page.keyboard.up(modifier);
 }
 
 async function noteheadCenter(page: Page, index: number) {
-  const box = await page.locator('[data-testid="score-canvas"] .vf-notehead').nth(index).boundingBox();
+  const box = await page.locator('[data-testid="score-canvas"] .vf-notehead').evaluateAll((heads, at) => {
+    const head = heads.at(at);
+    head?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const rect = head?.getBoundingClientRect();
+    return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+  }, index);
   if (!box) throw new Error(`Missing notehead at index ${index}`);
   return {
     x: box.x + box.width / 2,
@@ -680,7 +710,7 @@ test('new score dialog creates a configured score in the browser @smoke', async 
   await expect(page.getByRole('textbox', { name: 'Composer', exact: true })).toHaveValue('Lukas');
 
   await page.getByTitle('Library').click();
-  await expect(page.getByRole('button', { name: /Spring Sketch\.musicxml/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Spring Sketch/ })).toBeVisible();
 });
 
 test('command center explains disabled commands and indexes their reasons @smoke', async ({ page }) => {
@@ -924,7 +954,7 @@ test('command center opens inspector sections for metadata, structure, and part 
   await commandCenterButton(page).click();
   await commandSearch.fill('inspector parts instruments');
   await page.keyboard.press('Enter');
-  await expect(page.getByPlaceholder('Part name').first()).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Part name' }).first()).toBeFocused();
 });
 
 test('command center exposes structural inspector commands for measure and repeat workflows @smoke', async ({ page }) => {
@@ -1274,7 +1304,7 @@ test('file lifecycle covers library open, save-as, downloads, and new-file reset
 
   await appHeader.getByTitle('Library').click();
   await expect(page.getByText('Quick access to scores')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'renamed-score.musicxml' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^renamed-score selected/ })).toBeVisible();
   await expect(appHeader.getByTitle('renamed-score.musicxml')).toBeVisible();
   await armRenamedReloadBoot();
 
@@ -1492,12 +1522,12 @@ test('assistant workflow covers provider switching, AI preview, apply/cancel, an
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('AI Applied Title');
 
   await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
-  await page.getByRole('button', { name: 'Library' }).last().click();
+  await page.getByRole('button', { name: 'Saved commands' }).last().click();
   const presetName = page.getByPlaceholder('Preset name…');
   await presetName.fill('restore-ai-title');
   // The AI connection card, open while no provider is connected, has a Save button of its own.
   await presetName.locator('xpath=..').getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /restore-ai-title/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'File', exact: true }).click();
@@ -1520,7 +1550,7 @@ test('playback controls and responsive panel behavior work in the browser with s
   await expect(page.getByTitle(/Play \(Space\)|Pause \(Space\)/)).toBeVisible();
   await page.getByTitle('Play (Space)').click();
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('playing');
-  await expect(page.getByText(/Measure 1/)).toBeVisible();
+  await expect(page.getByText(/Bar 1/)).toBeVisible();
   await page.getByTitle('Stop').click();
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('stopped');
 
@@ -1801,7 +1831,7 @@ test('score navigation supports wheel scroll, zoom, view switching, navigator, a
   await page.getByRole('button', { name: 'Find/Go to' }).click();
   await page.getByPlaceholder('Measure, p2, r1, A').fill('1');
   await page.getByRole('button', { name: 'Go', exact: true }).click();
-  await expect(page.getByText('measure 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('bar 1', { exact: true })).toBeVisible();
   await expect.poll(
     () => viewport.evaluate((node) => node.scrollTop),
     { message: 'find/go to measure 1 should scroll back toward the top' },
