@@ -703,8 +703,19 @@ function markedNote(voice: VoiceNode | undefined, at: { coreEntityId?: string | 
   return there.find((event) => event.durationDivisions === 0 && event.id === at.coreEntityId) ?? there.find((event) => event.durationDivisions > 0) ?? there[0];
 }
 
+/** The first event at a place, a grace note before the main note included. */
 function findEventIndex(voice: VoiceNode, timestampNum: number, timestampDen: number) {
   return voice.events.findIndex((event) => timestampsEqual(event.timestampNum, event.timestampDen, timestampNum, timestampDen));
+}
+
+/**
+ * The event a mark belongs to: the main note of the place, not the grace note that begins with it.
+ * A grace note is meant only when the command names it (MU26).
+ */
+function findMarkedEventIndex(voice: VoiceNode, at: { coreEntityId?: string | null; timestampNum: number; timestampDen: number }) {
+  const here = voice.events.flatMap((event, index) => (timestampsEqual(event.timestampNum, event.timestampDen, at.timestampNum, at.timestampDen) ? [{ event, index }] : []));
+  const isGrace = (event: TimedEvent) => event.kind === 'note' && event.durationDivisions === 0;
+  return (here.find(({ event }) => isGrace(event) && event.id === at.coreEntityId) ?? here.find(({ event }) => !isGrace(event)) ?? here[0])?.index ?? -1;
 }
 
 function findCommandEventIndex(
@@ -747,7 +758,7 @@ function findCommandEventIndex(
   }
   if (locator.coreEntityId && timestampMatches.length !== 1) return -1;
   if (timestampMatches.length === 1) return timestampMatches[0]!.index;
-  return findEventIndex(voice, locator.timestampNum, locator.timestampDen);
+  return findMarkedEventIndex(voice, locator);
 }
 
 const pitchMidiNumber = pitchToMidi;
@@ -1020,7 +1031,8 @@ function findNextNoteEvent(
   if (startIndex < 0) return null;
 
   for (let index = startIndex + 1; index < sorted.length; index += 1) {
-    if (sorted[index].event.kind === 'note') return sorted[index].event;
+    // The other notes of the same place, a chord or the main note behind a grace note, are not the next one.
+    if (sorted[index].event.kind === 'note' && !matchesLocator(sorted[index].event, locator)) return sorted[index].event;
   }
 
   return null;
@@ -3158,9 +3170,14 @@ function joinChord(document: ScoreDocumentModel, voice: VoiceNode, tone: TimedEv
   tone.isDotted = root.isDotted;
   if (root.dotCount != null) tone.dotCount = root.dotCount;
   for (const tuplet of document.tuplets) {
-    const index = tuplet.eventIds.indexOf(root.id);
-    if (index >= 0) tuplet.eventIds.splice(index + 1, 0, tone.id);
+    if (tuplet.eventIds.includes(root.id)) addToneToTuplet(tuplet, voice, tone);
   }
+}
+
+/** Behind the tones the chord has already: the last one carries the end of the tuplet in the file (MU27). */
+function addToneToTuplet(tuplet: ScoreDocumentModel['tuplets'][number], voice: VoiceNode, tone: TimedEvent) {
+  const isTone = (id: string) => voice.events.some((event) => event.id === id && event.timestampNum * tone.timestampDen === tone.timestampNum * event.timestampDen);
+  tuplet.eventIds.splice(tuplet.eventIds.findLastIndex(isTone) + 1, 0, tone.id);
 }
 
 /** Tuplets that run over a barline: MusicXML and MuseScore cannot write one, so an edit must not make one. */
@@ -5688,7 +5705,7 @@ export function executeCoreCommands(
       }
       case 'setNoteStyle': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           // A slash that becomes a note again is heard again.
           if (event.notehead === 'slash' && command.notehead !== 'slash') event.silent = undefined;
@@ -5748,7 +5765,7 @@ export function executeCoreCommands(
       }
       case 'toggleStemDirection': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event?.kind === 'note') {
           const current = event.stem === 'up' || event.stem === 'down'
             ? event.stem
@@ -5826,7 +5843,7 @@ export function executeCoreCommands(
       }
       case 'toggleGuitarTechnique': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event && event.kind === 'note') {
           const current = event.guitar ?? { string: 1 as const, fret: 0 };
           const techniques = new Set(current.techniques ?? []);
@@ -6045,7 +6062,7 @@ export function executeCoreCommands(
       }
       case 'toggleArticulation': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           if (command.articulation === 'fermata') {
             if (nextDocument.fermataEventIds.has(event.id)) {
@@ -6075,7 +6092,7 @@ export function executeCoreCommands(
       }
       case 'setArticulationPlacement': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (!event) break;
         const articulationExists = command.articulation === 'fermata'
           ? nextDocument.fermataEventIds.has(event.id)
@@ -6087,7 +6104,7 @@ export function executeCoreCommands(
       }
       case 'clearArticulations': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) clearEventArticulations(nextDocument, event);
         break;
       }
@@ -6127,13 +6144,13 @@ export function executeCoreCommands(
       }
       case 'setTiePlacement': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event?.kind === 'note' && event.tieStart) event.tiePlacement = command.placement;
         break;
       }
       case 'toggleSlur': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event?.kind !== 'note') break;
 
         const stopLocator = command.stopLocator && typeof command.stopLocator === 'object'
@@ -6142,9 +6159,13 @@ export function executeCoreCommands(
         const stopEvent = stopLocator
           ? (() => {
               const stopFound = findVoice(nextDocument, stopLocator.measureNumber, stopLocator.staffIndex, stopLocator.voiceId, commandPartScope(command));
-              const resolved = stopFound?.voice.events[findEventIndex(stopFound.voice, stopLocator.timestampNum, stopLocator.timestampDen)];
+              const resolved = stopFound?.voice.events[findMarkedEventIndex(stopFound.voice, stopLocator)];
               return resolved?.kind === 'note' ? resolved : null;
             })()
+          // Behind a grace note comes the next one, or the note it leads to (MuseScore `nextChordRest`).
+          : event.durationDivisions === 0 ? found!.voice.events.slice(found!.voice.events.indexOf(event) + 1).find((entry): entry is Extract<TimedEvent, { kind: 'note' }> => (
+              entry.kind === 'note' && !entry.isChord && timestampsEqual(entry.timestampNum, entry.timestampDen, event.timestampNum, event.timestampDen)
+            )) ?? null
           : findNextNoteEvent(nextDocument, {
               measureNumber: command.measureNumber,
               staffIndex: command.staffIndex,
@@ -6173,7 +6194,7 @@ export function executeCoreCommands(
       }
       case 'setSlurPlacement': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event?.kind !== 'note') break;
 
         const stopFound = findVoice(
@@ -6184,7 +6205,7 @@ export function executeCoreCommands(
           commandPartScope(command),
         );
         const stopEvent = stopFound?.voice.events[
-          findEventIndex(stopFound.voice, command.stopLocator.timestampNum, command.stopLocator.timestampDen)
+          findMarkedEventIndex(stopFound.voice, command.stopLocator)
         ];
         if (stopEvent?.kind !== 'note' || stopEvent.id === event.id) break;
 
@@ -6573,7 +6594,7 @@ export function executeCoreCommands(
       }
       case 'addLyric': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           event.lyrics = [{
             verseNumber: 1,
@@ -6586,7 +6607,7 @@ export function executeCoreCommands(
       }
       case 'setLyricLine': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           const lyrics = [...(event.lyrics ?? [])].filter((lyric) => (lyric.verseNumber ?? 1) !== command.verseNumber);
           lyrics.push({
@@ -6601,7 +6622,7 @@ export function executeCoreCommands(
       }
       case 'removeLyricLine': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           event.lyrics = (event.lyrics ?? []).filter((lyric) => (lyric.verseNumber ?? 1) !== command.verseNumber);
           removeLyricLine(nextDocument, event.id, command.verseNumber);
@@ -6629,7 +6650,7 @@ export function executeCoreCommands(
           if (!onset.some(e => e.kind === 'note' && pitchMidiNumber(e.pitch) === pitchMidiNumber(pitch))) {
             const added = { ...copyDocument(root), id: `${root.id}:tuplet-chord:${nextDocument.revision}:${onset.length}`, pitch, isChord: true, writtenAccidental: undefined, accidentalCautionary: undefined, accidentalEnclosure: undefined, lyrics: [], articulations: [], preservedXml: undefined };
             found.voice.events.push(added);
-            for (const span of nextDocument.tuplets.filter(t => t.eventIds.includes(root.id))) span.eventIds.splice(span.eventIds.indexOf(root.id) + 1, 0, added.id);
+            for (const span of nextDocument.tuplets.filter(t => t.eventIds.includes(root.id))) addToneToTuplet(span, found.voice, added);
           }
         } else {
           event.kind = 'note';
@@ -7056,7 +7077,7 @@ export function executeCoreCommands(
       }
       case 'addFingering': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (!found || !event || event.kind !== 'note') break;
         const fingers = command.fingering.split(',').map((finger) => finger.trim());
         const chord = found.voice.events.filter((entry): entry is Extract<TimedEvent, { kind: 'note' }> => (
@@ -7068,7 +7089,7 @@ export function executeCoreCommands(
       }
       case 'addOrnament': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event && event.kind === 'note') {
           ensureNotationFragment(event, 'ornaments', `<${command.ornament}/>`);
         }
@@ -7726,7 +7747,7 @@ export function executeCoreCommands(
       }
       case 'addFermata': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           nextDocument.fermataEventIds.add(event.id);
           if (command.placement === 'above' || command.placement === 'below') {
@@ -7737,7 +7758,7 @@ export function executeCoreCommands(
       }
       case 'removeFermata': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           nextDocument.fermataEventIds.delete(event.id);
           clearEventArticulationPlacement(event, 'fermata');
@@ -7766,7 +7787,7 @@ export function executeCoreCommands(
       }
       case 'addTremolo': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           nextDocument.tremolos = nextDocument.tremolos.filter((t) => t.eventId !== event!.id);
           nextDocument.tremolos.push({
@@ -7780,9 +7801,9 @@ export function executeCoreCommands(
       }
       case 'addGlissando': {
         const startFound = findVoice(nextDocument, command.start.measureNumber, command.start.staffIndex, command.start.voiceId, commandScope(command.start));
-        const startEvent = startFound?.voice.events[findEventIndex(startFound.voice, command.start.timestampNum, command.start.timestampDen)];
+        const startEvent = startFound?.voice.events[findMarkedEventIndex(startFound.voice, command.start)];
         const stopFound = findVoice(nextDocument, command.stop.measureNumber, command.stop.staffIndex, command.stop.voiceId, commandScope(command.stop));
-        const stopEvent = stopFound?.voice.events[findEventIndex(stopFound.voice, command.stop.timestampNum, command.stop.timestampDen)];
+        const stopEvent = stopFound?.voice.events[findMarkedEventIndex(stopFound.voice, command.stop)];
         if (startEvent && stopEvent) {
           const nextNumber = (nextDocument.glissandos.reduce((max, g) => Math.max(max, g.number), 0)) + 1;
           nextDocument.glissandos.push({
@@ -7798,7 +7819,7 @@ export function executeCoreCommands(
       }
       case 'addArpeggio': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (event) {
           nextDocument.arpeggios = nextDocument.arpeggios.filter((a) => a.eventId !== event!.id);
           nextDocument.arpeggios.push({
@@ -8046,7 +8067,7 @@ export function executeCoreCommands(
       }
       case 'addGuitarBend': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         // Bends belong to a fretted note; inventing string 1, fret 0 would contradict its pitch.
         if (!event || event.kind !== 'note' || !event.guitar) {
           diagnostics.push({ level: 'warning', code: 'guitar_command_rejected', message: 'Select a TAB note with a string and fret to add a bend.' });
@@ -8063,7 +8084,7 @@ export function executeCoreCommands(
       }
       case 'addGuitarTap': {
         const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
-        const event = found?.voice.events[findEventIndex(found.voice, command.timestampNum, command.timestampDen)];
+        const event = found?.voice.events[findMarkedEventIndex(found.voice, command)];
         if (!event || event.kind !== 'note' || !event.guitar) {
           diagnostics.push({ level: 'warning', code: 'guitar_command_rejected', message: 'Select a TAB note with a string and fret to add a tap.' });
           break;

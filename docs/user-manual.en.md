@@ -66,7 +66,7 @@ The selected instrument order becomes the staff order in the score.
 | Score view | Rendered notation, selection, navigation, ghost-note targets, and playback cursor. |
 | Header | File, Edit and View menus, the modes Write, Layout and Playback, command search, Library, Export, and the gear with the settings. |
 | Modes | Write shows the palettes, Layout the pages with paper, margins and staff size beside them, Playback the mixer. Turning note input on returns to Write. |
-| Notation toolbar | Undo/redo, playback, tempo, metronome, note input, lead mode, drag-transpose mode, and layout cleanup. |
+| Notation toolbar | Undo/redo, playback, tempo, metronome, note input, lead mode, and layout cleanup. |
 | Note input toolbar | Durations, accidentals, articulations, voices, insert/overwrite, chord symbols, rests, copy/paste/delete. |
 | Edit palette | Selection, transposition, articulations, dynamics, ties/slurs, and barlines. |
 | Workspace panel | AI, Library, and Inspector tabs; can be collapsed. |
@@ -83,6 +83,8 @@ Next to it, the **Keyboard shortcuts** selector helps people who come from anoth
 Own keys: `Keyboard shortcuts` lists the commands with their keys, and the search finds every other command. Click a key and press the new one. A key already in use is named before it changes hands. The keys can be reset, saved as a file and loaded on another computer.
 
 ## Selection and Navigation
+
+The left and right arrow keys go from chord to chord; `Alt/Option+Up/Down` goes through the tones of a chord.
 
 Click a note to select and hear everything that starts there on the staff, the other voice included; another click on one of these notes selects that one alone. Double-click a chord symbol, the title, the subtitle or the composer to edit it in place. Click empty space to clear selection. `Shift+Click` marks everything from the last note to this one, both included; `Cmd/Ctrl+Click` adds or removes a note. Arrow keys move between notes, `Shift+Arrow` extends selection, `Cmd/Ctrl+ArrowLeft/Right` jumps by measure, and `Alt/Option+ArrowUp/Down` moves vertically between voices or staves at the same timestamp.
 
@@ -209,7 +211,7 @@ Press `J` repeatedly to cycle a note, chord, or range through conventional enhar
 | Ornaments | Trill, trill with a line over the selected notes, short trill, mordent, turn and inverted turn, tremolo strokes for eighths to thirty-seconds, and arpeggio (plain, upwards, downwards). Choose them in the Ornaments palette or by name in the Command Center. The same mark again takes it away; one ornament replaces another. Ornaments, arpeggios and glissandos are heard in the playback, with or without MuseScore. |
 | Dynamics | From the palette `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`; typed also `pppp`, `ppp`, `ffff`, `sf`, `sffz`, `fz`, `fp`, `sfp`, `rf`, `rfz` and `n`. From the keyboard, `Alt/Option+.` makes the dynamic of the note just entered (or of the selection) one level louder and `Alt/Option+,` one level softer; a note without a dynamic starts from `mf`. `Cmd/Ctrl+D` stays Duplicate (MuseScore uses it to add a dynamic). |
 | Tie | In normal mode, links selected pitches to the next matching onset. In Note Input, creates the next note or chord and its ties atomically. Shortcut: `T`. |
-| Slur | Spans the selection or the next note. Shortcut: `S`. In Note Input, `S` after an entry opens a slur that each following note extends; `S` again ends it. |
+| Slur | Spans the selection or the next note. Shortcut: `S`. In a range with several voices every voice gets its own slur. In Note Input, `S` after an entry opens a slur that each following note extends; `S` again ends it. |
 | Ends of lines | Select a hairpin, a slur, an octave, pedal or text line. Its ends show handles: drag one to another note, or press `Shift+Left/Right` for the end. |
 | Lines with words | `Alt/Option+Shift+O` with `rit.`, `cresc.` or any text and `--` draws the words with a dashed line over the selection. A tempo word changes the playback until the line ends. |
 | Breath and technique | Breath mark, caesura, scoop, plop, doit, fall, glissando, bow strokes, snap pizzicato, stopped and open string: in the palette or by name in the Command Center. |
@@ -243,6 +245,10 @@ A key signature is chosen as it sounds. Transposing parts get the key they read:
 Guitar and tenor are written under a treble clef with an 8 below, so they sound an octave below a plain treble clef. Double bass and electric bass sound an octave below their notes.
 
 **Spread onto staves** in the Command Center gives every voice, or every note of the chords, a staff of its own from the selected one down. **Join staves as voices** and **Join staves as chords** bring selected bars of several staves onto the first of them. **Exchange voices 1 and 2** (and every other pair) swaps two voices in the selected bars.
+
+A click between the notes of a bar, or on a staff line, selects the bar. A note dragged up or down goes to the line it is pulled to, with the sharp or flat that holds there.
+
+**Edit > Select up to…**, also in the menu of the right mouse button and beside a selected note on the iPad, selects a range without a key: click the last note or bar afterwards. `Escape` leaves it.
 
 **Edit > Select more…**, also in the menu of the right mouse button, finds notes like the selected one: pitch, note name, note value, beat, voice and staff can be combined. When several notes are selected, the dialog searches within them first, so that of a row of chords only the top notes stay selected.
 

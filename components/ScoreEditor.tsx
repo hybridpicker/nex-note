@@ -215,6 +215,9 @@ interface Props {
   pencilOnlyInput?: boolean;
   /** Fingers write notes and still scroll and zoom: no pencil is in use on this touch screen. */
   fingerEntry?: boolean;
+  /** The next press on the score selects up to there, as with Shift held (MO1). */
+  extendNextClick?: boolean;
+  onExtendedClick?: () => void;
   inputByDurationMode?: boolean;
   preparedDurationActivePitch?: { step: string; octave: number; alter: number } | null;
   selectedDuration: NoteDuration;
@@ -1688,6 +1691,17 @@ function leadingTimeSignatureGuardRightX(overlay: Pick<RenderedMeasureLayoutOver
   return overlay.domRect.x + leadingTimeSignatureGuardPx(overlay);
 }
 
+/** The same press, with Shift held. */
+function withShift(press: PointerEvent): PointerEvent {
+  return new Proxy(press, {
+    get: (event, key) => {
+      if (key === 'shiftKey') return true;
+      const value = Reflect.get(event, key, event);
+      return typeof value === 'function' ? value.bind(event) : value;
+    },
+  });
+}
+
 function ghostStaffHysteresisPx(unitPx: number, isDragLocked: boolean) {
   const normalized = clamp((unitPx - 0.5) / 1.5, 0, 1);
   const base = 5 + (normalized * 5);
@@ -1725,11 +1739,12 @@ function buildDragPreviewTarget(input: {
   pulse: boolean;
   isNearEscape: boolean;
   targetStaffIndex: number;
+  headY: number | null;
 }): GhostNoteTarget {
   const { context, rendered, dragPitch, transposeMode, selectedDuration, isDotted, pulse, isNearEscape, targetStaffIndex } = input;
   const staff = context.staff!;
   const center = rendered.domCenter;
-  const snappedY = clamp(
+  const snappedY = input.headY ?? clamp(
     staff.topLineDomY + (context.staffStep! * (staff.lineDistanceDom / 2)),
     staff.topLineDomY - staff.lineDistanceDom,
     staff.bottomLineDomY + staff.lineDistanceDom,
@@ -3584,6 +3599,12 @@ function isGenericSvgContainer(element: SVGElement): boolean {
   if (element instanceof SVGSVGElement) return true;
   if (!(element instanceof SVGGElement)) return false;
   return element.classList.contains('vf-measure');
+}
+
+/** The five lines are the paper of a bar: a click on one is a click on the bar (MO6). */
+function isStaffLine(element: SVGElement) {
+  const line = element.parentElement?.classList.contains('vf-stave') ? /^M[\d.-]+ ([\d.-]+)L[\d.-]+ ([\d.-]+)$/.exec(element.getAttribute('d') ?? '') : null;
+  return line != null && line[1] === line[2];
 }
 
 function collectClickedVisualTargets(eventPathNodes: Node[]): SVGElement[] {
@@ -12005,6 +12026,8 @@ export default function ScoreEditor({
   noteInputMode,
   pencilOnlyInput = false,
   fingerEntry = false,
+  extendNextClick = false,
+  onExtendedClick,
   inputByDurationMode = false,
   preparedDurationActivePitch = null,
   selectedDuration,
@@ -12029,7 +12052,8 @@ export default function ScoreEditor({
   onApplyInlineEntry,
   onSetGuitarFret,
   onPlaybackSeekRequest,
-  dragTransposeMode = 'chromatic',
+  // The note goes to the line it is pulled to, with the accidental that holds there (MuseScore `Note::verticalDrag`).
+  dragTransposeMode = 'diatonic',
   onInputValueClick,
   onDragTransposeCommit,
   onDragPitchPreview,
@@ -12080,6 +12104,8 @@ export default function ScoreEditor({
   });
   const previousGhostNoteTargetRef = useRef<GhostNoteTarget | null>(null);
   const visibleGhostPointerLockRef = useRef<GhostNoteTarget | null>(null);
+  /** The preview worked out last, and the point of the window it is for. */
+  const latestPreviewRef = useRef<{ x: number; y: number; ghost: GhostNoteTarget | null } | null>(null);
   const recentGhostNoteTargetsRef = useRef<GhostNoteTarget[]>([]);
   const lastGuitarFretClickRef = useRef<{ key: string; x: number; y: number; time: number; eventTime: number } | null>(null);
   const [dragPreviewTarget, setDragPreviewTarget] = useState<GhostNoteTarget | null>(null);
@@ -13000,6 +13026,7 @@ export default function ScoreEditor({
           targetStaffIndex,
           dragSession.note.corePartId,
         ),
+        alterFor: (step, octave) => resolveMeasureAccidentalAlter(coreDocument, { ...dragSession.note, step, octave }),
       });
       const staffChanged = previousStaffIndex !== targetStaffIndex;
       dragSession.currentStaffIndex = targetStaffIndex;
@@ -13016,6 +13043,8 @@ export default function ScoreEditor({
         pulse: staffChanged,
         isNearEscape,
         targetStaffIndex,
+        // The head stands on the line of its pitch, also when it was not grabbed in its middle.
+        headY: staffChanged || targetStaffIndex !== dragSession.note.staffIndex ? null : rendered.domCenter.y - (deltaStaffSteps * context.staff.lineDistanceDom) / 2,
       });
       setDragPreviewTarget(nextPreview);
       dragSession.lastResolvedPitch = {
@@ -13260,6 +13289,7 @@ export default function ScoreEditor({
         : (nextGhostResolved ?? guardedRestFallback),
     );
     visibleGhostPointerLockRef.current = nextGhost;
+    latestPreviewRef.current = { x: e.clientX, y: e.clientY, ghost: nextGhost };
     lastGhostStaffIndexRef.current = nextGhost?.staffIndex ?? lastGhostStaffIndexRef.current;
     const liveTabletSession = tabletEntrySessionRef.current;
     if (
@@ -13494,9 +13524,11 @@ export default function ScoreEditor({
     }));
   }, [coreDocument, overlayLayerOffset]);
 
-  const handlePointerDown = useCallback((e: PointerEvent, holdsNote = false) => {
-    if (e.pointerType === 'touch' && (pencilOnlyInput || (fingerEntry && !holdsNote))) return;
-    if (!noteInputMode) beginMarquee(e);
+  const handlePointerDown = useCallback((press: PointerEvent, holdsNote = false) => {
+    if (press.pointerType === 'touch' && (pencilOnlyInput || (fingerEntry && !holdsNote))) return;
+    if (!noteInputMode) beginMarquee(press);
+    const upToHere = extendNextClick && !noteInputMode && press.button === 0 && press.isPrimary !== false;
+    const e = upToHere ? withShift(press) : press;
     // A right press on a note of a larger selection leaves it alone: the menu that follows is about all of it.
     if (e.button === 2 && selectedNotes.length > 1 && containerRef.current) {
       const box = containerRef.current.getBoundingClientRect();
@@ -13567,6 +13599,7 @@ export default function ScoreEditor({
       return;
     }
     viewportRef.current?.focus({ preventScroll: true });
+    if (upToHere) onExtendedClick?.();
 
     const startDirectNoteDrag = (directNote: SelectedNote) => {
       const rendered = findRenderedSelectionTarget(directNote, renderedNotesRef.current, coreDocument);
@@ -13670,7 +13703,20 @@ export default function ScoreEditor({
     )
       ? renderedGlyphHit.rendered
       : null;
+    // The click does what the preview shows (MO4): a note in another staff or bar than the preview is not meant,
+    // and one at another beat only when its head is under the pointer.
+    const previewHere = latestPreviewRef.current && Math.abs(latestPreviewRef.current.x - e.clientX) < 1.5 && Math.abs(latestPreviewRef.current.y - e.clientY) < 1.5
+      ? latestPreviewRef.current.ghost
+      : null;
+    const besidePreview = (note: SelectedNote | null | undefined) => noteInputMode && !e.altKey && previewHere != null && note != null && (
+      note.measureNumber !== previewHere.measureNumber
+      || note.staffIndex !== previewHere.staffIndex
+      || (note.corePartId != null && previewHere.corePartId != null && note.corePartId !== previewHere.corePartId)
+      || (note.timestampNum * previewHere.timestampDen !== previewHere.timestampNum * note.timestampDen
+        && !(pathHitRendered?.note && pathHitRendered.note.coreEntityId === note.coreEntityId && e.target instanceof Element && e.target.closest('.vf-notehead')))
+    );
     const directlyHitRendered = renderedGlyphHit.rendered && !renderedGlyphReport.fallback
+      && !besidePreview(renderedGlyphHit.rendered.note)
       ? renderedGlyphHit.rendered
       : null;
     const guitarFretTextHit = resolveClickedGuitarFretTextTarget({
@@ -13857,14 +13903,12 @@ export default function ScoreEditor({
           );
         })()
       : null;
-    const proximityNote = !directlyHitRendered
+    const nearestNote = !directlyHitRendered
       ? bridgeFindNearestRenderedNote(renderedNotesRef.current, domPoint)
       : null;
+    const proximityNote = nearestNote && besidePreview(nearestNote) ? null : nearestNote;
     const directNote = guitarFretTextHit
-      ?? directlyHitRendered?.note
-      ?? semanticNoteheadHit
-      ?? crossVoicePathHitRendered?.note
-      ?? crossVoiceGeometryHitRendered?.note
+      ?? [directlyHitRendered?.note, semanticNoteheadHit, crossVoicePathHitRendered?.note, crossVoiceGeometryHitRendered?.note].find((note) => note && !besidePreview(note))
       ?? proximityNote;
     const directNoteheadHit = Boolean(
       guitarFretTextHit
@@ -14108,10 +14152,19 @@ export default function ScoreEditor({
       const clickedVisibleGhost = clickedExplicitVisibleGhostAtPointer
         || (e.altKey && clickedVisibleGhostAtPointer)
         || Boolean(forcedGhostCommitTarget);
-      const liveGhostTarget = resolveNoteInputCommitTarget(
+      const ownGhostTarget = resolveNoteInputCommitTarget(
         clickedVisibleGhost ? (forcedGhostCommitTarget ?? clickedVisibleGhostTargetAtPointer) : null,
         clickedLockedVisibleGhost && !forcedGhostCommitTarget ? null : protectedResolvedGhostTarget,
       );
+      // A plain click writes the preview that was made for this very point. Working the target out a second time
+      // gave another beat behind a dotted note, and none at all at the edge of an empty bar (MO4). A quick hand
+      // moves and presses within one frame: the preview counts as soon as it is worked out, not when it is drawn.
+      const preview = latestPreviewRef.current;
+      const shownGhostTarget = preview?.ghost && e.pointerType === 'mouse' && !(e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)
+        && Math.abs(preview.x - e.clientX) < 1.5 && Math.abs(preview.y - e.clientY) < 1.5
+        ? resolveNoteInputCommitTarget(preview.ghost.resolvedTarget ? preview.ghost : bindCommitGhostCandidate(preview.ghost), null)
+        : null;
+      const liveGhostTarget = shownGhostTarget?.resolvedTarget ? shownGhostTarget : ownGhostTarget;
       const selectedText = selectedNote
         ? `${selectedNote.measureNumber}:${selectedNote.staffIndex}:${selectedNote.voiceId}@${selectedNote.timestampNum}/${selectedNote.timestampDen}`
         : null;
@@ -14394,7 +14447,7 @@ export default function ScoreEditor({
       dbg.score(`click dom=(${domX.toFixed(0)},${domY.toFixed(0)}) → svg=(${svgPos.x.toFixed(2)},${svgPos.y.toFixed(2)})`);
 
       const eventPathNodes = path.filter((entry): entry is Node => entry instanceof Node);
-      const clickedVisualTargets = collectClickedVisualTargets(eventPathNodes);
+      const clickedVisualTargets = collectClickedVisualTargets(eventPathNodes).filter((element) => !isStaffLine(element));
       const visualText = extractVisualText(clickedVisualTargets);
       activeVisualTargetsRef.current.forEach((element) => tintSvgElement(element, null));
       const domPoint = { x: domX, y: domY };
@@ -14408,7 +14461,9 @@ export default function ScoreEditor({
         domPoint,
         selectedVoice: pointerInputVoice,
         selectedPartId: selectedNote?.corePartId ?? null,
-        hitTolerancePx: e.pointerType === 'touch' ? 32 : 24 * Math.min(unitPxRef.current, 1),
+        // A mouse takes the note it points at, or one a hair beside it (MuseScore `hitWidth`): with more there is
+        // no empty place left in a full bar, and no click selects the bar (MO6).
+        hitTolerancePx: e.pointerType === 'touch' ? 32 : (e.pointerType === 'mouse' ? 5 : 24) * Math.min(unitPxRef.current, 1),
       });
       const renderedGlyphReport = {
         ...renderedGlyphHit.report,
@@ -14494,11 +14549,11 @@ export default function ScoreEditor({
         });
         return;
       }
-      // Proximity note: bridge nearest within ~24 px (returns null beyond that)
+      // Proximity note: for a finger or pencil the nearest within ~24 px (returns null beyond that)
       const proximityNote = !directlyHitRendered && !guitarFretTextHit && !guitarTechniqueTextHit
         ? renderedGlyphReport.fallback && renderedGlyphHit.rendered
           ? renderedGlyphHit.rendered.note
-          : bridgeFindNearestRenderedNote(renderedNotesRef.current, domPoint)
+          : e.pointerType === 'mouse' ? null : bridgeFindNearestRenderedNote(renderedNotesRef.current, domPoint)
         : null;
       const directNote = guitarFretTextHit ?? guitarTechniqueTextHit ?? directlyHitRendered?.note ?? proximityNote;
       const directVisualOnly = false;
@@ -14739,7 +14794,7 @@ export default function ScoreEditor({
       applyMeasureSelection([], null);
       onNoteClick(null);
     }
-  }, [pencilOnlyInput, fingerEntry, applyMeasureSelection, openHarmonyEntry, chordInputMode, coreDocument, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onNoteClick, onPlaceNoteAt, overlayLayerOffset, scheduleRenderedGeometryRefresh, selectedAccidental, selectedDuration, selectedNote, selectedVoice, visualDebugEnabled, zoomPercent]);
+  }, [pencilOnlyInput, fingerEntry, extendNextClick, onExtendedClick, applyMeasureSelection, openHarmonyEntry, chordInputMode, coreDocument, entryMode, ghostNoteTarget, graceEventIds, inputByDurationMode, isDotted, noteInputAnchor, noteInputMode, onDirectEntryPitchPreview, onNoteClick, onPlaceNoteAt, overlayLayerOffset, scheduleRenderedGeometryRefresh, selectedAccidental, selectedDuration, selectedNote, selectedVoice, visualDebugEnabled, zoomPercent]);
 
   const handleDoubleClick = useCallback((event: MouseEvent) => {
     const container = containerRef.current;
@@ -15294,6 +15349,7 @@ export default function ScoreEditor({
       coreDocument,
       ghostRejectedByGuards2 ? guardedRestFallback2 : (nextGhostResolved2 ?? guardedRestFallback2),
     );
+    latestPreviewRef.current = { x: lastPointer.x, y: lastPointer.y, ghost: nextGhost2 };
     setGhostNoteTarget((current) => {
       lastGhostStaffIndexRef.current = nextGhost2?.staffIndex ?? lastGhostStaffIndexRef.current;
       if (ghostTargetsEqual(current, nextGhost2)) return current;

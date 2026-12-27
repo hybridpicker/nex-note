@@ -125,7 +125,8 @@ function staffInteractiveYBounds(detail: StaffDetail): { top: number; bottom: nu
   const lineDistance = Math.max(detail.lineDistanceDom, 1);
   const halfStep = lineDistance / 2;
   const bottomStaffStep = (Math.max(detail.lineCount, 1) - 1) * 2;
-  const topLedgerLimit = -2;
+  // Four ledger lines above, as far as `MOUSE_ENTRY_TOP_LEDGER_STEPS` lets the preview go (MO3).
+  const topLedgerLimit = -8;
   const bottomLedgerLimit = Math.max(bottomStaffStep + 14, 4);
   const noteheadPad = Math.max(lineDistance * 0.75, 8);
   return {

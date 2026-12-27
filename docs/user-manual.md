@@ -59,7 +59,7 @@ Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
 | --- | --- |
 | Score View | Gerenderte Partitur mit Auswahl, Navigation, Ghost-Note-Zielen und Playback-Cursor. |
 | Header-Menüs | `File`, `Bearbeiten` und `Ansicht` bündeln Datei-, Undo/Redo-, Clipboard-, Zoom-, Navigator-, Find/Go to- und Print-View-Aktionen mit Shortcut-Hinweisen und Disabled-Hinweisen. |
-| Obere Notation Toolbar | Undo/Redo, Playback, Tempo, Metronom, Note Input, Lead Mode, Drag-Transpose-Modus, Layout Cleanup. |
+| Obere Notation Toolbar | Undo/Redo, Playback, Tempo, Metronom, Note Input, Lead Mode, Layout Cleanup. |
 | Note Input Toolbar | Dauern, Vorzeichen, Artikulationen, Stimmen, Insert/Overwrite, Akkordsymbole, Rest, Copy/Paste/Delete. |
 | Edit Palette | Linke Werkzeugpalette fuer Auswahl, Transposition, Artikulationen, Dynamics, Ties/Slurs und Barlines. |
 | Workspace Panel | Rechter Bereich mit AI, Library und Inspector; kann eingeklappt werden. |
@@ -97,11 +97,14 @@ Du kannst Noten direkt im Score anklicken. Die aktive Note wird markiert und in 
 | Klick auf einen Ton | Waehlt alle Toene, die dort im System beginnen, auch die der anderen Stimme, und spielt sie zusammen. Ein weiterer Klick auf einen Ton waehlt nur diesen. |
 | Doppelklick | Auf ein Akkordsymbol, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. |
 | Shift+Click | Markiert alles vom letzten Ton bis zu diesem, beide eingeschlossen. |
+| Klick zwischen die Noten | Waehlt den Takt, auch auf einer Notenlinie. |
+| Note ziehen | Nach oben oder unten auf eine andere Linie; es gilt das Vorzeichen, das dort im Takt gilt. |
+| Auswaehlen bis… | `Bearbeiten > Auswaehlen bis…`, auch im Kontextmenue und auf dem iPad neben der gewaehlten Note: danach die letzte Note oder den letzten Takt anklicken. Derselbe Bereich ohne Taste; `Escape` bricht ab. |
 | Cmd/Ctrl+Click | Additive Auswahl. |
-| Arrow Left/Right | Zur vorherigen oder naechsten Note springen. |
+| Arrow Left/Right | Zum vorherigen oder naechsten Akkord springen. |
 | Shift+Arrow Left/Right | Auswahl per Tastatur erweitern. |
 | Cmd/Ctrl+Arrow Left/Right | Zur Taktgrenze springen. |
-| Alt/Option+Arrow Up/Down | Zwischen Stimmen/Systemen am gleichen Zeitpunkt wechseln. |
+| Alt/Option+Arrow Up/Down | Durch die Toene eines Akkords, dann zur naechsten Stimme oder Notenzeile am gleichen Zeitpunkt. |
 
 Find/Go to kann per Button oder `Cmd/Ctrl+F` geoeffnet werden. Typische Eingaben sind Taktzahlen, Seitenziele wie `p2`, oder Rehearsal-/Textziele, soweit im Score aufloesbar.
 
@@ -231,7 +234,7 @@ Die Note Input Toolbar bietet schnelle Artikulationen fuer die aktive Note. Die 
 | Artikulationen | Staccato, Staccatissimo, Accent, Marcato, Tenuto, Fermata. |
 | Dynamics | Aus der Palette `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`; getippt auch `pppp`, `ppp`, `ffff`, `sf`, `sffz`, `fz`, `fp`, `sfp`, `rf`, `rfz` und `n`. |
 | Tie | Verbindet eine Note mit der naechsten gleichhoehen Note. Shortcut: `T`. |
-| Slur | Span ueber Auswahl oder zur naechsten Note. Shortcut: `S`. |
+| Slur | Span ueber Auswahl oder zur naechsten Note. Shortcut: `S`. In einem Bereich mit mehreren Stimmen bekommt jede Stimme ihren Bogen. |
 | Enden von Linien | Gabel, Bindebogen, Oktav-, Pedal- oder Textlinie auswaehlen. An den Enden erscheinen Griffe: auf eine andere Note ziehen, oder das Ende mit `Shift+Links/Rechts` verschieben. |
 | Linien mit Text | `Alt/Option+Shift+O` mit `rit.`, `cresc.` oder beliebigem Text und `--` zeichnet den Text mit gestrichelter Linie ueber die Auswahl. Ein Tempowort veraendert das Playback bis zum Ende der Linie. |
 | Atem und Spieltechnik | Atemzeichen, Zaesur, Scoop, Plop, Doit, Fall, Glissando, Bogenstriche, Bartok-Pizzicato, gestopft und leere Saite: in der Palette oder mit ihrem Namen im Command Center. |

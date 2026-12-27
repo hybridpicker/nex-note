@@ -476,6 +476,17 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
     white-space: nowrap;
   }
 
+  .nex-note-native .nex-ipad-select-up-to {
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    background: #f1f5f9;
+    padding: 0 1rem;
+    color: #334155;
+    font-size: 0.875rem;
+    font-weight: 700;
+    touch-action: manipulation;
+  }
+
   .nex-note-native .nex-ipad-delete-note {
     display: inline-flex;
     min-width: 8.5rem;

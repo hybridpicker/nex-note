@@ -8,6 +8,8 @@ type Props = {
   /** What a selected mark says ("mf"), empty for a sign without text, null when no mark is selected. */
   selectedMark?: string | null;
   onDeleteNote: () => void;
+  /** The next touch selects up to there; without a keyboard there is no Shift for it. */
+  onSelectUpTo?: () => void;
 };
 
 export function formatIpadSelectedNote(selectedNote: SelectedNote, restName: string, pitchText: PitchText) {
@@ -15,7 +17,7 @@ export function formatIpadSelectedNote(selectedNote: SelectedNote, restName: str
   return pitchText(selectedNote);
 }
 
-export default function IpadSelectionActions({ selectedNote, selectedMark = null, onDeleteNote }: Props) {
+export default function IpadSelectionActions({ selectedNote, selectedMark = null, onDeleteNote, onSelectUpTo }: Props) {
   const { t, pitch } = useI18n();
   if (!selectedNote && selectedMark == null) return null;
 
@@ -32,6 +34,9 @@ export default function IpadSelectionActions({ selectedNote, selectedMark = null
       <span className="nex-ipad-selection-label" aria-live="polite">
         {t('ipad.selectedMark', { name: noteLabel })}
       </span>
+      {selectedNote && onSelectUpTo && (
+        <button type="button" className="nex-ipad-select-up-to" data-testid="ipad-select-up-to" onClick={onSelectUpTo}>{t('selectUpTo.title')}</button>
+      )}
       <button
         type="button"
         className="nex-ipad-delete-note"

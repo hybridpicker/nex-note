@@ -174,3 +174,19 @@ test('M4: out of reach of every notehead the intent follows the onset the grid s
   assert.equal(intent.anchor?.x, 718);
   assert.equal(intent.targetRatio, 0.5);
 });
+
+test('MO5: a value button behind a clicked chord tone is for the next note; a clicked note takes the value itself', () => {
+  const harness = mountApp(CHORD_BAR);
+  harness.press('N 5');
+  clickChordTone(harness, 'G', 5);
+  act(() => { harness.editor.setDuration('8'); });
+  harness.rerender();
+  assert.deepEqual(beatOne(harness.xml), ['m1 v1 @0 C5 quarter', 'm1 v1 @0 +E5 quarter', 'm1 v1 @0 +G5 quarter']);
+  assert.equal(harness.editor.selectedDuration, '8');
+
+  harness.click(selectableNotes(harness.xml).find((note) => note.measureNumber === 1 && note.timestampNum === 0 && !note.isRest)!);
+  act(() => { harness.editor.setDuration('2'); });
+  harness.rerender();
+  assert.deepEqual(beatOne(harness.xml).map((line) => line.split(' ').at(-1)), ['half', 'half', 'half']);
+  harness.unmount();
+});

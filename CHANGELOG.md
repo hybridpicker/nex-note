@@ -12,16 +12,30 @@ All notable changes to nex-note are documented here.
 - **Keyboard** at the foot of the window shows piano keys below the score. The keys of the selected notes are coloured, and a click writes a note.
 - The key preset **MuseScore 4**: `I` opens the instruments, `Cmd/Ctrl+D` the dynamics, `Shift+ArrowUp/ArrowDown` extends the selection to the next staff, `F10` shows the mixer. The keys of Nex Note stay as they were unless the preset is chosen. The question at the first start offers it to people who come from MuseScore.
 - New keys as in MuseScore: `Alt+0` adds a tenth, `Shift+Home/End` selects to the ends of the row, `Cmd/Ctrl+Alt+ArrowUp/ArrowDown` goes to the highest or lowest note of a chord.
+- **Edit > Select up to…** selects a range without a key: click the last note or bar afterwards. It is also in the menu of the right mouse button and beside a selected note on the iPad.
+- The palette has the time signatures 6/4, 3/2, 4/8, 5/8 and 7/8, and **Time…** for any other.
 - **Two pages side by side** in the mode Layout.
 - **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
 
 ### Changed
 
+- Outside note input `ArrowLeft` and `ArrowRight` go from chord to chord, as in MuseScore. `Alt/Option+ArrowUp/ArrowDown` goes through the tones of a chord, now from top to bottom in the order of the page.
+- A slur over a range with several voices is one slur for each voice. It ended at the last note of the range before, whichever voice that note had.
 - Edits in large scores answer about twice as fast. In a score of 2,048 notes a change of pitch, a deletion or an undo is on the page after about a tenth of a second. A typed note in a score of 4,096 notes no longer waits for the whole file to be written.
 
 ### Fixed
 
+- With note input on, a click writes exactly what its preview shows. Beside a barline, behind a dotted note or close to a note of another staff it could change that note's value, write on another beat or do nothing.
+- Marks, lyrics and slurs on a note with a grace note before it stay on that note. They went to the grace note before.
+- A chord of three or more notes at the end of a triplet stays in the triplet when a score is opened. Its upper notes became a triplet of their own before.
+- A new grace note of the same pitch as its main note can be dragged. The main note moved instead.
+- A slur from the lower note of a chord leads to the next note, not to another note of the chord.
+- After a chord tone written with the mouse, a value button sets the value of the next note and leaves the chord alone, as the keys do.
+- A click between the notes of a full bar selects the bar. It took the nearest note before, however far it was.
+- A note dragged up or down goes to the line it is pulled to, with the sharp or flat that holds there. Each line counted as a semitone before.
+- In a bar with notes the mouse reaches four ledger lines above the staff, as in an empty bar.
 - Pitches have the names of the language of the app wherever one is shown: "H4", "Fis5" and "Es4" in German, "Si4" and "Fa♯5" in French. The keys A to G, chord symbols and files stay as they are. The buttons for key signatures name their keys too, "B-Dur / g-Moll" instead of "B♭ · Gm".
+- The keys listed for a key preset, and the number of selected items, are in the language of the app. Arrow keys are written ↑ ↓ ← →.
 - The French and Spanish texts of the command search and the zoom buttons have their accents.
 - The parts of a new score, and parts added later, are named in the language of the app: "Klarinette in B" in German. A part named in any of the five languages is recognised as its instrument, so sound and transposition are right.
 - The menu bar and the dialogs of the desktop app speak the language chosen in the settings, on macOS and Linux. The app no longer goes back to English when it starts.

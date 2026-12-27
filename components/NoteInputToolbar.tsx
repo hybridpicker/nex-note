@@ -305,7 +305,8 @@ const SIDEBAR_SECTION_DEFAULTS: Partial<Record<SidebarSectionId, boolean>> = { k
 const CLEFS = [['treble', 'palette.clefTreble'], ['bass', 'palette.clefBass'], ['alto', 'palette.clefAlto'], ['tenor', 'palette.clefTenor']] as const;
 /** Sharps up, flats down, each with its major and its minor key. */
 const KEYS = [0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3, -4, -5, -6, -7];
-const TIMES = ['2/4', '3/4', '4/4', '5/4', '3/8', '6/8', '9/8', '12/8', '2/2', 'c', 'c|'];
+/** Those of MuseScore's palette (`PaletteCreator::newTimePalette`); any other is typed. */
+const TIMES = ['2/4', '3/4', '4/4', '5/4', '6/4', '3/8', '4/8', '5/8', '6/8', '7/8', '9/8', '12/8', '2/2', '3/2', 'c', 'c|'];
 /** As the engraved signs look, close enough for a button. */
 const TIME_SIGNS: Record<string, string> = { c: 'C', 'c|': '¢' };
 const TEXT_ENTRIES = ['lyrics', 'staffText', 'systemText', 'expression', 'tempo', 'rehearsal', 'line', 'repeat'] as const;
@@ -1107,7 +1108,10 @@ export default function NoteInputToolbar({
               ), true))}
             </div>
           ))}
-          {group('times', t('palette.times'), <Group>{TIMES.map((time) => entryButton('time', time, `${t('entry.label.time')} ${TIME_SIGNS[time] ?? time}`, <span className={TIME_SIGNS[time] ? 'font-serif text-lg font-bold leading-none' : 'text-[13px] font-semibold tabular-nums'}>{TIME_SIGNS[time] ?? time}</span>, true))}</Group>)}
+          {group('times', t('palette.times'), <Group>{TIMES.map((time) => entryButton('time', time, `${t('entry.label.time')} ${TIME_SIGNS[time] ?? time}`, <span className={TIME_SIGNS[time] ? 'font-serif text-lg font-bold leading-none' : 'text-[13px] font-semibold tabular-nums'}>{TIME_SIGNS[time] ?? time}</span>, true))}
+            <TBtn wide disabled={!selectedNote} disabledReason={noteRequiredReason} title={t('command.inlineEntry.title', { what: t('entry.label.time') })}
+              onClick={() => window.dispatchEvent(new CustomEvent('nex-note:open-inline-entry', { detail: { kind: 'time' } }))}><span className="text-xs font-medium">{t('entry.label.time')}…</span></TBtn>
+          </Group>)}
           {group('text', t('palette.text'), (
             <>
               {chordTools}

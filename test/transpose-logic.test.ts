@@ -36,3 +36,11 @@ test('diatonic transpose respects key signature spelling', () => {
   assert.equal(result.pitch, 68);
   assert.equal(result.spelling, 'Ab');
 });
+
+test('MO7: a dragged note takes the accidental that holds on its new line, and its own on the old one', () => {
+  const note = { step: 'F', alter: 1, octave: 4 };
+  const alterFor = (step: string, octave: number) => (step === 'G' && octave === 4 ? 1 : 0);
+  assert.equal(resolveDragTransposePitch({ note, deltaStaffSteps: 1, mode: 'diatonic', alterFor }).spelling, 'G#');
+  assert.equal(resolveDragTransposePitch({ note, deltaStaffSteps: 2, mode: 'diatonic', alterFor }).spelling, 'A');
+  assert.equal(resolveDragTransposePitch({ note, deltaStaffSteps: 0, mode: 'diatonic', alterFor }).spelling, 'F#');
+});

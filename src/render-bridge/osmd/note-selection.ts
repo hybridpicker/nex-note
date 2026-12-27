@@ -68,6 +68,28 @@ function matchesTimedEvent(note: SelectedNote, event: TimedEvent) {
     && event.pitch.alter === note.alter;
 }
 
+/**
+ * The events a drawn note can stand for. A grace note has the time of its main note, and may have its
+ * pitch too: the drawing says which of them it is, and which of several equal grace notes (MO8).
+ */
+function eventsOfDrawnKind(note: SelectedNote, events: TimedEvent[]): TimedEvent[] {
+  const sourceNote = note.graphicalNote ? getSourceNote(note.graphicalNote) : null;
+  const voiceEntry = sourceNote?.ParentVoiceEntry ?? sourceNote?.parentVoiceEntry;
+  if (!voiceEntry) return events;
+  const isGrace = (entry: any) => Boolean(entry?.IsGrace ?? entry?.isGrace);
+  const drawnGrace = isGrace(voiceEntry);
+  const ofKind = events.filter((event) => (event.kind === 'note' && event.durationDivisions === 0) === drawnGrace);
+  if (ofKind.length === 0) return events;
+  if (!drawnGrace) return ofKind;
+  const pitchOf = (entry: any) => { const pitch = entry?.Pitch ?? entry?.pitch; return pitch ? `${pitch.FundamentalNote ?? pitch.fundamentalNote}:${pitch.Octave ?? pitch.octave}:${pitch.Accidental ?? pitch.accidental}` : ''; };
+  const parent = voiceEntry.ParentSourceStaffEntry ?? voiceEntry.parentSourceStaffEntry;
+  const graces = toArray(parent?.VoiceEntries ?? parent?.voiceEntries).filter((entry: any) => isGrace(entry) && (entry.ParentVoice ?? entry.parentVoice) === (voiceEntry.ParentVoice ?? voiceEntry.parentVoice));
+  const before = graces.slice(0, Math.max(graces.indexOf(voiceEntry), 0))
+    .filter((entry: any) => toArray(entry.Notes ?? entry.notes).some((other) => pitchOf(other) === pitchOf(sourceNote))).length;
+  const equal = ofKind.filter((event) => matchesTimedEvent(note, event));
+  return equal.length > before ? equal.slice(before) : ofKind;
+}
+
 function eventStartRatio(event: TimedEvent) {
   return event.timestampNum / Math.max(event.timestampDen, 1);
 }
@@ -176,12 +198,12 @@ function findCoreIdentity(note: SelectedNote, coreDocument?: ScoreDocumentModel 
           isDotted: restSpanMatch.isDotted,
         };
       }
-      const timestampMatches = voice.events.filter((entry) => (
+      const timestampMatches = eventsOfDrawnKind(note, voice.events.filter((entry) => (
         entry.measureNumber === note.measureNumber
         && entry.staffIndex === note.staffIndex
         && entry.voiceId === note.voiceId
         && timestampsEqual(entry.timestampNum, entry.timestampDen, note.timestampNum, note.timestampDen)
-      ));
+      )));
       if (timestampMatches.length === 0) continue;
 
       const exactMatch = timestampMatches.find((entry) => matchesTimedEvent(note, entry));
@@ -226,7 +248,7 @@ function findExactTimedEventMatch(note: SelectedNote, coreDocument?: ScoreDocume
       if (!measure) continue;
       const voice = measure.voices.find((entry) => entry.voiceId === note.voiceId);
       if (!voice) continue;
-      const event = voice.events.find((entry) => matchesTimedEvent(note, entry));
+      const event = eventsOfDrawnKind(note, voice.events.filter((entry) => matchesTimedEvent(note, entry)))[0];
       if (!event) continue;
       return {
         partId: part.id,
@@ -1220,9 +1242,9 @@ export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocu
         || a.domCenter.y - b.domCenter.y
         || a.id.localeCompare(b.id)
       ));
+      // Equal times stay in the order of the bar: a grace note stands before its main note.
       const orderedCandidates = [...candidates].sort((a, b) => (
         (a.timestampNum / Math.max(a.timestampDen, 1)) - (b.timestampNum / Math.max(b.timestampDen, 1))
-        || a.id.localeCompare(b.id)
       ));
 
       orderedGroup.forEach((entry, index) => {

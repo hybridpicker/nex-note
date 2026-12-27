@@ -67,7 +67,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 
 | Shortcut | Aktion | Kontext |
 | --- | --- | --- |
-| `ArrowLeft` / `ArrowRight` | vorherige/nächste Note auswählen; in der Noteneingabe von Akkord zu Akkord, nicht durch die Töne eines Akkords | Noteneditor |
+| `ArrowLeft` / `ArrowRight` | zum vorherigen/nächsten Akkord oder zur nächsten Pause, nicht durch die Töne eines Akkords (wie MuseScore); durch die Töne geht `Alt/Option+ArrowUp/ArrowDown` | Noteneditor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` | Auswahl nach links/rechts erweitern | Noteneditor |
 | `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | Auswahl taktweise erweitern bzw. zurücknehmen: zuerst bis zum Ende des Takts, dann Takt für Takt (wie MuseScore) | Noteneditor |
 | `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | zur vorherigen/nächsten Taktgrenze springen | Noteneditor |

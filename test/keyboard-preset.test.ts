@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { translate } from '../lib/i18n.tsx';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { act } from 'react-test-renderer';
@@ -87,7 +88,12 @@ test('the default preset leaves every key alone', () => {
 test('every preset has a label and a description, and unknown ids are rejected', () => {
   for (const preset of KEYBOARD_PRESETS) {
     assert.ok(KEYBOARD_PRESET_LABELS[preset]);
-    assert.ok(describeKeyboardPreset(preset).length > 0);
+    for (const language of ['en', 'de', 'fr', 'es', 'zh'] as const) {
+      const text = describeKeyboardPreset(preset, (key) => translate(language, key));
+      assert.ok(text.length > 0 && !text.includes('preset.'), `${language} ${preset}`);
+      // WF34: the list was English in every language.
+      if (language !== 'en') assert.notEqual(text, describeKeyboardPreset(preset, (key) => translate('en', key)));
+    }
     assert.ok(Array.isArray(KEYBOARD_PRESET_BINDINGS[preset]));
   }
   assert.equal(isKeyboardPreset('finale'), true);

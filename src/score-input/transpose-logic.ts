@@ -67,6 +67,8 @@ export function resolveDragTransposePitch(input: {
   deltaStaffSteps: number;
   mode: DragTransposeMode;
   keyFifths?: number;
+  /** The accidental that holds for a line where the note stands; without it, the one of the key. */
+  alterFor?: (step: string, octave: number) => number;
 }): ResolvedTransposePitch {
   const { note, deltaStaffSteps, mode } = input;
 
@@ -87,7 +89,8 @@ export function resolveDragTransposePitch(input: {
   const nextIndex = Math.max(startIndex + deltaStaffSteps, 0);
   const octave = Math.floor(nextIndex / STEP_ORDER.length);
   const step = STEP_ORDER[((nextIndex % STEP_ORDER.length) + STEP_ORDER.length) % STEP_ORDER.length] ?? 'C';
-  const alter = defaultAlterForStep(step, input.keyFifths ?? 0);
+  // Back on its own line the note is the one it was.
+  const alter = deltaStaffSteps === 0 ? note.alter : input.alterFor?.(step, octave) ?? defaultAlterForStep(step, input.keyFifths ?? 0);
   return {
     step,
     alter,

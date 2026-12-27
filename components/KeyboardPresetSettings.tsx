@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { useI18n } from '@/lib/i18n';
+import { formatShortcutHint } from '@/lib/shortcut-hints';
 import {
   DEFAULT_KEYBOARD_PRESET,
   KEYBOARD_PRESETS,
@@ -37,7 +38,7 @@ export default function KeyboardPresetSettings() {
           setPreset(event.target.value);
         }}
         className="nex-panel-field w-full"
-        title={`${t('app.keyboardPreset')}\n${describeKeyboardPreset(preset)}`}
+        title={`${t('app.keyboardPreset')}\n${formatShortcutHint(describeKeyboardPreset(preset, t), undefined, true)}`}
       >
         {KEYBOARD_PRESETS.map((id) => (
           <option key={id} value={id}>{KEYBOARD_PRESET_LABELS[id]}</option>

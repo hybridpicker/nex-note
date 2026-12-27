@@ -27,6 +27,7 @@ import type { EditPaletteSectionId } from '@/components/EditPalette';
 import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import LeftNotationSidebar from '@/components/LeftNotationSidebar';
 import IpadSelectionActions from '@/components/IpadSelectionActions';
+import SelectUpToHint from '@/components/SelectUpToHint';
 import DrumPads from '@/components/DrumPads';
 import PianoPanel from '@/components/PianoPanel';
 import TouchKeyboard from '@/components/TouchKeyboard';
@@ -145,7 +146,6 @@ import {
   type ElectronUserTemplateFolderPayload,
   type UserScoreTemplate,
 } from '@/lib/score-templates';
-import type { DragTransposeMode } from '@/src/score-input/transpose-logic';
 import { buildSemanticSelectionEntries } from '@/src/score-core/query/note-editor';
 import { timestampsEqual } from '@/src/shared/music/timestamp-match';
 import { buildDocumentDoctorReport } from '@/src/debug/doctor/document-doctor';
@@ -249,10 +249,10 @@ function getNexNoteElectronApi() {
 type OllamaModelOption = { id: string; label: string };
 
 const COMMAND_CENTER_TRANSPOSE_ACTIONS = [
-  { id: 'transpose-down-octave', titleKey: 'command.transpose.downOctave.title', semitones: -12 },
+  { id: 'transpose-down-octave', titleKey: 'command.transpose.downOctave.title', semitones: -12, shortcut: 'Cmd+ArrowDown' },
   { id: 'transpose-down-semitone', titleKey: 'command.transpose.downSemitone.title', semitones: -1, shortcut: 'ArrowDown' },
   { id: 'transpose-up-semitone', titleKey: 'command.transpose.upSemitone.title', semitones: 1, shortcut: 'ArrowUp' },
-  { id: 'transpose-up-octave', titleKey: 'command.transpose.upOctave.title', semitones: 12 },
+  { id: 'transpose-up-octave', titleKey: 'command.transpose.upOctave.title', semitones: 12, shortcut: 'Cmd+ArrowUp' },
 ] as const;
 
 const COMMAND_CENTER_ARTICULATION_ACTIONS: Array<{
@@ -900,7 +900,6 @@ export default function Home({ searchParams }: HomeProps) {
   const [contextMenuAt, setContextMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [bugReportDialogOpen, setBugReportDialogOpen] = useState(false);
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
-  const [transposeMode, setTransposeMode] = useState<DragTransposeMode>('chromatic');
   /** The score as the server has it. Not its revision: that number comes again after an undo, with other notes. */
   const [scoreSessionXml, setScoreSessionXml] = useState<string | null>(null);
   const [chatTranscript, setChatTranscript] = useState<BugReportChatMessage[]>([]);
@@ -1018,6 +1017,9 @@ export default function Home({ searchParams }: HomeProps) {
   const shownMeasureNumbersRef = useRef<number[]>([]);
   /** The same bars, each on the staff it was clicked on. */
   const shownMeasureIdsRef = useRef<string[]>([]);
+  /** The next click selects from the selection up to where it lands, as Shift+click does. */
+  const [selectUpTo, setSelectUpTo] = useState(false);
+  const endSelectUpTo = useCallback(() => setSelectUpTo(false), []);
   const [clearMeasureSelectionSignal, setClearMeasureSelectionSignal] = useState(0);
   const handleMeasureSelectionChange = useCallback(
     (selection: { measureIds: string[]; measureNumbers: number[] }) => {
@@ -4381,7 +4383,7 @@ export default function Home({ searchParams }: HomeProps) {
     const activeViewReason = t('command.disabled.alreadyActive');
     const hasNoteSelection = Boolean(selectedNote || selectedNotes.length > 0);
     const selectedItemCount = selection.selectionCount || selectedNotes.length || (selectedNote ? 1 : 0);
-    const selectedItemDescription = `${selectedItemCount} selected ${selectedItemCount === 1 ? 'item' : 'items'}`;
+    const selectedItemDescription = t('insp.items', { count: selectedItemCount });
     const noteSelectionDisabledReason = !hasScore
       ? scoreRequired
       : !hasNoteSelection
@@ -5049,6 +5051,16 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => setTransposeOpen(true),
       },
       {
+        id: 'select-up-to',
+        title: t('selectUpTo.title'),
+        description: t('selectUpTo.description'),
+        group: t('command.group.structure'),
+        keywords: ['select range from to until bars shift click touch auswählen bis'],
+        disabled: Boolean(noteSelectionDisabledReason) || noteInputMode,
+        disabledReason: noteSelectionDisabledReason,
+        onRun: () => setSelectUpTo(true),
+      },
+      {
         id: 'select-more',
         title: `${t('selectMore.title')}…`,
         description: t('selectMore.description'),
@@ -5600,7 +5612,7 @@ export default function Home({ searchParams }: HomeProps) {
     const byId = new Map(commandCenterActions.map((action) => [action.id, action]));
     const hasNote = Boolean(selectedNote && !selectedNote.isRest);
     return [
-      ['cut-selection', 'copy-selection', 'paste-selection', 'duplicate-selection', 'delete-selection', 'note-hidden', 'select-more'],
+      ['cut-selection', 'copy-selection', 'paste-selection', 'duplicate-selection', 'delete-selection', 'note-hidden', 'select-up-to', 'select-more'],
       hasNote ? ['articulation-staccato', 'articulation-accent', 'articulation-tenuto', 'note-mark-trill-mark', 'toggle-tie', 'toggle-slur'] : [],
       hasNote && ['eighth', '16th', '32nd', '64th', '128th'].includes(selectedNote?.durationType ?? '') ? ['beam-join', 'beam-break'] : [],
       selectedNote ? ['focus-chord-symbol', ...(['lyrics', 'dynamic', 'staffText', 'tempo', 'rehearsal'] as const).map((kind) => `inline-entry-${kind}`)] : [],
@@ -5893,6 +5905,13 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => setTransposeOpen(true),
       },
       {
+        id: 'select-up-to',
+        label: t('selectUpTo.title'),
+        disabled: !selectedNote || noteInputMode,
+        disabledReason: !hasScore ? scoreRequired : !selectedNote ? noteRequired : undefined,
+        onRun: () => setSelectUpTo(true),
+      },
+      {
         id: 'select-more',
         label: `${t('selectMore.title')}…`,
         disabled: !selectedNote,
@@ -5919,6 +5938,7 @@ export default function Home({ searchParams }: HomeProps) {
     handleDeleteSelection,
     handleRedo,
     handleUndo,
+    noteInputMode,
     pasteClipboard,
     selectedMeasureNumbers.length,
     selectedNote,
@@ -6084,13 +6104,14 @@ export default function Home({ searchParams }: HomeProps) {
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
       pencilOnlyInput={pencilInUse && noteInputMode && !printView}
       fingerEntry={!viewOnly && fingerEntry}
+      extendNextClick={!viewOnly && selectUpTo}
+      onExtendedClick={endSelectUpTo}
       onPlaceNoteAt={viewOnly ? () => undefined : placeNoteAt}
       latestDocumentRevision={scoreRevision}
       onSetChordSymbol={viewOnly ? undefined : setHarmonyAtSelection}
       onApplyInlineEntry={viewOnly ? undefined : applyInlineEntryCommands}
       onSetGuitarFret={viewOnly ? undefined : setGuitarFretAtNote}
       onPlaybackSeekRequest={viewOnly ? undefined : (target) => { void seekToCursorTarget(target); }}
-      dragTransposeMode={transposeMode}
       onInputValueClick={viewOnly ? undefined : setNoteToInputValue}
       onDragTransposeCommit={viewOnly ? undefined : ({ note, step, alter, octave }) => commitDraggedPitch({ note, step, alter, octave })}
       onDragPitchPreview={viewOnly ? undefined : previewNote}
@@ -6834,7 +6855,9 @@ export default function Home({ searchParams }: HomeProps) {
                       selectedNote={selectedNote}
                       selectedMark={selectedMarkText}
                       onDeleteNote={handleDeleteSelection}
+                      onSelectUpTo={noteInputMode ? undefined : () => setSelectUpTo(true)}
                     />}
+                    {selectUpTo && <SelectUpToHint onCancel={endSelectUpTo} />}
                   </div>
                 )}
               </div>

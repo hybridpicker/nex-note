@@ -36,9 +36,11 @@ function writeShortcutHint(shortcut: string, platform: string | undefined) {
     .replace(/\bCmd\b/g, commandLabel)
     .replace(/\bOption\/Alt\b/g, optionLabel)
     .replace(/\bAlt\/Option\b/g, optionLabel)
-    .replace(/\bOption\b/g, optionLabel);
+    .replace(/\bOption\b/g, optionLabel)
+    .replace(/\bArrow(Up|Down|Left|Right)\b/g, (_, direction: keyof typeof ARROWS) => ARROWS[direction]);
 }
 
+const ARROWS = { Up: '↑', Down: '↓', Left: '←', Right: '→' };
 const MAC_KEYS: Record<string, string> = { ctrl: '⌃', option: '⌥', alt: '⌥', shift: '⇧', cmd: '⌘' };
 
 /** The keys as the menus of the platform write them: ⇧⌘S on a Mac, Ctrl+Shift+S elsewhere. */

@@ -60,7 +60,13 @@ En el mismo lugar esta el selector **Atajos de teclado** para quien viene de otr
 
 ## Seleccion y navegacion
 
+Las flechas izquierda y derecha van de acorde en acorde; `Alt/Option+Flecha arriba/abajo` recorre las notas de un acorde.
+
 Un clic en una nota selecciona y toca todo lo que empieza en ese punto del pentagrama, tambien la otra voz; otro clic en una de esas notas selecciona solo esa. Un doble clic en un acorde cifrado, el titulo, el subtitulo o el compositor abre un campo en el mismo lugar. Clic en espacio vacio limpia la seleccion. `Shift+Click` marca todo desde la ultima nota hasta esta y `Cmd/Ctrl+Click` agrega o quita notas. Las flechas izquierda/derecha navegan por notas; `Shift+Flecha` extiende seleccion; `Cmd/Ctrl+Flecha izquierda/derecha` salta por compas; `Alt/Option+Flecha arriba/abajo` navega verticalmente entre voces o pentagramas en el mismo tiempo.
+
+Un clic entre las notas de un compas, o en una linea del pentagrama, selecciona el compas. Una nota arrastrada arriba o abajo toma la altura de la linea, con la alteracion que rige alli.
+
+`Editar > Seleccionar hasta…`, tambien en el menu contextual y en el iPad junto a la nota elegida, selecciona un pasaje sin teclas: despues haz clic en la ultima nota o el ultimo compas. `Escape` cancela.
 
 Find/Go to se abre desde abajo o con `Cmd/Ctrl+F` y acepta objetivos como numeros de compas o `p2`.
 

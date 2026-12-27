@@ -651,7 +651,7 @@ function collectGroups(
   staffIndex: number,
   voiceId: number,
   collectors: Pick<SemanticCollectors, 'beams' | 'tuplets'>,
-  state: { beamGroups: Map<string, BeamGroup>; tupletGroups: Map<string, TupletSpan> },
+  state: { beamGroups: Map<string, BeamGroup>; tupletGroups: Map<string, TupletSpan>; tupletsOfChord?: TupletSpan[] },
 ) {
   const notations = note.getElementsByTagName('notations')[0];
   for (const beamEl of Array.from(note.getElementsByTagName('beam'))) {
@@ -675,6 +675,17 @@ function collectGroups(
   const timeModification = note.getElementsByTagName('time-modification')[0];
   const tupletElements = Array.from(notations?.getElementsByTagName('tuplet') ?? []);
   const lanePrefix = `${measureNumber}:${staffIndex}:${voiceId}:`;
+  const endTuplets = () => {
+    for (const element of tupletElements.filter(element => element.getAttribute('type') === 'stop')) {
+      state.tupletGroups.delete(`${lanePrefix}${parseIntSafe(element.getAttribute('number'), 1) || 1}`);
+    }
+  };
+  // The tones of a chord belong to the tuplets of its first note, whichever of them carries the sign for the end (MU27).
+  if (timeModification && state.tupletsOfChord?.length && note.getElementsByTagName('chord').length > 0) {
+    for (const group of state.tupletsOfChord) if (!group.eventIds.includes(eventId)) group.eventIds.push(eventId);
+    endTuplets();
+    return;
+  }
   const starts = tupletElements.filter(element => element.getAttribute('type') === 'start');
   // Explicit nested brackets carry their individual ratio; time-modification is the product.
   for (const element of starts) {
@@ -705,9 +716,8 @@ function collectGroups(
   for (const [key, group] of state.tupletGroups) {
     if (timeModification && key.startsWith(lanePrefix) && !group.eventIds.includes(eventId)) group.eventIds.push(eventId);
   }
-  for (const element of tupletElements.filter(element => element.getAttribute('type') === 'stop')) {
-    state.tupletGroups.delete(`${lanePrefix}${parseIntSafe(element.getAttribute('number'), 1) || 1}`);
-  }
+  state.tupletsOfChord = [...state.tupletGroups.values()].filter((group) => group.eventIds.includes(eventId));
+  endTuplets();
 }
 
 /**
@@ -775,6 +785,7 @@ function collectNotationSemantics(
     openSlurs: Map<string, SlurSpan>;
     beamGroups: Map<string, BeamGroup>;
     tupletGroups: Map<string, TupletSpan>;
+    tupletsOfChord?: TupletSpan[];
   },
 ) {
   const notations = note.getElementsByTagName('notations')[0];
@@ -971,6 +982,7 @@ function buildVoices(
   collectors.openSlursByPart.set(partId, openSlurs);
   const beamGroups = new Map<string, BeamGroup>();
   const tupletGroups = new Map<string, TupletSpan>();
+  const groupState = { openSlurs, beamGroups, tupletGroups };
   let cursor = 0;
 
   const voiceEnd = (voiceId: number) => {
@@ -1180,11 +1192,7 @@ function buildVoices(
     eventsByVoice.set(voiceId, existing);
 
     collectors.noteEvents.set(note, eventId);
-    collectNotationSemantics(note, eventId, measureNumber, staffIndex, voiceId, collectors, {
-      openSlurs,
-      beamGroups,
-      tupletGroups,
-    });
+    collectNotationSemantics(note, eventId, measureNumber, staffIndex, voiceId, collectors, groupState);
 
     if (!isChord) cursor += rawDurationDivisions;
   }

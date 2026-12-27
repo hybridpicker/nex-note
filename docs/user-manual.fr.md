@@ -62,7 +62,13 @@ Au meme endroit se trouve le selecteur **Raccourcis clavier** pour ceux qui vien
 
 ## Selection et navigation
 
+Les fleches gauche et droite vont d'accord en accord ; `Alt/Option+Fleche haut/bas` parcourt les notes d'un accord.
+
 Un clic sur une note selectionne et joue tout ce qui commence a cet endroit de la portee, l'autre voix comprise; un nouveau clic sur l'une de ces notes ne selectionne qu'elle. Un double clic sur un symbole d'accord, le titre, le sous-titre ou le compositeur ouvre un champ sur place. Cliquez dans le vide pour vider la selection. `Shift+Click` marque tout depuis la derniere note jusqu'a celle-ci, `Cmd/Ctrl+Click` ajoute ou retire une note. Les fleches gauche/droite naviguent entre notes; `Shift+Fleche` etend la selection; `Cmd/Ctrl+Fleche gauche/droite` saute par mesure; `Alt/Option+Fleche haut/bas` navigue verticalement entre voix ou portees au meme instant.
+
+Un clic entre les notes d’une mesure, ou sur une ligne de la portee, selectionne la mesure. Une note tiree vers le haut ou le bas prend la hauteur de la ligne, avec l’alteration qui y vaut.
+
+`Édition > Sélectionner jusqu’à…`, aussi dans le menu contextuel et sur l’iPad a cote de la note choisie, selectionne une plage sans touche: cliquez ensuite sur la derniere note ou mesure. `Escape` annule.
 
 Find/Go to s'ouvre depuis le pied de page ou `Cmd/Ctrl+F` et accepte des cibles comme un numero de mesure ou `p2`.
 

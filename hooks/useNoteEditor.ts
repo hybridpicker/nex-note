@@ -897,6 +897,8 @@ function findVerticalSelection(document: ScoreDocumentModel | null | undefined, 
     partRank(a) - partRank(b)
     || a.staffIndex - b.staffIndex
     || a.voiceId - b.voiceId
+    // From the top of a chord to its foot.
+    || diatonicPitchIndex(b.step, b.octave) - diatonicPitchIndex(a.step, a.octave) || b.alter - a.alter
     || compareSelectedNotes(a, b)
   ));
   const currentIndex = findSelectionIndex(ranked, current);
@@ -1030,6 +1032,18 @@ function beamedTogether(document: ScoreDocumentModel | null, left: SelectedNote,
 function selectedTargets(selectedNote: SelectedNote | null, selectedNotes: SelectedNote[]) {
   const targets = selectedNotes.length > 0 ? selectedNotes : selectedNote ? [selectedNote] : [];
   return [...targets].sort(compareSelectedNotes);
+}
+
+/** The grace note a command is about by its id; a main note needs none, its place names it. */
+function namedGrace(document: ScoreDocumentModel | null, note: SelectedNote) {
+  return note.coreEntityId && document?.graceNotes?.some((grace) => grace.eventId === note.coreEntityId) ? { coreEntityId: note.coreEntityId } : {};
+}
+
+/** What a mark is set on: the main notes, and grace notes only when nothing else is selected. */
+function markedTargets(document: ScoreDocumentModel | null, notes: SelectedNote[]) {
+  const graces = new Set((document?.graceNotes ?? []).map((grace) => grace.eventId));
+  const main = notes.filter((note) => !note.coreEntityId || !graces.has(note.coreEntityId));
+  return main.length > 0 ? main : notes;
 }
 
 /** What reaches from one time to another starts at the clicked note when all selected notes start together (FB12). */
@@ -1331,6 +1345,8 @@ export function useNoteEditor(
   const selectedNoteRef = useRef<SelectedNote | null>(null);
   const selectedVisualRef = useRef<VisualSelection | null>(null);
   const lastNoteInputRef = useRef<SelectedNote | null>(null);
+  /** The note chosen by a click in note input, until something is written. */
+  const clickedInInputRef = useRef<SelectedNote | null>(null);
   const noteInputModeRef = useRef(false);
   /**
    * The slur that note input keeps open (MuseScore InputState::slur): every note entered after `S`
@@ -1795,6 +1811,7 @@ export function useNoteEditor(
     dbg.editor(`selected: m.${note.measureNumber} staff=${note.staffIndex} voice=${note.voiceId} ts=${note.timestampNum}/${note.timestampDen} ${note.isRest ? 'rest' : `${note.step}${note.alter===1?'#':note.alter===-1?'b':''}${note.octave}`}`);
     if (noteInputModeRef.current) {
       lastNoteInputRef.current = note;
+      clickedInInputRef.current = note;
       options?.onActiveNotePreview?.(note);
       if (!clickOptions?.additive && !clickOptions?.range && !clickOptions?.keepInputVoice) {
         // A MuseScore/Finale left hand is stored as voice 5-8; it is input voice 1-4.
@@ -2905,6 +2922,7 @@ export function useNoteEditor(
     }
 
     if (enteredNote) {
+      clickedInInputRef.current = null;
       lastNoteInputRef.current = {
         ...enteredNote,
         durationType: enteredNote.durationType ?? DURATION_TYPE_MAP[selectedDurationRef.current],
@@ -3095,12 +3113,13 @@ export function useNoteEditor(
   }, [changeNoteDuration]);
 
   const setDurationSelection = useCallback((duration: NoteDuration) => {
-    // With an active note, duration buttons edit that note even while note
-    // input is enabled. Without a selection they set the next entry duration.
+    // In note input the button arms the value of the next note, as its key does (MuseScore
+    // `NoteInput::setDuration`), also behind a chord tone, where the chord stays selected (MO5).
+    // Only a note that was clicked and is still selected gets the value itself.
     const currentSelectedNote = selectedNoteRef.current ?? selectedNote;
     if (
       noteInputModeRef.current
-      && (!currentSelectedNote || !selectedNotesEqual(currentSelectedNote, lastNoteInputRef.current))
+      && (!currentSelectedNote || !selectedNotesEqual(currentSelectedNote, clickedInInputRef.current) || !selectedNotesEqual(currentSelectedNote, lastNoteInputRef.current))
     ) {
       setSelectedDurationLive(duration);
       setIsDottedLive(false);
@@ -3402,6 +3421,7 @@ export function useNoteEditor(
       );
       if (!successfulNoChangeReplace) warnNoOpEdit(label, commands[0]);
       if (enteredNote) {
+        clickedInInputRef.current = null;
         lastNoteInputRef.current = {
           ...enteredNote,
           durationType: enteredNote.durationType ?? durationType,
@@ -4689,28 +4709,29 @@ export function useNoteEditor(
 
   const toggleArticulation = useCallback((articulation: ArticulationKind) => {
     const editTargets = resolveEditTargets();
-    const targets = oncePerChord(selectedTargets(editTargets.note, editTargets.notes));
+    const targets = oncePerChord(markedTargets(coreDocument, selectedTargets(editTargets.note, editTargets.notes)));
     if (!targets.length) return;
     dbg.editor(`toggleArticulation ${articulation} count=${targets.length}`);
-    const commands = targets.map((loc) => ({ type: 'toggleArticulation' as const, articulation, coreMeasureId: loc.coreMeasureId ?? null, corePartId: loc.corePartId ?? null, measureNumber: loc.measureNumber, staffIndex: loc.staffIndex, voiceId: loc.voiceId, timestampNum: loc.timestampNum, timestampDen: loc.timestampDen }));
+    const commands = targets.map((loc) => ({ type: 'toggleArticulation' as const, articulation, ...namedGrace(coreDocument, loc), coreMeasureId: loc.coreMeasureId ?? null, corePartId: loc.corePartId ?? null, measureNumber: loc.measureNumber, staffIndex: loc.staffIndex, voiceId: loc.voiceId, timestampNum: loc.timestampNum, timestampDen: loc.timestampDen }));
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
       warnNoOpEdit('toggleArticulation', commands[0]!);
       return;
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
+  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
 
   /** One command for every selected note, chord by chord. `current` says what the first of them is now. */
   const changeSelectedOnsets = useCallback((name: string, build: (at: Omit<ScoreEventLocator, 'coreEntityId'>, event: TimedEvent) => ScoreCommand | null, pitchedOnly: boolean) => {
     const editTargets = resolveEditTargets();
     const seen = new Set<string>();
     const commands = selectedTargets(editTargets.note, editTargets.notes).filter((note) => !pitchedOnly || !note.isRest).flatMap((note) => {
-      const key = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}:${note.measureNumber}:${note.timestampNum / Math.max(note.timestampDen, 1)}`;
+      const grace = namedGrace(coreDocument, note);
+      const key = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}:${note.measureNumber}:${note.timestampNum / Math.max(note.timestampDen, 1)}:${grace.coreEntityId ?? ''}`;
       const event = coreDocument ? findEventReference(coreDocument, note)?.event : null;
       if (seen.has(key) || !event) return [];
       seen.add(key);
-      const command = build({ coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }, event);
+      const command = build({ ...grace, coreMeasureId: note.coreMeasureId ?? null, corePartId: note.corePartId ?? null, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen }, event);
       return command ? [command] : [];
     });
     if (!commands.length) return;
@@ -4910,11 +4931,12 @@ export function useNoteEditor(
 
   const toggleStemDirection = useCallback(() => {
     const editTargets = resolveEditTargets();
-    const targets = selectedTargets(editTargets.note, editTargets.notes).filter((entry) => !entry.isRest);
+    const targets = markedTargets(coreDocument, selectedTargets(editTargets.note, editTargets.notes).filter((entry) => !entry.isRest));
     if (!targets.length) return;
     dbg.editor(`toggleStemDirection count=${targets.length}`);
     const commands = targets.map((loc) => ({
       type: 'toggleStemDirection' as const,
+      ...namedGrace(coreDocument, loc),
       coreMeasureId: loc.coreMeasureId ?? null,
       corePartId: loc.corePartId ?? null,
       measureNumber: loc.measureNumber,
@@ -4929,17 +4951,18 @@ export function useNoteEditor(
       return;
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
+  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml, resolveEditTargets]);
 
   const toggleSlashNotehead = useCallback(() => {
     const editTargets = resolveEditTargets();
-    const targets = selectedTargets(editTargets.note, editTargets.notes).filter((entry) => !entry.isRest);
+    const targets = markedTargets(coreDocument, selectedTargets(editTargets.note, editTargets.notes).filter((entry) => !entry.isRest));
     if (!targets.length) return;
     dbg.editor(`toggleSlashNotehead count=${targets.length}`);
     const commands = targets.map((loc) => {
       const event = findEventReference(coreDocument, loc)?.event;
       return {
         type: 'setNoteStyle' as const,
+        ...namedGrace(coreDocument, loc),
         coreMeasureId: loc.coreMeasureId ?? null,
         corePartId: loc.corePartId ?? null,
         measureNumber: loc.measureNumber,
@@ -5070,13 +5093,24 @@ export function useNoteEditor(
   }, [insertTiedNote, toggleTie]);
 
   const toggleSlur = useCallback(() => {
-    const targets = selectedSpan(selectedNote, selectedNotes).filter((entry) => !entry.isRest);
+    const targets = markedTargets(coreDocument, selectedSpan(selectedNote, selectedNotes).filter((entry) => !entry.isRest));
     if (!targets.length) return;
-    const first = targets[0];
-    const last = targets[targets.length - 1];
     dbg.editor(`toggleSlur count=${targets.length}`);
-    const commands: ScoreCommand[] = [{
+    // Every voice of a range gets its own slur (`NotationInteraction::doAddSlur` in MuseScore).
+    const lanes = new Map<string, SelectedNote[]>();
+    for (const note of targets) {
+      const lane = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}`;
+      lanes.set(lane, [...(lanes.get(lane) ?? []), note]);
+    }
+    const spans = [...lanes.values()].map((notes) => ({ first: notes[0]!, last: notes.length > 1 && !atOneOnset(notes) ? notes[notes.length - 1]! : null }));
+    // A voice with a single place leads nowhere, unless nothing else is selected.
+    const reaching = spans.some(({ last }) => last) ? spans.filter(({ last }) => last) : spans.slice(0, 1);
+    const eventId = (note: SelectedNote) => findEventReference(coreDocument, note)?.event.id;
+    // Where only some of the voices have their slur, the others get it.
+    const without = reaching.filter(({ first, last }) => !last || !coreDocument?.slurs.some((slur) => slur.startEventId === eventId(first) && slur.stopEventId === eventId(last)));
+    const commands: ScoreCommand[] = (without.length ? without : reaching).map(({ first, last }) => ({
       type: 'toggleSlur' as const,
+      ...namedGrace(coreDocument, first),
       coreMeasureId: first.coreMeasureId ?? null,
       corePartId: first.corePartId ?? null,
       measureNumber: first.measureNumber,
@@ -5084,21 +5118,22 @@ export function useNoteEditor(
       voiceId: first.voiceId,
       timestampNum: first.timestampNum,
       timestampDen: first.timestampDen,
-      stopLocator: targets.length > 1 ? {
+      stopLocator: last ? {
+        ...namedGrace(coreDocument, last),
         measureNumber: last.measureNumber,
         staffIndex: last.staffIndex,
         voiceId: last.voiceId,
         timestampNum: last.timestampNum,
         timestampDen: last.timestampDen,
       } : undefined,
-    }];
+    }));
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
       warnNoOpEdit('toggleSlur', commands[0]!);
       return;
     }
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml]);
+  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, warnNoOpEdit, xml]);
 
   const transposeSemitones = useCallback((semitones: number) => {
     const targets = selectedTargets(selectedNote, selectedNotes).filter((entry) => !entry.isRest);
@@ -5338,24 +5373,23 @@ export function useNoteEditor(
   const navigateNote = useCallback((direction: 'prev' | 'next') => {
     if (!selectedNote) return;
     let next = findAdjacentSelection(coreDocument, selectedNote, direction);
-    if (noteInputModeRef.current) {
-      // In note input the selection is the rhythmic cursor, so the arrows move
-      // from chord to chord, not through the tones of the chord under the cursor.
-      // A grace note shares the onset of its main note and is a stop of its own.
-      const graceIds = new Set((coreDocument?.graceNotes ?? []).map((grace) => grace.eventId));
-      const isGrace = (entry: SelectedNote) => Boolean(entry.coreEntityId && graceIds.has(entry.coreEntityId));
-      const sameOnset = (entry: SelectedNote) => (
-        !isGrace(selectedNote)
-        && !isGrace(entry)
-        && entry.measureNumber === selectedNote.measureNumber
-        && entry.staffIndex === selectedNote.staffIndex
-        && entry.voiceId === selectedNote.voiceId
-        && entry.timestampNum * selectedNote.timestampDen === selectedNote.timestampNum * entry.timestampDen
-      );
-      for (let step = 0; next && sameOnset(next) && step < 16; step += 1) {
-        next = findAdjacentSelection(coreDocument, next, direction);
-      }
+    // The arrows move from chord to chord (`next-chord` in MuseScore), Alt with an arrow through its tones.
+    // A grace note shares the onset of its main note and is a stop of its own.
+    const graceIds = new Set((coreDocument?.graceNotes ?? []).map((grace) => grace.eventId));
+    const isGrace = (entry: SelectedNote) => Boolean(entry.coreEntityId && graceIds.has(entry.coreEntityId));
+    const sameOnset = (entry: SelectedNote) => (
+      !isGrace(selectedNote)
+      && !isGrace(entry)
+      && entry.measureNumber === selectedNote.measureNumber
+      && entry.staffIndex === selectedNote.staffIndex
+      && entry.voiceId === selectedNote.voiceId
+      && entry.timestampNum * selectedNote.timestampDen === selectedNote.timestampNum * entry.timestampDen
+    );
+    for (let step = 0; next && sameOnset(next) && step < 16; step += 1) {
+      next = findAdjacentSelection(coreDocument, next, direction);
     }
+    // Outside note input the top note of the chord is taken (`Score::move` selects `upNote`).
+    if (next && !noteInputModeRef.current && !next.isRest && !isGrace(next)) next = findChordEnd(coreDocument, next, 'top') ?? next;
     if (!next) return;
     dbg.editor(`navigateNote ${direction} → m.${next.measureNumber} ts=${next.timestampNum}/${next.timestampDen}`);
     announceSemanticSelectionNavigation();

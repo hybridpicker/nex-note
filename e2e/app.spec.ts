@@ -1316,8 +1316,8 @@ test('near-note fallback clicks activate, highlight, and preview the resolved no
   await waitForRenderedScore(page);
 
   const firstNote = await noteheadCenter(page, 0);
-  // A little under two staff spaces beside the note.
-  await page.mouse.click(firstNote.x + 12, firstNote.y);
+  // Beside the head by less than a staff space. Farther away the click means the bar, as in MuseScore (MO6).
+  await page.mouse.click(firstNote.x + 7, firstNote.y);
 
   await expect.poll(async () => {
     const selected = (await readE2EState(page))?.selectedNote;
@@ -3452,6 +3452,7 @@ test('direct notehead drag can transpose the existing note without toolbar mode 
   // docs/note-entry-mastery-ledger.md) the mouse-down slid the canvas 12 px down, so the 12 px this
   // test dragged acted as 24. The distance is now written out; the expected pitch is unchanged.
   // 16 px since 100 % is the size of the print: two thirds, like the staff.
+  // That is five steps, from B4 to G5; before MO7 each step was a semitone, which gave E5.
   await page.mouse.move(target.x, target.y - 16, { steps: 6 });
   await page.mouse.up();
 
@@ -3461,7 +3462,7 @@ test('direct notehead drag can transpose the existing note without toolbar mode 
     return note?.kind === 'note'
       ? { step: note.pitch.step, alter: note.pitch.alter ?? 0, octave: note.pitch.octave, noteCount: voice.events.filter((event) => event.kind === 'note').length }
       : null;
-  }).toEqual({ step: 'E', alter: 0, octave: 5, noteCount: 1 });
+  }).toEqual({ step: 'G', alter: 0, octave: 5, noteCount: 1 });
 });
 
 test('note-input replace drag keeps one chord tone active and repitches it in place', async ({ page }) => {

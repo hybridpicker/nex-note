@@ -32,10 +32,12 @@ export interface PresetKeyEvent {
   ctrlKey: boolean;
 }
 
+export type KeyboardPresetTextKey = 'preset.own' | 'preset.keypad' | 'preset.instruments' | 'preset.dynamics' | 'preset.extendStaff' | 'preset.mixer' | 'preset.insertBars' | 'preset.insertB' | 'preset.voices' | 'preset.hairpins' | 'preset.intervalBelow' | 'preset.intervalAbove' | 'preset.time' | 'preset.sibeliusSame' | 'preset.values6' | 'preset.values8' | 'preset.accidentals' | 'preset.sharpFlatNatural' | 'preset.rest' | 'preset.dot' | 'preset.tie' | 'preset.accents' | 'preset.asKeypad' | 'preset.triplet' | 'preset.clefTimeKey' | 'preset.expression' | 'preset.inputToggle' | 'preset.flipStem' | 'preset.enharmonic' | 'preset.grace' | 'preset.layers' | 'preset.finaleSame';
+
 export interface KeyboardPresetBinding {
   /** What the person presses in their familiar scheme. */
   keys: string;
-  action: string;
+  action: KeyboardPresetTextKey;
 }
 
 type Modifiers = Partial<Pick<PresetKeyEvent, 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'>>;
@@ -222,66 +224,67 @@ export function translatePresetKey(preset: KeyboardPresetId, event: PresetKeyEve
 }
 
 const SIBELIUS_SHARED_BINDINGS: KeyboardPresetBinding[] = [
-  { keys: 'Alt/Option+1 … 4', action: 'Voice 1 … 4' },
-  { keys: 'H / Shift+H', action: 'Crescendo / diminuendo hairpin' },
-  { keys: 'Shift+1 … 9', action: 'Add the interval below' },
-  { keys: 'T', action: 'Time signature' },
-  { keys: 'N, A–G, R, S, X', action: 'Note input, pitches, repeat, slur, flip stem (same as Nex Note)' },
+  { keys: 'Alt/Option+1 … 4', action: 'preset.voices' },
+  { keys: 'H / Shift+H', action: 'preset.hairpins' },
+  { keys: 'Shift+1 … 9', action: 'preset.intervalBelow' },
+  { keys: 'T', action: 'preset.time' },
+  { keys: 'N, A–G, R, S, X', action: 'preset.sibeliusSame' },
 ];
 
 const SIBELIUS_KEYPAD_BINDINGS: KeyboardPresetBinding[] = [
-  { keys: 'Keypad 1 … 6', action: '32nd, 16th, eighth, quarter, half, whole' },
-  { keys: 'Keypad 7 / 8 / 9', action: 'Natural / sharp / flat' },
-  { keys: 'Keypad 0', action: 'Rest' },
-  { keys: 'Keypad .', action: 'Dot' },
-  { keys: 'Keypad Enter', action: 'Tie' },
-  { keys: 'Keypad / * -', action: 'Accent, staccato, tenuto' },
+  { keys: 'Keypad 1 … 6', action: 'preset.values6' },
+  { keys: 'Keypad 7 / 8 / 9', action: 'preset.accidentals' },
+  { keys: 'Keypad 0', action: 'preset.rest' },
+  { keys: 'Keypad .', action: 'preset.dot' },
+  { keys: 'Keypad Enter', action: 'preset.tie' },
+  { keys: 'Keypad / * -', action: 'preset.accents' },
 ];
 
 /** What each preset changes, for the settings tooltip and the documentation. */
 export const KEYBOARD_PRESET_BINDINGS: Record<KeyboardPresetId, KeyboardPresetBinding[]> = {
   nexnote: [],
   musescore: [
-    { keys: 'I, F7', action: 'Instruments' },
-    { keys: 'Cmd/Ctrl+D', action: 'Dynamics' },
-    { keys: 'Shift+ArrowUp / ArrowDown', action: 'Extend the selection to the staff above / below' },
-    { keys: 'F10', action: 'Mixer' },
-    { keys: 'Alt/Option+Shift+B, Cmd/Ctrl+Insert', action: 'Insert or append several bars' },
-    { keys: 'Cmd/Ctrl+Shift+H', action: 'Insert the note B' },
+    { keys: 'I, F7', action: 'preset.instruments' },
+    { keys: 'Cmd/Ctrl+D', action: 'preset.dynamics' },
+    { keys: 'Shift+ArrowUp / ArrowDown', action: 'preset.extendStaff' },
+    { keys: 'F10', action: 'preset.mixer' },
+    { keys: 'Alt/Option+Shift+B, Cmd/Ctrl+Insert', action: 'preset.insertBars' },
+    { keys: 'Cmd/Ctrl+Shift+H', action: 'preset.insertB' },
   ],
   sibelius: [
     ...SIBELIUS_KEYPAD_BINDINGS,
-    { keys: '1 … 9', action: 'Add the interval above' },
+    { keys: '1 … 9', action: 'preset.intervalAbove' },
     ...SIBELIUS_SHARED_BINDINGS,
   ],
   'sibelius-laptop': [
-    { keys: '1 … 6', action: '32nd, 16th, eighth, quarter, half, whole' },
-    { keys: '7 / 8 / 9', action: 'Natural / sharp / flat' },
-    { keys: '0', action: 'Rest' },
-    { keys: 'Keypad', action: 'As in the Sibelius keypad preset' },
+    { keys: '1 … 6', action: 'preset.values6' },
+    { keys: '7 / 8 / 9', action: 'preset.accidentals' },
+    { keys: '0', action: 'preset.rest' },
+    { keys: 'Keypad', action: 'preset.asKeypad' },
     ...SIBELIUS_SHARED_BINDINGS,
   ],
   finale: [
-    { keys: 'Keypad 1 … 8, Cmd/Ctrl+Option+1 … 8', action: '64th … double whole (as Nex Note’s digits)' },
-    { keys: '1 … 8', action: 'Add the interval above' },
-    { keys: 'Shift+1 … 8', action: 'Add the interval below' },
-    { keys: '9', action: 'Triplet' },
-    { keys: 'Option/Alt+C / T / K', action: 'Clef, time signature, key signature' },
-    { keys: 'X', action: 'Expression (dynamics and hairpins)' },
-    { keys: '= or +, -, N', action: 'Sharp, flat, natural' },
-    { keys: 'Shift+N', action: 'Note input on/off' },
-    { keys: 'L', action: 'Flip stem' },
-    { keys: '\\', action: 'Enharmonic respelling' },
-    { keys: 'Option/Alt+G', action: 'Grace note' },
-    { keys: 'Shift+Option/Alt+1 … 4', action: 'Layer (voice) 1 … 4' },
-    { keys: 'A–G, R, T, .', action: 'Pitches, rest/repeat, tie, dot (same as Nex Note)' },
+    { keys: 'Keypad 1 … 8, Cmd/Ctrl+Option+1 … 8', action: 'preset.values8' },
+    { keys: '1 … 8', action: 'preset.intervalAbove' },
+    { keys: 'Shift+1 … 8', action: 'preset.intervalBelow' },
+    { keys: '9', action: 'preset.triplet' },
+    { keys: 'Option/Alt+C / T / K', action: 'preset.clefTimeKey' },
+    { keys: 'X', action: 'preset.expression' },
+    { keys: '= / +, -, N', action: 'preset.sharpFlatNatural' },
+    { keys: 'Shift+N', action: 'preset.inputToggle' },
+    { keys: 'L', action: 'preset.flipStem' },
+    { keys: '\\', action: 'preset.enharmonic' },
+    { keys: 'Option/Alt+G', action: 'preset.grace' },
+    { keys: 'Shift+Option/Alt+1 … 4', action: 'preset.layers' },
+    { keys: 'A–G, R, T, .', action: 'preset.finaleSame' },
   ],
 };
 
-export function describeKeyboardPreset(preset: KeyboardPresetId): string {
+/** The keys of a preset, one to a line, in the language of the app. */
+export function describeKeyboardPreset(preset: KeyboardPresetId, t: (key: KeyboardPresetTextKey) => string): string {
   const bindings = KEYBOARD_PRESET_BINDINGS[preset];
-  if (bindings.length === 0) return 'Nex Note’s own keys (close to MuseScore).';
-  return bindings.map((binding) => `${binding.keys}: ${binding.action}`).join('\n');
+  if (bindings.length === 0) return t('preset.own');
+  return bindings.map((binding) => `${binding.keys.replace(/\bKeypad\b/g, t('preset.keypad'))}: ${t(binding.action)}`).join('\n');
 }
 
 export function isKeyboardPreset(value: unknown): value is KeyboardPresetId {
