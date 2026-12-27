@@ -5,6 +5,7 @@ import { applyDocumentCommands, buildDocumentState } from '../src/score-core/com
 import { getEffectiveMeasureTimingFromStaff } from '../src/score-core/measure-timing';
 import type { ScoreDocumentModel } from '../src/score-core/model/types';
 import { validateScoreDocument } from '../src/score-core/validation/validate-score-document';
+import { deepFreeze } from './support/frozen';
 import { FUZZ_FIXTURES, mulberry32 } from './support/entry-fuzz';
 import { summarizeScore } from './support/score-summary';
 
@@ -76,6 +77,7 @@ for (const [name, build] of Object.entries(FUZZ_FIXTURES)) {
           { type: 'transposeByInterval', diatonic: 1, eventIds: [event.id] },
         ][pick(6)]!;
         log.push(command);
+        deepFreeze(state.coreDocument);
         const next = applyDocumentCommands(state, [command] as never);
         const where = `${name}, seed ${baseSeed + index}: ${JSON.stringify(log)}`;
         assert.deepEqual(errors(next.coreDocument!).filter((issue) => !known.has(issue)), [], where);

@@ -258,7 +258,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
     const nextUndo = pushUndo({
       document: nextDocument,
       commands: meta?.commands,
-      rollbackDocument: cloneDocument(current),
+      rollbackDocument: current,
       transaction,
       mode: 'snapshot',
     });
@@ -274,7 +274,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
     }));
     updateSession({ selectionAnchor: transaction.selectionAnchor ?? null });
     setDocumentLive(nextDocument);
-  }, [buildXmlState, cloneDocument, pushUndo, setDocumentLive, setRedoStackLive, updateSession]);
+  }, [buildXmlState, pushUndo, setDocumentLive, setRedoStackLive, updateSession]);
 
   const loadXml = useCallback((nextXml: string, options?: LoadXmlOptions) => {
     const loaded = options?.deferCoreHydration ? buildRawXmlState(nextXml) : buildXmlState(nextXml);
@@ -463,9 +463,9 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
     const nextUndo = pushUndo({
       document: nextDocumentState,
       commands: next.appliedCommands,
-      rollbackDocument: forceSnapshot
-        ? cloneDocument(nextDocumentState)
-        : (canUseInverse ? undefined : cloneDocument(current)),
+      // Not a copy: undo and redo hand the states of the history back as they are, so none is ever changed
+      // in place (`test/score-document-history.test.ts`). A copy took a quarter of a paste at 4,096 notes.
+      rollbackDocument: forceSnapshot ? nextDocumentState : (canUseInverse ? undefined : current),
       transaction,
       mode: 'commands',
     });
@@ -490,7 +490,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
       beforeRevision: current.revision,
       afterRevision: next.revision,
     };
-  }, [cloneDocument, pushUndo, setDocumentLive, setRedoStackLive, updateSession]);
+  }, [pushUndo, setDocumentLive, setRedoStackLive, updateSession]);
 
   const undo = useCallback(() => {
     const current = undoStackRef.current;

@@ -127,6 +127,8 @@ export interface SpliceOutcome {
   moved: ReadonlyMap<GraphicalMeasure, number>;
   /** Some systems went to another page. */
   turned: boolean;
+  /** What was drawn for the new systems. */
+  nodes: ReadonlySet<Element>;
 }
 
 /** Every system on its page, in the sheet and on the paper, without the `replaced` ones. Titles and page numbers stay where they are. */
@@ -347,6 +349,6 @@ export class Splice {
         backend.scale(osmd.Zoom);
       }
     }
-    return { gone, fresh: kept, moved, turned };
+    return { gone, fresh: kept, moved, turned, nodes: new Set(fresh.flatMap((system) => drawnNodes.get(system)!.nodes)) };
   }
 }

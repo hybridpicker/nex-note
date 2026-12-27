@@ -12242,6 +12242,8 @@ export default function ScoreEditor({
   /** The score as it is drawn, for the next edit to redraw only what it changes. */
   const drawnScoreRef = useRef<{ xml: string; bars: ScoreBars | null; layoutKey: string; settings: string } | null>(null);
   const drawingReasonRef = useRef('');
+  /** Colours the selected notes of the drawing that is on the page now. */
+  const tintSelectionRef = useRef<(() => void) | null>(null);
   /** Takes away the first lines of an edit whose other lines are still being engraved. */
   const takeBackPreviewRef = useRef<(() => void) | null>(null);
   /** Where the notes of the drawing stand; the notes of a system that stays keep it. */
@@ -12886,7 +12888,7 @@ export default function ScoreEditor({
       takeBackPreviewRef.current = null;
       drawingsRef.current += 1;
       const outcome = splice.putInPlace();
-      if (containerRef.current) touchUpPage(containerRef.current);
+      if (containerRef.current) touchUpPage(containerRef.current, outcome.nodes);
       if (containerRef.current && musicXmlHasTabClef(score)) postProcessTabClefs(containerRef.current, true);
       drawnScoreRef.current = { ...drawn, xml: score, bars };
       return outcome;
@@ -15031,6 +15033,22 @@ export default function ScoreEditor({
           if (!kept) noteGeometryRef.current = new WeakMap();
           renderedNotesRef.current = kept ?? inStillFrame(() => bridgeCollectRenderedNotes(activeOsmd, renderedContainer, coreDocument, noteGeometryRef.current));
           drawNestedTupletBrackets(renderedContainer, coreDocument, renderedNotesRef.current);
+          let shownFirst = false;
+          // The new systems and the selection in them are on the page: that frame goes out first. The maps
+          // for the pointer go over the whole score and follow behind it. A key that waits goes before them;
+          // its drawing goes on from the notes as they stand now.
+          if (kept && before && renderedContainer.dataset.shownRevision !== String(coreDocument?.revision ?? 0)) {
+            // Copied with its getter: the snap grid is built only when something reads it.
+            const sofar = Object.create(Object.prototype, Object.getOwnPropertyDescriptors(before)) as typeof before;
+            lastRenderGeometryRef.current = Object.assign(sofar, { notes: kept, drawing: drawingsRef.current });
+            tintSelectionRef.current?.();
+            shownFirst = true;
+            markInputFeedback('input-to-note-frame');
+            renderedContainer.dataset.shownRevision = String(coreDocument?.revision ?? 0);
+            await afterNextPaint();
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            if (cancelled || abortController.signal.aborted) return;
+          }
           if (showsNoteMarkersRef.current) setRenderedNoteDebugMarkers(buildRenderedNoteDebugMarkers(renderedNotesRef.current, selectedNote, selectionConfidence));
           // Every map is built here from the new drawing; the map sync after the resize
           // notification of this drawing finds them current and does nothing.
@@ -15080,7 +15098,7 @@ export default function ScoreEditor({
           setDrawingSerial((value) => value + 1);
           settlePendingEntries(renderedRevisionRef.current);
           onOsmdReady(activeOsmd);
-          markInputFeedback('input-to-note-frame');
+          if (!shownFirst) markInputFeedback('input-to-note-frame');
         }
       } catch (err) {
         dbg.error('score', 'OSMD render error:', err);
@@ -15644,7 +15662,7 @@ export default function ScoreEditor({
     };
   }, [setZoom, showDrawingUnscaled, syncViewportBox, viewportShown]);
 
-  useEffect(() => {
+  const tintSelection = useCallback(() => {
     clearActiveScoreTints();
     const tintedRenderedNoteElements = new Set<SVGElement>();
     const tintedVisualElements = new Set<SVGElement>();
@@ -15731,9 +15749,12 @@ export default function ScoreEditor({
     tintedRenderedNoteElementsRef.current = [...tintedRenderedNoteElements];
     tintedVisualElementsRef.current = [...tintedVisualElements];
     tintedGuitarFretElementsRef.current = [...tintedGuitarFretElements];
-
+  }, [activeVisualTargets, clearActiveScoreTints, coreDocument, noteInputAnchor, noteInputMode, playbackActive, selectedNote, selectedNotes, visualSelectionOnly]);
+  tintSelectionRef.current = tintSelection;
+  useEffect(() => {
+    tintSelection();
     return clearActiveScoreTints;
-  }, [activeVisualTargets, clearActiveScoreTints, coreDocument, noteInputAnchor, noteInputMode, playbackActive, selectedNote, selectedNotes, visualSelectionOnly, xml]);
+  }, [clearActiveScoreTints, drawingSerial, tintSelection, xml]);
 
   // ── Playback loop ────────────────────────────────────────────────────────────────────────
   // While playing, every animation frame asks the transport what the listener hears when this

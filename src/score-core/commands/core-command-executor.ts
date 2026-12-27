@@ -2378,8 +2378,11 @@ function buildStaffTimeline(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
 ): StaffTimelineEntry[] {
   let startOffset = 0;
+  // Read in one pass. Asking for the bars one by one looks back through the staff for each of them.
+  const timings = new Map<number, ReturnType<typeof buildEffectiveMeasureTimingsFromStaff>[number]>();
+  for (const timing of buildEffectiveMeasureTimingsFromStaff(staff)) if (!timings.has(timing.measure.measureNumber)) timings.set(timing.measure.measureNumber, timing);
   return staff.measures.map((measure) => {
-    const timing = resolveMeasureTiming(staff, measure);
+    const timing = timings.get(measure.measureNumber)!;
     const entry = {
       measure,
       startOffset,
@@ -2402,9 +2405,16 @@ function getTimelineEntryForAbsoluteOffset(
   timeline: StaffTimelineEntry[],
   absOffset: number,
 ) {
-  return timeline.find((entry) => absOffset >= entry.startOffset && absOffset < entry.startOffset + entry.durationDivisions)
-    ?? timeline[timeline.length - 1]
-    ?? null;
+  // The bars follow on each other: the last one that begins at or before the place holds it.
+  let low = 0;
+  let high = timeline.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (timeline[middle]!.startOffset <= absOffset) low = middle + 1;
+    else high = middle;
+  }
+  const entry = timeline[low - 1];
+  return entry && absOffset < entry.startOffset + entry.durationDivisions ? entry : timeline[timeline.length - 1] ?? null;
 }
 
 function sortAbsoluteVoiceEvents(events: AbsoluteVoiceEvent[]) {
@@ -4782,7 +4792,8 @@ export function executeCoreCommands(
   currentDocument: ScoreDocumentModel,
   commands: ValidatedScoreCommand[],
 ): CoreCommandExecutionResult {
-  const nextDocument = copyDocument(currentDocument);
+  // The index is built anew at the end; copying it took as long as copying the music.
+  const nextDocument: ScoreDocumentModel = { ...copyDocument({ ...currentDocument, index: null }), index: currentDocument.index };
   registerStaffParts(nextDocument);
   restIds.revision = nextDocument.revision + 1;
   restIds.serial = 0;

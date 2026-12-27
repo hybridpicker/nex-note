@@ -22,11 +22,15 @@ export function onOneLine(mark: Box, word: Box, others: Box[], space: number) {
 }
 
 /** "Andante ♩ = 76" on one line; the engraver puts the number above the word. */
-function putTempoBesideItsWord(svg: SVGSVGElement) {
+function putTempoBesideItsWord(svg: SVGSVGElement, drawn?: ReadonlySet<Element>) {
+  const isNew = (mark: Element) => { for (let node: Element | null = mark; node && node !== svg; node = node.parentElement) if (drawn!.has(node)) return true; return false; };
+  const marks = Array.from(svg.querySelectorAll<SVGGElement>('.vf-stavetempo')).filter((mark) => !drawn || isNew(mark));
+  // Measuring makes the browser lay out the page.
+  if (marks.length === 0) return;
   const matrix = svg.getScreenCTM();
   if (!matrix?.a) return;
   const space = 10 * matrix.a;
-  for (const mark of Array.from(svg.querySelectorAll<SVGGElement>('.vf-stavetempo'))) {
+  for (const mark of marks) {
     const number = mark.querySelector('text');
     const staff = mark.closest('.osmd-staffline');
     if (!number || !staff || mark.hasAttribute('transform')) continue;
@@ -59,6 +63,7 @@ function putTempoBesideItsWord(svg: SVGSVGElement) {
   }
 }
 
-export function touchUpPage(container: HTMLElement) {
-  container.querySelectorAll('svg').forEach(putTempoBesideItsWord);
+/** `drawn`: the nodes that are new on the page; without it everything on it is looked at. */
+export function touchUpPage(container: HTMLElement, drawn?: ReadonlySet<Element>) {
+  container.querySelectorAll('svg').forEach((svg) => putTempoBesideItsWord(svg, drawn));
 }

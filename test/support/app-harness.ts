@@ -4,6 +4,7 @@ import { act, create } from 'react-test-renderer';
 import { useNoteEditor, type SelectedNote } from '../../hooks/useNoteEditor.ts';
 import { useScoreDocument } from '../../hooks/useScoreDocument.ts';
 import { keyEvent } from './entry-harness.ts';
+import { deepFreeze } from './frozen.ts';
 
 /*
  * App-level entry harness: the real useScoreDocument history and the real useNoteEditor hook, wired
@@ -35,6 +36,7 @@ export function mountApp(initialXml: string): AppHarness {
   function Harness() {
     const doc = useScoreDocument(initialXml);
     docRef.current = doc;
+    deepFreeze(doc.coreDocument);
     const editor = useNoteEditor(
       doc.xml,
       doc.coreDocument,
