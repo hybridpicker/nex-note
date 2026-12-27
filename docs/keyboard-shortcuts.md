@@ -188,6 +188,12 @@ Die TAB-Eingabe kann Standard, Drop D, DADGAD und Open G nutzen. String, Bund, T
 | --- | --- | --- |
 | `Enter` | Chat-Nachricht senden | Chat-Eingabe, ohne `Shift` |
 | `Shift+Enter` | neue Zeile in Chat-Eingabe | Chat-Eingabe |
+| `Enter` | erstes gefundenes Instrument hinzufügen; im leeren Feld weiter zum Titel | Dialog „Neue Partitur“, Suchfeld |
+| `Cmd/Ctrl+Enter` | Partitur erstellen bzw. Änderungen übernehmen | Dialoge „Neue Partitur“ und „Instrumente“ |
+| `Enter` | gewähltes Instrument ersetzen; im Suchfeld das erste gefundene nehmen | Fenster „Instrumente“ |
+| Buchstabe | Instrument suchen, das nach dem gewählten hinzukommt | Fenster „Instrumente“, Liste |
+| `Alt/Option+ArrowUp/ArrowDown`, `Delete` | gewählte Instrumente verschieben, entfernen | Fenster „Instrumente“, Liste |
+| `ArrowUp` / `ArrowDown` | zurück in die Liste, eine Zeile höher/tiefer | Fenster „Instrumente“, Suchfeld |
 | `Enter` | Akkordsymbol am selektierten Einsatz anwenden | Akkordsymbol-Feld |
 | `Escape` | Akkordsymbol-Entwurf auf den aktuell selektierten Harmony-Wert zuruecksetzen und Feld verlassen | Akkordsymbol-Feld |
 | `Enter` | Rehearsal Mark, Staff Text, Lyrics oder Dynamic am fokussierten Inspector-Feld anwenden | Inspector-Textfelder |

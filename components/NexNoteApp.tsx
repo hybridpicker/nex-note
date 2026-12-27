@@ -14,6 +14,7 @@ import { formatShortcutHint, shortcutLabel } from '@/lib/shortcut-hints';
 import { resolveWorkspaceShortcut } from '@/lib/workspace-shortcuts';
 import { use, useState, useCallback, useEffect, useLayoutEffect, useRef, startTransition, useMemo, useDeferredValue, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import dynamic from 'next/dynamic';
+import { dialogOnDemand } from '@/components/dialog-on-demand';
 import { flushSync } from 'react-dom';
 import ProviderSelector from '@/components/ProviderSelector';
 import AiModelSettingsPanel from '@/components/AiModelSettings';
@@ -163,11 +164,11 @@ const ScorePreview = dynamic(() => import('@/components/ScorePreview'), { ssr: f
 const ChatPanel = dynamic(() => import('@/components/ChatPanel'), { ssr: false });
 const BenchmarkPanel = dynamic(() => import('@/components/BenchmarkPanel'), { ssr: false });
 const PageLayoutPanel = dynamic(() => import('@/components/PageSetupDialog').then((module) => module.PageLayoutPanel), { ssr: false });
-const PageSetupDialog = dynamic(() => import('@/components/PageSetupDialog'), { ssr: false });
-const InsertBarsDialog = dynamic(() => import('@/components/InsertBarsDialog'), { ssr: false });
-const TransposeDialog = dynamic(() => import('@/components/TransposeDialog'), { ssr: false });
-const SelectMoreDialog = dynamic(() => import('@/components/SelectMoreDialog'), { ssr: false });
-const InstrumentsDialog = dynamic(() => import('@/components/InstrumentsDialog'), { ssr: false });
+const PageSetupDialog = dialogOnDemand(() => import('@/components/PageSetupDialog'));
+const InsertBarsDialog = dialogOnDemand(() => import('@/components/InsertBarsDialog'));
+const TransposeDialog = dialogOnDemand(() => import('@/components/TransposeDialog'));
+const SelectMoreDialog = dialogOnDemand(() => import('@/components/SelectMoreDialog'));
+const InstrumentsDialog = dialogOnDemand(() => import('@/components/InstrumentsDialog'));
 const NewScoreDialog = dynamic(() => import('@/components/NewScoreDialog'), { ssr: false });
 const EditLibrary = dynamic(() => import('@/components/EditLibrary'), { ssr: false });
 const EditPalette = dynamic(() => import('@/components/EditPalette'), { ssr: false });
@@ -175,6 +176,9 @@ const ScoreLibrary = dynamic(() => import('@/components/ScoreLibrary'), { ssr: f
 const BugReportDialog = dynamic(() => import('@/components/BugReportDialog'), { ssr: false });
 const CommandCenter = dynamic(() => import('@/components/CommandCenter'), { ssr: false });
 const WelcomeScreen = dynamic(() => import('@/components/WelcomeScreen'), { ssr: false });
+
+/** The command search is no such dialog: its keys, Cmd+K for a chord symbol among them, work from its field too. */
+const isDialogOpen = () => Boolean(document.querySelector('[role="dialog"][aria-modal="true"]:not([data-command-center])'));
 
 const DEFERRED_IMPORT_XML_BYTES = 96 * 1024;
 
@@ -1632,6 +1636,16 @@ export default function Home({ searchParams }: HomeProps) {
     };
   }, [embedConfig.enabled, importLifecycle.deferred, importLifecycle.phase, markMidiReady, noteInputMode, playbackState, preloadMidi, xml]);
 
+  // The dialogs of the score are there before somebody asks for one.
+  const hasOpenScore = Boolean(xml);
+  useEffect(() => {
+    if (!hasOpenScore || typeof window.requestIdleCallback !== 'function') return;
+    const idle = window.requestIdleCallback(() => {
+      for (const dialog of [InstrumentsDialog, PageSetupDialog, InsertBarsDialog, TransposeDialog, SelectMoreDialog]) void dialog.load().catch(() => {});
+    }, { timeout: 5_000 });
+    return () => window.cancelIdleCallback(idle);
+  }, [hasOpenScore]);
+
   const focusInspectorTarget = useCallback((target: InspectorFocusTarget) => {
     setSidebarCollapsed(false);
     setWorkspaceTab('inspector');
@@ -1702,10 +1716,12 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     const onKeyDown = (nativeEvent: KeyboardEvent) => {
       if (isCapturingKey()) return;
+      // An open dialog has the keys, also with the focus on one of its buttons.
+      if (!keyCommandRef.current && isDialogOpen()) return;
       // A key somebody chose, or one the preset has for a command, goes before everything else, except where text is typed or a dialog is open.
       const fromCommand = keyCommandRef.current;
       const typing = isTextEntryTarget(nativeEvent.target as HTMLElement | null);
-      if (!fromCommand && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      if (!fromCommand) {
         const chord = chordOf(nativeEvent, getActiveKeyboardLayoutContext());
         const own = chord && commandOfChord(chord, getOwnKeys());
         const action = own ? commandCenterActionsRef.current.find((entry) => entry.id === own) : undefined;

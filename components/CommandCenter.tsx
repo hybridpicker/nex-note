@@ -278,7 +278,7 @@ function OpenCommandCenter({ open, actions, onClose, onSubmitQuery, shortcutsOnl
   let actionOffset = 0;
 
   return (
-    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/25 px-4 pt-[10vh]" role="dialog" aria-modal="true">
+    <div ref={dialogRef} className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/25 px-4 pt-[10vh]" role="dialog" aria-modal="true" data-command-center>
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_90px_-24px_rgba(15,23,42,0.45)]">
         <div className="flex items-center gap-3 border-b border-nex-border p-4">
           <div className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-nex-accent bg-white px-3 ring-1 ring-nex-accent">

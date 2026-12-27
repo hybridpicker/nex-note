@@ -5242,8 +5242,17 @@ export function useNoteEditor(
       warnNoOpEdit('addGraceNote', commands[0]!);
       return;
     }
-    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
-  }, [selectedNote, selectedNotes, xml, applyEditorCommands, onApplyCommands, warnNoOpEdit, resolveEditTargets]);
+    const anchor = toSelectionAnchor(selectedNote, selectedNotes);
+    const known = new Set(coreDocument?.graceNotes.map((entry) => entry.eventId));
+    const added = new Set(next.coreDocument?.graceNotes.map((entry) => entry.eventId).filter((id) => !known.has(id)));
+    // The new note is selected, so that the next key gives it its pitch (MuseScore, `Score::cmdAddGrace`).
+    const grace = noteInputModeRef.current ? undefined : buildSemanticSelectionEntries(next.coreDocument)
+      .find((entry) => entry.coreEntityId && added.has(entry.coreEntityId) && entry.staffIndex === selectedNote.staffIndex);
+    if (!grace) { onApplyCommands(commands, { selectionAnchor: anchor }); return; }
+    const selected = toSelectedNote(grace);
+    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selected, [selected]), undoSelectionAnchor: anchor });
+    selectSingleNote(selected, { visualOnly: false, text: null, measureNumber: selected.measureNumber, staffIndex: selected.staffIndex });
+  }, [coreDocument, selectedNote, selectedNotes, selectSingleNote, xml, applyEditorCommands, onApplyCommands, warnNoOpEdit, resolveEditTargets]);
 
   /** With a slash through the stem, and without one: a long one that takes its time from the note. */
   const addGraceNoteAtSelection = useCallback(() => addGrace(true), [addGrace]);
@@ -6559,8 +6568,10 @@ export function useNoteEditor(
     if (e.key === 'ArrowUp') { e.preventDefault(); transposeSelectedBySemitone(1); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); transposeSelectedBySemitone(-1); return; }
 
-    // Pitch keys (A–G): change pitch of selected note or insert in note-input mode
+    // Pitch keys (A–G): change pitch of selected note or insert in note-input mode. With Cmd/Ctrl or Alt a
+    // letter is another command (Cmd+F finds a bar), except Cmd+Shift+letter, which adds a tone in note input.
     if (/^[A-G]$/.test(key)) {
+      if (e.altKey || (metaKey && !(e.shiftKey && noteInputModeRef.current))) return;
       e.preventDefault();
       const currentSelectedNote = selectedNoteRef.current ?? selectedNote;
       const currentSelectedVisual = selectedVisualRef.current ?? selectedVisual;

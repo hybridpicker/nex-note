@@ -317,6 +317,17 @@ test('resolvePitchNameEntry chooses the chromatically closest octave for melodic
   );
 });
 
+test('KB5: a letter goes to the nearest octave by letters, whatever key and accidentals make of them', () => {
+  // MuseScore 4.6.0, Score::resolveNoteInputParams: "forget any accidental and/or adjustment due to key signature".
+  const nearest = (step: string, reference: { step: string; alter: number; octave: number }) => resolvePitchNameEntry(step, 0, reference, 'closest').octave;
+  assert.equal(nearest('E', { step: 'B', alter: -1, octave: 4 }), 5);
+  assert.equal(nearest('B', { step: 'E', alter: -1, octave: 5 }), 4);
+  assert.equal(nearest('B', { step: 'F', alter: 1, octave: 4 }), 4);
+  assert.equal(nearest('F', { step: 'B', alter: -1, octave: 4 }), 4);
+  assert.equal(nearest('C', { step: 'G', alter: 1, octave: 4 }), 5);
+  assert.equal(nearest('G', { step: 'C', alter: 1, octave: 5 }), 4);
+});
+
 test('resolvePitchNameEntry places chord pitch names strictly above the reference tone', () => {
   assert.deepEqual(
     resolvePitchNameEntry('C', 0, { step: 'B', alter: 0, octave: 4 }, 'above'),

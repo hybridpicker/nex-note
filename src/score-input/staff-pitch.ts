@@ -45,7 +45,10 @@ export function resolvePitchNameEntry(
   const targetStep = STEP_ORDER.includes(normalizedStep as Step) ? normalizedStep as Step : 'C';
   const referenceOctave = Math.max(0, Math.min(9, Math.trunc(reference.octave)));
   const candidates = Array.from({ length: 10 }, (_, octave) => ({ step: targetStep, alter, octave }));
-  const referenceIndex = pitchChromaticIndex(reference);
+  // The letters decide, not what the key or an accidental makes of them (MuseScore, `Score::resolveNoteInputParams`):
+  // after a B flat an E is the one a fourth above, as after a B.
+  const natural = (pitch: { step: string; octave: number }) => pitchChromaticIndex({ ...pitch, alter: 0 });
+  const referenceIndex = natural(reference);
 
   if (placement === 'above') {
     const referenceDiatonicIndex = diatonicPitchIndex(reference.step, referenceOctave);
@@ -54,8 +57,8 @@ export function resolvePitchNameEntry(
   }
 
   return candidates.sort((left, right) => (
-    Math.abs(pitchChromaticIndex(left) - referenceIndex)
-    - Math.abs(pitchChromaticIndex(right) - referenceIndex)
+    Math.abs(natural(left) - referenceIndex)
+    - Math.abs(natural(right) - referenceIndex)
     || Number(left.octave !== referenceOctave) - Number(right.octave !== referenceOctave)
     || left.octave - right.octave
   ))[0]!;

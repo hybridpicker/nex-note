@@ -31,6 +31,8 @@ Formatos admitidos: `.musicxml`, `.xml`, `.mxl`, `.pdf`, `.mscz` y `.mscx`, Guit
 
 El orden de instrumentos seleccionado define el orden de pentagramas.
 
+Sin el raton: escribe un nombre y pulsa `Enter`, una vez por instrumento. `Enter` en el campo vacio pasa al titulo, `Tab` va de campo en campo y `Cmd/Ctrl+Enter` crea la partitura. En la ventana de instrumentos de una partitura abierta, las flechas eligen una fila, `Enter` la sustituye, un nombre escrito añade un instrumento detras, `Alt` con una flecha la mueve y `Cmd/Ctrl+Enter` aplica.
+
 ## Espacio principal
 
 | Area | Proposito |

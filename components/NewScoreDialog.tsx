@@ -1,6 +1,7 @@
 'use client';
 
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   byNameMatch,
   createDefaultNewScoreDraft,
@@ -151,6 +152,15 @@ export default function NewScoreDialog({
         event.preventDefault();
         event.stopImmediatePropagation();
         keysRef.current.create();
+      } else if (event.key === 'Tab') {
+        // The score lies behind the dialog; its buttons are not part of the round.
+        const stops = [...(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), select, button:not(:disabled)') ?? [])].filter((element) => element.getClientRects().length > 0);
+        const index = stops.indexOf(document.activeElement as HTMLElement);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const next = stops[(index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length];
+        next?.focus();
+        if (next instanceof HTMLInputElement) next.select();
       }
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
@@ -291,9 +301,14 @@ export default function NewScoreDialog({
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       onKeyDown={(event) => {
-                        // Enter takes the first instrument found and is ready for the next name.
-                        if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || !search.trim() || !visibleInstruments[0]) return;
+                        // Enter takes the first instrument found and is ready for the next name; with nothing typed it goes on.
+                        if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return;
                         event.preventDefault();
+                        if (!search.trim() && canCreate) {
+                          flushSync(() => setTab('info'));
+                          panelRef.current?.querySelector<HTMLElement>('[data-first-field]')?.focus();
+                        }
+                        if (!search.trim() || !visibleInstruments[0]) return;
                         addInstrument(visibleInstruments[0].id);
                         setSearch('');
                       }}
@@ -461,6 +476,7 @@ export default function NewScoreDialog({
                     {t('newScore.field.title')}
                     <input
                       aria-label={t('newScore.field.title')}
+                      data-first-field
                       value={draft.title}
                       onChange={(event) => updateDraft({ title: event.target.value })}
                       className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-nex-accent focus:bg-white focus:ring-2 focus:ring-nex-accent/10"

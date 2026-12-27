@@ -63,6 +63,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
   const [query, setQuery] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [error, setError] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const nextKey = useRef(1);
   const [first, last] = [Math.min(from, to), Math.min(Math.max(from, to), rows.length - 1)];
   const removed = score.score.parts.filter((part) => !rows.some((row) => row.partId === part.sourcePartId));
@@ -87,6 +88,9 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
     if (replacing && rows[first]) {
       change(rows.map((row, index) => (index === first ? { ...row, ...shown, givenName: undefined } : row)), first);
       setReplacing(false);
+      setQuery('');
+      // Back on the row: the next key may move it.
+      focusRow();
       return;
     }
     const at = rows.length ? last + 1 : 0;
@@ -107,6 +111,13 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
   const bracket = (symbol: ArrangedGroup['symbol'] | null) => {
     const others = groups.filter((group) => group.from !== first || group.to !== last);
     setGroups(symbol && last > first ? [...others, { from: first, to: last, symbol, barlines: true }].sort((a, b) => a.from - b.from || b.to - a.to) : groups.filter((group) => group.to < first || group.from > last));
+  };
+  const focusRow = () => panelRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
+  const startReplacing = () => {
+    if (first !== last) return;
+    setReplacing(true);
+    setQuery('');
+    searchRef.current?.focus();
   };
   const apply = () => {
     const reason = onApply({
@@ -131,6 +142,19 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
       if (event.key === 'Escape') {
         event.preventDefault();
         if (replacing) setReplacing(false); else onClose();
+      } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        apply();
+      } else if (event.key === 'Enter' && document.activeElement === searchRef.current) {
+        event.preventDefault();
+        if (query.trim() && found[0]) { choose(found[0].id); setQuery(''); }
+      } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && document.activeElement === searchRef.current) {
+        // From the field back to the rows, one up or down from the last one.
+        event.preventDefault();
+        const next = Math.max(0, Math.min(rows.length - 1, to + (event.key === 'ArrowUp' ? -1 : 1)));
+        setFrom(next);
+        setTo(next);
+        focusRow();
       } else if (event.key === 'Tab') {
         const stops = [...(panelRef.current?.querySelectorAll<HTMLElement>('input, button:not(:disabled), [role="option"][tabindex="0"]') ?? [])];
         const index = stops.indexOf(document.activeElement as HTMLElement);
@@ -145,6 +169,9 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
           setTo(next);
           if (!event.shiftKey) setFrom(next);
         } else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove(); }
+        else if (event.key === 'Enter') { event.preventDefault(); startReplacing(); }
+        // A letter is the beginning of an instrument to add: it arrives in the search field.
+        else if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) searchRef.current?.focus();
       }
       event.stopImmediatePropagation();
     };
@@ -211,7 +238,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className={BUTTON} disabled={first === 0} onClick={() => move(-1)}>{t('instruments.up')}</button>
               <button type="button" className={BUTTON} disabled={last >= rows.length - 1} onClick={() => move(1)}>{t('instruments.down')}</button>
-              <button type="button" className={BUTTON} aria-pressed={replacing} disabled={first !== last} onClick={() => setReplacing((current) => !current)}>{t('instruments.replace')}</button>
+              <button type="button" className={BUTTON} aria-pressed={replacing} disabled={first !== last} onClick={() => { if (replacing) setReplacing(false); else startReplacing(); }}>{t('instruments.replace')}</button>
               <button type="button" className={`${BUTTON} text-red-700`} disabled={last - first + 1 >= rows.length} onClick={remove}>{t('instruments.remove')}</button>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-nex-border pt-3">
@@ -225,6 +252,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
           <section className="flex min-h-0 flex-col p-5" aria-label={t('instruments.add')}>
             <h3 className="text-sm font-semibold text-nex-ink">{replacing ? t('instruments.replaceWith', { name: rows[first]?.name ?? '' }) : t('instruments.add')}</h3>
             <input
+              ref={searchRef}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}

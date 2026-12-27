@@ -58,6 +58,9 @@ export function layoutKey(token: string, layout: KeyboardLayoutId): LayoutKey | 
   // left out: what matters to the app is the character that arrives in the text field.
   const thirdLevel = layout === 'de' ? GERMAN_THIRD_LEVEL[base] : undefined;
   if (thirdLevel) return { key: base, code: thirdLevel, shift: false, alt: false, control: false };
+  // An accented letter comes from a dead key or the Option key, in another way on every keyboard; the
+  // field gets the finished letter.
+  if (/^\p{L}$/u.test(base) && base.charCodeAt(0) > 127) return { key: base, code: '', shift: false, alt: false, control: false };
   throw new Error(`no ${layout} key types "${base}"`);
 }
 

@@ -16,15 +16,19 @@ All notable changes to nex-note are documented here.
 - The palette has the time signatures 6/4, 3/2, 4/8, 5/8 and 7/8, and **Time…** for any other.
 - **Two pages side by side** in the mode Layout.
 - **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
+- **New Score** and **Instruments** work without the mouse from the first key to the last: `Enter` takes the instrument found, goes on to the title or replaces the chosen instrument, `Cmd/Ctrl+Enter` creates or applies.
 
 ### Changed
 
 - Outside note input `ArrowLeft` and `ArrowRight` go from chord to chord, as in MuseScore. `Alt/Option+ArrowUp/ArrowDown` goes through the tones of a chord, now from top to bottom in the order of the page.
 - A slur over a range with several voices is one slur for each voice. It ended at the last note of the range before, whichever voice that note had.
+- A letter goes to the nearest octave by the letters alone, as in MuseScore: after B flat an E is the one a fourth above. It went a fifth down when the key had flats.
+- After `/` the new grace note is selected, so that the next key sets its pitch.
 - Edits in large scores answer about twice as fast. In a score of 2,048 notes a change of pitch, a deletion or an undo is on the page after about a tenth of a second. A typed note in a score of 4,096 notes no longer waits for the whole file to be written.
 
 ### Fixed
 
+- `Cmd/Ctrl+F` finds a bar and leaves the selected note alone. In the browser it also made that note an F, and a digit typed at once after it changed the note's value.
 - With note input on, a click writes exactly what its preview shows. Beside a barline, behind a dotted note or close to a note of another staff it could change that note's value, write on another beat or do nothing.
 - Marks, lyrics and slurs on a note with a grace note before it stay on that note. They went to the grace note before.
 - A chord of three or more notes at the end of a triplet stays in the triplet when a score is opened. Its upper notes became a triplet of their own before.

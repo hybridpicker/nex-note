@@ -51,6 +51,8 @@ Im New-Score-Dialog gibt es drei Bereiche:
 
 Die Reihenfolge der ausgewaehlten Instrumente bestimmt die Reihenfolge der Systeme in der Partitur.
 
+Ohne Maus: Namen tippen und `Enter` druecken, einmal je Instrument. `Enter` im leeren Feld geht weiter zum Titel, `Tab` von Feld zu Feld, und `Cmd/Ctrl+Enter` erstellt die Partitur. Im Fenster `Bearbeiten > Instrumente…` waehlen die Pfeiltasten eine Zeile, `Enter` ersetzt sie, ein getippter Name fuegt danach ein Instrument hinzu, `Alt` mit einer Pfeiltaste verschiebt, `Cmd/Ctrl+Enter` uebernimmt.
+
 ## Hauptoberflaeche
 
 Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
@@ -240,7 +242,7 @@ Die Note Input Toolbar bietet schnelle Artikulationen fuer die aktive Note. Die 
 | Atem und Spieltechnik | Atemzeichen, Zaesur, Scoop, Plop, Doit, Fall, Glissando, Bogenstriche, Bartok-Pizzicato, gestopft und leere Saite: in der Palette oder mit ihrem Namen im Command Center. |
 | Doppelpunkt, Stichnoten, Swing | Mit ihrem Namen im Command Center. Swing veraendert das Playback, nicht die Notation. |
 | Taktgrenzen | Ein Wert, der laenger ist als der Rest des Takts, wird mit Taste, MIDI, Finger und Maus geteilt und ueber den Taktstrich gebunden; die Vorschau am Zeiger zeigt die gebundenen Noten. |
-| Grace Note | `/` fuegt eine eigene zeitlose Vorschlagsnote vor dem Anker ein, ohne Dauer oder Identitaet der Hauptnote zu aendern; Taktanfang und gepaarte Notation/TAB werden unterstuetzt. |
+| Grace Note | `/` fuegt eine eigene zeitlose Vorschlagsnote vor dem Anker ein, ohne Dauer oder Identitaet der Hauptnote zu aendern; ausserhalb der Noteneingabe ist die neue Note ausgewaehlt, die naechste Pfeiltaste oder der naechste Buchstabe setzt ihre Tonhoehe; Taktanfang und gepaarte Notation/TAB werden unterstuetzt. |
 | Tuplets | Genau eine Note, einen Akkord oder eine Pause waehlen und mit den Tuplet-Buttons 2:3 bis 9:8 bzw. `Cmd/Ctrl+2...9` deren Dauer teilen; die zusaetzlichen Einheiten sind direkt eingebbare Pausen. In der Noteneingabe zaehlt auch ein anderer Wert in der Zeit der N-Tole: `5` und `4` ergeben eine Triole aus Viertel und Achtel, und ein Wert, der laenger ist als der Rest der N-Tole, geht danach mit Haltebogen weiter. |
 | Stem direction | `X` flippt die Halsrichtung der ausgewaehlten Note und speichert sie als MusicXML-Stem. |
 | Slash notehead | `Shift+X` toggelt den Slash-Notehead der ausgewaehlten Note ueber die semantische Notenstil-Operation. |

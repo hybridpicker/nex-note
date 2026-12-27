@@ -59,6 +59,8 @@ The New Score dialog has three tabs:
 
 The selected instrument order becomes the staff order in the score.
 
+Without the mouse: type a name and press `Enter`, once for each instrument. `Enter` in the empty field goes on to the title, `Tab` from field to field, and `Cmd/Ctrl+Enter` creates the score.
+
 ## Main Workspace
 
 | Area | Purpose |
@@ -216,7 +218,7 @@ Press `J` repeatedly to cycle a note, chord, or range through conventional enhar
 | Lines with words | `Alt/Option+Shift+O` with `rit.`, `cresc.` or any text and `--` draws the words with a dashed line over the selection. A tempo word changes the playback until the line ends. |
 | Breath and technique | Breath mark, caesura, scoop, plop, doit, fall, glissando, bow strokes, snap pizzicato, stopped and open string: in the palette or by name in the Command Center. |
 | Double dot, cue notes, swing | By name in the Command Center. Swing changes the playback, not the notation. |
-| Grace note | `/` inserts a separate zero-time grace note before the selected anchor without changing the main note's duration; barline starts and paired notation/TAB are supported. |
+| Grace note | `/` inserts a separate zero-time grace note before the selected anchor without changing the main note's duration; outside note input the new note is selected, so that the next arrow key or letter sets its pitch; barline starts and paired notation/TAB are supported. |
 | Tuplets | Select exactly one note, chord, or rest, then divide its duration with toolbar ratios 2:3 through 9:8 or `Cmd/Ctrl+2...9`; the remaining units are editable rests. |
 
 Some notation marks may be visual-only depending on playback support.
@@ -260,7 +262,7 @@ A score with several instruments has parts. The list beside the view mode (`Scor
 
 `File > Page Setup…` sets paper size, orientation, margins, staff size and bar numbers: at the start of each system, over every bar, or none. The page is part of the score and is written into MusicXML; a file from another program opens with its own page. Page view shows the same pages as the print view and the PDF. Systems move closer together before a new page begins; where there is room, they stand further apart.
 
-The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
+The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. `Enter` replaces the chosen one, a name typed on the list looks for one to add after it (`Enter` takes the first found), and `Cmd/Ctrl+Enter` applies. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
 
 Eighths and shorter notes are beamed in the groups MuseScore uses for the meter, for example 3+2 in 5/8. A file that brings its own beams keeps them; one without any gets these groups when it opens. An edit regroups only the beats whose rhythm it changes, so changing a pitch never touches a beam. The Beams palette and the Command Center change them by hand: join the note to the one before it (or all selected notes to each other), break the beam before a note, take a note off its beam, or go back to the groups of the meter.
 

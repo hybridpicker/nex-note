@@ -15410,14 +15410,20 @@ export default function ScoreEditor({
     syncViewportBox();
   }, [measureLayoutOverlays, syncViewportBox, viewMode]);
 
-  useEffect(() => {
+  // Before the next key: a digit typed at once would otherwise be a note value in the score.
+  useLayoutEffect(() => {
     if (!findVisible) return;
-    const timer = window.setTimeout(() => {
-      findInputRef.current?.focus();
-      findInputRef.current?.select();
-    }, 0);
+    findInputRef.current?.focus();
+    findInputRef.current?.select();
+    // A menu that closes at the same time takes the focus back once more.
+    const timer = window.setTimeout(() => findInputRef.current?.focus(), 0);
     return () => window.clearTimeout(timer);
   }, [findVisible]);
+  const openFind = useCallback(() => {
+    flushSync(() => setFindVisible(true));
+    findInputRef.current?.focus();
+    findInputRef.current?.select();
+  }, []);
 
   const selectedNoteKey = selectedNoteKeyFor(selectedNote);
 
@@ -15545,7 +15551,7 @@ export default function ScoreEditor({
           setNavigatorVisible((current) => !current);
           return;
         case 'focus-find':
-          setFindVisible(true);
+          openFind();
           return;
         case 'zoom-in':
           adjustZoom(ZOOM_STEP);
@@ -16285,7 +16291,7 @@ export default function ScoreEditor({
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         if (typingTarget && target !== findInputRef.current) return;
         event.preventDefault();
-        setFindVisible(true);
+        openFind();
         return;
       }
 
@@ -16379,7 +16385,7 @@ export default function ScoreEditor({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [adjustZoom, applyMeasureSelection, findQuery, findVisible, onNoteClick, setZoom, submitFind]);
+  }, [adjustZoom, applyMeasureSelection, findQuery, findVisible, onNoteClick, openFind, setZoom, submitFind]);
 
   // Before the marked bars are painted: a key pressed at once has to mean what is on screen.
   useLayoutEffect(() => {

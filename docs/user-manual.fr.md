@@ -33,6 +33,8 @@ Le dialogue de creation contient trois onglets:
 
 L'ordre des instruments devient l'ordre des portees.
 
+Sans la souris: tapez un nom et `Enter`, une fois par instrument. `Enter` dans le champ vide passe au titre, `Tab` va de champ en champ, `Cmd/Ctrl+Enter` cree la partition. Dans la fenetre des instruments d'une partition ouverte, les fleches choisissent une ligne, `Enter` la remplace, un nom tape ajoute un instrument apres elle, `Alt` et une fleche la deplacent, `Cmd/Ctrl+Enter` applique.
+
 ## Espace principal
 
 | Zone | Role |
