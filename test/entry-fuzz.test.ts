@@ -37,3 +37,7 @@ test('entry fuzzer, kept: a triplet asked for on a leftover inside a triplet is 
 test('entry fuzzer, kept: a rest without a note value stays as it is when another voice needs a finer grid', () => {
   assert.equal(runSequence('three parts', 5620049, ['N', 'Cmd+3', 'a', 'Cmd+Alt+2', 'a', 'e', 'b', 'g', 'Cmd+Alt+1', 'a', 'e', 'Q']), null);
 });
+
+test('MU30: a unit of a tuplet made shorter and longer again keeps the other rests of the tuplet', () => {
+  assert.equal(runSequence('tuplets and graces', 682004, ['click:528', 'Cmd+3', '4', '3', '4']), null);
+});

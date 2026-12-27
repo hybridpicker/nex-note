@@ -236,6 +236,9 @@ export function runSequence(fixture: string, seed: number, actions: FuzzAction[]
         return fail(step, `threw: ${thrown instanceof Error ? thrown.message : String(thrown)}`);
       }
       const newIssues = errorIssues(app.xml).filter((code) => !startIssues.has(code));
+      const ids = (app.doc.coreDocument?.score.parts ?? []).flatMap((part) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.map((event) => event.id)))));
+      const twice = ids.find((id, index) => ids.indexOf(id) !== index);
+      if (twice) return fail(step, `two events have the id ${twice}`);
       if (newIssues.length) return fail(step, `document invalid: ${[...new Set(newIssues)].join(', ')}`);
       // The stored XML must hold the music the model holds: a re-export of it gives the same lanes.
       // Otherwise a later edit anywhere rewrites that music (F12) or its tuplets (F13).

@@ -1,6 +1,6 @@
 # nex-note Manual
 
-Stand: 2026-06-24. Dieses Manual beschreibt die aktuell verfügbaren Nutzerfunktionen in nex-note. Tastaturkuerzel sind separat in [keyboard-shortcuts.md](./keyboard-shortcuts.md) dokumentiert.
+Stand: 2026-12-27. Dieses Manual beschreibt die aktuell verfügbaren Nutzerfunktionen in nex-note. Tastaturkuerzel sind separat in [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md) dokumentiert.
 
 Sprachen: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -53,6 +53,12 @@ Die Reihenfolge der ausgewaehlten Instrumente bestimmt die Reihenfolge der Syste
 
 Ohne Maus: Namen tippen und `Enter` druecken, einmal je Instrument. `Enter` im leeren Feld geht weiter zum Titel, `Tab` von Feld zu Feld, und `Cmd/Ctrl+Enter` erstellt die Partitur. Im Fenster `Bearbeiten > Instrumente…` waehlen die Pfeiltasten eine Zeile, `Enter` ersetzt sie, ein getippter Name fuegt danach ein Instrument hinzu, `Alt` mit einer Pfeiltaste verschiebt, `Cmd/Ctrl+Enter` uebernimmt.
 
+Die Liste hat Tasteninstrumente, Streicher, Holzblaeser vom Piccolo bis zum Kontrafagott, vier Saxophone, Blech, Stimmen, Gitarren und Baesse mit und ohne Tabulatur, Zupfinstrumente und Schlagwerk, darunter Cembalo, Celesta, Harfe, Englischhorn, Bassklarinette, Fluegelhorn, Euphonium, Pauken, Vibraphon und Marimba. **Gesang** ist eine Singstimme ohne Stimmlage; das Lead Sheet verwendet sie. Transponierende Instrumente klingen von der ersten Note an richtig, und eine neue Partitur endet mit einem Schlussstrich.
+
+Ein Auftakt ist Takt 0: Er hat auf der Seite keine Zahl, und der erste volle Takt ist Takt 1, auf der Seite, in der Statusleiste, in den Dialogen, bei `Suchen/Gehe zu` und fuer den KI-Assistenten.
+
+Die Zeile **Copyright** aus dem Dialog steht am Fuss der ersten Seite, in der Seitenansicht, im Druck und im PDF. Spaeter laesst sie sich unter `Datei > Seite einrichten…` oder im Inspector bei den Angaben zur Partitur aendern. Sie steht auch in der MusicXML-Datei.
+
 ## Hauptoberflaeche
 
 Nach dem Laden einer Partitur besteht der Arbeitsbereich aus:
@@ -74,7 +80,7 @@ Das Zahnrad in der Kopfzeile oeffnet die Einstellungen: **Allgemein** (Sprache, 
 
 Alle Fenster, Hinweise und Meldungen des Editors erscheinen in der gewaehlten Sprache. Das gilt auch fuer die Menueleiste der Desktop-App und fuer die Namen der Stimmen in einer neuen Partitur. Eine geoeffnete Partitur behaelt ihre Namen.
 
-Unter **Allgemein** steht auch die **Tastaturbelegung** fuer Umsteiger: `Nex Note` (Standard, nahe an MuseScore), `MuseScore 4`, `Sibelius (Keypad)`, `Sibelius (Laptop)`, `Finale (Simple Entry)` und `Finale (Speedy Entry)`. Ein Preset gibt den Tasten der Noteneingabe und den haeufigen Befehlen die Bedeutung aus dem anderen Programm; alle uebrigen Kuerzel bleiben. Mit den Sibelius-Presets schalten `F8` bis `F12` den Ziffernblock auf weitere Zeichen um, `F7` schaltet zurueck; in Finale setzt nach `Alt/Option+A` ein Buchstabe die Artikulation. Ein kleines Fenster unten rechts zeigt dann, was jede Taste tut. `MuseScore 4` gibt `I` (Instrumente), `Cmd/Ctrl+D` (Dynamik), `Shift+ArrowUp/ArrowDown` (Auswahl auf die naechste Notenzeile) und `F10` (Mixer) die Bedeutung von dort. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Unter **Allgemein** steht auch die **Tastaturbelegung** fuer Umsteiger: `Nex Note` (Standard, nahe an MuseScore), `MuseScore 4`, `Sibelius (Keypad)`, `Sibelius (Laptop)`, `Finale (Simple Entry)` und `Finale (Speedy Entry)`. Ein Preset gibt den Tasten der Noteneingabe und den haeufigen Befehlen die Bedeutung aus dem anderen Programm; alle uebrigen Kuerzel bleiben. Mit den Sibelius-Presets schalten `F8` bis `F12` den Ziffernblock auf weitere Zeichen um, `F7` schaltet zurueck; in Finale setzt nach `Alt/Option+A` ein Buchstabe die Artikulation. Ein kleines Fenster unten rechts zeigt dann, was jede Taste tut. `MuseScore 4` gibt `I` (Instrumente), `Cmd/Ctrl+D` (Dynamik), `Shift+ArrowUp/ArrowDown` (Auswahl auf die naechste Notenzeile) und `F10` (Mixer) die Bedeutung von dort. Die Wahl wird pro Geraet gespeichert, die Tooltips nennen die Tasten des gewaehlten Presets. Die genaue Belegung steht in [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md).
 Das Command Center (`Cmd/Ctrl+K`) findet nicht nur Datei-, Text- und Bearbeitungsbefehle, sondern jetzt auch Navigator-, Find/Go to-, Zoom- und View-Mode-Aktionen ueber Suchbegriffe wie `navigator`, `find`, `zoom` oder `page view`.
 Strukturaktionen aus dem Inspector wie `insert measure`, `repeat`, `ending`, `system break` oder `page break` sind ebenfalls direkt ueber das Command Center such- und ausfuehrbar, ohne erst den Inspector manuell zu oeffnen.
 Die Inspector-Sektionen selbst sind jetzt als Gruppe `Inspector` auffindbar. Suchbegriffe wie `inspector score setup`, `inspector key signature`, `inspector measure tools`, `inspector lyrics` oder `inspector parts instruments` oeffnen direkt den passenden Inspector-Bereich und setzen den Fokus auf das erste relevante Feld oder Preset.
@@ -240,8 +246,9 @@ Die Note Input Toolbar bietet schnelle Artikulationen fuer die aktive Note. Die 
 | Enden von Linien | Gabel, Bindebogen, Oktav-, Pedal- oder Textlinie auswaehlen. An den Enden erscheinen Griffe: auf eine andere Note ziehen, oder das Ende mit `Shift+Links/Rechts` verschieben. |
 | Linien mit Text | `Alt/Option+Shift+O` mit `rit.`, `cresc.` oder beliebigem Text und `--` zeichnet den Text mit gestrichelter Linie ueber die Auswahl. Ein Tempowort veraendert das Playback bis zum Ende der Linie. |
 | Atem und Spieltechnik | Atemzeichen, Zaesur, Scoop, Plop, Doit, Fall, Glissando, Bogenstriche, Bartok-Pizzicato, gestopft und leere Saite: in der Palette oder mit ihrem Namen im Command Center. |
-| Doppelpunkt, Stichnoten, Swing | Mit ihrem Namen im Command Center. Swing veraendert das Playback, nicht die Notation. |
+| Doppelpunkt, Swing | Mit ihrem Namen im Command Center. Swing veraendert das Playback, nicht die Notation. |
 | Taktgrenzen | Ein Wert, der laenger ist als der Rest des Takts, wird mit Taste, MIDI, Finger und Maus geteilt und ueber den Taktstrich gebunden; die Vorschau am Zeiger zeigt die gebundenen Noten. |
+| Stichnoten | **Stichnoten** im Command Center macht die ausgewaehlten Noten klein. Sie werden nicht gespielt und stehen in der Partitur ebenso wie in der Stimme: Beide zeigen dieselbe Musik. |
 | Grace Note | `/` fuegt eine eigene zeitlose Vorschlagsnote vor dem Anker ein, ohne Dauer oder Identitaet der Hauptnote zu aendern; ausserhalb der Noteneingabe ist die neue Note ausgewaehlt, die naechste Pfeiltaste oder der naechste Buchstabe setzt ihre Tonhoehe; Taktanfang und gepaarte Notation/TAB werden unterstuetzt. |
 | Tuplets | Genau eine Note, einen Akkord oder eine Pause waehlen und mit den Tuplet-Buttons 2:3 bis 9:8 bzw. `Cmd/Ctrl+2...9` deren Dauer teilen; die zusaetzlichen Einheiten sind direkt eingebbare Pausen. In der Noteneingabe zaehlt auch ein anderer Wert in der Zeit der N-Tole: `5` und `4` ergeben eine Triole aus Viertel und Achtel, und ein Wert, der laenger ist als der Rest der N-Tole, geht danach mit Haltebogen weiter. |
 | Stem direction | `X` flippt die Halsrichtung der ausgewaehlten Note und speichert sie als MusicXML-Stem. |
@@ -255,6 +262,12 @@ Richtungs-/Placement-Bearbeitung bleibt bewusst konservativ: Der Inspector biete
 **Bearbeiten > Mehr auswaehlen…**, auch im Menue der rechten Maustaste, sucht Noten, die der ausgewaehlten gleichen: Tonhoehe, Notenname, Notenwert, Zaehlzeit, Stimme und Notenzeile lassen sich verbinden. Sind mehrere Noten ausgewaehlt, sucht der Dialog zuerst nur darin; so bleibt zum Beispiel von Akkorden nur die Oberstimme ausgewaehlt.
 
 Ein Schluessel, der mit `Alt/Option+Shift+C` auf einer Note im Takt eingegeben wird, beginnt bei dieser Note. Das Feld nimmt `treble` (auch `violin`), `bass`, `alto`, `tenor`, `soprano`, `mezzo`, `baritone` und die Kurzformen `G2`, `F4`, `C3`, jeweils mit `8va`, `8vb`, `15ma` oder `15mb` dahinter, zum Beispiel `treble 8vb`. Die Palette **Schluessel** hat die neun, die MuseScore zeigt. Schlagzeugsysteme und Tabulaturen behalten ihr eigenes Zeichen.
+
+Eine Dynamik fuer einen ausgewaehlten Bereich wird in jeder Notenzeile einmal gesetzt, bei der ersten Note, ob getippt, aus der Palette oder mit einer Taste; eine Gabel wird in jeder Notenzeile einmal gezeichnet. Eine Artikulation bekommt jede ausgewaehlte Note, Pausen bleiben frei; nur die Fermate steht auch auf Pausen.
+
+Eine Oktavlinie aendert den Klang nicht. Unter `8va` sind die Noten eine Oktave tiefer geschrieben, als sie klingen; sie ruecken also nach unten, wenn die Linie gesetzt wird, und wieder nach oben, wenn sie geloescht wird. `8vb` und die Linien ueber zwei Oktaven (`15ma`, `15mb`) wirken ebenso.
+
+Noten, die ein Instrument nicht spielen kann, sind auf dem Bildschirm rot, solche, die nur gute Spieler erreichen, oliv, mit den Tonumfaengen und Farben von MuseScore. Die Statusleiste sagt neben der Tonhoehe der ausgewaehlten Note `zu tief` oder `zu hoch`. Druck und PDF bleiben schwarz. Beurteilt werden nur Stimmen, deren Name der eines Instruments aus der Liste ist; die leeren Saiten einer Tabulatur zaehlen zum Umfang. **Noten außerhalb des Tonumfangs einfärben** in den Einstellungen unter **Noteneingabe** schaltet die Farben ab.
 
 ## Klingende Notation
 
@@ -456,6 +469,8 @@ Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Na
 | Collision Spacing | Inspector setzt ab dem aktuellen Takt `Balanced`, `Relaxed` oder `Open`; spaetere Policies ersetzen fruehere und gelten fuer den ausgewaehlten Staff. |
 | Print Layout Presets | Compact, Balanced, Roomy, Choir fuer Parts. |
 
+Eine Stimme hat die uebliche Notengroesse von 7 mm, auch wenn die Partitur eine kleine hat. Papier, Raender, Notengroesse und Umbrueche, die gesetzt werden, waehrend eine Stimme gezeigt wird, gelten nur fuer diese Stimme.
+
 ## Undo, Redo und Verlauf
 
 Undo/Redo funktioniert ueber den semantischen Command-Verlauf:
@@ -492,7 +507,7 @@ Doctor Mode und Visual Debug helfen bei Note-Input-, Rhythmus-, Layout- und Sema
 | MSCZ/GuitarPro/ABC/MIDI | Benoetigt MuseScore CLI fuer beste Ergebnisse. |
 | MuseScore CLI Roundtrip | Der Harness unterscheidet nex-note Exportfehler von lokalen MuseScore-Abstuerzen. Auf der aktuellen macOS-Testmaschine stuerzt MuseScore 4.7.3 teils auch bei Source-Baseline-Konvertierungen mit `mutex lock failed` ab; MSCZ-Paritaet bleibt deshalb ein akzeptiertes Alpha-Limit bis zur Pruefung auf einer stabilen MuseScore-Installation. |
 | Playback | Manche Notationszeichen sind je nach Engine visuell, aber nicht zwingend hoerbar. |
-| Keyboard | Die Sibelius- und Finale-Presets decken nicht jede Taste dieser Programme ab, zum Beispiel nicht die fuer Filter und Notenkoepfe; siehe [keyboard-shortcuts.md](./keyboard-shortcuts.md). |
+| Keyboard | Die Sibelius- und Finale-Presets decken nicht jede Taste dieser Programme ab, zum Beispiel nicht die fuer Filter und Notenkoepfe; siehe [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md). |
 | Text- und Layoutfeinheiten | Nicht alle Desktop-Notation-Feinheiten aus MuseScore/Finale sind bereits als direkte UI-Funktion vorhanden. |
 
 ## Schnelle Workflows

@@ -1,6 +1,6 @@
 # Manuel utilisateur nex-note
 
-Mis a jour le 2026-06-11. Ce manuel decrit les fonctions utilisateur actuellement disponibles dans nex-note. Les raccourcis clavier et souris sont documentes separement dans [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Mis a jour le 2026-12-27. Ce manuel decrit les fonctions utilisateur actuellement disponibles dans nex-note. Les raccourcis clavier et souris sont documentes separement dans [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Langues: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -34,6 +34,12 @@ Le dialogue de creation contient trois onglets:
 L'ordre des instruments devient l'ordre des portees.
 
 Sans la souris: tapez un nom et `Enter`, une fois par instrument. `Enter` dans le champ vide passe au titre, `Tab` va de champ en champ, `Cmd/Ctrl+Enter` cree la partition. Dans la fenetre des instruments d'une partition ouverte, les fleches choisissent une ligne, `Enter` la remplace, un nom tape ajoute un instrument apres elle, `Alt` et une fleche la deplacent, `Cmd/Ctrl+Enter` applique.
+
+La liste comprend claviers, cordes, bois du piccolo au contrebasson, quatre saxophones, cuivres, voix, guitares et basses avec ou sans tablature, cordes pincées et percussions, dont clavecin, célesta, harpe, cor anglais, clarinette basse, bugle, euphonium, timbales, vibraphone et marimba. **Voix** est un chanteur sans tessiture précise ; la lead sheet l'utilise. Les instruments transpositeurs sonnent juste dès la première note, et une nouvelle partition se termine par une double barre finale.
+
+Une levée est la mesure 0 : elle n'a pas de numéro sur la page, et la première mesure complète est la mesure 1, sur la page, dans la barre d'état, dans les dialogues, dans la recherche et pour l'assistant AI.
+
+La ligne **Copyright** du dialogue figure au pied de la première page, en affichage par pages, à l'impression et dans le PDF. Elle se modifie ensuite dans la mise en page du menu Fichier ou dans l'Inspector, avec les informations de la partition. Elle est écrite dans le fichier MusicXML.
 
 ## Espace principal
 
@@ -122,6 +128,8 @@ En Note Input, une alteration armee n'est consommee qu'apres la prochaine saisie
 
 Appuyez plusieurs fois sur `J` pour parcourir les graphies enharmoniques d'une note, d'un accord ou d'une plage sans modifier MIDI, identite, selection, liaisons de tenue ni doigté TAB. Quand le clavier QWERTY est actif, `J` reste sa touche La diese. Pour une alteration explicitement ecrite, utilisez Edit Palette → Accidentals ou l'Inspector afin de la marquer comme precaution et de choisir aucune enclosure, des parentheses rondes ou des crochets. La hauteur ne change pas et MusicXML, Copy/Paste, notation/TAB et Undo/Redo conservent cette presentation. La detection automatique reste ouverte.
 
+À l'écran, les notes qu'un instrument ne peut pas jouer sont rouges, celles que seul un bon musicien atteint sont vert olive, avec les étendues et les couleurs de MuseScore. La barre d'état indique `trop grave` ou `trop aigu` à côté de la hauteur de la note sélectionnée. L'impression et le PDF restent noirs. Seules les parties qui portent le nom d'un instrument de la liste sont jugées ; les cordes à vide d'une tablature comptent dans l'étendue. **Colorer les notes hors de l’étendue** dans les réglages, sous **Saisie des notes**, désactive les couleurs.
+
 ## Articulations, nuances, liaisons
 
 | Zone | Fonctions |
@@ -130,10 +138,15 @@ Appuyez plusieurs fois sur `J` pour parcourir les graphies enharmoniques d'une n
 | Nuances | `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`. |
 | Tie | Lie a la prochaine note de meme hauteur. Raccourci: `T`. |
 | Slur | Liaison d'expression sur la selection ou la note suivante. Raccourci: `S`. |
+| Petites notes (cue) | La commande correspondante du Command Center réduit les notes sélectionnées. Elles ne sont pas jouées et figurent dans la partition comme dans la partie séparée : les deux montrent la même musique. |
 | Grace note | `/` insere une appoggiature distincte sans duree avant l'ancrage, sans modifier la note principale; les debuts de mesure et notation/TAB appairee sont pris en charge. |
 | Tuplets | Selectionnez une seule note, un accord ou un silence, puis divisez sa duree avec les rapports 2:3 a 9:8 ou `Cmd/Ctrl+2...9`; les unites restantes sont des silences modifiables. |
 
 Certains signes peuvent etre seulement visuels selon le moteur de lecture.
+
+Une nuance posée sur une sélection apparaît une fois par portée, à la première note, qu'elle soit tapée, prise dans la palette ou posée par une touche ; un soufflet est dessiné une fois par portée. Une articulation va sur chaque note sélectionnée et laisse les silences ; seul le point d'orgue va aussi sur les silences.
+
+Une ligne d'octave ne change pas le son. Sous `8va`, les notes sont écrites une octave plus bas qu'elles ne sonnent : elles descendent sur la portée quand la ligne est posée et remontent quand elle est supprimée. `8vb` et les lignes de deux octaves (`15ma`, `15mb`) font de même.
 
 ## Barres, reprises et slashs
 
@@ -215,6 +228,8 @@ MXL est le format principal pour MuseScore, Finale, Dorico et Sibelius.
 Zoom, mode d'affichage, Navigator, Find/Go to, Layout Cleanup, sauts de systeme/page, espacement de portee et presets `Compact`, `Balanced`, `Roomy`, `Choir` aident a preparer les pages.
 
 `Deux pages côte à côte` dans la barre d'outils du mode Mise en page place deux pages par rangee. **Distance entre les systèmes** (a droite et dans la mise en page du menu Fichier) fixe en millimetres l'ecart entre la derniere ligne d'un systeme et la premiere du suivant ; les signes entre les deux peuvent demander plus de place. `Automatique` laisse la page decider. La valeur est ecrite dans le fichier MusicXML, et celle d'un fichier d'un autre programme compte aussi. A partir de la deuxieme page, le numero de page figure en bas, du cote exterieur.
+
+Une partie séparée a la taille de portée habituelle de 7 mm, même si la partition en a une petite. Le papier, les marges, la taille de portée et les sauts réglés pendant qu'une partie est affichée ne valent que pour elle.
 
 ## Undo, Redo et historique
 

@@ -1,6 +1,6 @@
 # Manual de usuario de nex-note
 
-Actualizado: 2026-06-11. Este manual describe las funciones de usuario disponibles actualmente en nex-note. Los atajos de teclado y raton estan documentados por separado en [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Actualizado: 2026-12-27. Este manual describe las funciones de usuario disponibles actualmente en nex-note. Los atajos de teclado y raton estan documentados por separado en [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Idiomas: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -32,6 +32,12 @@ Formatos admitidos: `.musicxml`, `.xml`, `.mxl`, `.pdf`, `.mscz` y `.mscx`, Guit
 El orden de instrumentos seleccionado define el orden de pentagramas.
 
 Sin el raton: escribe un nombre y pulsa `Enter`, una vez por instrumento. `Enter` en el campo vacio pasa al titulo, `Tab` va de campo en campo y `Cmd/Ctrl+Enter` crea la partitura. En la ventana de instrumentos de una partitura abierta, las flechas eligen una fila, `Enter` la sustituye, un nombre escrito añade un instrumento detras, `Alt` con una flecha la mueve y `Cmd/Ctrl+Enter` aplica.
+
+La lista tiene teclados, cuerdas, maderas del flautín al contrafagot, cuatro saxofones, metales, voces, guitarras y bajos con y sin tablatura, cuerda pulsada y percusión, entre ellos clavecín, celesta, arpa, corno inglés, clarinete bajo, fliscorno, bombardino, timbales, vibráfono y marimba. **Voz** es un cantante sin registro concreto; la lead sheet la usa. Los instrumentos transpositores suenan bien desde la primera nota, y una partitura nueva termina con una barra final.
+
+Una anacrusa es el compás 0: no lleva número en la página, y el primer compás completo es el compás 1, en la página, en la barra de estado, en los diálogos, en la búsqueda y para el asistente AI.
+
+La línea **Copyright** del diálogo aparece al pie de la primera página, en la vista de página, en la impresión y en el PDF. Después se cambia en la configuración de página del menú Archivo o en el Inspector, junto a los datos de la partitura. Se escribe en el archivo MusicXML.
 
 ## Espacio principal
 
@@ -120,6 +126,8 @@ En Note Input, una alteracion armada se consume solo despues de introducir corre
 
 Pulsa `J` repetidamente para recorrer las escrituras enarmonicas de una nota, acorde o rango sin cambiar MIDI, identidad, seleccion, ligaduras ni digitacion TAB. Con el teclado QWERTY activo, `J` sigue siendo la tecla de La sostenido. Para una alteracion escrita explicitamente, usa Edit Palette → Accidentals o el Inspector para marcarla como cortesia y elegir sin cierre, parentesis redondos o corchetes. La altura no cambia y MusicXML, Copy/Paste, notation/TAB y Undo/Redo conservan la presentacion. La deteccion automatica sigue pendiente.
 
+En pantalla, las notas que un instrumento no puede tocar son rojas y las que solo alcanza un buen intérprete son verde oliva, con las tesituras y los colores de MuseScore. La barra de estado dice `demasiado grave` o `demasiado agudo` junto a la altura de la nota seleccionada. La impresión y el PDF quedan en negro. Solo se juzgan las partes cuyo nombre es el de un instrumento de la lista; las cuerdas al aire de una tablatura cuentan dentro de la tesitura. **Colorear las notas fuera de la tesitura** en los ajustes, en **Entrada de notas**, apaga los colores.
+
 ## Articulaciones, dinamicas y ligaduras
 
 | Area | Funciones |
@@ -128,10 +136,15 @@ Pulsa `J` repetidamente para recorrer las escrituras enarmonicas de una nota, ac
 | Dinamicas | `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`. |
 | Tie | Une con la siguiente nota de la misma altura. Atajo: `T`. |
 | Slur | Liga expresiva sobre seleccion o siguiente nota. Atajo: `S`. |
+| Notas guía (cue) | El comando correspondiente del Command Center hace pequeñas las notas seleccionadas. No suenan y están tanto en la partitura como en la parte: ambas muestran la misma música. |
 | Grace note | `/` inserta una nota de adorno separada y sin tiempo antes del ancla, sin cambiar la nota principal; admite inicios de compas y notation/TAB emparejados. |
 | Tuplets | Seleccione una sola nota, acorde o silencio y divida su duracion con las relaciones 2:3 a 9:8 o `Cmd/Ctrl+2...9`; las unidades restantes son silencios editables. |
 
 Algunos signos pueden ser solo visuales segun el motor de reproduccion.
+
+Una dinámica para un rango seleccionado se pone una vez en cada pentagrama, en su primera nota, ya sea escrita, de la paleta o con una tecla; un regulador se dibuja una vez en cada pentagrama. Una articulación va en cada nota seleccionada y deja libres los silencios; solo el calderón va también en silencios.
+
+Una línea de octava no cambia el sonido. Bajo `8va` las notas se escriben una octava más abajo de como suenan: bajan en el pentagrama al poner la línea y vuelven a subir al borrarla. `8vb` y las líneas de dos octavas (`15ma`, `15mb`) funcionan igual.
 
 ## Barras, repeticiones y slashes
 
@@ -213,6 +226,8 @@ MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.
 Zoom, modo de vista, Navigator, Find/Go to, Layout Cleanup, saltos de sistema/pagina, espaciado y presets `Compact`, `Balanced`, `Roomy`, `Choir` ayudan a preparar paginas legibles.
 
 `Dos páginas una al lado de otra` en la barra del modo Layout pone dos paginas en cada fila. **Distancia entre sistemas** (a la derecha y en la configuracion de pagina del menu Archivo) fija en milimetros la separacion entre la ultima linea de un sistema y la primera del siguiente; los signos intermedios pueden necesitar mas espacio. `Automática` lo deja a la pagina. El valor se escribe en el archivo MusicXML, y tambien cuenta el de un archivo de otro programa. Desde la segunda pagina, el numero de pagina aparece al pie, en el lado exterior.
+
+Una parte tiene el tamaño de pentagrama habitual de 7 mm, aunque la partitura tenga uno pequeño. El papel, los márgenes, el tamaño y los saltos que se ponen mientras se muestra una parte valen solo para ella.
 
 ## Undo, Redo e historial
 

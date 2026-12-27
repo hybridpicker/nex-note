@@ -22,6 +22,8 @@ All notable changes to nex-note are documented here.
 - **New Score** and **Instruments** work without the mouse from the first key to the last: `Enter` takes the instrument found, goes on to the title or replaces the chosen instrument, `Cmd/Ctrl+Enter` creates or applies.
 - The copyright line can be edited in `File > Page Setup…` and in the inspector. It stands at the foot of the first page.
 - Twenty more instruments for new scores, among them harpsichord, piccolo, bass clarinet, more saxophones, timpani, vibraphone and voice.
+- Notes an instrument cannot play are red on the screen, those only a good player reaches are olive, with the ranges of MuseScore. The status bar says "too low" or "too high". `Settings > Note input` switches the colours off; print and PDF stay black.
+- The keyboard shortcuts are described in English and in German. The manuals explain the pickup, the copyright line, octave lines, cue notes and the staff size of parts.
 
 ### Changed
 
@@ -42,7 +44,9 @@ All notable changes to nex-note are documented here.
 
 - A file whose bars have numbers such as "X1" or "2a", or one number twice, no longer loses a bar at the first edit.
 - In the view of one part, keys and the palette change only that part.
+- The toolbar fits a window of 1440 points with both side panels open, and arrows at its ends reach what does not fit in a narrower one. The button for note input looks pressed only while note input is on.
 - A range that ends on a rest can be transposed.
+- A note of a tuplet that is made shorter and longer again no longer takes a rest of the tuplet away.
 - Long ties are arched and keep clear of the lines of the staff. "D.S. al Coda" is written out.
 - A file with an 8 at a C clef, an 8 above a bass clef or a 15 at any clef opens. The score showed an error instead.
 - Another clef at the start of a bar no longer keeps the 8 of the clef before, and the clef buttons of the inspector change the selected staff only. They changed the first staff of every part.

@@ -261,7 +261,7 @@ function clampMidiNumber(value: number) {
   return Math.max(0, Math.min(127, Math.round(value)));
 }
 
-function pitchToMidiNumber(pitch: { step: string; alter: number; octave: number }) {
+export function pitchToMidiNumber(pitch: { step: string; alter: number; octave: number }) {
   const step = pitch.step.trim().toUpperCase();
   return clampMidiNumber(((pitch.octave + 1) * 12) + (STEP_TO_SEMITONE[step] ?? 0) + pitch.alter);
 }

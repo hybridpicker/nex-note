@@ -8,7 +8,7 @@ This directory mixes current status docs, architecture docs, validation material
 - Development guide (configuration, embedding, desktop/iPad apps, testing): [development.md](./development.md)
 - User manual: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md)
 - Language/i18n developer note: [i18n.md](./i18n.md)
-- Keyboard shortcuts: [keyboard-shortcuts.md](./keyboard-shortcuts.md)
+- Keyboard shortcuts: [keyboard-shortcuts.md](./keyboard-shortcuts.md) ([Deutsch](./keyboard-shortcuts.de.md))
 - Contributor workflow: [CONTRIBUTING.md](../CONTRIBUTING.md)
 - Multi-app development flow: [multi-app-development-flow.md](./multi-app-development-flow.md)
 - Private iPad testing: [ipad-private-testing.md](./ipad-private-testing.md)
@@ -41,6 +41,7 @@ This directory mixes current status docs, architecture docs, validation material
   - Available languages: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md)
 
 - [keyboard-shortcuts.md](./keyboard-shortcuts.md)
+- [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md)
   - Current keyboard and mouse shortcuts plus MuseScore/Finale-inspired shortcut gaps
 
 - [i18n.md](./i18n.md)

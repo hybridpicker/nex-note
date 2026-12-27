@@ -1414,7 +1414,7 @@ function applyDurationChangeToVoice(
     simultaneousEvents.forEach((entry) => writeValue(entry, scaled));
     const freedValue = describeDuration(freedPlain, timing.divisions);
     const restUnit = {
-      id: `${event.id}:unit-rest:${event.timestampNum + scaled}`,
+      id: `${event.id}:unit-rest:${newIdPart()}`,
       kind: 'rest',
       measureNumber: event.measureNumber,
       staffIndex: event.staffIndex,
@@ -1905,6 +1905,8 @@ function buildInsertedEvent(
 
 /** Counts the rests of one batch; with the revision of the document their ids are the same on every run. */
 const restIds = { revision: 0, serial: 0 };
+/** A position alone does not tell two events apart: it means another place once the part counts finer. */
+const newIdPart = () => `${restIds.revision}.${restIds.serial += 1}`;
 
 function buildRestEventFromSpan(
   measure: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number],
@@ -1916,7 +1918,7 @@ function buildRestEventFromSpan(
 ): TimedEvent {
   const duration = describeDuration(durationDivisions, divisions);
   return {
-    id: `${measure.id}:event:${voiceId}:${insertionOffset}:rest:${restIds.revision}.${restIds.serial += 1}`,
+    id: `${measure.id}:event:${voiceId}:${insertionOffset}:rest:${newIdPart()}`,
     kind: 'rest',
     measureNumber: measure.measureNumber,
     staffIndex,
@@ -2573,7 +2575,7 @@ function overwriteAbsoluteTimelineEvents(
     if (keepTrailing) {
       nextEvents.push({
         event: cloneTimedEventWithDuration(entry.event, trailingDuration, entry.divisions, {
-          id: `${entry.event.id}:overwrite-tail:${overwriteEnd}`,
+          id: `${entry.event.id}:overwrite-tail:${newIdPart()}`,
           articulations: [],
           lyrics: [],
           preservedXml: continuedXml(entry.event.preservedXml),
@@ -2919,10 +2921,10 @@ function buildRestTimelineFragments(
   const fragments: AbsoluteVoiceEvent[] = [];
   let cursor = absStart;
 
-  chunkDurations.forEach((nextDuration, index) => {
+  chunkDurations.forEach((nextDuration) => {
     fragments.push({
       event: cloneTimedEventWithDuration(entry.event, nextDuration, entry.divisions, {
-        id: `${entry.event.id}:rest-fragment:${absStart}:${index}`,
+        id: `${entry.event.id}:rest-fragment:${newIdPart()}`,
       }),
       absStart: cursor,
       divisions: entry.divisions,

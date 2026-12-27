@@ -336,6 +336,16 @@ export function resolvePartInstrumentId(
   return resolveInstrumentIdFromName(part.instrumentName, context) ?? resolveInstrumentIdFromName(part.name, context);
 }
 
+/**
+ * The instrument of a part whose name is exactly that of an instrument in our list, apart from its number
+ * and "+ TAB". Null for all other names, which `resolvePartInstrumentId` gives the sound of a relative:
+ * an "Alto Flute" plays a flute, but does not reach the same notes.
+ */
+export function exactPartInstrumentId(part: PartNode, options: { siblings: readonly PartNode[] }): MidiInstrumentId | null {
+  const name = normalizeInstrumentName(part.instrumentName) || normalizeInstrumentName(part.name);
+  return instrumentsNamed(name.replace(TAB_SUFFIX, '')).length > 0 ? resolvePartInstrumentId(part, options) : null;
+}
+
 /** MusicXML `<instrument-sound>` ids (MusicXML 4 sounds.xml), most specific first. */
 const INSTRUMENT_SOUND_RULES: ReadonlyArray<readonly [RegExp, MidiInstrumentId]> = [
   [/timpani/, 'timpani'],

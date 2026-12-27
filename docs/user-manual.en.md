@@ -23,7 +23,7 @@ There is no arbitrary filesystem, shell, URL-fetch, raw XML patch, or unrestrict
 
 Current limitation: agent apply updates the server score session and server undo availability, but does not yet push the change or undo entry into an already-open browser tab. MCP transport and browser synchronization remain follow-up work.
 
-Updated: 2026-07-09. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Updated: 2026-12-27. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Languages: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -60,6 +60,12 @@ The New Score dialog has three tabs:
 The selected instrument order becomes the staff order in the score.
 
 Without the mouse: type a name and press `Enter`, once for each instrument. `Enter` in the empty field goes on to the title, `Tab` from field to field, and `Cmd/Ctrl+Enter` creates the score.
+
+The list has keyboards, strings, woodwinds from piccolo to contrabassoon, four saxophones, brass, voices, guitars and basses with and without tablature, plucked instruments and percussion, among them harpsichord, celesta, harp, English horn, bass clarinet, flugelhorn, euphonium, timpani, vibraphone and marimba. **Voice** is a singer without a register; the lead sheet uses it. Transposing instruments sound right from the first note, and a new score ends with a final barline.
+
+A pickup is bar 0: it has no number on the page, and the first full bar is bar 1, on the page, in the status bar, in the dialogs, in `Find/Go to` and for the AI Assistant.
+
+The **copyright** line of the dialog stands at the foot of the first page, in page view, in print and in the PDF. Change it later in `File > Page Setup…` or in the Inspector under the score information. It is written into the MusicXML file.
 
 ## Main Workspace
 
@@ -217,12 +223,17 @@ Press `J` repeatedly to cycle a note, chord, or range through conventional enhar
 | Ends of lines | Select a hairpin, a slur, an octave, pedal or text line. Its ends show handles: drag one to another note, or press `Shift+Left/Right` for the end. |
 | Lines with words | `Alt/Option+Shift+O` with `rit.`, `cresc.` or any text and `--` draws the words with a dashed line over the selection. A tempo word changes the playback until the line ends. |
 | Breath and technique | Breath mark, caesura, scoop, plop, doit, fall, glissando, bow strokes, snap pizzicato, stopped and open string: in the palette or by name in the Command Center. |
-| Double dot, cue notes, swing | By name in the Command Center. Swing changes the playback, not the notation. |
+| Double dot, swing | By name in the Command Center. Swing changes the playback, not the notation. |
+| Cue notes | **Cue notes** in the Command Center makes the selected notes small. They are not played, and they stand in the full score as well as in the part: both show the same music. |
 | Grace note | `/` inserts a separate zero-time grace note before the selected anchor without changing the main note's duration; outside note input the new note is selected, so that the next arrow key or letter sets its pitch; barline starts and paired notation/TAB are supported. |
 | Tuplets | Select exactly one note, chord, or rest, then divide its duration with toolbar ratios 2:3 through 9:8 or `Cmd/Ctrl+2...9`; the remaining units are editable rests. |
 
 Some notation marks may be visual-only depending on playback support.
 The Inspector puts staff text, expression text, dynamics, articulations, fermatas, ties and slurs above or below the staff. Hairpins and octave lines keep the side they have in the file; their ends can be moved (see **Ends of lines**).
+
+A dynamic for a selected range is set once in each staff, at its first note, whether it is typed, clicked in the palette or set with a key; a hairpin is drawn once in each staff. An articulation goes on every selected note and leaves out the rests; only the fermata goes on rests too.
+
+An octave line keeps the sound. Under `8va` the notes are written an octave lower than they sound, so they move down on the staff when the line is set, and back up when it is deleted. `8vb` and the lines over two octaves (`15ma`, `15mb`) work the same way.
 
 ## Barlines, Repeats, and Slashes
 
@@ -255,6 +266,8 @@ A click between the notes of a bar, or on a staff line, selects the bar. A note 
 **Edit > Select more…**, also in the menu of the right mouse button, finds notes like the selected one: pitch, note name, note value, beat, voice and staff can be combined. When several notes are selected, the dialog searches within them first, so that of a row of chords only the top notes stay selected.
 
 A clef typed with `Alt/Option+Shift+C` on a note inside a bar begins at that note. The field takes `treble`, `bass`, `alto`, `tenor`, `soprano`, `mezzo`, `baritone` and the short forms `G2`, `F4`, `C3`, each with `8va`, `8vb`, `15ma` or `15mb` after it, such as `treble 8vb`. The palette **Clefs** has the nine that MuseScore shows. Drum staves and tablatures keep their own sign.
+
+Notes an instrument cannot play are red on the screen, those that only a good player reaches are olive, with the ranges and colours of MuseScore. The status bar says `too low` or `too high` beside the pitch of the selected note. Print and PDF stay black. The app judges only parts whose name is that of an instrument in its list; the open strings of a tablature count as in range. **Color notes out of range** in the settings under **Note input** switches the colours off.
 
 ## Beams
 
@@ -371,6 +384,8 @@ The mode **Layout** shows the pages at a size that fits. On the left the **Navig
 `Two pages side by side` in the toolbar of the mode Layout puts two pages in one row. **Distance between systems** (on the right and in `File > Page Setup…`) sets how far the last line of a system is from the first line of the next one, in millimetres; signs between them can ask for more. `Automatic` leaves it to the page. The distance is written into the MusicXML file, and one from a file of another program counts as well.
 
 Use zoom controls, view mode, Navigator, Find/Go to, AI layout cleanup, system/page breaks, staff spacing, and part layout presets (`Compact`, `Balanced`, `Roomy`, `Choir`) to prepare readable pages. Automatic horizontal layout reserves additional minimum width for long lyric syllables, chord symbols, and expression text, and reflows systems when those measures no longer fit safely. Vertical lyric spacing follows the number of stacked verses rather than the number of syllables, so long vocal passages stay compact while multi-verse text remains separated. A staff-spacing value applies from its measure onward until a later applicable value replaces it; a staff/part-specific value takes precedence over a global value at the same measure. The Measure Inspector also provides `Balanced`, `Relaxed`, and `Open` collision spacing. This policy applies from the selected measure onward on that staff; a later policy replaces it, and the roomier modes enforce additional vertical clearance.
+
+A part has the usual staff size of 7 mm, also where the full score has a small one. Paper, margins, staff size and breaks that you set while a part is shown belong to that part alone.
 
 ## Undo, Redo, and History
 

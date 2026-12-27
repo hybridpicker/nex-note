@@ -1066,6 +1066,73 @@ summary {
   flex-shrink: 1;
 }
 
+.nex-toolbar-row .nex-note-input-toggle.nex-toolbar-field {
+  color: var(--color-nex-accent);
+}
+
+/* The row where both panels take their share of the window (WF50): the same controls, set closer. */
+[data-compact="true"] .nex-toolbar-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+[data-compact="true"] > .nex-toolbar-row,
+[data-compact="true"] .nex-quick-note-tools > div {
+  gap: 1px;
+}
+
+[data-compact="true"] .nex-toolbar-row .nex-note-input-toggle,
+[data-compact="true"] .nex-toolbar-row .nex-toolbar-field {
+  padding-inline: 8px;
+}
+
+[data-compact="true"] .nex-toolbar-row .nex-tempo > summary {
+  padding-inline: 6px;
+}
+
+[data-compact="true"] .nex-toolbar-row .nex-brand-divider {
+  margin-inline: 3px;
+}
+
+@media (pointer: fine) {
+  [data-compact="true"] .nex-toolbar-row [data-quick-tool] {
+    width: 31px;
+  }
+}
+
+/* What does not fit even so is one click away. */
+.nex-toolbar-more {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  display: none;
+  width: 24px;
+  align-items: center;
+  justify-content: center;
+  color: #596174;
+}
+
+.nex-toolbar-more:hover {
+  color: var(--color-nex-accent);
+}
+
+.nex-toolbar-more--start {
+  left: 0;
+}
+
+.nex-toolbar-more--end {
+  right: 0;
+}
+
+.nex-toolbar-scroll[data-fade-start="true"] > .nex-toolbar-more--start,
+.nex-toolbar-scroll[data-fade-end="true"] > .nex-toolbar-more--end {
+  display: flex;
+}
+
 /* Text-only controls (Mixer summary, Layout, Note Input...) share the icon buttons' height. */
 .nex-toolbar-row summary {
   display: flex;
@@ -1590,3 +1657,16 @@ summary {
 .nex-piano-row { height: clamp(6rem, 16vh, 10rem); }
 /* A key sounds on contact, for several fingers at once. */
 .nex-touch-keyboard [data-midi] { touch-action: none; }
+
+/* --- Notes out of the range of their instrument (WF48), in MuseScore's colours, never on paper ---- */
+@media screen {
+  [data-pitch-range="out"] {
+    fill: #ff0000;
+    stroke: #ff0000;
+  }
+
+  [data-pitch-range="hard"] {
+    fill: #808000;
+    stroke: #808000;
+  }
+}

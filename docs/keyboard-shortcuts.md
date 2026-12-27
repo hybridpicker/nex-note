@@ -1,474 +1,423 @@
 # Keyboard Shortcuts
 
-Stand: 2026-11-11. Diese Liste dokumentiert die im Code tatsächlich verdrahteten Shortcuts. `Cmd` auf macOS entspricht `Ctrl` auf Windows/Linux, sofern nicht anders angegeben.
+Updated: 2026-12-27. Deutsch: [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md). This list holds the shortcuts that are wired in the code. `Cmd` on macOS is `Ctrl` on Windows and Linux unless a row says otherwise.
 
 ## Workspace
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `Cmd/Ctrl+K` | Command Center öffnen | global |
-| `Cmd+Q` (macOS) / `Ctrl+Q` (Windows/Linux) | Nex Note beenden | Desktop-App, global |
-| `Cmd/Ctrl+N` | New-Score-Dialog öffnen | global, außer in Texteingabefeldern (Chat, Inspector) |
-| `Cmd/Ctrl+O` | Datei öffnen | global |
-| `Cmd/Ctrl+S` | aktuelle Partitur in der lokalen Library speichern | globale Partituransicht |
-| `Cmd/Ctrl+Shift+S` | Save As: Datei in der Mac-/Linux-App, sonst Kopie in der lokalen Library | globale Partituransicht |
-| `Cmd/Ctrl+W` | aktuelle Partitur schließen | globale Partituransicht, außer in Texteingabefeldern |
-| `Cmd/Ctrl+Z` | Undo; in der Noteneingabe springt der Cursor an die Stelle der rueckgaengig gemachten Eingabe | global |
-| `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo | global |
-| `Cmd/Ctrl+T` | Inspector öffnen und Staff-Text/Expression-Feld fokussieren | Partitur geöffnet, außer in Texteingabefeldern |
-| `Cmd/Ctrl+M` | Inspector öffnen und Rehearsal-Mark-Feld fokussieren | Partitur geöffnet, außer in Texteingabefeldern |
-| `Space` | Playback starten/pausieren; bei gestoppter Wiedergabe und aktiver Note ab dieser Note starten | global, außer Eingabefelder |
-| `Escape` | Noteneingabe verlassen und Auswahl löschen | Noteneditor |
-| `Cmd/Ctrl+Shift+E` | PDF exportieren (A4, Vektor) | Desktop-App, Partitur geöffnet |
-| `Cmd/Ctrl++` / `Cmd/Ctrl+-` / `Cmd/Ctrl+0` | Zoom vergrößern/verkleinern/zurücksetzen | Desktop-App, Partitur geöffnet |
+| `Cmd/Ctrl+K` | open the Command Center | everywhere |
+| `Cmd+Q` (macOS) / `Ctrl+Q` (Windows/Linux) | quit Nex Note | desktop app, everywhere |
+| `Cmd/Ctrl+N` | open the New Score dialog | everywhere but in text fields (chat, Inspector) |
+| `Cmd/Ctrl+O` | open a file | everywhere |
+| `Cmd/Ctrl+S` | save the score in the local library | score view |
+| `Cmd/Ctrl+Shift+S` | Save As: a file in the Mac and Linux apps, otherwise a copy in the local library | score view |
+| `Cmd/Ctrl+W` | close the score | score view, but not in text fields |
+| `Cmd/Ctrl+Z` | Undo; in note input the cursor goes back to where the undone entry stood | everywhere |
+| `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo | everywhere |
+| `Cmd/Ctrl+T` | open the Inspector at the staff text field | score open, nothing selected, not in text fields |
+| `Cmd/Ctrl+M` | open the Inspector at the rehearsal mark field | score open, nothing selected, not in text fields |
+| `Space` | start or pause playback; from the selected note when playback is stopped | everywhere but in text fields |
+| `Escape` | leave note input and clear the selection | note editor |
+| `Cmd/Ctrl+Shift+E` | export a PDF (vector, on the paper of the page setup) | desktop app, score open |
+| `Cmd/Ctrl++` / `Cmd/Ctrl+-` / `Cmd/Ctrl+0` | zoom in, zoom out, reset the zoom | desktop app, score open |
 
 ## Linux (Omarchy)
 
-Unter Linux ist die native Menüleiste ausgeblendet (Kachel-Fenstermanager). Deshalb sind die In-App-Menüs `File`, `Edit` und `View` sichtbar, und der Hauptprozess verarbeitet diese Kürzel selbst: `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+Shift+E`, `Ctrl+F`, `Ctrl+K`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` und `Ctrl+Q`. Bearbeitungstasten (Undo, Kopieren, Einfügen, Entf.) bleiben bei der Seite. Beschriftungen zeigen `Ctrl`/`Alt` statt `Cmd`/`Option`.
+On Linux the native menu bar is hidden, since the window manager tiles. The menus `File`, `Edit` and `View` stand in the app instead, and the main process handles these keys itself: `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+Shift+E`, `Ctrl+F`, `Ctrl+K`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` and `Ctrl+Q`. Editing keys (Undo, copy, paste, Delete) stay with the page. Labels show `Ctrl` and `Alt` instead of `Cmd` and `Option`.
 
-## Workspace-Tasten ohne Modifier
+## Workspace keys without a modifier
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `?` / `F1` | Shortcut-Übersicht öffnen: Command Center, gefiltert auf Aktionen mit Tastaturkürzel und durchsuchbar (`?` nicht in Eingabefeldern) | global |
-| `F8` | Inspector ein-/ausblenden (wie MuseScore) | Partitur geöffnet |
-| `F9` | linke Notationspalette ein-/ausblenden (wie MuseScore) | Partitur geöffnet, nicht in der Druckansicht |
+| `?` / `F1` | list of shortcuts: the Command Center with the actions that have a key, searchable (`?` not in text fields) | everywhere |
+| `F8` | show or hide the Inspector (as in MuseScore) | score open |
+| `F9` | show or hide the palettes on the left (as in MuseScore) | score open, not in the print view |
 
-Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/workspace-shortcuts.test.ts`). Die Omarchy-Hyprland-Standardbelegung nutzt keine unmodifizierten F-Tasten.
+The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace-shortcuts.test.ts`). The default bindings of Hyprland on Omarchy use no function keys without a modifier.
 
-## Header-Menüs
+## Header menus
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `ArrowDown` / `ArrowUp` | fokussiertes Header-Menü öffnen und erstes/letztes aktives Menüelement fokussieren | fokussierter `File`-, `Edit`- oder `View`-Button |
-| `Enter` / `Space` | fokussiertes Header-Menü öffnen | fokussierter `File`-, `Edit`- oder `View`-Button |
-| `ArrowLeft` / `ArrowRight` | zwischen `File`, `Edit` und `View` wechseln; bei geöffnetem Menü das benachbarte Menü direkt öffnen | Header-Menüleiste |
-| `Home` / `End` | zum ersten/letzten Header-Menü springen | Header-Menüleiste |
-| `Tab` | geöffnetes Menü schließen und normalen Fokusfluss fortsetzen | geöffnetes Header-Menü |
-| `Escape` | geöffnetes Menü schließen und zum Menübutton zurückkehren | geöffnetes Header-Menü |
+| `ArrowDown` / `ArrowUp` | open the menu and go to its first or last active entry | focus on `File`, `Edit` or `View` |
+| `Enter` / `Space` | open the menu | focus on `File`, `Edit` or `View` |
+| `ArrowLeft` / `ArrowRight` | go between `File`, `Edit` and `View`; an open menu passes on to its neighbour | menu bar of the header |
+| `Home` / `End` | first or last menu | menu bar of the header |
+| `Tab` | close the menu and move on | open menu |
+| `Escape` | close the menu and go back to its button | open menu |
 
-## Score View
+## Score view
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `Cmd/Ctrl+F` | Find/Go to öffnen | Score-Viewport oder Suchfeld |
-| `Enter` | Find/Go to Suche ausführen | Find/Go to Suchfeld |
-| `Escape` | Find/Go to schließen; sonst Measure-/Notenauswahl löschen | Score-Viewport |
-| `Cmd/Ctrl+0` | Zoom auf 100 Prozent setzen | Score-Viewport |
-| `Cmd/Ctrl++` / `Cmd/Ctrl+=` | hineinzoomen | Score-Viewport |
-| `Cmd/Ctrl+-` | herauszoomen | Score-Viewport |
-| `Cmd/Ctrl` + Mausrad | am Mauszeiger hinein-/herauszoomen (die Stelle unter dem Zeiger bleibt dort) | Score-Viewport |
-| `PageDown` / `PageUp` | ungefähr eine Bildschirmhöhe scrollen | Score-Viewport |
-| `Cmd/Ctrl+PageDown` / `Cmd/Ctrl+PageUp` | ungefähr eine Viewport-Höhe scrollen | Score-Viewport |
-| `Home` | zum Anfang der Ansicht scrollen | Score-Viewport |
-| `End` | zum Ende der Ansicht scrollen | Score-Viewport |
+| `Cmd/Ctrl+F` | open Find/Go to | score or search field |
+| `Enter` | search | Find/Go to field |
+| `Escape` | close Find/Go to, otherwise clear the selection | score |
+| `Cmd/Ctrl+0` | zoom to 100 percent | score |
+| `Cmd/Ctrl++` / `Cmd/Ctrl+=` | zoom in | score |
+| `Cmd/Ctrl+-` | zoom out | score |
+| `Cmd/Ctrl` + mouse wheel | zoom at the pointer; the place under it stays there | score |
+| `PageDown` / `PageUp` | scroll by about one screen | score |
+| `Cmd/Ctrl+PageDown` / `Cmd/Ctrl+PageUp` | scroll by about the height of the view | score |
+| `Home` / `End` | scroll to the start or the end of the view | score |
 
-## Auswahl, Navigation und Bearbeitung
+## Selection, navigation and editing
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `ArrowLeft` / `ArrowRight` | zum vorherigen/nächsten Akkord oder zur nächsten Pause, nicht durch die Töne eines Akkords (wie MuseScore); durch die Töne geht `Alt/Option+ArrowUp/ArrowDown` | Noteneditor |
-| `Shift+ArrowLeft` / `Shift+ArrowRight` | Auswahl nach links/rechts erweitern | Noteneditor |
-| `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | Auswahl taktweise erweitern bzw. zurücknehmen: zuerst bis zum Ende des Takts, dann Takt für Takt (wie MuseScore) | Noteneditor |
-| `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | zur vorherigen/nächsten Taktgrenze springen | Noteneditor |
-| `Cmd/Ctrl+Home` / `Cmd/Ctrl+End` | zum Anfang/Ende der Partitur springen | Noteneditor |
-| `Cmd/Ctrl+Shift+Home` / `Cmd/Ctrl+Shift+End` | Auswahl bis zum Anfang/Ende der Stimme erweitern (wie MuseScore) | Noteneditor |
-| `Shift+Home` / `Shift+End` | Auswahl bis zum Anfang/Ende der Zeile erweitern (wie MuseScore) | Noteneditor |
-| `Cmd/Ctrl+Alt/Option+ArrowUp` / `Cmd/Ctrl+Alt/Option+ArrowDown` | höchster/tiefster Ton des Akkords (wie MuseScore) | Noteneditor |
-| `Alt/Option+ArrowUp` / `Alt/Option+ArrowDown` | vertikal navigieren: Akkordton, Stimme, System und Stimme/Part darüber bzw. darunter (über Part-Grenzen hinweg, wie MuseScore); ohne Ereignis am selben Zeitpunkt das, was dort klingt | Noteneditor |
-| `ArrowUp` / `ArrowDown` | ausgewählte Note chromatisch um einen Halbton transponieren | Noteneditor |
-| `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | ausgewählte Noten, Akkorde und Pausen auf die Notenzeile darüber/darunter setzen (wie MuseScore): Stimme, Zeichen und Balken bleiben, der Balken geht dann über beide Zeilen. Ein einzelner Akkordton geht allein; eine reine Pausen-Auswahl springt auf die passende Pause der Nachbarzeile | Noteneditor |
-| `Cmd/Ctrl+ArrowUp` / `Cmd/Ctrl+ArrowDown` | ausgewählte oder zuletzt eingegebene Note eine Oktave höher/tiefer setzen | Noteneditor |
-| `Shift+ArrowUp` / `Shift+ArrowDown` | ausgewählte oder zuletzt eingegebene Note eine Oktave höher/tiefer setzen | Noteneditor |
-| `Alt/Option+Shift+ArrowUp` / `Alt/Option+Shift+ArrowDown` | ausgewählte oder zuletzt eingegebene Note um eine Stufe der Tonart höher/tiefer setzen (wie MuseScore) | Noteneditor |
-| `Shift+ArrowLeft` / `Shift+ArrowRight` bei ausgewählter Gabel, Bindebogen oder Linie | das Ende der Linie auf die vorige/nächste Note setzen; mit dem Fokus auf einem Griff (`Tab`) bewegen `ArrowLeft`/`ArrowRight` diesen Anfang bzw. dieses Ende. Die Griffe lassen sich auch ziehen | Linie ausgewählt |
-| `Cmd/Ctrl+A` | alle Noten der aktiven Stimme auswählen | Noteneditor |
-| `Cmd/Ctrl+D` | Auswahl duplizieren | Noteneditor |
-| `Alt/Option+.` / `Alt/Option+,` | Dynamik der gerade eingegebenen Note bzw. der Auswahl um eine Stufe lauter / leiser (`pp p mp mf f ff fff`); ohne Dynamik beginnt die Stufe bei `mf` (`.` ergibt `f`, `,` ergibt `mp`). Gilt nur im Part der Note | Noteneditor oder Noteneingabe |
-| `Cmd/Ctrl+X` | Auswahl ausschneiden; schlägt das Kopieren fehl (z. B. unvollständige Tuole), bleibt die Musik stehen und die Fehlermeldung erscheint | Noteneditor |
-| `Cmd/Ctrl+C` | Auswahl kopieren, auf dem gemeinsamen Raster (`<divisions>`) der kopierten Takte; andere Takte der Zeile spielen keine Rolle; auch über mehrere Instrumente, mit Akkordsymbolen, Texten, Dynamik und den Zeichen der Noten | Noteneditor |
-| `Cmd/Ctrl+V` | Clipboard an aktiver Auswahl einfügen; überschreibt die folgende Musik wie in MuseScore, unabhängig vom Insert/Overwrite-Modus; mehrere kopierte Instrumente gehen in die Instrumente darunter, bei Gitarre mit Tabulatur in beide Zeilen | Noteneditor |
-| `Delete` / `Backspace` | Auswahl löschen; mit der Maus ausgewählte Takte werden geleert (Pausen bleiben stehen); bei Akkorden nur den gewählten Akkordton entfernen und verbleibenden Ton als Root erhalten. In der Noteneingabe nimmt `Backspace` die gerade eingegebene Note zurück: sie wird wieder zur Pause und der Cursor steht an ihrer Stelle (wie MuseScore), jeder weitere Druck geht eine Note weiter zurück | Noteneditor oder Noteneingabe |
-| `Shift+Delete` / `Shift+Backspace` | Ripple delete | Noteneditor oder Noteneingabe |
-| `Cmd/Ctrl+Backspace` | Ripple delete | Noteneditor oder Noteneingabe |
-| `Insert` | einen leeren Takt vor dem Takt der Auswahl einfügen; die Auswahl steht danach im neuen Takt (wie MuseScore `Ins`). Vor Takt 1 übernimmt der neue Takt Schlüssel, Tonart und Taktart; vor einem Auftakt wird nichts eingefügt | Noteneditor oder Noteneingabe |
-| `Enter` / `Cmd/Ctrl+Enter` | nach dem Takt der Auswahl eine neue Zeile / eine neue Seite beginnen; noch einmal nimmt den Umbruch weg (wie MuseScore) | Noteneditor, außerhalb der Noteneingabe |
-| `Cmd/Ctrl+B` | einen Takt am Ende anhängen (wie MuseScore) | Noteneditor oder Noteneingabe |
-| `Cmd/Ctrl+Delete` (Mac-Laptop: `Fn+Cmd+Backspace`) | die Takte der Auswahl löschen, die folgende Musik rückt nach (wie MuseScore `Ctrl+Del`). Schlüssel, Tonart und Taktart eines gelöschten Takts bleiben bei der Musik danach; der letzte Takt einer Partitur bleibt stehen | Noteneditor oder Noteneingabe |
-| `Cmd/Ctrl+Alt/Option+1` … `4` | in der Noteneingabe und ohne ausgewählte Note: Stimme für die nächste Eingabe wählen. Außerhalb der Noteneingabe mit ausgewählten Noten: diese Noten in die Stimme verschieben (wie MuseScore); in der alten Stimme bleiben Pausen. Steht in der Zielstimme dort andere Musik, wird nichts verschoben und ein Satz sagt, wo | Noteneditor |
-| `Cmd/Ctrl+Shift+Delete` / `Cmd/Ctrl+Shift+Backspace` | aktive Stimme im aktuellen Takt zu einem ganzen Taktrest leeren | Noteneditor oder Noteneingabe |
+| `ArrowLeft` / `ArrowRight` | previous or next chord or rest, not through the notes of a chord (as in MuseScore); `Alt/Option+ArrowUp/ArrowDown` goes through those | note editor |
+| `Shift+ArrowLeft` / `Shift+ArrowRight` | extend the selection | note editor |
+| `Cmd/Ctrl+Shift+ArrowLeft` / `Cmd/Ctrl+Shift+ArrowRight` | extend the selection by bars or take it back: first to the end of the bar, then bar by bar (as in MuseScore) | note editor |
+| `Cmd/Ctrl+ArrowLeft` / `Cmd/Ctrl+ArrowRight` | previous or next barline | note editor |
+| `Cmd/Ctrl+Home` / `Cmd/Ctrl+End` | start or end of the score | note editor |
+| `Cmd/Ctrl+Shift+Home` / `Cmd/Ctrl+Shift+End` | extend the selection to the start or end of the voice (as in MuseScore) | note editor |
+| `Shift+Home` / `Shift+End` | extend the selection to the start or end of the line (as in MuseScore) | note editor |
+| `Cmd/Ctrl+Alt/Option+ArrowUp` / `Cmd/Ctrl+Alt/Option+ArrowDown` | highest or lowest note of the chord (as in MuseScore) | note editor |
+| `Alt/Option+ArrowUp` / `Alt/Option+ArrowDown` | go up or down: note of the chord, voice, staff, and on to the next part (as in MuseScore); where nothing begins at that moment, what sounds there | note editor |
+| `ArrowUp` / `ArrowDown` | selected note a semitone up or down | note editor |
+| `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | move the selected notes, chords and rests to the staff above or below (as in MuseScore): voice, marks and beams stay, the beam then runs across both staves. A single note of a chord goes alone; a selection of rests alone goes to the matching rest of the other staff | note editor |
+| `Cmd/Ctrl+ArrowUp` / `Cmd/Ctrl+ArrowDown` | selected or last entered note an octave up or down | note editor |
+| `Shift+ArrowUp` / `Shift+ArrowDown` | selected or last entered note an octave up or down | note editor |
+| `Alt/Option+Shift+ArrowUp` / `Alt/Option+Shift+ArrowDown` | selected or last entered note up or down a step of the key (as in MuseScore) | note editor |
+| `Shift+ArrowLeft` / `Shift+ArrowRight` on a selected hairpin, slur or line | move the end of the line to the previous or next note; with the focus on a handle (`Tab`) `ArrowLeft`/`ArrowRight` move that end. The handles can be dragged as well | line selected |
+| `Cmd/Ctrl+A` | select all notes of the active voice | note editor |
+| `Cmd/Ctrl+D` | duplicate the selection | note editor |
+| `Alt/Option+.` / `Alt/Option+,` | dynamic of the note just entered or of the selection one level louder or softer (`pp p mp mf f ff fff`); without a dynamic the level starts at `mf` (`.` gives `f`, `,` gives `mp`). Only in the part of the note | note editor or note input |
+| `Cmd/Ctrl+X` | cut the selection; if it cannot be copied (an incomplete tuplet, for example), the music stays and a message says so | note editor |
+| `Cmd/Ctrl+C` | copy the selection, also over several instruments, with chord symbols, texts, dynamics and the marks of the notes. The copy uses the common grid (`<divisions>`) of the copied bars | note editor |
+| `Cmd/Ctrl+V` | paste at the selection; overwrites the music that follows, as in MuseScore, in insert and overwrite mode alike. Several copied instruments go to the instruments below, guitar with tablature to both staves | note editor |
+| `Delete` / `Backspace` | delete the selection; bars selected with the mouse are emptied, their rests stay; in a chord only the selected note goes. In note input `Backspace` takes back the note just entered: it becomes a rest again and the cursor stands in its place (as in MuseScore), each further press goes one note back | note editor or note input |
+| `Shift+Delete` / `Shift+Backspace` | delete and close the gap | note editor or note input |
+| `Cmd/Ctrl+Backspace` | delete and close the gap | note editor or note input |
+| `Insert` | insert an empty bar before the bar of the selection; the selection then stands in the new bar (as MuseScore's `Ins`). Before bar 1 the new bar takes over clef, key and time signature; nothing is inserted before a pickup | note editor or note input |
+| `Enter` / `Cmd/Ctrl+Enter` | begin a new line or a new page after the bar of the selection; once more takes the break away (as in MuseScore) | note editor, not in note input |
+| `Cmd/Ctrl+B` | add a bar at the end (as in MuseScore) | note editor or note input |
+| `Cmd/Ctrl+Delete` (Mac laptop: `Fn+Cmd+Backspace`) | delete the bars of the selection, the music behind moves up (as MuseScore's `Ctrl+Del`). Clef, key and time signature of a deleted bar stay with the music behind it; the last bar of a score cannot be deleted | note editor or note input |
+| `Cmd/Ctrl+Alt/Option+1` … `4` | in note input, and with no note selected: voice for the next entry. Otherwise: move the selected notes to that voice (as in MuseScore), rests stay in the old one. If there is other music in that voice, nothing moves and a message says where | note editor |
+| `Cmd/Ctrl+Shift+Delete` / `Cmd/Ctrl+Shift+Backspace` | empty the active voice in this bar down to a whole-bar rest | note editor or note input |
 
-## Note Input
+## Note input
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `N` | Noteneingabe ein-/ausschalten | globaler Noteneditor |
-| `I` | Insert/Overwrite-Modus umschalten | Noteneditor |
-| `Cmd/Ctrl+I` | Insert-Modus wählen | Noteneditor |
-| `Cmd/Ctrl+Shift+I` | Overwrite/Re-pitch-kompatiblen Modus wählen | Noteneditor |
-| `1` … `9` (alle Dauertasten unten) | In der Noteneingabe den Wert für die nächste Note wählen; außerhalb der Noteneingabe den Wert der ausgewählten Note oder Pause ändern (wie MuseScore): kürzer hinterlässt Pausen, länger überschreibt die folgende Musik | Noteneditor |
-| `1` | 64tel wählen | Noteneditor |
-| `2` | 32tel wählen | Noteneditor |
-| `3` | 16tel wählen | Noteneditor |
-| `4` | Achtel wählen | Noteneditor |
-| `5` | Viertel wählen | Noteneditor |
-| `6` | Halbe wählen | Noteneditor |
-| `7` | Ganze wählen | Noteneditor |
-| `8` | Breve/Doppelganze wählen | Noteneditor |
-| `9` | Longa wählen | Noteneditor |
-| `.` | Punktierung ein-/ausschalten (außerhalb der Noteneingabe: an der ausgewählten Note oder Pause); eine neu gewählte Dauer (`1`–`9`, Toolbar) setzt den Punkt zurück (wie MuseScore), im Duration-first-Modus `M` bleibt er erhalten | Noteneditor |
-| `Q` | Dauer halbieren; außerhalb der Noteneingabe die ausgewählte Note, in der Noteneingabe die gerade eingegebene Note, der Cursor springt hinter sie; die frei werdende Zeit wird zu Pausen | Noteneditor |
-| `W` | Dauer verdoppeln; in der Noteneingabe die gerade eingegebene Note, der Cursor springt hinter sie | Noteneditor |
-| `Shift+Q` | punktierte Dauer eine Stufe kleiner | Noteneditor |
-| `Shift+W` | punktierte Dauer eine Stufe größer | Noteneditor |
-| `Cmd/Ctrl+Alt/Option+1` ... `4` | Stimme 1 ... 4 wählen | Noteneditor |
-| `A` ... `G`, `H` | Tonhöhe ändern oder Note eingeben (`H` und `B` geben denselben Ton, wie MuseScore); bei laufender Noteneingabe wird die zum vorherigen Ton nächste Oktave verwendet. Ohne neu gesetztes Vorzeichen gilt zuerst das letzte gleichnamige Vorzeichen derselben Staff-Position im aktuellen Takt, danach die aktive Tonart; ein bereits identischer Ton gilt als erfolgreiche Eingabe und bewegt den Cursor weiter | Noteneditor |
-| `J` | Ausgewählte Note(n) enharmonisch umdeuten; wiederholtes Drücken durchläuft alle Standard-Schreibweisen bei unveränderter klingender Tonhöhe | Noteneditor oder Noteneingabe, QWERTY-Step-Keyboard inaktiv |
-| `Cmd/Ctrl+Shift+H` | Chord Input Mode ein-/ausschalten | Noteneingabe |
-| `P` | QWERTY-Step-Keyboard ein-/ausblenden; aktiviert bei Bedarf zugleich die Noteneingabe | Noteneditor |
-| `Shift+A` ... `Shift+G` | Akkordton oberhalb des höchsten Tons zur zuletzt eingegebenen Note hinzufügen (wie MuseScore); der Eingabecursor bleibt auf dem nächsten Einsatz. Ohne vorherige Eingabe gilt die ausgewählte Note | Noteneingabe |
-| `Alt/Option+Shift+1` ... `9`, `0` | dasselbe Intervall unter der aktiven Note | wie `Alt/Option+1` ... `9` |
-| `Alt/Option+1` ... `9`, `0` | diatonisches Intervall (Prime bis None, `0` Dezime) über der aktiven Note als Akkordton hinzufügen; Tonart und physische Zifferntaste werden berücksichtigt | Noteneditor oder Noteneingabe, Tonhöhe ausgewählt |
-| `Cmd/Ctrl+Shift+A` ... `G` | Note explizit am Cursor einfügen | Noteneingabe |
-| `Z` `S` `X` `D` `C` `V` `G` `B` `H` `N` `J` `M` | QWERTY-Piano: `C4` bis `B4` eingeben | Noteneingabe, QWERTY-Step-Keyboard aktiv |
-| `Q` `2` `W` `3` `E` `R` `5` `T` `6` `Y` `7` `U` | QWERTY-Piano: `C5` bis `B5` eingeben | Noteneingabe, QWERTY-Step-Keyboard aktiv |
-| `R` | In der Noteneingabe: letzte Note wiederholen. Außerhalb der Noteneingabe (wie MuseScore „Repeat selection“): Auswahl direkt hinter sich selbst wiederholen, die folgende Musik wird überschrieben und die Kopie ausgewählt; die Zwischenablage bleibt unverändert, am Partiturende passiert nichts | Noteneditor |
-| `0` | Pause mit dem aktiven Wert schreiben; außerhalb der Noteneingabe startet die Taste die Noteneingabe an der Auswahl und überschreibt die gewählte Note | Noteneditor |
-| `-` | Flat fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
-| `=` | Natural fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
-| `+` | Sharp fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
-| `Alt/Option+-` | Double-flat fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
-| `Alt/Option+=` | Double-sharp fuer die naechste Note setzen; ausserhalb Note Input an der Auswahl toggeln | Noteneditor |
-| `X` | Halsrichtung der ausgewählten Note flippen | Auswahl erforderlich |
-| `V` | ausgewählte Noten und Pausen aus- oder wieder einblenden (wie MuseScore); im Editor grau, im Druck weg | Auswahl erforderlich |
-| `Shift+X` | Slash-Notehead der ausgewählten Note toggeln | Auswahl erforderlich |
-| `T` | In der Noteneingabe den nächsten Ton bzw. kompletten Akkord mit aktiver Dauer erzeugen, alle Tonhöhen binden und einmal weiterschalten; außerhalb der Noteneingabe Tie auf der Auswahl toggeln | Noteneingabe oder Auswahl |
-| `S` | Slur toggeln | Auswahl erforderlich |
-| `Shift+S` | Staccato toggeln | Auswahl erforderlich |
-| `Shift+V` | Accent toggeln (wie MuseScore; bis November 2026 `Shift+.`) | Auswahl erforderlich |
-| `Shift+O` / `Shift+6` | Marcato/Strong Accent toggeln (`Shift+O` wie MuseScore) | Auswahl erforderlich |
-| `Shift+N` / `Shift+-` | Tenuto toggeln (`Shift+N` wie MuseScore) | Auswahl erforderlich |
-| `<` / `>` | Crescendo- bzw. Decrescendo-Gabel über die Auswahl (wie MuseScore), bei einer Note bis zu deren Ende; in der Noteneingabe an der gerade eingegebenen Note bzw. dem `Shift+Arrow`-Bereich | Auswahl erforderlich |
-| `Cmd/Ctrl+2` ... `9` | In der Noteneingabe (wie MuseScore): die aktive Dauer ist die Gesamtlänge des neuen Tuplets am Cursor (Viertel + `Cmd/Ctrl+3` = Achteltriole); der Cursor springt in die Gruppe, die Eingabedauer wird zur Einheit, getippte Tonhöhen füllen die Einheiten; andere Werte zählen in der Zeit des Tuplets (Viertel und Achtel in einer Achteltriole). Außerhalb der Noteneingabe: Dauer genau einer ausgewaehlten Note, eines Akkords oder einer Pause in ein Tuplet 2:3 bis 9:8 teilen; dieselben Aktionen sind als Toolbar-Buttons verfuegbar | Genau ein rhythmischer Anker; nicht darstellbare Dauern, Bereiche, Ties und bereits verschachtelte Tuplets werden sichtbar abgelehnt |
-| `/` | Eigene zeitlose Grace Note vor dem ausgewaehlten Anker einfuegen | Auswahl erforderlich; Hauptnote bleibt unveraendert |
-| `Cmd/Ctrl+/` | ausgewählte Takte mit rhythmischen Slashes füllen | Auswahl erforderlich |
-| `Cmd/Ctrl+K` | Inline-Akkordcursor an der ausgewählten Note öffnen und vorhandenes Symbol zum Direktbearbeiten laden | Auswahl erforderlich |
+| `N` | note input on or off | note editor |
+| `I` | switch between insert and overwrite | note editor |
+| `Cmd/Ctrl+I` | insert mode | note editor |
+| `Cmd/Ctrl+Shift+I` | overwrite mode | note editor |
+| `1` … `9` | in note input the value of the next note; otherwise change the value of the selected note or rest (as in MuseScore): a shorter one leaves rests, a longer one overwrites the music that follows | note editor |
+| `1` / `2` / `3` | 64th, 32nd, 16th | note editor |
+| `4` / `5` / `6` | eighth, quarter, half | note editor |
+| `7` / `8` / `9` | whole, breve, longa | note editor |
+| `.` | dot on or off (outside note input on the selected note or rest); a newly chosen value (`1`–`9`, toolbar) takes the dot away, as in MuseScore, but not in the duration-last mode `M` | note editor |
+| `Q` / `W` | halve or double the value; outside note input of the selected note, in note input of the note just entered, with the cursor moving behind it; time that is set free becomes rests | note editor |
+| `Shift+Q` / `Shift+W` | dotted value one step smaller or larger | note editor |
+| `A` … `G`, `H` | change the pitch or enter a note (`H` and `B` give the same note, as in MuseScore). In note input the octave nearest to the previous note is taken. Without a sign of your own the last sign on the same line of this bar counts, then the key | note editor |
+| `J` | respell the selected notes; each press goes on to the next usual spelling, the sound stays | note editor or note input, QWERTY piano off |
+| `Cmd/Ctrl+Shift+H` | chord input on or off | note input |
+| `P` | show or hide the QWERTY piano; switches note input on when needed | note editor |
+| `Shift+A` … `Shift+G` | add a note above the highest one of the chord just entered (as in MuseScore); the cursor stays at the next position. Without an earlier entry the selected note counts | note input |
+| `Alt/Option+1` … `9`, `0` | add an interval above the active note (unison to ninth, `0` tenth), in the key | note editor or note input, note selected |
+| `Alt/Option+Shift+1` … `9`, `0` | the same interval below the active note | as above |
+| `Cmd/Ctrl+Shift+A` … `G` | insert a note at the cursor; the music behind it moves on | note input |
+| `Z` `S` `X` `D` `C` `V` `G` `B` `H` `N` `J` `M` | QWERTY piano: `C4` to `B4` | note input, QWERTY piano on |
+| `Q` `2` `W` `3` `E` `R` `5` `T` `6` `Y` `7` `U` | QWERTY piano: `C5` to `B5` | note input, QWERTY piano on |
+| `R` | in note input: repeat the last note. Otherwise (MuseScore's "Repeat selection"): write the selection again right behind itself, over the music that follows, and select the copy; the clipboard does not change, and nothing happens at the end of the score | note editor |
+| `0` | write a rest of the active value; outside note input the key starts note input at the selection and overwrites the selected note | note editor |
+| `-` / `=` / `+` | flat, natural or sharp for the next note; outside note input on the selection | note editor |
+| `Alt/Option+-` / `Alt/Option+=` | double flat or double sharp for the next note; outside note input on the selection | note editor |
+| `X` | turn the stem of the selected note | selection |
+| `V` | hide or show the selected notes and rests (as in MuseScore); grey in the editor, gone in print | selection |
+| `Shift+X` | slash notehead on or off | selection |
+| `T` | in note input write the next note or the whole chord with the active value and tie it; otherwise tie on or off | note input or selection |
+| `S` | slur on or off | selection |
+| `Shift+S` | staccato on or off | selection |
+| `Shift+V` | accent on or off (as in MuseScore; `Shift+.` until November 2026) | selection |
+| `Shift+O` / `Shift+6` | marcato on or off (`Shift+O` as in MuseScore) | selection |
+| `Shift+N` / `Shift+-` | tenuto on or off (`Shift+N` as in MuseScore) | selection |
+| `<` / `>` | crescendo or diminuendo hairpin over the selection (as in MuseScore), with one note to its end; in note input at the note just entered or over the `Shift+Arrow` range | selection |
+| `Cmd/Ctrl+2` … `9` | in note input (as in MuseScore): the active value is the length of the whole tuplet at the cursor (quarter + `Cmd/Ctrl+3` = eighth triplet); the cursor goes into the group and its unit becomes the value. Otherwise: divide exactly one selected note, chord or rest into a tuplet of 2:3 to 9:8 | one position; values that cannot be written, ranges, ties and nested tuplets are refused with a message |
+| `/` | grace note before the selected note | selection; the main note does not change |
+| `Cmd/Ctrl+/` | fill the selected bars with rhythm slashes | selection |
+| `Cmd/Ctrl+K` | chord symbol at the selected note, with the present one ready to edit | selection |
 
-Solange das QWERTY-Step-Keyboard aktiv ist, haben seine Pitch-Tasten Vorrang vor den gleichnamigen Einzelbuchstaben-Shortcuts; `P` oder `Escape` verlassen diesen Modus wieder.
+While the QWERTY piano is on, its keys go before the single-letter shortcuts of the same name; `P` or `Escape` ends it.
 
-Ein in Note Input gesetztes Vorzeichen ist wie in MuseScore ein Einmal-Werkzeug: Der aktive Toolbar-Button erlischt nach der naechsten erfolgreichen Note. Der klingende Alter-Wert gilt danach fuer denselben Notennamen in derselben Oktave und auf demselben Staff bis zum Taktstrich, auch ueber Stimmen hinweg. Ein anderer Oktavraum oder der naechste Takt faellt auf seinen eigenen Taktkontext beziehungsweise die Tonart zurueck. `J` deutet die aktuelle semantische Auswahl enharmonisch um, erhaelt MIDI-Tonhoehe, Entity-Identitaet, Ties und TAB-Fingering und fasst eine Mehrfachauswahl in einer Undo-Transaktion zusammen. Solange das QWERTY-Step-Keyboard aktiv ist, bleibt `J` absichtlich dessen A-Sharp-Taste.
+A sign set in note input counts once, as in MuseScore: its button goes out after the next note. The sign on the page then counts for the same line of the same staff up to the barline, across voices. Another octave and the next bar follow their own signs or the key. `J` keeps the sound, the ties and the tablature fingering, and a selection of several notes is one Undo step.
 
-Courtesy/Cautionary hat derzeit keinen Tastaturkurzbefehl. Fuer ein explizit geschriebenes Vorzeichen stehen in Edit Palette → Accidentals und im Inspector die pitch-neutralen Optionen Cautionary sowie keine/runde/eckige Klammer bereit; jede Aenderung ist eine Undo-Transaktion.
+Cautionary accidentals have no key. The Edit Palette (**Accidentals**) and the Inspector set them plain, in round or in square brackets, without changing the pitch.
 
-## Schlagzeug
+## Drums
 
-Auf einem Schlagzeugsystem ist jede Stelle eine Trommel. Buchstaben, Stellen und Notenköpfe sind die von MuseScore Studio 4 (`src/score-core/drums.ts`). Vorzeichen gibt es dort nicht.
+On a drum staff each place is a drum. Letters, places and noteheads are those of MuseScore Studio 4 (`src/score-core/drums.ts`). There are no accidentals.
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `F` `C` `G` `A` | große Trommel, kleine Trommel, geschlossene Hi-Hat, Crash-Becken | Noteneingabe oder ausgewählte Note |
-| `B` `D` `E` | tiefes, mittleres, hohes Tom | Noteneingabe oder ausgewählte Note |
-| `Shift` mit einem dieser Buchstaben | die Trommel zum selben Schlag dazu | Noteneingabe |
-| `ArrowUp` / `ArrowDown` | nächste Trommel des Sets nach oben/unten | Note auf einem Schlagzeugsystem |
-| Pads unter den Noten | jede der 18 Trommeln am Cursor schreiben, mit `Shift` zum selben Schlag; außerhalb der Noteneingabe die Trommel der ausgewählten Noten ändern | Cursor oder Auswahl auf einem Schlagzeugsystem |
+| `F` `C` `G` `A` | bass drum, snare, closed hi-hat, crash cymbal | note input or selected note |
+| `B` `D` `E` | low, middle, high tom | note input or selected note |
+| `Shift` with one of these letters | add the drum to the same beat | note input |
+| `ArrowUp` / `ArrowDown` | next drum of the set up or down | note on a drum staff |
+| pads below the score | write any of the 18 drums at the cursor, with `Shift` to the same beat; outside note input change the drum of the selected notes | cursor or selection on a drum staff |
 
-## Guitar TAB Input
+## Guitar tablature
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `TAB`-Button | gitarrenspezifische String/Fret-Eingabe ein-/ausblenden und Noteneingabe aktivieren | Toolbar |
-| `Alt/Option+1` ... `6` | aktive Gitarrensaite 1 ... 6 wählen | TAB-Eingabe aktiv |
-| `0` ... `9` | Bund eingeben; zwei Ziffern werden als zweistelliger Bund übernommen | TAB-Eingabe und Noteneingabe aktiv |
+| button `TAB` | show or hide the entry by string and fret, and switch note input on | toolbar |
+| `Alt/Option+1` … `6` | choose string 1 to 6 | TAB entry on |
+| `0` … `9` | enter a fret; two digits in a row are one number | TAB entry and note input on |
 
-Die TAB-Eingabe kann Standard, Drop D, DADGAD und Open G nutzen. String, Bund, Tuning und Gitarrentechniken wie Hammer-on, Pull-off, Slide, Bend, Vibrato, Palm Mute und Let Ring werden als semantische Notendaten gespeichert und beim MusicXML-Import/-Export über technische Notation erhalten. Dauern, Punktierung, Stimmen, Insert/Overwrite und Chord Mode bleiben dieselben Werkzeuge wie bei der klassischen Noteneingabe.
+Tunings are standard, Drop D, DADGAD, Open G and those of the file. String, fret, tuning and techniques such as hammer-on, pull-off, slide, bend, vibrato, palm mute and let ring belong to the notes and are kept in MusicXML. Values, dots, voices, insert or overwrite and chord mode work as in normal note input.
 
-## Texteingaben und Dialoge
+## Text fields and dialogs
 
-| Shortcut | Aktion | Kontext |
+| Shortcut | Action | Where |
 | --- | --- | --- |
-| `Enter` | Chat-Nachricht senden | Chat-Eingabe, ohne `Shift` |
-| `Shift+Enter` | neue Zeile in Chat-Eingabe | Chat-Eingabe |
-| `Enter` | erstes gefundenes Instrument hinzufügen; im leeren Feld weiter zum Titel | Dialog „Neue Partitur“, Suchfeld |
-| `Cmd/Ctrl+Enter` | Partitur erstellen bzw. Änderungen übernehmen | Dialoge „Neue Partitur“ und „Instrumente“ |
-| `Enter` | gewähltes Instrument ersetzen; im Suchfeld das erste gefundene nehmen | Fenster „Instrumente“ |
-| Buchstabe | Instrument suchen, das nach dem gewählten hinzukommt | Fenster „Instrumente“, Liste |
-| `Alt/Option+ArrowUp/ArrowDown`, `Delete` | gewählte Instrumente verschieben, entfernen | Fenster „Instrumente“, Liste |
-| `ArrowUp` / `ArrowDown` | zurück in die Liste, eine Zeile höher/tiefer | Fenster „Instrumente“, Suchfeld |
-| `Enter` | Akkordsymbol am selektierten Einsatz anwenden | Akkordsymbol-Feld |
-| `Escape` | Akkordsymbol-Entwurf auf den aktuell selektierten Harmony-Wert zuruecksetzen und Feld verlassen | Akkordsymbol-Feld |
-| `Enter` | Rehearsal Mark, Staff Text, Lyrics oder Dynamic am fokussierten Inspector-Feld anwenden | Inspector-Textfelder |
-| `Enter` | Custom Provider/Model hinzufügen | Provider-Eingabe |
-| `Escape` | Custom Provider/Model Eingabe schließen | Provider-Eingabe |
-| `Enter` | Command-Center Aktion ausführen | Command Center |
-| `ArrowUp` / `ArrowDown` | Command-Center Auswahl bewegen | Command Center |
-| `Escape` | Command Center schließen | Command Center |
+| `Enter` / `Shift+Enter` | send the message / new line | chat |
+| `Enter` | add the first instrument found; in an empty field go on to the title | New Score, search field |
+| `Cmd/Ctrl+Enter` | create the score or apply the changes | New Score and Instruments |
+| `Enter` | replace the selected instrument; in the search field take the first one found | Instruments |
+| a letter | search an instrument to add behind the selected one | Instruments, list |
+| `Alt/Option+ArrowUp/ArrowDown`, `Delete` | move or remove the selected instruments | Instruments, list |
+| `ArrowUp` / `ArrowDown` | back to the list, one row up or down | Instruments, search field |
+| `Enter` / `Escape` | apply the chord symbol / go back to the present one and leave the field | chord symbol field |
+| `Enter` | apply a rehearsal mark, staff text, lyric or dynamic | text fields of the Inspector |
+| `Enter` / `Escape` | add a provider or model of your own / close the field | provider field |
+| `Enter`, `ArrowUp` / `ArrowDown`, `Escape` | run the action, move the choice, close | Command Center |
 
-Command-Center-Suche akzeptiert mehrere Suchbegriffe in beliebiger Reihenfolge, z. B. `score create` fuer `Create new score`.
-Textbezogene Aktionen sind als gemeinsame Gruppe `Text input` organisiert; Suchbegriffe wie `text input`, `inspector text` oder `chord symbol` finden dieselben Textbefehle.
-Phase D fuegt bewusst keine neuen Shortcuts hinzu: Placement fuer Staff Text, Expression Text, Dynamics, bestehende Tie-Starts und bestehende Slur-Spans wird ueber die bestehenden Inspector-Fokuswege (`Cmd/Ctrl+T`, `Cmd/Ctrl+M`) plus die vorhandene Auswahl editiert, um Kollisionen mit Note Input, Browser-Konventionen und Command Center zu vermeiden.
-Ansichts- und Navigationshilfen sind zusaetzlich als Gruppe `View` organisiert; Suchbegriffe wie `navigator`, `find`, `zoom`, `page view` oder `continuous horizontal` oeffnen dieselben Footer-Werkzeuge direkt ueber das Command Center.
-Takt- und Wiederholungswerkzeuge aus dem Inspector sind zusaetzlich als Gruppe `Structure` organisiert; Suchbegriffe wie `structure`, `repeat`, `ending`, `system break`, `page break` oder `insert measure` finden dieselben Befehle direkt ueber das Command Center.
-Inspector-Sektionen selbst sind zusaetzlich als Gruppe `Inspector` organisiert; Suchbegriffe wie `inspector score setup`, `inspector key signature`, `inspector measure tools`, `inspector lyrics` oder `inspector parts instruments` oeffnen direkt die passende Inspector-Sektion und fokussieren das erste relevante Steuerelement.
+The Command Center takes several words in any order, `score create` for `Create new score`. Its actions are grouped: `Text input` (texts at the selection), `View` (navigator, find, zoom, page and continuous view), `Structure` (bars, repeats, endings, breaks), `Inspector` (opens a section of the Inspector) and `Palette` (opens a section of the Edit Palette). The name of a group finds what belongs to it.
 
-Die linke Werkzeugleiste ist zusaetzlich als Gruppe `Palette` im Command Center organisiert; Suchbegriffe wie `palette transpose`, `palette dynamics`, `palette barlines` oder `palette selection tools` oeffnen direkt die passende Palette-Sektion und setzen den Fokus auf das erste verfuegbare Werkzeug.
+## Typing at the cursor
 
-## Eingabe an der Einfügemarke (Popover, November 2026)
+One field opens at the cursor or the selection. It shows what it understood before anything is written. `Enter` writes it as one Undo step and closes, `Escape` closes without a trace. It needs a selection or note input.
 
-Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. Es zeigt das erkannte Ergebnis, bevor etwas geschrieben wird. `Enter` schreibt als ein Undo-Schritt und schließt, `Escape` schließt ohne Spur. Voraussetzung ist eine Auswahl oder die Noteneingabe.
-
-| Shortcut | Eingabe | Was getippt wird |
+| Shortcut | Entry | What to type |
 | --- | --- | --- |
-| `Cmd/Ctrl+L` | Liedtext (wie MuseScore) | Silbe; `Space` nächste Note, `-` Trennstrich und nächste Note, `_` Melisma, `Shift+Space` zurück, `ArrowDown`/`ArrowUp` nächste/vorige Strophe, `Enter` fertig. Auf einer Note mit Strophe 1 beginnt die Eingabe in Strophe 2. `Alt/Option+-` und `Alt/Option+_` tippen die Zeichen selbst |
-| `Cmd/Ctrl+K` | Akkordsymbol (wie MuseScore) | `Cmaj7`, `F#dim7`, `C/E`; `Space` nächster Schlag bzw. nächste Note/Pause, `Shift+Space` zurück, `Tab` oder `Cmd/Ctrl+ArrowRight` nächster Takt, `Shift+Tab` oder `Cmd/Ctrl+ArrowLeft` voriger Takt, `;` nächster Schlag, `:` voriger Schlag, `Cmd/Ctrl+1` … `7` um einen Notenwert weiter (`6` = Halbe) |
-| `Alt/Option+Shift+D` | Dynamik | `pp`, `mf`, `sfz` …; `<`, `>`, `cresc`, `dim` schreiben eine Gabel über die Auswahl (bei einer Note bis zu deren Ende) |
-| `Cmd/Ctrl+T` oder `Alt/Option+Shift+X` | Notenzeilentext (wie MuseScore) | beliebiger Text an der Position. Chrome unter Linux öffnet mit `Ctrl+T` einen neuen Tab, dort gilt die zweite Taste |
-| `Cmd/Ctrl+Shift+T` oder `Alt/Option+Shift+S` | Systemtext (wie MuseScore) | beliebiger Text |
-| `Cmd/Ctrl+E` | Vortragsbezeichnung (wie MuseScore) | z. B. `dolce` |
-| `Cmd/Ctrl+M` | Studierzeichen (wie MuseScore) | Buchstabe oder Zahl |
-| `Alt/Option+Shift+T` | Tempo (wie MuseScore) | `Allegro`, `q=96`, `Allegro q.=60`; Notenwerte `w` `h` `q` `e` `s`, mit Punkt; `q=e.` schreibt ♩ = ♪. und rechnet das Tempo um; steht an der gewählten Note |
-| `Shift+K` (wie MuseScore) oder `Alt/Option+Shift+K` | Tonart ab dem Takt der Auswahl | `D`, `Bb`, `f#m`, `2#`, `3b`, `0` |
-| `Shift+T` (wie MuseScore) oder `Alt/Option+Shift+M` | Taktart ab dem Takt | `3/4`, `6/8`, `c`, `c\|`, `3+2/8` |
-| `Alt/Option+Shift+C` | Schlüssel ab dem Takt, bei einer Note im Takt ab dieser Note; nur in dieser Notenzeile | `treble`, `bass`, `alto`, `tenor`, `soprano`, `mezzo`, `baritone` (auch `g`, `f`, `c1` … `c5`), dahinter `8va`, `8vb`, `15ma` oder `15mb`: `treble 8vb` |
-| `Alt/Option+Shift+R` | Wiederholungen, Taktstriche, Voltenklammern | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (Klammern über die gewählten Takte; `2.-` bleibt am Ende offen), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (auch `al Fine`), `%1`, `%2`, `%4` (die gewählten Takte wiederholen den Takt oder die zwei, vier Takte davor) |
-| `Alt/Option+Shift+O` | Linien über die Auswahl | `8va`, `8vb`, `15ma`, `15mb`, `ped`; `rit.`, `accel.`, `cresc.`, `dim.` oder beliebiger Text mit `--` dahinter ergeben den Text mit gestrichelter Linie, Tempowörter wirken bis zum Ende der Linie auf das Playback |
-| `Alt/Option+Shift+F` | Fingersatz | `3` oder `p`, `1,3,5` für einen Akkord von unten nach oben; `Space` nächste Note, `Enter` fertig |
+| `Cmd/Ctrl+L` | lyrics (as in MuseScore) | a syllable; `Space` next note, `-` hyphen and next note, `_` melisma, `Shift+Space` back, `ArrowDown`/`ArrowUp` next or previous verse, `Enter` done. On a note that has verse 1 the entry begins in verse 2. `Alt/Option+-` and `Alt/Option+_` type the characters themselves |
+| `Cmd/Ctrl+K` | chord symbol (as in MuseScore) | `Cmaj7`, `F#dim7`, `C/E`; `Space` next beat or note, `Shift+Space` back, `Tab` or `Cmd/Ctrl+ArrowRight` next bar, `Shift+Tab` or `Cmd/Ctrl+ArrowLeft` previous bar, `;` next beat, `:` previous beat, `Cmd/Ctrl+1` … `7` on by a note value (`6` = half) |
+| `Alt/Option+Shift+D` | dynamics | `pp`, `mf`, `sfz` …; `<`, `>`, `cresc`, `dim` write a hairpin over the selection (with one note to its end) |
+| `Cmd/Ctrl+T` or `Alt/Option+Shift+X` | staff text (as in MuseScore) | any text at this place. Chrome on Linux opens a new tab with `Ctrl+T`; use the second key there |
+| `Cmd/Ctrl+Shift+T` or `Alt/Option+Shift+S` | system text (as in MuseScore) | any text |
+| `Cmd/Ctrl+E` | expression (as in MuseScore) | for example `dolce` |
+| `Cmd/Ctrl+M` | rehearsal mark (as in MuseScore) | a letter or number |
+| `Alt/Option+Shift+T` | tempo (as in MuseScore) | `Allegro`, `q=96`, `Allegro q.=60`; note values `w` `h` `q` `e` `s`, dotted with a full stop; `q=e.` writes ♩ = ♪. and works out the tempo; it stands at the selected note |
+| `Shift+K` (as in MuseScore) or `Alt/Option+Shift+K` | key from the bar of the selection on | `D`, `Bb`, `f#m`, `2#`, `3b`, `0` |
+| `Shift+T` (as in MuseScore) or `Alt/Option+Shift+M` | time signature from the bar on | `3/4`, `6/8`, `c`, `c\|`, `3+2/8` |
+| `Alt/Option+Shift+C` | clef from the bar on, with a note inside the bar from that note on; this staff only | `treble`, `bass`, `alto`, `tenor`, `soprano`, `mezzo`, `baritone` (also `g`, `f`, `c1` … `c5`), then `8va`, `8vb`, `15ma` or `15mb`: `treble 8vb` |
+| `Alt/Option+Shift+R` | repeats, barlines, endings | `|:`, `:|`, `||`, `|]`, `1.`, `2.` (brackets over the selected bars; `2.-` stays open at the end), `segno`, `coda`, `To Coda`, `Fine`, `D.C.`, `D.S. al Coda` (also `al Fine`), `%1`, `%2`, `%4` (the selected bars repeat the one, two or four before them) |
+| `Alt/Option+Shift+O` | lines over the selection | `8va`, `8vb`, `15ma`, `15mb`, `ped`; `rit.`, `accel.`, `cresc.`, `dim.` or any text with `--` behind it give the text with a dashed line; tempo words change the playback up to the end of the line |
+| `Alt/Option+Shift+F` | fingering | `3` or `p`, `1,3,5` for a chord from the bottom up; `Space` next note, `Enter` done |
 
-MuseScore hat für Schlüssel, Wiederholungen und Linien keinen Standard-Shortcut (Palettensuche `Ctrl+F9`); nex-note folgt hier dem Muster von MuseScores Tempo-Taste `Alt+Shift+T`. Ohne Auswahl öffnen `Cmd/Ctrl+T` und `Cmd/Ctrl+M` weiterhin das Inspector-Feld. MuseScores `Ctrl+D` (Dynamik) bleibt in nex-note „Auswahl duplizieren“ (siehe „Dynamics from the keyboard“); das Dynamikfeld liegt deshalb auf `Alt/Option+Shift+D`. Mit der Tastaturbelegung „MuseScore 4“ öffnet `Cmd/Ctrl+D` es ebenfalls.
+MuseScore has no default key for clefs, repeats and lines (it searches the palettes with `Ctrl+F9`); Nex Note follows the pattern of its tempo key `Alt+Shift+T`. Without a selection `Cmd/Ctrl+T` and `Cmd/Ctrl+M` open the field of the Inspector. MuseScore's `Ctrl+D` (dynamics) duplicates the selection here, so the field for dynamics has `Alt/Option+Shift+D`; with the preset "MuseScore 4" `Cmd/Ctrl+D` opens it too.
 
-## Mouse Modifier
+## Mouse with modifiers
 
-| Modifier | Aktion | Kontext |
+| Click | Action | Where |
 | --- | --- | --- |
-| Klick | Außerhalb der Noteneingabe: auswählen. In der Noteneingabe (wie MuseScore): auf einer Pause die Note mit dem aktiven Wert schreiben; auf einer Note mit demselben Wert einen Akkordton hinzufügen; auf einer Note mit anderem Wert diese durch den aktiven Wert ersetzen. Ein Klick schiebt nie die folgende Musik nach hinten. Im Modus `Replace` ersetzt jeder Klick | Score |
-| `Shift+Click` | Außerhalb der Noteneingabe: Range-Auswahl. In der Noteneingabe: ersetzen, was am Einsatz steht (wie MuseScore) | Score |
-| `Cmd/Ctrl+Click` | additive Auswahl; Löschen, Transponieren und Artikulationen entfernen wirken nur auf die gewählten Noten, auch über Systeme und Stimmen hinweg, als ein Undo-Schritt | Score |
-| `Cmd/Ctrl+Shift+Click` | In der Noteneingabe: am Ghost-Ziel einfügen und die folgende Musik des Takts nach hinten schieben (wie `Cmd/Ctrl+Shift+A` … `G`) | Score, Noteneingabe |
-| `Alt/Option+Click` | Akkordton am Ghost-Ziel, unabhängig vom Notenwert | Score |
+| click | outside note input: select. In note input (as in MuseScore): on a rest write a note of the active value; on a note of the same value add a note to the chord; on a note of another value replace it. A click never moves the music behind it. In the mode `Replace` every click replaces | score |
+| `Shift+click` | outside note input: select a range. In note input: replace what stands there (as in MuseScore) | score |
+| `Cmd/Ctrl+click` | add to the selection; deleting, transposing and removing articulations act on the chosen notes only, across lines and voices, as one Undo step | score |
+| `Cmd/Ctrl+Shift+click` | insert at the shown place and move the rest of the bar on (as `Cmd/Ctrl+Shift+A` … `G`) | score, note input |
+| `Alt/Option+click` | add a note to the chord at the shown place, whatever its value | score |
 
-Bis November 2026 hing die Platzierung davon ab, ob der Zeiger links, auf oder rechts vom Notenkopf stand (links fügte ein und schob den Takt), und `Shift+Click` fügte ein. Seit M4 des Note-Entry-Mastery-Programms gilt MuseScores Regel (`NoteInput::putNote`).
+## Differences from the default keys of MuseScore 4
 
-## Unterschiede zu den Standardtasten von MuseScore 4
+Compared on 2026-12-24 and 2026-12-26 with [`shortcuts.xml` of MuseScore 4.6.0](https://github.com/musescore/MuseScore/blob/v4.6.0/src/app/configs/data/shortcuts.xml). Keys for note input that are not listed here are the same. The last column holds with the keyboard preset "MuseScore 4".
 
-Verglichen am 2026-12-24 und 2026-12-26 mit [`shortcuts.xml` von MuseScore 4.6.0](https://github.com/musescore/MuseScore/blob/v4.6.0/src/app/configs/data/shortcuts.xml). Was hier nicht steht und in der Noteneingabe vorkommt, stimmt überein. Die letzte Spalte gilt mit der Tastaturbelegung „MuseScore 4“.
-
-| MuseScore | dort | in Nex Note (Standard) | mit „MuseScore 4“ |
+| MuseScore | there | Nex Note (default) | with "MuseScore 4" |
 | --- | --- | --- | --- |
-| `I` | Instrumente | Insert/Overwrite umschalten; Instrumente über `Bearbeiten` und die Befehlssuche | wie MuseScore; Insert/Overwrite über den Knopf in der Notenleiste |
-| `Cmd/Ctrl+D` | Dynamik | Auswahl duplizieren; Dynamik mit `Alt/Option+Shift+D` | wie MuseScore; Duplizieren über die Befehlssuche, `R` wiederholt die Auswahl |
-| `Shift+ArrowUp` / `Shift+ArrowDown` | Auswahl auf das System darüber/darunter erweitern | Oktave höher/tiefer | wie MuseScore; Oktave mit `Cmd/Ctrl+ArrowUp` / `ArrowDown` |
-| `Cmd/Ctrl+Shift+H` | Note H einfügen | Akkordeingabe | wie MuseScore; Akkordeingabe über den Knopf |
-| `Cmd/Ctrl+Shift+I` | Re-pitch | Overwrite | Overwrite |
-| `Alt/Option+ArrowLeft` / `ArrowRight` | nächstes Element (auch Zeichen) | keine Taste | keine Taste |
-| `Cmd/Ctrl+R`, `{` / `}` | Zurücksetzen, Takt enger/weiter | keine Taste | keine Taste |
-| `F7`, `F10` | Instrumente, Mixer | andere Tasten, siehe „Workspace“ | wie MuseScore; `F7` öffnet das Fenster „Instrumente“ |
-| `F11`, `F12` | Vollbild, Zeitleiste | keine Taste | keine Taste |
-| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte anhängen/einfügen | keine Taste | beide öffnen „Takte einfügen“ mit der Wahl der Stelle |
-| `Cmd/Ctrl+G`, `Z`, `Cmd/Ctrl+Shift+X` | Generalbass, Symbole, Tauschen mit der Zwischenablage | nicht vorhanden | nicht vorhanden |
+| `I` | instruments | insert or overwrite; instruments are in `Edit` and the Command Center | as MuseScore; insert or overwrite with the button of the toolbar |
+| `Cmd/Ctrl+D` | dynamics | duplicate the selection; dynamics with `Alt/Option+Shift+D` | as MuseScore; duplicate from the Command Center, `R` repeats the selection |
+| `Shift+ArrowUp` / `Shift+ArrowDown` | extend the selection to the staff above or below | octave up or down | as MuseScore; octave with `Cmd/Ctrl+ArrowUp` / `ArrowDown` |
+| `Cmd/Ctrl+Shift+H` | insert the note B | chord input | as MuseScore; chord input with its button |
+| `Cmd/Ctrl+Shift+I` | re-pitch | overwrite | overwrite |
+| `Alt/Option+ArrowLeft` / `ArrowRight` | next element (marks too) | no key | no key |
+| `Cmd/Ctrl+R`, `{` / `}` | reset, bar narrower or wider | no key | no key |
+| `F7`, `F10` | instruments, mixer | other keys, see "Workspace" | as MuseScore; `F7` opens the window "Instruments" |
+| `F11`, `F12` | full screen, timeline | no key | no key |
+| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | add or insert several bars | no key | both open "Insert bars", which asks where |
+| `Cmd/Ctrl+G`, `Z`, `Cmd/Ctrl+Shift+X` | figured bass, symbols, swap with the clipboard | does not exist | does not exist |
 
-## Eigene Tasten
+## Keys of your own
 
-`Tastenkürzel` (Zahnrad oder Command Center) zeigt alle Befehle mit Taste; die Suche findet auch die übrigen. Ein Klick auf die Taste und ein Tastendruck ändern sie. Ist die Taste schon vergeben, nennt die Zeile den bisherigen Befehl und fragt; Tasten des Systems werden abgelehnt. Eigene Tasten gelten zusätzlich zum gewählten Preset, lassen sich einzeln oder alle zurücksetzen und als Datei (`nex-note-keys.json`) speichern und laden.
+`Keyboard shortcuts` (gear or Command Center) shows all commands that have a key; its search finds the others too. Click a key and press another one to change it. If that key is taken, the row names the command that has it and asks; keys of the system are refused. Your keys count in addition to the preset, can be reset one by one or all together, and can be saved to a file (`nex-note-keys.json`) and loaded again.
 
-## Tastatur-Presets für Umsteiger (November 2026)
+## Presets for people from other programs
 
-Im Kopfbereich neben der Sprachauswahl steht die Auswahl `Tastaturbelegung`. Sie wird pro Gerät gespeichert (`nex-note.keyboardPreset`). Ein Preset ändert nur die unten genannten Tasten; alle übrigen Tasten dieser Datei gelten weiter. Tooltips und Kurzbefehl-Anzeigen nennen die Taste des gewählten Presets.
+The choice `Keyboard shortcuts` stands beside the language in the settings. It is stored per device (`nex-note.keyboardPreset`). A preset changes only the keys listed below; all others of this page stay. Tooltips and lists show the keys of the chosen preset.
 
-Technisch übersetzt ein Preset die gedrückte Taste in die Nex-Note-Taste derselben Aktion, bevor die bestehenden Handler sie sehen (`src/score-input/keyboard-preset.ts`, Test: `test/keyboard-preset.test.ts`). In Eingabefeldern und Menüs greift es nicht.
+A preset translates the key into the Nex Note key of the same action before the handlers see it (`src/score-input/keyboard-preset.ts`, test: `test/keyboard-preset.test.ts`). It does nothing in text fields and menus.
 
 ### MuseScore 4
 
-| Taste | Aktion |
+| Key | Action |
 | --- | --- |
-| `I`, `F7` | Instrumente |
-| `Cmd/Ctrl+D` | Dynamik |
-| `Shift+ArrowUp` / `Shift+ArrowDown` | Auswahl auf die Notenzeile darüber/darunter erweitern, über dieselbe Zeit |
-| `F10` | Mixer |
-| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | mehrere Takte einfügen |
-| `Cmd/Ctrl+Shift+H` | Note H am Cursor einfügen |
+| `I`, `F7` | instruments |
+| `Cmd/Ctrl+D` | dynamics |
+| `Shift+ArrowUp` / `Shift+ArrowDown` | extend the selection to the staff above or below, over the same time |
+| `F10` | mixer |
+| `Alt/Option+Shift+B`, `Cmd/Ctrl+Insert` | insert several bars |
+| `Cmd/Ctrl+Shift+H` | insert the note B at the cursor |
 
-Alle übrigen Tasten von Nex Note sind ohnehin die von MuseScore; was fehlt, steht in der Tabelle oben. Tasten, die einen Befehl der Befehlssuche öffnen (`PRESET_COMMAND_KEYS`), weichen einer eigenen Taste.
+All other keys of Nex Note are those of MuseScore anyway; what is missing stands in the table above. Keys that open a command of the Command Center (`PRESET_COMMAND_KEYS`) give way to a key of your own.
 
-### Sibelius (Keypad)
+### Sibelius (keypad)
 
-| Taste | Aktion |
+| Key | Action |
 | --- | --- |
-| `Ziffernblock 1 … 6` | 32tel, 16tel, Achtel, Viertel, Halbe, Ganze |
-| `Ziffernblock 7 / 8 / 9` | Auflösungszeichen / Kreuz / Be |
-| `Ziffernblock 0` | Pause |
-| `Ziffernblock .` | Punkt |
-| `Ziffernblock Enter` | Haltebogen |
-| `Ziffernblock / * -` | Akzent, Staccato, Tenuto |
-| `1 … 9` | Intervall darüber hinzufügen |
-| `Shift+1 … 9` | Intervall darunter hinzufügen |
-| `F8 … F12, F7` | Weitere Noten, Balken, Artikulation, Jazz, Vorzeichen auf dem Ziffernblock; zurück |
-| `Alt/Option+1 … 4` | Stimme 1 … 4 |
-| `Shift+V` | Stimmen 1 und 2 tauschen |
-| `H / Shift+H` | Crescendo- / Diminuendo-Gabel |
-| `Space (S, H)` | Nach S oder H: eine Note länger (Umschalt: kürzer) |
-| `ArrowUp / ArrowDown` | Schritt höher / tiefer |
-| `Shift+PageUp / PageDown` | Halbton höher / tiefer |
-| `T` | Taktart |
-| `Q / K / L` | Schlüssel, Tonart, Linie |
-| `I / M` | Instrumente, Mischpult |
-| `Cmd/Ctrl+Alt/Option+T / Cmd/Ctrl+R` | Tempo, Studierzeichen |
-| `Enter` | Enharmonisch umdeuten |
-| `J` | Bending (Tabulatur) |
-| `Shift+T` | Transponieren |
-| `Cmd/Ctrl+Shift+B / Cmd/Ctrl+Backspace` | Takt einfügen / Takte löschen |
-| `Cmd/Ctrl+Shift+H` | Aus- oder einblenden |
-| `Cmd/Ctrl+Shift+A` | Mehr auswählen |
-| `Shift+ArrowUp / ArrowDown` | Auswahl auf die Notenzeile darüber / darunter erweitern |
-| `W` | Partitur oder Stimme |
-| `Shift+P` | Seiten- oder fortlaufende Ansicht |
-| `Cmd/Ctrl+Shift+T` | Klingende Notation |
-| `Cmd/Ctrl+Alt/Option+G` | Gehe zu Takt |
-| `Cmd/Ctrl+D` | Seite einrichten |
-| `N, A–G, R, S, X` | Noteneingabe, Tonhöhen, Wiederholen, Bogen, Hals umdrehen (wie in Nex Note) |
+| `Keypad 1 … 6` | 32nd, 16th, eighth, quarter, half, whole |
+| `Keypad 7 / 8 / 9` | natural / sharp / flat |
+| `Keypad 0` | rest |
+| `Keypad .` | dot |
+| `Keypad Enter` | tie |
+| `Keypad / * -` | accent, staccato, tenuto |
+| `1 … 9` | add an interval above |
+| `Shift+1 … 9` | add an interval below |
+| `F8 … F12, F7` | more notes, beams, articulations, jazz, accidentals on the keypad; back |
+| `Alt/Option+1 … 4` | voice 1 … 4 |
+| `Shift+V` | swap voices 1 and 2 |
+| `H / Shift+H` | crescendo / diminuendo hairpin |
+| `Space (S, H)` | after S or H: one note longer (with Shift: shorter) |
+| `ArrowUp / ArrowDown` | a step up / down |
+| `Shift+PageUp / PageDown` | a semitone up / down |
+| `T` | time signature |
+| `Q / K / L` | clef, key, line |
+| `I / M` | instruments, mixer |
+| `Cmd/Ctrl+Alt/Option+T / Cmd/Ctrl+R` | tempo, rehearsal mark |
+| `Enter` | respell |
+| `J` | bend (tablature) |
+| `Shift+T` | transpose |
+| `Cmd/Ctrl+Shift+B / Cmd/Ctrl+Backspace` | insert a bar / delete bars |
+| `Cmd/Ctrl+Shift+H` | hide or show |
+| `Cmd/Ctrl+Shift+A` | select more |
+| `Shift+ArrowUp / ArrowDown` | extend the selection to the staff above / below |
+| `W` | score or part |
+| `Shift+P` | page or continuous view |
+| `Cmd/Ctrl+Shift+T` | concert pitch |
+| `Cmd/Ctrl+Alt/Option+G` | go to bar |
+| `Cmd/Ctrl+D` | page setup |
+| `N, A–G, R, S, X` | note input, pitches, repeat, slur, turn the stem (as in Nex Note) |
 
-**Keypad-Layouts.** `F8` bis `F12` schalten den Ziffernblock um, `Ziffernblock +` geht zum nächsten Layout, `F7` zurück zu den Notenwerten. Solange ein Layout offen ist, zeigt ein kleines Fenster unten rechts seine Tasten; ein Klick darauf tut dasselbe.
+**Keypad layouts.** `F8` to `F12` change what the keypad does, `Keypad +` goes to the next layout, `F7` back to the note values. While a layout is open, a small window at the bottom right shows its keys; a click there does the same.
 
-| Layout | Tasten des Ziffernblocks |
+| Layout | Keys of the keypad |
 | --- | --- |
-| `F8` weitere Noten | `0` Ganztaktpause, `2` Doppelpunkt, `4` 64tel, `5` 128tel, `8` Doppelganze, `/` langer Vorschlag, `*` kurzer Vorschlag, `.` Glissando, `Enter` Stichnoten |
-| `F9` Balken und Tremolos | `1` Tremolo 1 Strich, `2` 2 Striche, `3` 3 Striche, `7` Balken trennen, `8` Balken verbinden, `*` ohne Balken |
-| `F10` Artikulation | `0` alle Artikulationen weg, `1` Fermate, `4` gestopft, `5` Aufstrich, `6` Abstrich, `8` Marcato, `.` leere Saite |
-| `F11` Jazz, Arpeggios, Taktwiederholungen | `1` Takt wiederholen, `2` zwei Takte, `4` vier Takte, `5` Plop, `7` Scoop, `8` Fall, `9` Doit, `/` Arpeggio, `*` Arpeggio aufwärts, `-` Arpeggio abwärts |
-| `F12` Vorzeichen | `7` Auflösungszeichen, `8` Kreuz, `9` B, `/` Doppelkreuz, `*` Doppel-B |
+| `F8` more notes | `0` whole-bar rest, `2` double dot, `4` 64th, `5` 128th, `8` breve, `/` appoggiatura, `*` acciaccatura, `.` glissando, `Enter` cue notes |
+| `F9` beams and tremolos | `1` tremolo with 1 stroke, `2` 2 strokes, `3` 3 strokes, `7` break the beam, `8` join the beam, `*` no beam |
+| `F10` articulations | `0` remove all articulations, `1` fermata, `4` stopped, `5` up-bow, `6` down-bow, `8` marcato, `.` open string |
+| `F11` jazz, arpeggios, bar repeats | `1` repeat one bar, `2` two bars, `4` four bars, `5` plop, `7` scoop, `8` fall, `9` doit, `/` arpeggio, `*` arpeggio up, `-` arpeggio down |
+| `F12` accidentals | `7` natural, `8` sharp, `9` flat, `/` double sharp, `*` double flat |
 
-Die Zeichen stehen hier wie auf einem Windows-Ziffernblock. Auf dem Mac liegen sie wie in Sibelius eine Taste weiter: `=` statt `/`, `/` statt `*`, `*` statt `-`; `-` führt zum ersten Layout.
+The signs are named as on a Windows keypad. On the Mac they lie one key further, as in Sibelius: `=` for `/`, `/` for `*`, `*` for `-`; `-` leads to the first layout.
 
-### Sibelius (Laptop)
+### Sibelius (laptop)
 
-| Taste | Aktion |
+| Key | Action |
 | --- | --- |
-| `1 … 6` | 32tel, 16tel, Achtel, Viertel, Halbe, Ganze |
-| `7 / 8 / 9` | Auflösungszeichen / Kreuz / Be |
-| `0` | Pause |
-| `Shift+1 … 9` | Intervall darüber hinzufügen |
-| `Ziffernblock` | Wie in der Belegung Sibelius mit Ziffernblock |
-| `F8 … F12, F7` | Weitere Noten, Balken, Artikulation, Jazz, Vorzeichen auf dem Ziffernblock; zurück |
-| `Alt/Option+1 … 4` | Stimme 1 … 4 |
-| `Shift+V` | Stimmen 1 und 2 tauschen |
-| `H / Shift+H` | Crescendo- / Diminuendo-Gabel |
-| `Space (S, H)` | Nach S oder H: eine Note länger (Umschalt: kürzer) |
-| `ArrowUp / ArrowDown` | Schritt höher / tiefer |
-| `Shift+PageUp / PageDown` | Halbton höher / tiefer |
-| `T` | Taktart |
-| `Q / K / L` | Schlüssel, Tonart, Linie |
-| `I / M` | Instrumente, Mischpult |
-| `Cmd/Ctrl+Alt/Option+T / Cmd/Ctrl+R` | Tempo, Studierzeichen |
-| `Enter` | Enharmonisch umdeuten |
-| `J` | Bending (Tabulatur) |
-| `Shift+T` | Transponieren |
-| `Cmd/Ctrl+Shift+B / Cmd/Ctrl+Backspace` | Takt einfügen / Takte löschen |
-| `Cmd/Ctrl+Shift+H` | Aus- oder einblenden |
-| `Cmd/Ctrl+Shift+A` | Mehr auswählen |
-| `Shift+ArrowUp / ArrowDown` | Auswahl auf die Notenzeile darüber / darunter erweitern |
-| `W` | Partitur oder Stimme |
-| `Shift+P` | Seiten- oder fortlaufende Ansicht |
-| `Cmd/Ctrl+Shift+T` | Klingende Notation |
-| `Cmd/Ctrl+Alt/Option+G` | Gehe zu Takt |
-| `Cmd/Ctrl+D` | Seite einrichten |
-| `N, A–G, R, S, X` | Noteneingabe, Tonhöhen, Wiederholen, Bogen, Hals umdrehen (wie in Nex Note) |
+| `1 … 6` | 32nd, 16th, eighth, quarter, half, whole |
+| `7 / 8 / 9` | natural / sharp / flat |
+| `0` | rest |
+| `Shift+1 … 9` | add an interval above |
+| `Keypad` | as in the preset Sibelius (keypad) |
+| `F8 … F12, F7` | more notes, beams, articulations, jazz, accidentals on the keypad; back |
+| `Alt/Option+1 … 4` | voice 1 … 4 |
+| `Shift+V` | swap voices 1 and 2 |
+| `H / Shift+H` | crescendo / diminuendo hairpin |
+| `Space (S, H)` | after S or H: one note longer (with Shift: shorter) |
+| `ArrowUp / ArrowDown` | a step up / down |
+| `Shift+PageUp / PageDown` | a semitone up / down |
+| `T` | time signature |
+| `Q / K / L` | clef, key, line |
+| `I / M` | instruments, mixer |
+| `Cmd/Ctrl+Alt/Option+T / Cmd/Ctrl+R` | tempo, rehearsal mark |
+| `Enter` | respell |
+| `J` | bend (tablature) |
+| `Shift+T` | transpose |
+| `Cmd/Ctrl+Shift+B / Cmd/Ctrl+Backspace` | insert a bar / delete bars |
+| `Cmd/Ctrl+Shift+H` | hide or show |
+| `Cmd/Ctrl+Shift+A` | select more |
+| `Shift+ArrowUp / ArrowDown` | extend the selection to the staff above / below |
+| `W` | score or part |
+| `Shift+P` | page or continuous view |
+| `Cmd/Ctrl+Shift+T` | concert pitch |
+| `Cmd/Ctrl+Alt/Option+G` | go to bar |
+| `Cmd/Ctrl+D` | page setup |
+| `N, A–G, R, S, X` | note input, pitches, repeat, slur, turn the stem (as in Nex Note) |
 
-Die Ziffernreihe ist das Keypad, auch in den Layouts `F8` bis `F12`. Der Haltebogen liegt in Sibelius auf dem `Enter` des Ziffernblocks; ohne Ziffernblock ist das `Fn+Enter`.
+The row of digits is the keypad, in the layouts `F8` to `F12` too. In Sibelius the tie is on the `Enter` of the keypad; without a keypad that is `Fn+Enter`.
 
 ### Finale (Simple Entry)
 
-| Taste | Aktion |
+| Key | Action |
 | --- | --- |
-| `Ziffernblock 1 … 8, Cmd/Ctrl+Option+1 … 8` | 64tel … Doppelganze (wie die Ziffern von Nex Note) |
-| `Alt/Option+1 … 8` | Notenwert ändern |
-| `1 … 8` | Intervall darüber hinzufügen |
-| `Shift+1 … 9` | Intervall darunter hinzufügen |
-| `9` | Triole |
-| `= / +, -, N` | Kreuz, Be, Auflösungszeichen |
-| `Shift+= / Shift+-` | Doppelkreuz / Doppel-B |
-| `\ / Alt/Option+E` | Enharmonisch umdeuten |
-| `ArrowUp / ArrowDown` | Schritt höher / tiefer |
-| `Ziffernblock + / -` | Halbton höher / tiefer |
-| `Cmd/Ctrl+ArrowUp / ArrowDown` | Nächste Note des Akkords |
-| `Shift+Enter` | Pause |
-| `R` | In eine Pause verwandeln |
-| `/` | Balken trennen |
-| `L` | Hals umdrehen |
-| `H` | Aus- oder einblenden |
-| `Option/Alt+G` | Vorschlagsnote |
-| `Alt/Option+A / Ziffernblock *` | Artikulation: danach ein Buchstabe (A Akzent, S Staccato, E Tenuto, F Fermate …) |
-| `X / Alt/Option+X` | Ausdruck (Dynamik und Gabeln) |
-| `Option/Alt+C / T / K` | Schlüssel, Taktart, Tonart |
-| `Shift+Option/Alt+1 … 4` | Ebene (Stimme) 1 … 4 |
-| `Shift+N` | Noteneingabe ein/aus |
-| `Cmd/Ctrl+Shift+G` | Gehe zu Takt |
-| `Cmd/Ctrl+E` | Seiten- oder fortlaufende Ansicht |
-| `A–G, T, .` | Tonhöhen, Haltebogen, Punkt (wie in Nex Note) |
+| `Keypad 1 … 8, Cmd/Ctrl+Option+1 … 8` | 64th … breve (as the digits of Nex Note) |
+| `Alt/Option+1 … 8` | change the note value |
+| `1 … 8` | add an interval above |
+| `Shift+1 … 9` | add an interval below |
+| `9` | triplet |
+| `= / +, -, N` | sharp, flat, natural |
+| `Shift+= / Shift+-` | double sharp / double flat |
+| `\ / Alt/Option+E` | respell |
+| `ArrowUp / ArrowDown` | a step up / down |
+| `Keypad + / -` | a semitone up / down |
+| `Cmd/Ctrl+ArrowUp / ArrowDown` | next note of the chord |
+| `Shift+Enter` | rest |
+| `R` | turn into a rest |
+| `/` | break the beam |
+| `L` | turn the stem |
+| `H` | hide or show |
+| `Option/Alt+G` | grace note |
+| `Alt/Option+A / Keypad *` | articulation: then a letter (A accent, S staccato, E tenuto, F fermata …) |
+| `X / Alt/Option+X` | expression (dynamics and hairpins) |
+| `Option/Alt+C / T / K` | clef, time signature, key |
+| `Shift+Option/Alt+1 … 4` | layer (voice) 1 … 4 |
+| `Shift+N` | note input on or off |
+| `Cmd/Ctrl+Shift+G` | go to bar |
+| `Cmd/Ctrl+E` | page or continuous view |
+| `A–G, T, .` | pitches, tie, dot (as in Nex Note) |
 
-**Artikulation mit einem Buchstaben.** Nach `Alt/Option+A` (oder `Ziffernblock *`) zeigt ein Fenster die Buchstaben, der nächste setzt das Zeichen: `S` Staccato, `A` Akzent, `E` Tenuto, `V` Marcato, `X` Marcato, `F` Fermate, `T` Triller, `K` Mordent, `J` Doppelschlag, `U` Aufstrich, `D` Abstrich, `O` leere Saite, `R` Arpeggio, `B` Atemzeichen, `C` Zäsur. `Escape` bricht ab.
+**Articulation with a letter.** After `Alt/Option+A` (or `Keypad *`) a window shows the letters, and the next one sets the mark: `S` staccato, `A` accent, `E` tenuto, `V` marcato, `X` marcato, `F` fermata, `T` trill, `K` mordent, `J` turn, `U` up-bow, `D` down-bow, `O` open string, `R` arpeggio, `B` breath mark, `C` caesura. `Escape` cancels.
 
-Im Finale-Preset entfällt `Shift+N` für Tenuto (`Shift+-` bleibt).
+With this preset `Shift+N` is not tenuto (`Shift+-` stays).
 
 ### Finale (Speedy Entry)
 
-| Taste | Aktion |
+| Key | Action |
 | --- | --- |
-| `Shift+N` | Speedy Entry ein/aus |
-| `ArrowUp / ArrowDown` | Tonhöhe wählen |
-| `1 … 8` | Note schreiben: 64tel … Doppelganze |
-| `S / F / N / X / V` | Kreuz, Be, Auflösungszeichen, Doppelkreuz, Doppel-B |
-| `+ / -` | Halbton höher / tiefer |
-| `9` | Enharmonisch umdeuten |
-| `T / =` | Haltebogen |
-| `.` | Punkt |
-| `R / Backspace` | In eine Pause verwandeln |
-| `Delete` | Note entfernen und Lücke schließen |
-| `; / G` | Vorschlagsnote |
-| `Cmd/Ctrl+2 … 8` | Duole … Oktole |
-| `/ / B` | Balken trennen |
-| `Shift+B` | Balken nach der Taktart |
-| `L` | Hals umdrehen |
-| `H / O` | Aus- oder einblenden |
-| `[ / ]` | Voriger / nächster Takt |
-| `Shift+ArrowUp / ArrowDown` | Zur Notenzeile darüber / darunter |
-| `0` | Speedy Entry verlassen |
+| `Shift+N` | Speedy Entry on or off |
+| `ArrowUp / ArrowDown` | choose the pitch |
+| `1 … 8` | write a note: 64th … breve |
+| `S / F / N / X / V` | sharp, flat, natural, double sharp, double flat |
+| `+ / -` | a semitone up / down |
+| `9` | respell |
+| `T / =` | tie |
+| `.` | dot |
+| `R / Backspace` | turn into a rest |
+| `Delete` | remove the note and close the gap |
+| `; / G` | grace note |
+| `Cmd/Ctrl+2 … 8` | duplet … octuplet |
+| `/ / B` | break the beam |
+| `Shift+B` | beam by the time signature |
+| `L` | turn the stem |
+| `H / O` | hide or show |
+| `[ / ]` | previous / next bar |
+| `Shift+ArrowUp / ArrowDown` | staff above / below |
+| `0` | leave Speedy Entry |
 
-Das Preset schaltet beim Start der Eingabe die Eingabe nach Dauer ein: Die Pfeile stellen die Tonhöhe, eine Ziffer schreibt den Wert.
+The preset switches entry by duration on when the entry starts: the arrows set the pitch, a digit writes the value.
 
-### Was den Vorbildern fehlt
+### What the presets leave out
 
-Ohne Gegenstück in Nex Note und deshalb nicht belegt: 256tel und 512tel, dreifache Punkte, Tremolo mit mehr als drei Strichen und zwischen zwei Noten, Wirbel, teilweise verbundene Balken, Vorzeichen nach Auflösungszeichen; in Sibelius Notenkopf-Tasten, Filter, Ideen, Farben, die Symbolauswahl `Z` und die Tasten für Layout-Rücksetzung; in Finale die übrigen Meta-Tools. Diese Tasten behalten die Bedeutung von Nex Note.
+Without a counterpart in Nex Note and therefore not assigned: 256th and 512th notes, triple dots, tremolos with more than three strokes and between two notes, buzz rolls, partly joined beams, signs after a natural; in Sibelius the notehead keys, filters, ideas, colours, the symbol window `Z` and the keys that reset the layout; in Finale the other metatools. These keys keep their meaning in Nex Note.
 
-Quellen: Sibelius First 8.7 Reference Guide (Avid), die Tastenliste von Sibelius (`keyboard_shortcuts.pdf`), das Finale-Handbuch für Windows und Mac, Seiten „Keyboard Shortcuts and Special Mouse Clicks“ und „Metatools“.
+Sources: Sibelius First 8.7 Reference Guide (Avid), the key list of Sibelius (`keyboard_shortcuts.pdf`), the Finale manual for Windows and Mac, pages "Keyboard Shortcuts and Special Mouse Clicks" and "Metatools".
 
-## Aktuelle Lücken im Vergleich zu MuseScore und Finale
+## Where the keys are defined
 
-Referenzpunkte: MuseScore Studio 4 nutzt unter anderem `N` für Note Input, `1` bis `9` für Dauern, `Ctrl/Cmd+Alt/Option+1` bis `4` für Stimmen, `Q/W` für Dauer halbieren/verdoppeln, `T` für Tie, `Shift+Left/Right` für Auswahl und `Ctrl/Cmd+2` bis `9` für Tuplets. Finale Simple Entry ist stark auf Tastatur- und Numpad-Workflows ausgelegt, inklusive Tool-Auswahl per Shortcut, Caret-basierter Eingabe und Shortcuts für Artikulationen, Expressions, Schlüssel-, Tonart- und Taktartwechsel.
-
-Priorisierte Vorschläge:
-
-| Priorität | Vorschlag | Begründung |
-| --- | --- | --- |
-| Mittel | weitere Flip-Ziele fuer breitere Direction-Placements | Tie-, Slur- und Artikulations-Placement sind fuer bestehende selektierte Zeichen explizit im Inspector editierbar; weitere Direction-Typen brauchen weiterhin eigene semantische Properties bzw. eine bewusst groessere Inspector-Surface |
-| Mittel | reale MuseScore-Paritaet weiter ueber Harness statt Shortcut-Versprechen pruefen | `npm run smoke:musescore-roundtrip` prueft MusicXML, app-style MXL und MSCZ mit Diagnose-Artefakten; lokale MuseScore-4.7.3-Abstuerze bleiben als Tool-Limit von echten nex-note Exportfehlern zu trennen |
-| Mittel | weitere Text-Shortcuts prüfen: System Text, separates Expression-Popup und Dynamics-Eingabe | Phase D liefert explizite Placement-Controls fuer Staff Text, Expression Text und Dynamics im Inspector; zusaetzliche globale Shortcuts bleiben vorerst bewusst ausgesetzt |
-| Mittel | Akkordsymbol näher an Standards prüfen, z. B. alternative Chord-Symbol Shortcuts fuer Command-Center-Power-User | aktuell oeffnet `Cmd/Ctrl+K` bei Notenauswahl die Inline-Harmony-Eingabe und ohne Auswahl das Command Center; MuseScore verwendet fuer Chords haeufig eigene Text-Shortcuts, hier sollte Konfliktarmut getestet werden |
-| Niedrig | Hardware-MIDI oder externes Piano-Keyboard als Erweiterung zum QWERTY-Step-Keyboard | Phase C liefert bewusst nur die bounded QWERTY-/Toolbar-Surface ueber den bestehenden semantischen Command-Pfad |
-| Niedrig | Dynamik-Shortcuts wie `Ctrl/Cmd+Shift+P/M/F` mit Eingabe-Popup | MuseScore bietet dynamische Texte per Shortcut; sinnvoll, sobald Dynamics-Editing UX stabil ist |
-| Niedrig | Layout-/Ansichts-Shortcuts für Navigator, Print View, Continuous/Page View | gut für Power User, aber weniger kritisch als Eingabe- und Bearbeitungsfluss |
-
-## Quellen im Code
-
-- `app/page.tsx`: globale Shortcuts, Command Center Actions, Undo/Redo/Playback.
-- `hooks/useNoteEditor.ts`: Noten-, Auswahl-, Clipboard-, Dauer-, Vorzeichen- und Navigationsshortcuts.
-- `components/ScoreEditor.tsx`: Score-Viewport, Find/Go to, Zoom und Scroll-Navigation.
-- `components/CommandCenter.tsx`: Navigation innerhalb des Command Centers.
-- `components/NoteInputToolbar.tsx` und `components/NotationToolbar.tsx`: sichtbare Tooltip-Hinweise.
-
-## Externe Vergleichsquellen
-
-- MuseScore Studio Handbook: <https://handbook.musescore.org/appendix/all-keyboard-shortcuts>
-- Finale Simple Entry: <https://finale.jetzt/finalehelp/FinaleWin/Content/Finale/Simple_Entry.htm>
-- Finale Simple Entry Tool Beschreibung: <https://www.frista.se/Finale/Handledning/Finale25Win/Content/Finale/ID_MAINTOOL_SIMPLEENTRY.htm>
-
+- `hooks/useNoteEditor.ts` and `src/score-input/keyboard-resolver.ts`: notes, selection, clipboard, values, accidentals and navigation.
+- `components/NexNoteApp.tsx` and `lib/workspace-shortcuts.ts`: workspace, Command Center, Undo, Redo and playback.
+- `components/ScoreEditor.tsx`: score view, Find/Go to, zoom and scrolling.
+- `src/score-input/keyboard-preset.ts`, `key-sheets.ts` and `own-keys.ts`: presets, keypad layouts and your own keys.
 
 ## September 2026 advanced entry controls
 
@@ -483,8 +432,6 @@ are released; sustain is ignored. Choose the MIDI input device in the same
 panel. **Record MIDI** starts the configured count-in/metronome; **Stop take**
 keeps a reviewable take without changing the score. **Apply / requantize take**
 commits it. See [limitations and evidence](note-entry-quality-2026-09-13.md).
-The historical Phase C hardware-MIDI limitation above no longer describes the
-current implementation.
 
 
 ## Keyboard layouts (November 2026)

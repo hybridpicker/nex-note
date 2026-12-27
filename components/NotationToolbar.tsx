@@ -2,6 +2,7 @@
 
 import { drumName } from '@/components/DrumPads';
 import { drumKeyOfNote } from '@/src/score-core/drums';
+import { pitchRanges } from '@/lib/pitch-range';
 import { openingTempo } from '@/src/score-core/model/direction-source';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -233,6 +234,9 @@ function IconSpinner() {
 
 // ─── Primitives ───────────────────────────────────────────────────────────────
 
+/** Below this width the row of the toolbar is set closer (WF50). The widest language needs it with note input on. */
+const COMPACT_BELOW = 1360;
+
 function Divider() {
   return <div className="nex-brand-divider mx-1 h-5 w-px shrink-0" aria-hidden />;
 }
@@ -312,6 +316,8 @@ export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null,
   const pitch = selectedNote.isRest
     ? t('status.rest')
     : drum != null ? drumName(drum, t) : pitchText(selectedNote);
+  const fault = coreDocument && selectedNote.corePartId && !selectedNote.isRest && drum == null
+    ? pitchRanges(coreDocument)(selectedNote.corePartId, selectedNote.measureNumber, selectedNote) : null;
   const value = selectedEventValue(coreDocument, selectedNote);
   const valueKey = durationLabelKey(value.durationType);
   const valueName = valueKey ? t(`note.duration.${valueKey}` as TranslationKey).replace(/\s*\([^)]*\)\s*$/, '') : null;
@@ -324,7 +330,7 @@ export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null,
     : null;
   const text = [
     t('status.position', position),
-    pitch,
+    fault ? `${pitch} (${t(`status.range.${fault}`)})` : pitch,
     valueLabel,
     partLabelForSelection(coreDocument, selectedNote),
     staffCount > 1 ? `${t('status.staff')} ${selectedNote.staffIndex}` : null,
@@ -406,6 +412,8 @@ export default function NotationToolbar({
     const update = () => {
       const max = row.scrollWidth - row.clientWidth;
       const holder = row.parentElement ?? row;
+      // By the width alone, so that nothing moves when note input brings its own fields.
+      holder.dataset.compact = String(holder.clientWidth < COMPACT_BELOW);
       holder.dataset.fadeStart = row.scrollLeft > 2 ? 'true' : 'false';
       holder.dataset.fadeEnd = max > 2 && row.scrollLeft < max - 2 ? 'true' : 'false';
     };
@@ -556,11 +564,11 @@ export default function NotationToolbar({
           title={t('toolbar.noteInputTitle')}
           aria-pressed={noteInputMode}
           className={`nex-note-input-toggle flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3.5 text-[13px] font-medium transition-colors ${
-            noteInputMode ? 'nex-brand-active' : 'bg-nex-accent-muted text-nex-accent hover:brightness-95'
+            noteInputMode ? 'nex-brand-active' : 'nex-toolbar-field'
           }`}
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4 20 1-4L16.5 4.5a2 2 0 0 1 3 3L8 19l-4 1Z" /></svg>
-          {t('toolbar.noteInput')}
+          <span className="nex-toolbar-word">{t('toolbar.noteInput')}</span>
         </button>
   );
   const microphoneTools = (
@@ -819,6 +827,15 @@ export default function NotationToolbar({
         {mode && recordSlot && createPortal(microphoneTools, recordSlot)}
         {statusSlot ? createPortal(status, statusSlot) : status}
       </div>
+      {(['start', 'end'] as const).map((side) => (
+        <button key={side} type="button" className={`nex-toolbar-more nex-toolbar-more--${side}`} data-testid={`toolbar-scroll-${side}`}
+          title={t(side === 'start' ? 'toolbar.scrollStart' : 'toolbar.scrollEnd')} aria-label={t(side === 'start' ? 'toolbar.scrollStart' : 'toolbar.scrollEnd')}
+          // The next key belongs to the score.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => rowRef.current?.scrollTo({ left: side === 'start' ? 0 : rowRef.current.scrollWidth, behavior: 'smooth' })}>
+          <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={side === 'start' ? 'm10 3.5-4.5 4.5 4.5 4.5' : 'm6 3.5 4.5 4.5L6 12.5'} /></svg>
+        </button>
+      ))}
       </div>
 
       {/* Playback progress bar. It lies over the toolbar's bottom edge and takes no room of its own:

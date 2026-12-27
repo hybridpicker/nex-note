@@ -17,6 +17,7 @@ import { DEFAULT_PAGE_SETUP, pageWidthInUnits, unitsPerMillimetre } from '@/src/
 import { pixelsPerUnit } from '@/src/layout/screen-size';
 import { writtenBreaksOf } from '@/src/layout/written-breaks';
 import { touchUpPage } from '@/src/render-bridge/osmd/page-touch-up';
+import { markNotesOutOfRange } from '@/src/render-bridge/osmd/range-colours';
 import { nestedTupletRenderXml, drawNestedTupletBrackets, hasNestedTuplets } from '@/src/render-bridge/osmd/nested-tuplets';
 
 import { afterNextPaint, inputMetricsEnabled, recordInputMetric, markInputStart, markInputFeedback, markInputCommitted, markInputPainted } from '@/src/score-input/input-metrics';
@@ -288,6 +289,8 @@ interface Props {
   /** The parts one can look at alone; the first entry is the whole score, with an empty id. */
   partChoices?: Array<{ id: string; name: string }>;
   partChoiceLabel?: string;
+  /** Colours notes their instrument cannot play. */
+  colorOutOfRange?: boolean;
   onPartChoice?: (id: string) => void;
   /** Left out when no instrument transposes. */
   concertPitch?: { on: boolean; label: string; title: string; onToggle: () => void };
@@ -12065,6 +12068,7 @@ export default function ScoreEditor({
   sessionViewMode,
   partChoices,
   partChoiceLabel = 'Part',
+  colorOutOfRange = true,
   onPartChoice,
   concertPitch,
   sessionZoomPercent,
@@ -12766,6 +12770,14 @@ export default function ScoreEditor({
     }
     return moved;
   }, [coreDocument, onNoteClick, pageCount, scrollToMeasureNumber, scrollToPageNumber, selectedNote]);
+
+  const colorOutOfRangeRef = useRef(colorOutOfRange);
+  const coloredDocumentRef = useRef(coreDocument);
+  coloredDocumentRef.current = coreDocument;
+  useEffect(() => {
+    colorOutOfRangeRef.current = colorOutOfRange;
+    markNotesOutOfRange(renderedNotesRef.current, coloredDocumentRef.current, colorOutOfRange);
+  }, [colorOutOfRange]);
 
   /** An engraver for this view of the score, in any container. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15033,6 +15045,7 @@ export default function ScoreEditor({
             : null;
           if (!kept) noteGeometryRef.current = new WeakMap();
           renderedNotesRef.current = kept ?? inStillFrame(() => bridgeCollectRenderedNotes(activeOsmd, renderedContainer, coreDocument, noteGeometryRef.current));
+          markNotesOutOfRange(renderedNotesRef.current, coreDocument, colorOutOfRangeRef.current);
           drawNestedTupletBrackets(renderedContainer, coreDocument, renderedNotesRef.current);
           let shownFirst = false;
           // The new systems and the selection in them are on the page: that frame goes out first. The maps
@@ -15198,6 +15211,7 @@ export default function ScoreEditor({
     }
     setOverlayLayerOffset(resolveOverlayLayerOffset(container));
     renderedNotesRef.current = bridgeCollectRenderedNotes(osmd, container, documentForMaps);
+    markNotesOutOfRange(renderedNotesRef.current, documentForMaps, colorOutOfRangeRef.current);
     if (showsNoteMarkersRef.current) setRenderedNoteDebugMarkers(buildRenderedNoteDebugMarkers(renderedNotesRef.current, noteForMarkers ?? null, confidenceForMarkers));
     const refinedMeasureOverlays = rebuildRenderedMaps(
       osmd,

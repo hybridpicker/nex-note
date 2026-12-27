@@ -420,6 +420,7 @@ const SMART_OLLAMA_MODEL_IDS = [
 const SPREAD_STORAGE_KEY = 'nex-note:pages-side-by-side';
 const PIANO_STORAGE_KEY = 'nex-note:piano-keyboard';
 const INPUT_AUDITION_STORAGE_KEY = 'nex-note:input-audition';
+const RANGE_COLORS_STORAGE_KEY = 'nex-note:range-colors';
 
 function readInputAuditionPreference() {
   if (typeof window === 'undefined') return true;
@@ -835,6 +836,8 @@ export default function Home({ searchParams }: HomeProps) {
   const [recordSlot, setRecordSlot] = useState<HTMLElement | null>(null);
   const [bottomBarSlot, setBottomBarSlot] = useState<HTMLElement | null>(null);
   const [navigatorSlot, setNavigatorSlot] = useState<HTMLElement | null>(null);
+  const [colorOutOfRange, setColorOutOfRange] = useState(true);
+  useEffect(() => { setColorOutOfRange(localStorage.getItem(RANGE_COLORS_STORAGE_KEY) !== 'off'); }, []);
   const [showMargins, setShowMargins] = useState(true);
   const [showBreaks, setShowBreaks] = useState(false);
   const [pagesSideBySide, setPagesSideBySide] = useState(false);
@@ -6157,6 +6160,7 @@ export default function Home({ searchParams }: HomeProps) {
       coreDocument={shownDocument}
       partChoices={viewOnly ? undefined : partChoices}
       partChoiceLabel={t('partView.label')}
+      colorOutOfRange={colorOutOfRange}
       onPartChoice={handlePartChoice}
       concertPitch={viewOnly || !transposes ? undefined : { on: Boolean(coreDocument?.concertPitch), label: t('concertPitch.label'), title: t('concertPitch.description'), onToggle: toggleConcertPitch }}
       diagnostics={diagnostics}
@@ -6316,6 +6320,7 @@ export default function Home({ searchParams }: HomeProps) {
           input={[
             { label: 'settings.audition', on: inputAuditionEnabled, toggle: () => setInputAuditionEnabled((on) => !on) },
             { label: 'settings.midi', on: midiInputEnabled, toggle: handleToggleMidiInput },
+            { label: 'settings.rangeColors', on: colorOutOfRange, toggle: () => { localStorage.setItem(RANGE_COLORS_STORAGE_KEY, colorOutOfRange ? 'off' : 'on'); setColorOutOfRange(!colorOutOfRange); } },
             { label: 'settings.microphone', on: microphoneInputEnabled, toggle: handleToggleMicrophoneInput },
           ]}
           playback={[
