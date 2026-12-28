@@ -6,7 +6,7 @@ import type { ArrangedGroup } from './family-groups';
 import { buildEffectiveMeasureTimingsFromStaff, type EffectiveTimeSignature } from './measure-timing';
 import { newDrumInstruments } from './drums';
 import { chordSymbol } from './concert-pitch';
-import { concertKey, writtenKey } from './part-key';
+import { concertKey, respellingSteps, writtenKey } from './part-key';
 import { partTransposition, transpositionIn, transposePitchByInterval } from './query/clipboard';
 import type { DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, StaffNode, TimedEvent } from './model/types';
 import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
@@ -124,15 +124,17 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
   const to = partTransposition(part);
   part.staves = part.staves.slice(0, instrument.staves);
   for (const staff of part.staves) {
+    let [oldKey, newKey] = [0, 0];
     staff.measures.forEach((measure, index) => {
       const from = transpositionIn(before, measure);
       const semitones = from.chromatic - to.chromatic;
-      const steps = from.diatonic - to.diatonic;
       const own = measure.transposition;
       delete measure.transposition;
       for (const attribute of measure.attributes) {
         if (attribute.keyFifths == null) continue;
+        oldKey = attribute.keyFifths;
         attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, own ? { chromaticTranspose: own.chromatic, diatonicTranspose: own.diatonic, transposeOctaveChange: own.octaveChange } : before), part);
+        newKey = attribute.keyFifths;
       }
       // Later changes of clef were made for the range of the old instrument.
       for (const attribute of measure.attributes) attribute.clefs = [];
@@ -141,6 +143,8 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
         if (measure.attributes.length === 0) measure.attributes.push({ id: `${measure.id}:attr:0`, clefs: [] });
         measure.attributes[0]!.clefs = clefsOf(instrument);
       }
+      const interval = { chromatic: semitones, diatonic: from.diatonic - to.diatonic };
+      const steps = interval.diatonic + respellingSteps(oldKey, interval, newKey);
       if (!semitones && !steps) return;
       for (const direction of measure.directions) {
         if (direction.kind === 'harmony') direction.value = chordSymbol(direction.value, steps, semitones);

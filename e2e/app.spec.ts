@@ -770,20 +770,19 @@ test('command center exposes palette edit commands and runs selected-note edits 
   await page.keyboard.press('Escape');
 
   await clickRenderedNotehead(page, 0);
-  const baselineEventCount = (await readCurrentCore(page)).score.parts[0].staves[0].measures
+  const steps = async () => (await readCurrentCore(page)).score.parts[0].staves[0].measures
     .flatMap((measure) => measure.voices)
-    .flatMap((voice) => voice.events).length;
+    .flatMap((voice) => voice.events)
+    .map((event) => (event.kind === 'note' ? event.pitch.step : '-')).join(' ');
+  expect(await steps()).toBe('C D E F');
 
   await commandCenterButton(page).click();
   await commandSearch.fill('duplicate selection');
   await expect(page.getByRole('button', { name: /Duplicate selection/ })).toContainText(await expectedShortcutHint(page, 'Cmd D'));
   await page.keyboard.press('Enter');
 
-  await expect.poll(async () => (
-    (await readCurrentCore(page)).score.parts[0].staves[0].measures
-      .flatMap((measure) => measure.voices)
-      .flatMap((voice) => voice.events).length
-  )).toBeGreaterThan(baselineEventCount);
+  // The copy is written over the note that follows; nothing behind it moves (WF181).
+  await expect.poll(steps).toBe('C C E F');
 
   await clickRenderedNotehead(page, 0);
   await commandCenterButton(page).click();
@@ -4039,33 +4038,25 @@ test('browser editing covers chord input, overwrite, pitch shortcuts, accidental
 test('browser shortcuts cover duplicate, copy, paste, and select-all', async ({ page }) => {
   await bootWithScore(page, 'polyphonic.musicxml', buildPolyphonicFixtureXml());
   await waitForRenderedScore(page);
-
-  await clickRenderedNotehead(page, 0);
-  const baselineNotes = (await readCurrentCore(page)).score.parts[0].staves[0].measures
+  const upperVoice = async () => (await readCurrentCore(page)).score.parts[0].staves[0].measures
     .flatMap((measure) => measure.voices)
     .filter((voice) => voice.voiceId === 1)
-    .flatMap((voice) => voice.events).length;
+    .flatMap((voice) => voice.events)
+    .map((event) => (event.kind === 'note' ? event.pitch.step : '-')).join(' ');
 
+  await clickRenderedNotehead(page, 0);
+  expect(await upperVoice()).toBe('C C D E F G A B');
+  await page.keyboard.press('ArrowRight');
+
+  // The copy is written over the note that follows; nothing behind it moves (WF181).
   await page.getByTestId('score-viewport').press('Control+D');
-  await expect.poll(async () => {
-    const core = await readCurrentCore(page);
-    return core.score.parts[0].staves[0].measures
-      .flatMap((measure) => measure.voices)
-      .filter((voice) => voice.voiceId === 1)
-      .flatMap((voice) => voice.events).length;
-  }).toBeGreaterThan(baselineNotes);
+  await expect.poll(upperVoice).toBe('C C C E F G A B');
   await expect.poll(async () => (await readE2EState(page))?.canUndo).toBeTruthy();
 
   await page.getByTestId('score-viewport').press('Control+C');
   await page.keyboard.press('ArrowRight');
   await page.getByTestId('score-viewport').press('Control+V');
-  await expect.poll(async () => {
-    const core = await readCurrentCore(page);
-    return core.score.parts[0].staves[0].measures
-      .flatMap((measure) => measure.voices)
-      .filter((voice) => voice.voiceId === 1)
-      .flatMap((voice) => voice.events).length;
-  }).toBeGreaterThan(baselineNotes + 1);
+  await expect.poll(upperVoice).toBe('C C C C F G A B');
 
   await clickRenderedNotehead(page, 0);
   await page.getByTestId('score-viewport').press('Control+A');

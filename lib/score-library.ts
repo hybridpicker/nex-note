@@ -176,12 +176,16 @@ export function subscribeToLibrary(listener: () => void) {
  * the same name is the same entry. Other music under a name that is taken gets an entry of its own:
  * opening `song.musicxml` again must not overwrite the edited `song.musicxml` in the library.
  */
-export function resolveLibraryScoreId(input: { name: string; xml: string }) {
-  const contentHash = hashScoreXml(input.xml);
-  const same = readList().find((item) => item.name === input.name && (
-    item.contentHash ? item.contentHash === contentHash : Boolean(item.xml) && item.xml === input.xml
-  ));
-  return same?.id ?? createRandomId();
+export function resolveLibraryScoreId(input: { name: string; xml: string; /** The file as this app writes it: that is what the library holds once a score is open. */ written?: () => string | null | undefined }) {
+  const named = readList().filter((item) => item.name === input.name);
+  const holding = (xml: string) => {
+    const contentHash = hashScoreXml(xml);
+    return named.find((item) => (item.contentHash ? item.contentHash === contentHash : Boolean(item.xml) && item.xml === xml));
+  };
+  const same = holding(input.xml);
+  if (same || !named.length) return same?.id ?? createRandomId();
+  const written = input.written?.();
+  return (written ? holding(written) : undefined)?.id ?? createRandomId();
 }
 
 /** Store a score. Resolves with its entry once the music is written; rejects when it is not. */

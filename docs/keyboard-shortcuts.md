@@ -84,7 +84,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Alt/Option+Shift+ArrowUp` / `Alt/Option+Shift+ArrowDown` | selected or last entered note up or down a step of the key (as in MuseScore) | note editor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` on a selected hairpin, slur or line | move the end of the line to the previous or next note; with the focus on a handle (`Tab`) `ArrowLeft`/`ArrowRight` move that end. The handles can be dragged as well | line selected |
 | `Cmd/Ctrl+A` | select all notes of the active voice; with nothing selected the notes of the whole score | note editor |
-| `Cmd/Ctrl+D` | duplicate the selection | note editor |
+| `Cmd/Ctrl+D` | duplicate the selection right behind itself, over the music that follows | note editor |
 | `Alt/Option+.` / `Alt/Option+,` | dynamic of the note just entered or of the selection one level louder or softer (`pp p mp mf f ff fff`); without a dynamic the level starts at `mf` (`.` gives `f`, `,` gives `mp`). Only in the part of the note | note editor or note input |
 | `Cmd/Ctrl+X` | cut the selection; if it cannot be copied (an incomplete tuplet, for example), the music stays and a message says so | note editor |
 | `Cmd/Ctrl+C` | copy the selection, also over several instruments, with chord symbols, texts, dynamics and the marks of the notes. The copy uses the common grid (`<divisions>`) of the copied bars | note editor |

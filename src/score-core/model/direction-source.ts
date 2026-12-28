@@ -54,16 +54,21 @@ export function tempoBefore(document: ScoreDocumentModel, measureNumber: number,
   return last?.tempo ?? openingTempo(document) ?? 120;
 }
 
+/** The tempo a direction sets, in quarters a minute: a mark on the page, or only a word to the player of the file. */
+export function tempoOf(direction: DirectionNode) {
+  const tempo = direction.kind === 'metronome' ? quarterTempo(direction) : null;
+  if (tempo) return tempo;
+  const sound = Number.parseFloat(/<sound\b[^>]*\btempo="([^"]+)"/.exec(direction.source?.xml ?? '')?.[1] ?? '');
+  return sound > 0 ? sound : null;
+}
+
 /** The tempo a score begins with, in quarters a minute, or null when it names none. */
 export function openingTempo(document: ScoreDocumentModel | null | undefined) {
   for (const part of document?.score.parts ?? []) {
     for (const direction of part.staves.flatMap((staff) => staff.measures[0]?.directions ?? [])) {
       if (direction.timestampNum) continue;
-      const tempo = direction.kind === 'metronome' ? quarterTempo(direction) : null;
+      const tempo = tempoOf(direction);
       if (tempo) return tempo;
-      // A score may say how fast it is played without a mark on the page.
-      const sound = Number.parseFloat(/<sound\b[^>]*\btempo="([^"]+)"/.exec(direction.source?.xml ?? '')?.[1] ?? '');
-      if (sound > 0) return sound;
     }
   }
   return null;

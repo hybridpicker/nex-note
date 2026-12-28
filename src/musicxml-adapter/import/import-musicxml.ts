@@ -438,6 +438,7 @@ function buildMeasureAttributes(measure: XmlElement, measureNumber: number): { a
     const keyFifths = parseIntSafe(attributesEl.getElementsByTagName('fifths')[0]?.textContent, 0);
     const parsedTime = parseTimeSignatureElement(directChildrenByTag(attributesEl, 'time')[0]);
     const hasKey = attributesEl.getElementsByTagName('key').length > 0;
+    const mode = attributesEl.getElementsByTagName('mode')[0]?.textContent?.trim();
     const clefs = Array.from(attributesEl.getElementsByTagName('clef')).map((clef, clefIndex) => {
       const octaveChange = parseIntSafe(clef.getElementsByTagName('clef-octave-change')[0]?.textContent, 0);
       return {
@@ -453,6 +454,7 @@ function buildMeasureAttributes(measure: XmlElement, measureNumber: number): { a
       id: makeId('attr', measureNumber, index),
       divisions: parseIntSafe(attributesEl.getElementsByTagName('divisions')[0]?.textContent, 0) || undefined,
       keyFifths: hasKey ? keyFifths : undefined,
+      ...(hasKey && mode ? { keyMode: mode } : {}),
       time: parsedTime ?? undefined,
       clefs: position > 0 ? [] : clefs,
     };

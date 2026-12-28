@@ -118,12 +118,8 @@ for (const [label, script] of KEYBOARD) {
 }
 
 test('a bar appended by an overflowing edit has a whole-bar rest in the other part', () => {
-  const harness = mountEditor(DUET);
-  clickFirstEvent(harness, { partIndex: 1 });
-  harness.press('Cmd+d');
-  harness.rerender();
-  assert.deepEqual(voiceSummary(harness.xml, { partIndex: 0 }).at(-1), 'm3@0 r whole');
-  harness.unmount();
+  const { xml } = applyDocumentCommands(buildDocumentState(DUET), [{ type: 'duplicateNote', corePartId: P2, ...at(0) }]);
+  assert.deepEqual(voiceSummary(xml, { partIndex: 0 }).at(-1), 'm3@0 r whole');
 });
 
 const P2 = buildDocumentState(DUET).coreDocument!.score.parts[1]!.id;

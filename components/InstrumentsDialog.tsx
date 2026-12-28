@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { instrumentName } from '@/lib/instrument-names';
-import { byNameMatch, getInstrumentDefinition, INSTRUMENT_DEFINITIONS } from '@/lib/new-score';
+import { byNameMatch, getInstrumentDefinition, INSTRUMENT_DEFINITIONS, instrumentSearchText } from '@/lib/new-score';
 import { familyGroups, type ArrangedGroup } from '@/src/score-core/family-groups';
 import type { ArrangedPart } from '@/src/score-core/part-arrangement';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
@@ -81,7 +81,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
 
   const found = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return INSTRUMENT_DEFINITIONS.filter((entry) => words.every((word) => `${entry.name} ${say(entry.name)} ${entry.family} ${say(entry.family)}`.toLowerCase().includes(word))).sort(byNameMatch(words.join(' ')));
+    return INSTRUMENT_DEFINITIONS.filter((entry) => words.every((word) => `${instrumentSearchText(entry, say(entry.name))} ${entry.family} ${say(entry.family)}`.toLowerCase().includes(word))).sort(byNameMatch(words.join(' ')));
   }, [query, say]);
 
   const change = useCallback((next: Row[], select: number, until = select) => {
@@ -104,7 +104,10 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
       focusRow();
       return;
     }
-    const at = rows.length ? last + 1 : 0;
+    // Behind the chosen one; behind the bracket too, when that is the bracket of another family.
+    const family = rows[last]?.family;
+    const around = groups.filter((group) => group.from <= last && last < group.to && family !== instrument.family && rows.slice(group.from, group.to + 1).every((row) => row.family === family));
+    const at = rows.length ? Math.max(last, ...around.map((group) => group.to)) + 1 : 0;
     const same = rows.filter((row) => row.name === named || row.name.startsWith(`${named} `)).length;
     const name = same > 0 ? `${named} ${same + 1}` : named;
     change([...rows.slice(0, at), { key: `new-${nextKey.current++}`, ...shown, name }, ...rows.slice(at)], at);

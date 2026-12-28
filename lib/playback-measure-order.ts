@@ -45,40 +45,43 @@ export function hasRepeatStructure(measures: RepeatMeasure[] | null | undefined)
   )));
 }
 
+/** How often a repeat that ends here is played: twice, or as often as the endings around it say ("1.2." and "3." are three times). */
+export function repeatCount(measures: RepeatMeasure[], index: number, endings = buildEndingNumberMap(measures)) {
+  let count = 2;
+  const take = (numbers: Set<string> | undefined) => { for (const number of numbers ?? []) if (Number(number) > count && Number(number) <= 99) count = Number(number); };
+  if (!endings[index]?.size) return count;
+  for (let at = index; at >= 0 && endings[at]!.size; at -= 1) take(endings[at]);
+  for (let at = index; at < endings.length && endings[at]!.size; at += 1) take(endings[at]);
+  return count;
+}
+
 /** Measure indices in playback order, or null when the score has no repeats to unroll. */
 export function buildPlaybackMeasureOrder(measures: RepeatMeasure[] | null | undefined): number[] | null {
   if (!measures?.length || !hasRepeatStructure(measures)) return null;
-  const endingNumbersByMeasure = buildEndingNumberMap(measures);
+  const endings = buildEndingNumberMap(measures);
   const order: number[] = [];
-  let repeatStartIndex = 0;
-  let postRepeatPass: number | null = null;
-
-  measures.forEach((measure, measureIndex) => {
-    const endingNumbers = endingNumbersByMeasure[measureIndex] ?? new Set<string>();
-    if (postRepeatPass != null && endingNumbers.size === 0) {
-      postRepeatPass = null;
+  let start = 0;
+  let pass = 1;
+  /** The last repeat that was taken. The endings behind it belong to the pass that came to them. */
+  let taken = -1;
+  let index = 0;
+  while (index < measures.length) {
+    const measure = measures[index]!;
+    if (index > taken) {
+      if (measure.leftBarline === 'repeat-start') { start = index; pass = 1; }
+      else if (pass > 1 && !endings[index]!.size) { start = taken + 1; pass = 1; }
     }
-    if (measure.leftBarline === 'repeat-start') {
-      repeatStartIndex = measureIndex;
-    }
-
-    const currentPass = postRepeatPass ?? 1;
-    if (shouldIncludeMeasureForPass(endingNumbers, currentPass)) {
-      order.push(measureIndex);
-    }
-
-    if (measure.rightBarline === 'repeat-end') {
-      for (let repeatedIndex = repeatStartIndex; repeatedIndex <= measureIndex; repeatedIndex += 1) {
-        const repeatedEndingNumbers = endingNumbersByMeasure[repeatedIndex] ?? new Set<string>();
-        if (shouldIncludeMeasureForPass(repeatedEndingNumbers, 2)) {
-          order.push(repeatedIndex);
-        }
+    if (shouldIncludeMeasureForPass(endings[index]!, pass)) {
+      order.push(index);
+      if (measure.rightBarline === 'repeat-end' && pass < repeatCount(measures, index, endings)) {
+        taken = Math.max(taken, index);
+        pass += 1;
+        index = start;
+        continue;
       }
-      repeatStartIndex = measureIndex + 1;
-      postRepeatPass = 2;
     }
-  });
-
+    index += 1;
+  }
   return order.length ? order : null;
 }
 

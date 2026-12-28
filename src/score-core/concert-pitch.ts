@@ -1,7 +1,7 @@
 import { harmonyRootName, NO_CHORD_PATTERN, parseHarmonyRoot, splitHarmonyBass } from '@/src/musicxml-adapter/chord-symbol';
 import { writtenAccidentalToAlter, type WrittenAccidental } from '@/src/shared/music/accidentals';
 import type { PartNode, ScoreDocumentModel, StaffNode } from './model/types';
-import { concertKey, writtenKey } from './part-key';
+import { concertKey, keyInBar, respellingSteps, writtenKey } from './part-key';
 import { partTransposition, transposePitchByInterval } from './query/clipboard';
 
 /*
@@ -30,10 +30,13 @@ export function chordSymbol(value: string | undefined, diatonic: number, chromat
 const respelled = (pitch: { step: string; alter: number; octave: number }) => transposePitchByInterval(pitch, Math.sign(pitch.alter), 0);
 
 /** Writes a part a number of semitones and steps away; the sound is the business of the caller. */
-function rewrite(part: PartNode, chromatic: number, diatonic: number, keyOf: (fifths: number) => number) {
+function rewrite(part: PartNode, chromatic: number, interval: number, keyOf: (fifths: number, measureNumber: number) => number) {
   for (const staff of part.staves) {
+    let from = 0;
     for (const measure of staff.measures) {
-      for (const attribute of measure.attributes) if (attribute.keyFifths != null) attribute.keyFifths = keyOf(attribute.keyFifths);
+      from = measure.attributes.findLast((attribute) => attribute.keyFifths != null)?.keyFifths ?? from;
+      const diatonic = interval + respellingSteps(from, { chromatic, diatonic: interval }, keyOf(from, measure.measureNumber));
+      for (const attribute of measure.attributes) if (attribute.keyFifths != null) attribute.keyFifths = keyOf(attribute.keyFifths, measure.measureNumber);
       for (const direction of measure.directions) {
         if (direction.kind === 'harmony') direction.value = chordSymbol(direction.value, diatonic, chromatic);
       }
@@ -50,12 +53,18 @@ function rewrite(part: PartNode, chromatic: number, diatonic: number, keyOf: (fi
   }
 }
 
-function toConcert(part: PartNode) {
+function toConcert(part: PartNode, others: PartNode[]) {
   // A part whose player changes the instrument has no one interval to go by: it stays as it is written.
   if (!part.chromaticTranspose || part.staves.some(isTab) || part.staves.some((staff) => staff.measures.some((measure) => measure.transposition))) return;
   const { chromatic, diatonic } = partTransposition(part);
   const player = { ...part };
-  rewrite(part, chromatic, diatonic, (fifths) => concertKey(fifths, player));
+  // Of two names for the same key, B and C flat major, the one the other instruments are written in.
+  const sounding = others.find((other) => other !== part && !other.chromaticTranspose && !other.drums)?.staves[0];
+  rewrite(part, chromatic, diatonic, (fifths, measureNumber) => {
+    const key = concertKey(fifths, player);
+    const beside = sounding ? keyInBar(sounding, measureNumber) : key;
+    return Math.abs(key - beside) === 12 ? beside : key;
+  });
   const clefs = clefsOf(part);
   // A baritone saxophone reads the treble clef and sounds in the bass clef.
   const bass = chromatic <= -12 && clefs.length > 0 && clefs.every((clef) => clef.sign === 'G' && !clef.octaveChange);
@@ -86,6 +95,6 @@ export function toWritten(part: PartNode) {
 
 /** Switches a whole score between concert and transposed pitch, in place. */
 export function setConcertPitch(document: ScoreDocumentModel, on: boolean) {
-  for (const part of document.score.parts) (on ? toConcert : toWritten)(part);
+  for (const part of document.score.parts) if (on) toConcert(part, document.score.parts); else toWritten(part);
   document.concertPitch = on || undefined;
 }

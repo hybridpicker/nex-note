@@ -259,6 +259,8 @@ export interface MeasureAttributes {
   id: string;
   divisions?: number;
   keyFifths?: number;
+  /** Major, minor or a church mode, as the file names it. */
+  keyMode?: string;
   time?: {
     beats: number;
     beatType: number;

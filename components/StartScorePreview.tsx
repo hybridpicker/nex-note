@@ -14,6 +14,22 @@ import StartIcon from './StartIcon';
 // Engraving is synchronous. Give input and paint a turn between visible thumbnails.
 let queue = Promise.resolve();
 
+/** Octave lines that begin in a bar the card does not show: the engraver puts them over the first system. */
+function removeOctaveLinesFrom(music: Document, firstHidden: number) {
+  let removed = false;
+  for (const part of music.querySelectorAll('part')) {
+    const gone = new Set<string>();
+    for (const measure of Array.from(part.children).slice(firstHidden)) for (const line of Array.from(measure.querySelectorAll('octave-shift'))) {
+      const name = `${line.closest('direction')?.querySelector('staff')?.textContent ?? 1}:${line.getAttribute('number') ?? 1}`;
+      if (line.getAttribute('type') !== 'stop') gone.add(name);
+      else if (!gone.delete(name)) continue;
+      line.closest('direction')?.remove();
+      removed = true;
+    }
+  }
+  return removed;
+}
+
 async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, signal: AbortSignal) {
   const xml = await readLibraryScoreXml(score);
   if (!xml || signal.aborted) return false;
@@ -47,6 +63,12 @@ async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, 
   await osmd.load(engravedXml(withBarNumbersOfFile(new XMLSerializer().serializeToString(music))));
   if (signal.aborted) return false;
   osmd.render();
+  const shown = osmd.GraphicSheet.MusicPages[0]?.MusicSystems.slice(0, 2).reduce((sum, system) => sum + (system.StaffLines[0]?.Measures.length ?? 0), 0) ?? 0;
+  if (shown > 0 && removeOctaveLinesFrom(music, shown)) {
+    await osmd.load(engravedXml(withBarNumbersOfFile(new XMLSerializer().serializeToString(music))));
+    if (signal.aborted) return false;
+    osmd.render();
+  }
   touchUpPage(container);
   const svg = container.querySelector('svg');
   if (!svg || !svg.querySelector('path')) return false;

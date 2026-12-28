@@ -213,6 +213,15 @@ export function harmonyRootName({ step, alter }: { step: string; alter: number }
   return `${step}${alter < 0 ? 'b'.repeat(-alter) : '#'.repeat(alter)}`;
 }
 
+/** Why a text cannot stand as a chord symbol; null when it can. A MusicXML file knows a chord by its root only. */
+export function chordSymbolProblem(value: string) {
+  const text = value.trim();
+  if (NO_CHORD_PATTERN.test(text)) return null;
+  if (!parseHarmonyRoot(splitHarmonyBass(text)[0])) return `"${text}" is not a chord symbol. It begins with the name of a note: Am7, F#dim, C/E; or N.C.`;
+  if (/\s[A-H](?![A-Z])/.test(text) && !/\smaj/i.test(text)) return `"${text}" is more than one chord. Space goes on to the next note.`;
+  return null;
+}
+
 /** A chord symbol as typed, with English note names and plain signs: "H7", "Es7" and "B♭/D" become "B7", "Eb7" and "Bb/D". */
 export function canonicalChordSymbol(value: string) {
   const text = value.trim();

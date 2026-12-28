@@ -85,7 +85,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Alt/Option+Shift+ArrowUp` / `Alt/Option+Shift+ArrowDown` | ausgewählte oder zuletzt eingegebene Note um eine Stufe der Tonart höher/tiefer setzen (wie MuseScore) | Noteneditor |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` bei ausgewählter Gabel, Bindebogen oder Linie | das Ende der Linie auf die vorige/nächste Note setzen; mit dem Fokus auf einem Griff (`Tab`) bewegen `ArrowLeft`/`ArrowRight` diesen Anfang bzw. dieses Ende. Die Griffe lassen sich auch ziehen | Linie ausgewählt |
 | `Cmd/Ctrl+A` | alle Noten der aktiven Stimme auswählen; ohne Auswahl die Noten der ganzen Partitur | Noteneditor |
-| `Cmd/Ctrl+D` | Auswahl duplizieren | Noteneditor |
+| `Cmd/Ctrl+D` | Auswahl direkt dahinter wiederholen, über die folgende Musik | Noteneditor |
 | `Alt/Option+.` / `Alt/Option+,` | Dynamik der gerade eingegebenen Note bzw. der Auswahl um eine Stufe lauter / leiser (`pp p mp mf f ff fff`); ohne Dynamik beginnt die Stufe bei `mf` (`.` ergibt `f`, `,` ergibt `mp`). Gilt nur im Part der Note | Noteneditor oder Noteneingabe |
 | `Cmd/Ctrl+X` | Auswahl ausschneiden; schlägt das Kopieren fehl (z. B. unvollständige Tuole), bleibt die Musik stehen und die Fehlermeldung erscheint | Noteneditor |
 | `Cmd/Ctrl+C` | Auswahl kopieren, auf dem gemeinsamen Raster (`<divisions>`) der kopierten Takte; andere Takte der Zeile spielen keine Rolle; auch über mehrere Instrumente, mit Akkordsymbolen, Texten, Dynamik und den Zeichen der Noten | Noteneditor |

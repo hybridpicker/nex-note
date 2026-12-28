@@ -59,7 +59,9 @@ const boxOf = (element: Element): Box => element.getBoundingClientRect();
 
 /** What is drawn on the staff and around it, without the lines of the staff and the marks that are about to move. */
 function drawnAround(staff: Element, without: Element[]) {
-  return Array.from(staff.querySelectorAll('text, path, rect'))
+  // The bar numbers of a page are drawn beside its staves.
+  const numbers = staff.closest('svg')?.querySelectorAll('.osmd-measure-number text') ?? [];
+  return [...staff.querySelectorAll('text, path, rect'), ...numbers]
     .filter((element) => !element.closest('.vf-stave') && !without.some((mark) => mark.contains(element)))
     .map((element) => {
       const { left, right, top, bottom, height } = boxOf(element) as DOMRect;

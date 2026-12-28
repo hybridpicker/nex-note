@@ -7,7 +7,7 @@ import { openingKind } from '@/lib/opening-estimate';
 import { shownBar, withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
 import { breaksForPart } from '@/src/layout/part-layout';
 import { pageSetupOfPart, partViewOf } from '@/src/score-core/part-view';
-import { prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
+import { buildDocumentState, prepareDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 import { refreshActiveKeyboardLayout, shortcutLetter } from '@/src/score-input/keyboard-layout';
 import { INLINE_ENTRY_SHORTCUT_LABELS, resolveInlineEntryShortcut } from '@/src/score-input/inline-entry';
 import { resolveKeyboardHistoryShortcut } from '@/src/score-input/keyboard-resolver';
@@ -2203,7 +2203,7 @@ export default function Home({ searchParams }: HomeProps) {
     setNativeProjectCacheEnabled(Boolean(options.cacheNativeProject));
     setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
     setSidebarCollapsed(initialWorkspaceCollapsed && !roomyWindowRef.current);
-    const saved = { id: resolveLibraryScoreId({ name, xml: newXml }), name };
+    const saved = { id: resolveLibraryScoreId({ name, xml: newXml, written: () => buildDocumentState(newXml).xml }), name };
     scoreAutosave.offer({ ...saved, xml: newXml });
     void scoreAutosave.flush();
     scoreIdentityRef.current = null;
@@ -3889,8 +3889,8 @@ export default function Home({ searchParams }: HomeProps) {
   const getMxlFilename = useCallback((name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return 'score.mxl';
-    if (/\.(musicxml|mxl|xml|pdf)$/i.test(trimmed)) {
-      return trimmed.replace(/\.(musicxml|mxl|xml|pdf)$/i, '.mxl');
+    if (/\.(musicxml|mxl|xml|pdf|nxn)$/i.test(trimmed)) {
+      return trimmed.replace(/\.(musicxml|mxl|xml|pdf|nxn)$/i, '.mxl');
     }
     return `${trimmed}.mxl`;
   }, []);

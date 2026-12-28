@@ -65,7 +65,7 @@ The list has keyboards, strings, woodwinds from piccolo to contrabassoon, four s
 
 A pickup is bar 0: it has no number on the page, and the first full bar is bar 1, on the page, in the status bar, in the dialogs, in `Find/Go to` and for the AI Assistant.
 
-The **copyright** line of the dialog stands at the foot of the first page, in page view, in print and in the PDF. Change it later in `File > Page Setup…` or in the Inspector under the score information. It is written into the MusicXML file.
+The **copyright** line of the dialog stands at the foot of the first page, in page view, in print and in the PDF. Change it later in the **Layout** mode under **Title and header**, or in the Inspector under the score information. It is written into the MusicXML file.
 
 ## Main Workspace
 
@@ -136,6 +136,10 @@ The iPad app works without the computer. Every export opens the share sheet: **S
 | Repeat selection | Outside note input, `R` repeats the selection directly after itself, over the music that follows, and selects the copy (MuseScore's Repeat selection). |
 | Voices | Toolbar or `Cmd/Ctrl+Alt/Option+1...4`. |
 | Deleting a range | `Delete` and `Cmd/Ctrl+X` on a range or on whole bars take the chord symbols, dynamics and texts of the staff there along, and lines that begin and end in it. Tempo, rehearsal marks and jumps stay. A single note leaves its dynamic and its chord symbol. |
+| Rests in a row | Rests that follow each other before a note are written as one value when that is the usual spelling: two typed quarter rests at the start of a bar become a half rest. To split one, select it and choose the shorter value. |
+| Duplicate | `Cmd/Ctrl+D` repeats the selection right behind itself, over the music that follows, as `R` does. |
+| Closing a gap | `Shift+Delete` takes the selection out and moves what follows up. It does not work inside a tuplet, only on a whole one. |
+| The first bar | A bar put before the first one, or the bar after a deleted first one, begins in the tempo the score began with. |
 | An empty voice | `Delete` on the rests of voice 2, 3 or 4 takes this voice out of the bar when it holds no notes there. |
 | Standard or Replace | `I` or the button in the toolbar switches the entry mode; `Cmd/Ctrl+I` chooses Standard, `Cmd/Ctrl+Shift+I` Replace. Paste always overwrites the music after the paste position, as in MuseScore; it never pushes notes into the next bar. |
 | Values across the barline | A value that is longer than the rest of the bar is split at the barline and tied into the next bar in one step, by key, MIDI, touch and mouse; the preview at the pointer shows the tied notes. At the end of the score a bar is added for the rest of the value. |
@@ -152,7 +156,7 @@ The iPad app works without the computer. Every export opens the share sheet: **S
 | Enharmonic spelling | `J` cycles selected notes through the usual spellings (sharp, flat, natural, on naturals the double signs too) without changing playback pitch. |
 | Cursor insert | `Cmd/Ctrl+Shift+A...G` inserts a note at the cursor; the music behind it moves on, chord symbols and marks with it. `Shift+Delete` takes a note out and closes the gap in the same way. |
 | Octaves | `Shift+ArrowUp/Down` or `Cmd/Ctrl+ArrowUp/Down`. |
-| Between the staves of a piano | `Cmd/Ctrl+Shift+ArrowUp/Down` puts the selected notes on the other staff. They stay in their voice and under their beam, which then goes across both staves. In the Command Center: **Move to the staff below**. A tied note goes only after its tie is taken off. |
+| Between the staves of a piano | `Cmd/Ctrl+Shift+ArrowUp/Down` puts the selected notes on the other staff. They stay in their voice and under their beam, which then goes across both staves. Arrow keys, copies, changes of pitch, lyrics and `Delete` treat the line as one voice. In the Command Center: **Move to the staff below**. A tied note goes only after its tie is taken off. |
 | Tuplets: bracket and number | Select a note of the tuplet. In the inspector under **Tuplet** choose the bracket (automatic, shown, hidden) and the number (3, 3:2, none). |
 | Colour | Select notes and choose a colour in the inspector (**Colour**). It is printed and saved in the file; black takes it away. |
 | Step keyboard | `P` toggles a compact QWERTY step keyboard and enables Note Input if needed. |
@@ -239,7 +243,7 @@ An octave line keeps the sound. Under `8va` the notes are written an octave lowe
 
 ## Barlines, Repeats, and Slashes
 
-The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. The Inspector and the Command Center add start/end repeats and first/second endings over the selected bars, and take them away again. Segno, coda, To Coda, Fine, D.C. and D.S. are typed with `Alt/Option+Shift+R`; playback follows them, takes no repeat again after a jump and plays only the last ending; `al Fine` passes the coda sign by, `al Coda` passes Fine by. The words `rit.`, `rall.` and `accel.` slow down or speed up until the next tempo mark, `a tempo` or `Tempo I`. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
+The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. An ending named for more than one time, such as `1.2.` before `3.`, is played that often. The Inspector and the Command Center add start/end repeats and first/second endings over the selected bars, and take them away again. Segno, coda, To Coda, Fine, D.C. and D.S. are typed with `Alt/Option+Shift+R`; playback follows them, takes no repeat again after a jump and plays only the last ending; `al Fine` passes the coda sign by, `al Coda` passes Fine by. The words `rit.`, `rall.` and `accel.` slow down or speed up until the next tempo mark, `a tempo` or `Tempo I`. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
 
 ## Transposing, Hiding, Bars
 
@@ -249,7 +253,7 @@ The Edit Palette can set regular, double, final, start repeat, and end repeat ba
 
 A bar that repeats what came before: select it, then **Repeat the bar before (%)**, or the two or four bars before, in the Command Center; or type `%1`, `%2` or `%4` in the field for repeats (`Alt/Option+Shift+R`). What the bar held is removed. The same command once more, or `Delete`, takes the sign away, and writing a note into the bar does too. The sign is played.
 
-`Cmd/Ctrl+/` fills the selected bars with slashes.
+`Cmd/Ctrl+/` fills the selected bars with slashes. They are silent: only the chord symbols are heard.
 
 **Edit > Insert bars…** adds several bars before or after the selection or at the end. **Split the bar before the selection** in the Command Center makes two short bars, for example for a repeat inside a bar; **Join the bar with the next one** makes one of them again, as long as the time signature allows. **Appoggiatura** writes a grace note without a slash; `/` writes one with it.
 
@@ -277,7 +281,7 @@ A score with several instruments has parts. The list beside the view mode (`Scor
 
 `File > Page Setup…` sets paper size, orientation, margins, staff size and bar numbers: at the start of each system, over every bar, or none. The page is part of the score and is written into MusicXML; a file from another program opens with its own page. Page view shows the same pages as the print view and the PDF. Systems move closer together before a new page begins; where there is room, they stand further apart. From the second page on, the page number stands at the foot, on the outer side.
 
-The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. `Enter` replaces the chosen one, a name typed on the list looks for one to add after it (`Enter` takes the first found), and `Cmd/Ctrl+Enter` applies. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
+The instruments of an open score are changed with `Edit > Instruments…` (also in the Command Center): add, remove, reorder, replace and rename them, and set brackets by hand or by family. On the left, arrow keys choose, `Shift` extends, `Alt` with an arrow key moves and `Delete` removes. `Enter` replaces the chosen one, a name typed on the list looks for one to add after it, or after its bracket when that holds another family (`Enter` takes the first found; names such as `contrabass`, `french horn` and `cor anglais` are known too), and `Cmd/Ctrl+Enter` applies. A replaced part keeps its sound and is written for the new instrument. Everything is one step for Undo.
 
 Eighths and shorter notes are beamed in the groups MuseScore uses for the meter, for example 3+2 in 5/8. A file that brings its own beams keeps them; one without any gets these groups when it opens. An edit regroups only the beats whose rhythm it changes, so changing a pitch never touches a beam. The Beams palette and the Command Center change them by hand: join the note to the one before it (or all selected notes to each other), break the beam before a note, take a note off its beam, or go back to the groups of the meter.
 

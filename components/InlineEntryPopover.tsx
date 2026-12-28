@@ -44,6 +44,8 @@ export interface InlineEntryPopoverProps {
   initialValue: string;
   /** Where the popover stands, in words (`Bar 3, beat 2 · verse 1`). */
   positionLabel?: string;
+  /** The text is written and there is no further note: what is typed now would run into it. Says so. */
+  ended?: string | null;
   preview: (text: string) => InlineEntryPreview | null;
   /** Commit the text. `advance` is null for `Enter`. Returns false when the text was not accepted. */
   onCommit: (text: string, advance: InlineEntryAdvance | null) => boolean;
@@ -55,10 +57,12 @@ export interface InlineEntryPopoverProps {
 const VALUE_KEYS: Record<string, string> = { '1': '64', '2': '32', '3': '16', '4': '8', '5': '4', '6': '2', '7': '1' };
 
 export default function InlineEntryPopover(props: InlineEntryPopoverProps) {
-  const { flow, kind, label, ariaLabel, hint, placeholder, left, top, positionKey, initialValue, positionLabel, preview, onCommit, onCancel, onOutside } = props;
+  const { flow, kind, label, ariaLabel, hint, placeholder, left, top, positionKey, initialValue, positionLabel, ended, preview, onCommit, onCancel, onOutside } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(initialValue);
   const [rejected, setRejected] = useState<string | null>(null);
+  /** Backspace or an arrow key after the end: the last syllable is being corrected. */
+  const [corrected, setCorrected] = useState(false);
 
   // The field restarts when the popover moves to another position. The reset happens in the same
   // render as the move, and the focus in the layout phase, so a key typed right after Space or Tab
@@ -68,6 +72,7 @@ export default function InlineEntryPopover(props: InlineEntryPopoverProps) {
     setShownKey(positionKey);
     setValue(initialValue);
     setRejected(null);
+    setCorrected(false);
   }
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -89,6 +94,7 @@ export default function InlineEntryPopover(props: InlineEntryPopoverProps) {
     const current = inputRef.current?.value ?? value;
     const accepted = onCommit(current, advance);
     if (!accepted) setRejected(preview(current)?.text ?? 'Not accepted.');
+    else setCorrected(false);
     return accepted;
   };
 
@@ -128,6 +134,9 @@ export default function InlineEntryPopover(props: InlineEntryPopoverProps) {
     if (event.key === '_' && !event.altKey && !meta) return advance('melisma');
     if (event.key === 'ArrowDown') return advance('verseDown');
     if (event.key === 'ArrowUp') return advance('verseUp');
+    if (!ended || corrected) return;
+    if (event.key.length > 1) setCorrected(event.key !== 'Shift' && event.key !== 'Alt');
+    else if (!meta) { event.preventDefault(); setRejected(ended); }
   };
 
   const popoverRef = useOutsidePress<HTMLDivElement>(() => onOutside(inputRef.current?.value ?? value));

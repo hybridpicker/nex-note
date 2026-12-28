@@ -1,5 +1,5 @@
 import { partTransposition } from './query/clipboard';
-import type { PartNode, ScoreDocumentModel } from './model/types';
+import type { PartNode, ScoreDocumentModel, StaffNode } from './model/types';
 
 /*
  * A key is chosen as it sounds; a transposing part is written in a key of its own (concert C is D major
@@ -23,6 +23,18 @@ function writtenShift(part: Transposing) {
 
 export const writtenKey = (concertFifths: number, part: Transposing) => shifted(concertFifths, writtenShift(part));
 export const concertKey = (writtenFifths: number, part: Transposing) => shifted(writtenFifths, -writtenShift(part));
+
+/**
+ * Letters the notes go further up than their interval says, because the key they are written in took its other name: B major
+ * is four flats for an alto saxophone and not eight sharps, and its G sharp is an A flat.
+ */
+export const respellingSteps = (from: number, { chromatic, diatonic }: { chromatic: number; diatonic: number }, to: number) => (
+  Math.trunc((from + 7 * chromatic - 12 * diatonic - to) / 9)
+);
+
+/** The key signature in force in a bar of a staff. */
+export const keyInBar = (staff: StaffNode, measureNumber: number) => staff.measures
+  .filter((measure) => measure.measureNumber <= measureNumber).flatMap((measure) => measure.attributes).findLast((attribute) => attribute.keyFifths != null)?.keyFifths ?? 0;
 
 /** The first key of the score as it sounds. */
 export function documentConcertKey(document: ScoreDocumentModel | null | undefined) {

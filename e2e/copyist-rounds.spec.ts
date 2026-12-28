@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import JSZip from 'jszip';
 import { Midi } from '@tonejs/midi';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands';
+import { DEFAULT_PAGE_SETUP } from '../src/layout/page-setup';
 import { EntrySession } from './support/entry-session';
 import { Pointer } from './support/pointer';
 
@@ -1306,4 +1307,108 @@ test('WF162: _ under a note without a syllable draws the line of the last one on
   await session.settle();
   const lyrics = [...(await session.xml()).matchAll(/<note\b[\s\S]*?<\/note>/g)].slice(0, 4).map(([entry]) => `${/<text>([^<]*)</.exec(entry)?.[1] ?? ''}${/<extend type="(\w+)"/.exec(entry)?.[1] ?? ''}`);
   expect(lyrics).toEqual(['callsstart', '', 'stop', 'home']);
+});
+
+test('WF173: an instrument of another family goes behind the bracket, not into it', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['flute', 'clarinet-bb', 'horn-f'], measureCount: 4 }) });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Instruments/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('option').first().click();
+  await page.keyboard.type('contrabass');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('option').nth(2)).toContainText('Double Bass');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(dialog).toHaveCount(0);
+  await session.settle();
+  expect([...(await session.xml()).matchAll(/<part-name>([^<]*)</g)].map(([, name]) => name)).toEqual(['Flute', 'Clarinet in Bb', 'Double Bass', 'Horn in F']);
+});
+
+/** Four quarters and an empty bar for a voice; the first note is selected. */
+const fourSung = async (page: Page, testInfo: TestInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['voice'], measureCount: 2 }) });
+  await session.keys('N 5 c d e f Escape Cmd+Home');
+  return session;
+};
+const syllablesOf = async (session: EntrySession) => [...(await session.xml()).matchAll(/<lyric[^>]*>([\s\S]*?)<\/lyric>/g)]
+  .map(([, inside]) => `${/<text>([^<]*)/.exec(inside!)?.[1] ?? ''}${/<extend type="(\w+)"/.exec(inside!)?.[1] ?? ''}`);
+
+test('WF182: what is typed behind the last note does not run into its syllable', async ({ page }, testInfo) => {
+  const session = await fourSung(page, testInfo);
+  await session.keys('Cmd+l');
+  await page.keyboard.type('one two three four five');
+  await expect(page.getByTestId('inline-entry-preview')).toContainText('last note');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await syllablesOf(session)).toEqual(['one', 'two', 'three', 'foux']);
+});
+
+test('WF185: the line behind a syllable is made longer, also to the last note', async ({ page }, testInfo) => {
+  const session = await fourSung(page, testInfo);
+  await session.keys('Cmd+l');
+  await page.keyboard.type('home_');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await syllablesOf(session)).toEqual(['homestart', 'stop']);
+  await session.keys('ArrowRight');
+  await session.keys('Cmd+l');
+  await page.keyboard.type('_');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await syllablesOf(session)).toEqual(['homestart', 'stop']);
+  await session.keys('ArrowRight ArrowRight');
+  await session.keys('Cmd+l');
+  await page.keyboard.type('_');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await syllablesOf(session)).toEqual(['homestart', 'stop']);
+  expect((await session.xml()).match(/<step>F<[\s\S]*?<\/note>/)![0]).toContain('<extend type="stop"');
+});
+
+test('WF186: the status line names a syllable as it stands after a correction', async ({ page }, testInfo) => {
+  const session = await fourSung(page, testInfo);
+  await session.keys('Cmd+l');
+  await page.keyboard.type('alpha');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  const syllable = (text: string) => page.getByTestId('score-canvas').locator('svg text', { hasText: text }).first();
+  await syllable('alpha').dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('omega');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  await expect(syllable('omega')).toBeVisible();
+  await expect(status(page)).toContainText('omega');
+  await expect(status(page)).not.toContainText('alpha');
+});
+
+test('WF179: a text that is no chord is refused in the field and stays there', async ({ page }, testInfo) => {
+  const session = await fourSung(page, testInfo);
+  await session.keys('Cmd+k');
+  await page.keyboard.type('(D7)');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('inline-entry-preview')).toContainText('not a chord symbol');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('D7');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect((await session.xml()).match(/<root-step>\w/g)).toEqual(['<root-step>D']);
+});
+
+test('PG113: a rehearsal mark stands above the bar number', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(blank({ instrumentIds: ['flute'], measureCount: 6 })), [
+    { type: 'addRehearsalMark', text: 'A', measureNumber: 3 }, { type: 'setPageSetup', setup: { ...DEFAULT_PAGE_SETUP, barNumbers: 'bar' } }]);
+  await EntrySession.boot(page, testInfo, { xml });
+  const mark = await page.locator('.vf-stavesection').boundingBox();
+  const number = await page.locator('.osmd-measure-number text', { hasText: /^3$/ }).boundingBox();
+  expect(mark!.y + mark!.height).toBeLessThanOrEqual(number!.y + 1);
+});
+
+test('WF187: the export of an opened project does not keep the ending of the project', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: flute(), name: 'Harbour.nxn' });
+  await page.getByTestId('export-menu').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /^MusicXML/ }).click()]);
+  expect(download.suggestedFilename()).toBe('Harbour.mxl');
 });

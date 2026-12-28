@@ -554,10 +554,22 @@ export function createNewScoreXml(draft: NewScoreDraft, locale: Locale = 'en') {
 }
 
 /** Order for a search: "bass" finds the singing Bass before the Double Bass. Names that match alike keep their place. */
+/** Other names people type for an instrument, beside its own in the language of the app. */
+const OTHER_NAMES: Record<string, string> = {
+  'double-bass': 'contrabass kontrabass string bass upright bass',
+  'horn-f': 'french horn waldhorn',
+  'english-horn': 'cor anglais',
+  cello: 'violoncello',
+};
+
+/** What an instrument is found by, in lower case. */
+export const instrumentSearchText = ({ id, name }: InstrumentDefinition, shown: string) => `${name} ${shown} ${OTHER_NAMES[id] ?? ''}`.toLowerCase();
+
 export function byNameMatch(query: string) {
-  const rank = ({ name }: InstrumentDefinition) => {
+  const rank = ({ id, name }: InstrumentDefinition) => {
     const plain = name.toLowerCase();
-    return !query || plain === query ? 0 : plain.startsWith(query) ? 1 : 2;
+    const other = OTHER_NAMES[id] ?? '';
+    return !query || plain === query || (query.length > 4 && other.startsWith(query)) ? 0 : plain.startsWith(query) ? 1 : 2;
   };
   return (left: InstrumentDefinition, right: InstrumentDefinition) => rank(left) - rank(right);
 }

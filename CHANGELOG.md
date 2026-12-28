@@ -20,7 +20,7 @@ All notable changes to nex-note are documented here.
 - **Two pages side by side** in the mode Layout.
 - **Distance between systems** beside the pages and in `File > Page Setup…`, in millimetres or automatic. A file from another program that names a distance is drawn with it.
 - **New Score** and **Instruments** work without the mouse from the first key to the last: `Enter` takes the instrument found, goes on to the title or replaces the chosen instrument, `Cmd/Ctrl+Enter` creates or applies.
-- The copyright line can be edited in `File > Page Setup…` and in the inspector. It stands at the foot of the first page.
+- The copyright line can be edited beside the pages in the layout mode and in the inspector. It stands at the foot of the first page.
 - Twenty more instruments for new scores, among them harpsichord, piccolo, bass clarinet, more saxophones, timpani, vibraphone and voice.
 - Notes an instrument cannot play are red on the screen, those only a good player reaches are olive, with the ranges of MuseScore. The status bar says "too low" or "too high". `Settings > Note input` switches the colours off; print and PDF stay black.
 - The keyboard shortcuts are described in English and in German. The manuals explain the pickup, the copyright line, octave lines, cue notes and the staff size of parts.
@@ -90,6 +90,21 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- Notes that were moved to the other staff of a piano belong to their voice: the arrow keys, a copied bar, a change of pitch, marks, lyrics and `Delete` take them along. A copied bar lost them.
+- Music in B major is written with flats for an alto saxophone, as its key signature is; the chord symbols too.
+- A text that is no chord symbol, such as "(D7)", is refused with a reason; it was accepted, not drawn and lost when the file was saved.
+- Bars filled with slashes are silent.
+- `Cmd/Ctrl+D` writes over what follows, as `R` does; it moved one staff against the others.
+- The line behind a syllable can be made longer afterwards, also to the last note, and what is typed behind the last note no longer runs into its syllable.
+- A "cresc." or "dim." with dashes is played.
+- A rehearsal mark stands above the bar number, the status line names a corrected syllable, and a file that is opened twice has one entry in the library.
+- `Shift+Delete` inside a tuplet says why it does not work; it broke the tuplet and moved all the music after it by a fraction of a beat.
+- A paste or `R` leaves the rests of later bars as they are written, and hidden ones hidden.
+- A score keeps its opening tempo, and major or minor, when its first bar is deleted or a bar is put before it.
+- Endings such as "1.2." and "3." are played as often as they say, in the MIDI file too, and the MusicXML file names the count.
+- Copying a piano bar whose notes cross the staves, or giving it another meter, prints no extra rests; a note sent to the other staff and back leaves none behind.
+- An emptied syllable takes the end of its line along.
+- **Instruments** finds "contrabass", "french horn" and "cor anglais", and puts an instrument of another family behind a bracket, not into it.
 - A note sent to the empty left hand keeps a voice of its own there; the next note typed in the left hand replaced it.
 - A tie ends when the note it leads to is deleted with its bar or by `Shift+Delete`, and `Shift+Delete` leaves the notes before the place as they are written.
 - Every tempo and every text stands by itself: two texts on a note have a line each with the tempo above, words without a number take none from another tempo, and "Meno mosso" is bold.

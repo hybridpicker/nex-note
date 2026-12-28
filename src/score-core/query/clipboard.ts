@@ -2,6 +2,7 @@ import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-tim
 import { isTabStaff, notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import type { MeasureNode, DirectionNode, PartNode, ScoreDocumentModel, StaffNode } from '@/src/score-core/model/types';
 import { chordSymbol } from '@/src/score-core/concert-pitch';
+import { keyInBar } from '@/src/score-core/part-key';
 import { isForTheSystem } from '@/src/score-core/part-arrangement';
 import { isLine, isLineEnd } from '@/src/score-core/span-ends';
 import { findEventReference, type ScoreEventLocator } from '@/src/score-core/query/note-editor';
@@ -352,6 +353,7 @@ function contentOfPart(
     version: 1,
     sourceDivisions,
     sourceTranspose,
+    sourceKey: part.staves[0] ? keyInBar(part.staves[0], copied[0]?.event.measureNumber ?? 0) : 0,
     tuplets: structuredClone(document.tuplets.filter((tuplet) => tuplet.eventIds.every(has))),
     graceNotes: structuredClone(document.graceNotes.filter((grace) => has(grace.eventId))),
     durationDivisions: Math.max(1, clip.end - clip.start),

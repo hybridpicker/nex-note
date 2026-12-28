@@ -1593,15 +1593,14 @@ test('notation palette tools update clicked notes visually, semantically, and du
 
   await clickRenderedNotehead(page, 3);
   const selectionPanel = await openPaletteSection(page, 'Selection');
-  const notesBeforeDuplicate = (await readCurrentCore(page)).score.parts[0].staves[0].measures
+  const steps = async () => (await readCurrentCore(page)).score.parts[0].staves[0].measures
     .flatMap((measure) => measure.voices)
-    .flatMap((voice) => voice.events).length;
+    .flatMap((voice) => voice.events)
+    .map((event) => (event.kind === 'note' ? event.pitch.step : '-')).join(' ');
+  expect(await steps()).toBe('C D E F G A B C');
   await selectionPanel.getByRole('button', { name: /Duplicate/ }).click();
-  await expect.poll(async () => (
-    (await readCurrentCore(page)).score.parts[0].staves[0].measures
-      .flatMap((measure) => measure.voices)
-      .flatMap((voice) => voice.events).length
-  )).toBeGreaterThan(notesBeforeDuplicate);
+  // The copy is written over the note that follows; nothing behind it moves (WF181).
+  await expect.poll(steps).toBe('C D E F F A B C');
   await expectNoDoctorIssues(page, 'after duplicate selection');
 
   await selectionPanel.getByRole('button', { name: /^Clear selection/ }).click();

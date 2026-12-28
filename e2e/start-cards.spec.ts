@@ -65,3 +65,18 @@ test('PG88: a tempo mark over high notes is not cut off on the card', async ({ p
   const { top, highest } = await drawing.evaluate((svg: SVGSVGElement) => ({ top: svg.viewBox.baseVal.y, highest: svg.getBBox().y }));
   expect(highest).toBeGreaterThanOrEqual(top);
 });
+
+test('PG112: the picture leaves out an octave line that begins in a bar it does not show', async ({ page }) => {
+  await page.route('**/api/chat', (route) => route.fulfill({ json: {} }));
+  const note = (step: string) => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>`;
+  const shift = (type: string) => `<direction placement="above"><direction-type><octave-shift type="${type}" size="8" number="1"/></direction-type></direction>`;
+  const bars = Array.from({ length: 16 }, (_, index) => `<measure number="${index + 1}">${index ? '' : '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${[1, 10].includes(index) ? shift('down') : ''}${[...'CDEF'].map(note).join('')}${[1, 11].includes(index) ? shift('stop') : ''}</measure>`).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1">${bars}</part></score-partwise>`;
+  const score = { ...startScores(1)[0]!, name: 'octave.musicxml', xml, sizeBytes: xml.length, lastOpenedAt: Date.now() };
+  await page.addInitScript((library) => { localStorage.setItem('nex-note:score-library', JSON.stringify(library)); }, [score]);
+  await page.goto('/nex-note-app?locale=en');
+  await page.getByRole('button', { name: 'All scores', exact: true }).click();
+  const drawing = page.locator('.start-notation svg').first();
+  await expect(drawing.locator('.vf-notehead').first()).toBeAttached({ timeout: 20_000 });
+  expect(await drawing.locator('text').evaluateAll((all) => all.filter((entry) => /^8/.test(entry.textContent ?? '')).length)).toBe(1);
+});

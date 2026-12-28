@@ -511,6 +511,18 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Para un tapping, elige una nota de la tablatura con cuerda y traste.',
     '要添加点弦，请选择带有弦和品位的吉他谱音符。',
   ],
+  'The tuplet in bar {0} would cross a barline. Move or remove it first.': [
+    'Die N-Tole in Takt {0} würde über einen Taktstrich reichen. Verschiebe oder entferne sie zuerst.',
+    'Le n-olet de la mesure {0} franchirait une barre de mesure. Déplacez-le ou retirez-le d’abord.',
+    'El grupo irregular del compás {0} cruzaría una barra de compás. Muévelo o quítalo antes.',
+    '第 {0} 小节的连音会跨越小节线。请先移动或移除它。',
+  ],
+  'A gap cannot be closed inside a tuplet. Select the whole tuplet, or delete the note alone.': [
+    'In einer N-Tole lässt sich keine Lücke schließen. Wähle die ganze N-Tole oder lösche nur die Note.',
+    'On ne peut pas combler un vide dans un n-olet. Choisissez tout le n-olet, ou supprimez seulement la note.',
+    'No se puede cerrar un hueco dentro de un grupo irregular. Elige el grupo entero o borra solo la nota.',
+    '无法在连音内部收拢空隙。请选择整个连音，或只删除该音符。',
+  ],
   'A tuplet would cross a barline. Move or remove the tuplet first.': [
     'Eine N-Tole würde über einen Taktstrich reichen. Verschiebe oder entferne sie zuerst.',
     'Un n-olet franchirait une barre de mesure. Déplacez-le ou retirez-le d’abord.',
@@ -744,6 +756,24 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Saisie inconnue.',
     'Entrada desconocida.',
     '未知输入。',
+  ],
+  '"{0}" is not a chord symbol. It begins with the name of a note: Am7, F#dim, C/E; or N.C.': [
+    '„{0}“ ist kein Akkordsymbol. Es beginnt mit einem Notennamen: Am7, F#dim, C/E; oder N.C.',
+    '« {0} » n’est pas un symbole d’accord. Il commence par un nom de note : Am7, F#dim, C/E ; ou N.C.',
+    '«{0}» no es un símbolo de acorde. Empieza por el nombre de una nota: Am7, F#dim, C/E; o N.C.',
+    '“{0}”不是和弦记号。它以音名开头：Am7、F#dim、C/E；或 N.C.',
+  ],
+  '"{0}" is more than one chord. Space goes on to the next note.': [
+    '„{0}“ ist mehr als ein Akkord. Die Leertaste geht zur nächsten Note.',
+    '« {0} » contient plus d’un accord. Espace passe à la note suivante.',
+    '«{0}» es más de un acorde. La barra espaciadora pasa a la nota siguiente.',
+    '“{0}”不止一个和弦。空格键前往下一个音符。',
+  ],
+  'This is the last note. Enter closes the field.': [
+    'Das ist die letzte Note. Die Eingabetaste schließt das Feld.',
+    'C’est la dernière note. Entrée ferme le champ.',
+    'Es la última nota. Intro cierra el campo.',
+    '这是最后一个音符。按 Enter 关闭输入框。',
   ],
   '"{0}" is not a dynamic. Try p, mf, ff, sfz, < or >.': [
     '„{0}“ ist keine Dynamik. Versuche p, mf, ff, sfz, < oder >.',

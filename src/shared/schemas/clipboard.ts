@@ -28,6 +28,8 @@ export interface ScoreClipboardPayload {
   sourceDivisions?: number;
   /** Written-to-sounding transposition of the part the content was copied from (MusicXML `<transpose>`). */
   sourceTranspose?: { chromatic: number; diatonic: number };
+  /** The written key the music was copied from, in fifths. */
+  sourceKey?: number;
   tuplets?: TupletSpan[];
   graceNotes?: GraceNoteLink[];
   durationDivisions: number;

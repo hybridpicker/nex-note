@@ -8,6 +8,8 @@ import { readClientVisualDebugEnabled } from '@/lib/debug-flags';
 import { shouldUseNativeClipboardShortcut } from '@/lib/native-clipboard-shortcuts';
 import { prepareDocumentCommands, type PreparedDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 import { hasNoteMark } from '@/src/score-core/commands/core-command-executor';
+import { chordSymbolProblem } from '@/src/musicxml-adapter/chord-symbol';
+import { crossedLines } from '@/src/score-core/cross-staff';
 import type { GuitarTechniqueKind, NoteEvent, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { validateScoreDocument } from '@/src/score-core/validation/validate-score-document';
 import {
@@ -453,8 +455,10 @@ function compareSelectedNotes(a: SelectedNote, b: SelectedNote) {
     || a.alter - b.alter;
 }
 
-function matchesSelectionLane(candidate: SelectedNote, reference: SelectedNote) {
-  if (candidate.staffIndex !== reference.staffIndex) return false;
+/** `document` tells of voices that cross the staves: their notes belong together, whatever staff they stand on. */
+function matchesSelectionLane(candidate: SelectedNote, reference: SelectedNote, document?: ScoreDocumentModel | null) {
+  const staffOf = (note: SelectedNote) => (document ? crossedLines(document).staffOf(note) : note.staffIndex);
+  if (staffOf(candidate) !== staffOf(reference)) return false;
   if (candidate.voiceId !== reference.voiceId) return false;
   if (reference.corePartId && candidate.corePartId) {
     return candidate.corePartId === reference.corePartId;
@@ -486,9 +490,15 @@ function getSimultaneousPitchedNotes(
 }
 
 function getSelectionLaneOrder(document: ScoreDocumentModel | null | undefined, reference: SelectedNote) {
-  const ordered = getSemanticNoteOrder(document).filter((entry) => matchesSelectionLane(entry, reference));
+  const ordered = getSemanticNoteOrder(document).filter((entry) => matchesSelectionLane(entry, reference, document) && !isFilledGap(document, entry));
+  if (ordered.some((entry) => entry.staffIndex !== ordered[0]!.staffIndex)) {
+    ordered.sort((left, right) => left.measureNumber - right.measureNumber || selectionTimestampValue(left) - selectionTimestampValue(right));
+  }
   return gracesBeforeTheirNotes(document, ordered.length > 0 ? ordered : getSemanticNoteOrder(document));
 }
+
+/** Where the other staff has the music of a line there is nothing to select. */
+const isFilledGap = (document: ScoreDocumentModel | null | undefined, note: SelectedNote) => Boolean(document && crossedLines(document).filled(note.coreEntityId));
 
 /** The grace notes of a moment stand before its main note, in the order they sound in. */
 function gracesBeforeTheirNotes(document: ScoreDocumentModel | null | undefined, ordered: SelectedNote[]) {
@@ -515,7 +525,7 @@ function gracesBeforeTheirNotes(document: ScoreDocumentModel | null | undefined,
 
 function resolveRangeSelection(document: ScoreDocumentModel | null | undefined, anchor: SelectedNote, target: SelectedNote): SelectedNote[] {
   const ordered = getSelectionLaneOrder(document, anchor)
-    .filter((entry) => matchesSelectionLane(entry, target));
+    .filter((entry) => matchesSelectionLane(entry, target, document));
   const startIndex = ordered.findIndex((entry) => selectedNotesEqual(entry, anchor));
   const endIndex = ordered.findIndex((entry) => selectedNotesEqual(entry, target));
   if (startIndex < 0 || endIndex < 0) return [anchor, target].sort(compareSelectedNotes);
@@ -546,8 +556,9 @@ function startsBeforeEndOf(document: ScoreDocumentModel, notes: SelectedNote[]) 
 function resolveClickedRange(document: ScoreDocumentModel | null | undefined, anchor: SelectedNote, target: SelectedNote, voices: number[]): SelectedNote[] {
   if (!document) return resolveRangeSelection(document, anchor, target);
   const staves = document.score.parts.flatMap((part) => part.staves.map((staff) => `${part.id}/${staff.staffIndex}`));
+  const lines = crossedLines(document);
   const staffOf = (note: SelectedNote) => staves.findIndex((key) => (
-    note.corePartId ? key === `${note.corePartId}/${note.staffIndex}` : key.endsWith(`/${note.staffIndex}`)
+    note.corePartId ? key === `${note.corePartId}/${lines.staffOf(note)}` : key.endsWith(`/${lines.staffOf(note)}`)
   ));
   const before = (left: SelectedNote, right: SelectedNote) => (
     left.measureNumber - right.measureNumber
@@ -560,7 +571,7 @@ function resolveClickedRange(document: ScoreDocumentModel | null | undefined, an
   const within = startsBeforeEndOf(document, [to]);
   const range = getSemanticNoteOrder(document).filter((entry) => {
     const staff = staffOf(entry);
-    return staff >= top && staff <= bottom && (top !== bottom || taken.has(entry.voiceId))
+    return !lines.filled(entry.coreEntityId) && staff >= top && staff <= bottom && (top !== bottom || taken.has(entry.voiceId))
       && before(entry, from) >= 0 && (within(entry) || before(entry, to) === 0);
   });
   return range.length > 0 ? range : [anchor, target].sort(compareSelectedNotes);
@@ -588,7 +599,8 @@ function extendRangeToStaff(
   document: ScoreDocumentModel, selected: SelectedNote[], anchor: SelectedNote, focus: SelectedNote, direction: 'up' | 'down', last: StaffRange | null,
 ): StaffRange | null {
   const staves = document.score.parts.flatMap((part) => part.staves.map((staff) => `${part.id}/${staff.staffIndex}`));
-  const staffOf = (note: SelectedNote) => staves.indexOf(`${note.corePartId}/${note.staffIndex}`);
+  const lines = crossedLines(document);
+  const staffOf = (note: SelectedNote) => staves.indexOf(`${note.corePartId}/${lines.staffOf(note)}`);
   const target = staffOf(focus) + (direction === 'up' ? -1 : 1);
   if (staffOf(anchor) < 0 || staffOf(focus) < 0 || target < 0 || target >= staves.length) return null;
   const before = (left: SelectedNote, right: SelectedNote) => (
@@ -602,7 +614,7 @@ function extendRangeToStaff(
   const within = startsBeforeEndOf(document, last && last.notes === selected ? [to] : ends);
   const notes = order.filter((entry) => {
     const staff = staffOf(entry);
-    return staff >= top && staff <= bottom && (top !== bottom || voices.has(entry.voiceId)) && before(entry, from) >= 0 && (within(entry) || before(entry, to) === 0);
+    return !lines.filled(entry.coreEntityId) && staff >= top && staff <= bottom && (top !== bottom || voices.has(entry.voiceId)) && before(entry, from) >= 0 && (within(entry) || before(entry, to) === 0);
   });
   const onTarget = notes.filter((entry) => staffOf(entry) === target);
   // Nothing begins there within the range, as with a rest for the whole bar: what sounds at its start.
@@ -2119,7 +2131,9 @@ export function useNoteEditor(
   const selectedText = useMemo(() => {
     if (!selectedVisual?.visualOnly || !selectedVisual.text?.trim()) return null;
     const { mark, measureNumber } = selectedVisual;
-    const written = mark && ['words', 'rehearsal'].includes(mark.kind)
+    const { verse, eventId } = mark?.note ?? {};
+    const syllable = verse ? coreDocument?.lyricLines.find((line) => line.eventId === eventId && line.verseNumber === verse)?.text.trim() : undefined;
+    const written = syllable ? syllable : mark && ['words', 'rehearsal'].includes(mark.kind)
       ? coreDocument?.score.parts.flatMap((part) => part.staves).flatMap((staff) => staff.measures.filter((measure) => measure.measureNumber === mark.measureNumber))
         .flatMap((measure) => measure.directions).find((direction) => direction.id === mark.directionId)?.value?.trim()
       : undefined;
@@ -2310,31 +2324,6 @@ export function useNoteEditor(
     clearSelection();
   }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, clearSelection, resolveSelectionByEntityId, selectSingleNote, warnNoOpEdit, xml]);
 
-  const duplicateSelection = useCallback(() => {
-    const currentSelectedNote = selectedNoteRef.current ?? lastSelectedRef.current ?? selectedNote;
-    const currentSelectedNotes = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
-    const targets = oncePerChord(selectedTargets(currentSelectedNote, currentSelectedNotes));
-    if (!targets.length) return;
-    dbg.editor(`duplicateSelection count=${targets.length}`);
-    const commands = targets.map((note) => ({
-      type: 'duplicateNote' as const,
-      coreMeasureId: note.coreMeasureId ?? null,
-      corePartId: note.corePartId ?? null,
-      measureNumber: note.measureNumber,
-      staffIndex: note.staffIndex,
-      voiceId: note.voiceId,
-      timestampNum: note.timestampNum,
-      timestampDen: note.timestampDen,
-    }));
-    const next = applyEditorCommands(commands);
-    if (next.xml === xml) {
-      warnNoOpEdit('duplicateSelection', commands[0]!);
-      return;
-    }
-    onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(currentSelectedNote, currentSelectedNotes) });
-    clearSelection();
-  }, [selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, clearSelection, warnNoOpEdit, xml]);
-
   /** Copies the selection to the clipboard. False when nothing was copied (Cut must then not delete). */
   const copySelectedRange = useCallback((): boolean => {
     const currentSelectedNote = selectedNoteRef.current ?? lastSelectedRef.current ?? selectedNote;
@@ -2471,10 +2460,11 @@ export function useNoteEditor(
    * not touched. F5 in note-entry-mastery-ledger: `R` used to insert a rest and push the bar's last
    * note out.
    */
-  const repeatSelection = useCallback(() => {
+  const repeatNotes = useCallback((wholeChords: boolean) => {
     const currentSelectedNote = selectedNoteRef.current ?? selectedNote;
     const currentSelectedNotes = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
-    const targets = selectedTargets(currentSelectedNote, currentSelectedNotes);
+    const chosen = selectedTargets(currentSelectedNote, currentSelectedNotes);
+    const targets = wholeChords ? getSemanticNoteOrder(coreDocument).filter((entry) => chosen.some((note) => sameRhythmicPosition(note, entry))) : chosen;
     if (!targets.length || !coreDocument) return;
     const locators = targets.map((note) => ({
       coreEntityId: note.coreEntityId ?? null,
@@ -2498,6 +2488,10 @@ export function useNoteEditor(
     }
     pastePayloadAt(payload, after, 'overwrite', 'repeatSelection');
   }, [coreDocument, pastePayloadAt, selectedNote, selectedNotes]);
+  const repeatSelection = useCallback(() => repeatNotes(false), [repeatNotes]);
+
+  /** `Cmd/Ctrl+D`: as `R`, with whole chords. Pushed in between, the copy moved one staff against the others. */
+  const duplicateSelection = useCallback(() => repeatNotes(true), [repeatNotes]);
 
   // The public Copy keeps its void signature (menus and toolbars call it as an action).
   const copySelection = useCallback(() => { copySelectedRange(); }, [copySelectedRange]);
@@ -4675,6 +4669,8 @@ export function useNoteEditor(
     const chord = value.trim();
     const targetNote = targetOverride ?? selectedNoteRef.current ?? selectedNote;
     if (!targetNote || !chord) return false;
+    const problem = chordSymbolProblem(chord);
+    if (problem) { setEditorError(problem); return false; }
     const commands: ScoreCommand[] = [{
       type: 'setHarmonyAt',
       value: chord,

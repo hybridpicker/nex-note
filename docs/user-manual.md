@@ -57,7 +57,7 @@ Die Liste hat Tasteninstrumente, Streicher, Holzblaeser vom Piccolo bis zum Kont
 
 Ein Auftakt ist Takt 0: Er hat auf der Seite keine Zahl, und der erste volle Takt ist Takt 1, auf der Seite, in der Statusleiste, in den Dialogen, bei `Suchen/Gehe zu` und fuer den KI-Assistenten.
 
-Die Zeile **Copyright** aus dem Dialog steht am Fuss der ersten Seite, in der Seitenansicht, im Druck und im PDF. Spaeter laesst sie sich unter `Datei > Seite einrichten…` oder im Inspector bei den Angaben zur Partitur aendern. Sie steht auch in der MusicXML-Datei.
+Die Zeile **Copyright** aus dem Dialog steht am Fuss der ersten Seite, in der Seitenansicht, im Druck und im PDF. Spaeter laesst sie sich im Modus **Layout** unter **Titel und Kopfzeile** oder im Inspector bei den Angaben zur Partitur aendern. Sie steht auch in der MusicXML-Datei.
 
 ## Hauptoberflaeche
 
@@ -105,6 +105,13 @@ Du kannst Noten direkt im Score anklicken. Die aktive Note wird markiert und in 
 | Klick auf einen Ton | Waehlt alle Toene, die dort im System beginnen, auch die der anderen Stimme, und spielt sie zusammen. Ein weiterer Klick auf einen Ton waehlt nur diesen. |
 | Doppelklick | Auf ein Akkordsymbol, eine Silbe, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. Ebenso auf einen Text, einen Ausdruck, ein Studierzeichen oder eine Tempoangabe; `Enter` tut dasselbe, solange das Zeichen gewaehlt ist. Ein geleertes Feld nimmt es weg. |
 | Klick auf ein Zeichen | Ein Text, eine Silbe, ein Fingersatz, ein Studierzeichen, eine Tempoangabe, ein Segno, eine Coda, ein Schluessel, eine Tonart, eine Taktart, ein Wiederholungsstrich oder eine Klammer (1., 2.) wird allein gewaehlt; `Entf` nimmt es weg. Ohne den Schluessel, die Tonart oder die Taktart geht die Musik in der vorigen weiter. Ein Schluessel oder eine Tonart, die am Zeilenanfang nur wiederholt wird, verschwindet dort, wo sie wechselt. |
+| Pausen hintereinander | Pausen vor einer Note werden als ein Wert geschrieben, wenn das die uebliche Schreibweise ist: Zwei getippte Viertelpausen am Taktanfang werden eine halbe. Zum Teilen die Pause auswaehlen und den kuerzeren Wert waehlen. |
+| Duplizieren | `Cmd/Ctrl+D` wiederholt die Auswahl direkt dahinter, ueber die folgende Musik, wie `R`. |
+| Linie ueber beide Systeme | Pfeiltasten, Kopien, Tonhoehen, Liedtext und `Entf` behandeln sie als eine Stimme. |
+| Slashes | Mit `Cmd/Ctrl+/` gefuellte Takte sind stumm, nur die Akkordsymbole klingen. |
+| Eine Luecke schliessen | `Shift+Entf` nimmt die Auswahl heraus und zieht das Folgende nach. In einer N-Tole geht das nicht, nur mit der ganzen N-Tole. |
+| Der erste Takt | Ein Takt vor dem ersten, oder der Takt nach einem geloeschten ersten, beginnt im Tempo, mit dem die Partitur begann. |
+| Klammern fuer mehrere Male | Eine Klammer `1.2.` vor `3.` wird entsprechend oft gespielt. |
 | Einen Bereich loeschen | `Entf` und `Cmd/Ctrl+X` auf einem Bereich oder auf ganzen Takten nehmen Akkordsymbole, Dynamik und Texte der Notenzeile dort mit, ebenso Linien, die darin beginnen und enden. Tempo, Studierzeichen und Spruenge bleiben. Eine einzelne Note laesst ihre Dynamik und ihr Akkordsymbol stehen. |
 | Shift+Click | Markiert alles vom letzten Ton bis zu diesem, beide eingeschlossen. |
 | Klick zwischen die Noten | Waehlt den Takt, auch auf einer Notenlinie. |

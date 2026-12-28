@@ -4,6 +4,7 @@ import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   byNameMatch,
+  instrumentSearchText,
   createDefaultNewScoreDraft,
   INSTRUMENT_DEFINITIONS,
   KEY_SIGNATURE_OPTIONS,
@@ -125,7 +126,7 @@ function OpenNewScoreDialog({
     return INSTRUMENT_DEFINITIONS.filter((instrument) => {
       if (family !== 'All' && instrument.family !== family) return false;
       if (!normalized) return true;
-      return `${instrument.name} ${say(instrument.name)}`.toLowerCase().includes(normalized);
+      return instrumentSearchText(instrument, say(instrument.name)).includes(normalized);
     }).sort(byNameMatch(normalized));
   }, [family, say, search]);
 

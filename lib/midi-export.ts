@@ -438,8 +438,21 @@ function placedDirections(staff: StaffNode, order: number[] | null): PlacedDirec
   })));
 }
 
+/** "cresc." or "dim." in words; with dashes behind it, it is played like a hairpin. */
+function swellOf(direction: DirectionNode) {
+  const louder = direction.kind === 'words' ? /^(?:(?:poco|molto) )?(?:poco a poco )?(?:(cresc)|dim|decresc)/i.exec(direction.value?.trim() ?? '') : null;
+  return louder && (louder[1] ? 'crescendo' as const : 'diminuendo' as const);
+}
+
+/** The number of the dashes that begin with a direction: its own, or those written in one direction with its words. */
+function dashesStartingWith(direction: DirectionNode) {
+  if (direction.kind === 'dashes' && direction.value === 'start') return direction.number ?? 1;
+  const written = direction.kind === 'words' ? /<dashes\b(?=[^>]*\btype="start")[^>]*>/.exec(direction.source?.xml ?? '')?.[0] : undefined;
+  return written ? Number(/\bnumber="(\d+)"/.exec(written)?.[1] ?? 1) : null;
+}
+
 function isExpressionDirection(direction: DirectionNode) {
-  return direction.kind === 'dynamics' || direction.kind === 'wedge';
+  return direction.kind === 'dynamics' || direction.kind === 'wedge' || direction.kind === 'dashes' || Boolean(swellOf(direction));
 }
 
 /**
@@ -449,7 +462,7 @@ function isExpressionDirection(direction: DirectionNode) {
  */
 function staffExpressionDirections(part: PartNode, staff: StaffNode, order: number[] | null) {
   const own = placedDirections(staff, order).filter(({ direction }) => isExpressionDirection(direction));
-  if (own.some(({ direction }) => direction.staffIndex === staff.staffIndex) || part.staves.length === 1) return own;
+  if (own.some(({ direction }) => direction.kind !== 'dashes' && direction.staffIndex === staff.staffIndex) || part.staves.length === 1) return own;
   const merged = new Map<string, PlacedDirection>();
   for (const other of part.staves) {
     for (const placed of placedDirections(other, order)) {
@@ -501,6 +514,13 @@ function buildVelocityTimeline(directions: PlacedDirection[]): VelocityTimeline 
       openWedges.delete(number);
       wedges.push({ start: open.ticks, stop: ticks, kind: open.kind });
     }
+  }
+  for (const { direction, ticks } of sorted) {
+    const kind = swellOf(direction);
+    if (!kind) continue;
+    const number = sorted.filter((other) => other.ticks === ticks).map((other) => dashesStartingWith(other.direction)).find((found) => found != null);
+    const stop = number == null ? undefined : sorted.find((other) => other.ticks > ticks && other.direction.kind === 'dashes' && other.direction.value === 'stop' && (other.direction.number ?? 1) === number);
+    if (stop) wedges.push({ start: ticks, stop: stop.ticks, kind });
   }
   for (const open of openWedges.values()) wedges.push({ start: open.ticks, stop: null, kind: open.kind });
   wedges.sort((a, b) => a.start - b.start);

@@ -7,6 +7,7 @@ import type { ClefState, DirectionNode, MeasureNode, PartGroup, PartNode, ScoreD
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
 import { NO_CHORD_PATTERN, parseChordSuffix, parseHarmonyRoot, splitHarmonyBass } from '../chord-symbol';
+import { repeatCount } from '@/lib/playback-measure-order';
 import { namedSoundId, resolveMidiInstrumentSound, resolvePartInstrumentId, SOUND_CHOICES } from '@/lib/midi-instruments';
 import { barStyleOf } from '@/src/score-core/barlines';
 import { barNumbersInFile, pageDefaults, readPageSetup } from '../page-defaults';
@@ -874,6 +875,7 @@ function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
         if (attributeSource.keyFifths != null) {
           const key = getOrCreateAttributesChild(doc, attributes, 'key');
           setOrCreateTextElement(doc, key, 'fifths', String(attributeSource.keyFifths));
+          if (attributeSource.keyMode && !directChildren(key, 'mode').length) setOrCreateTextElement(doc, key, 'mode', attributeSource.keyMode);
         }
 
         if (attributeSource.time) {
@@ -1938,6 +1940,10 @@ function writeMeasureContent(
     if (rightBarline === 'repeat-end') {
       const repeat = doc.createElement('repeat');
       repeat.setAttribute('direction', 'backward');
+      // Other programs play a repeat twice unless the file says more: endings "1.2." and "3." make it three times.
+      const { measures } = partNode.staves[0]!;
+      const times = repeatCount(measures, measures.findIndex((entry) => entry.measureNumber === measureRef.measureNumber));
+      if (times > 2) repeat.setAttribute('times', String(times));
       barline.appendChild(repeat);
     }
     if (rightBarline === 'repeat-start') {

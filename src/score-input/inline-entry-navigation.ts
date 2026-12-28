@@ -1,4 +1,5 @@
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
+import { crossedLines } from '@/src/score-core/cross-staff';
 import type { ScoreDocumentModel, StaffNode, TimedEvent } from '@/src/score-core/model/types';
 
 /*
@@ -103,6 +104,20 @@ function at(position: EntryPosition, staff: StaffNode, document: ScoreDocumentMo
   };
 }
 
+/** The notes of the position's voice in a bar, those on the other staff of a line that crosses included, with their staves. */
+function notesOfVoice(document: ScoreDocumentModel, position: EntryPosition, measureNumber: number) {
+  const part = document.score.parts.find((entry) => entry.staves.includes(findStaff(document, position)!));
+  if (!part) return [];
+  const lines = crossedLines(document);
+  const home = lines.staffOf({ ...position, corePartId: part.id });
+  return lines.stavesOf({ corePartId: part.id, staffIndex: home, voiceId: position.voiceId, measureNumber }).flatMap((staffIndex) => {
+    const staff = part.staves.find((entry) => entry.staffIndex === staffIndex);
+    if (!staff) return [];
+    const { measure, events } = mainEvents(document, staff, measureNumber, position.voiceId);
+    return events.filter((event) => event.kind === 'note').map((event) => ({ event, staffIndex, measureId: measure?.id ?? null }));
+  }).sort((left, right) => onsetOf(left.event) - onsetOf(right.event));
+}
+
 /** The next or previous note of the voice (rests are skipped): where the next syllable goes. */
 export function lyricNeighbour(document: ScoreDocumentModel | null | undefined, position: EntryPosition, direction: 1 | -1): EntryPosition | null {
   if (!document) return null;
@@ -114,13 +129,12 @@ export function lyricNeighbour(document: ScoreDocumentModel | null | undefined, 
   const here = onsetOf(position);
   for (let first = true; measureIndex >= 0 && measureIndex < numbers.length; measureIndex += direction, first = false) {
     const number = numbers[measureIndex]!;
-    const { measure, events } = mainEvents(document, staff, number, position.voiceId);
-    const notes = events.filter((event) => event.kind === 'note');
+    const notes = notesOfVoice(document, position, number);
     const candidates = first
-      ? notes.filter((event) => (direction > 0 ? onsetOf(event) > here + EPSILON : onsetOf(event) < here - EPSILON))
+      ? notes.filter(({ event }) => (direction > 0 ? onsetOf(event) > here + EPSILON : onsetOf(event) < here - EPSILON))
       : notes;
     const found = direction > 0 ? candidates[0] : candidates[candidates.length - 1];
-    if (found) return positionOfEvent(position, number, measure?.id ?? null, found);
+    if (found) return positionOfEvent({ ...position, staffIndex: found.staffIndex }, number, found.measureId, found.event);
   }
   return null;
 }
@@ -202,7 +216,7 @@ export function endOfEvent(document: ScoreDocumentModel | null | undefined, posi
 /** The first verse (1-based) that has no syllable on the note: where a new lyric entry starts. */
 export function firstFreeVerse(document: ScoreDocumentModel | null | undefined, eventId: string | null | undefined) {
   if (!document || !eventId) return 1;
-  const used = new Set(document.lyricLines.filter((line) => line.eventId === eventId && (line.text || line.extend)).map((line) => line.verseNumber));
+  const used = new Set(document.lyricLines.filter((line) => line.eventId === eventId && line.text).map((line) => line.verseNumber));
   let verse = 1;
   while (used.has(verse)) verse += 1;
   return verse;
