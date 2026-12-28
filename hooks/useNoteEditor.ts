@@ -849,9 +849,9 @@ function inputValueWholeNotes(duration: NoteDuration, dotted: boolean) {
 }
 
 /**
- * The onset of the last fragment of the value just entered. The rhythm speller writes a value
- * that crosses a beat as several notes or rests (an off-beat quarter becomes two tied eighths, a
- * quarter rest after an eighth two eighth rests). The next input position comes after all of
+ * The onset of the last fragment of the value just entered. A rest that crosses a beat is written as
+ * several rests (a quarter rest after an eighth: two eighth rests), a note over the end of a tuplet
+ * as tied notes; any other note keeps its typed value. The next input position comes after all of
  * them, never on the entered value's own tail, which the next entry would otherwise overwrite.
  * Only the entered value's own fragments are followed: tied notes of the same pitch, or rests,
  * that start before the value's nominal end in the same bar. Tuplet members are never split.

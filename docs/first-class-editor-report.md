@@ -94,8 +94,8 @@ None. Everything found could be mended in the file for the engraver, its rules o
 
 ## Blocked rows
 
-None. One question is open, and it stops nothing: an off-beat quarter is written as two tied eighths while notes are entered, as in
-Dorico. MuseScore leaves it as typed. Should Nex Note do as MuseScore does?
+None. The one open question is answered: a note typed beside the beat keeps its value, as in MuseScore (decided by the owner on
+2026-12-28, WF198).
 
 ## Known and left as it is
 

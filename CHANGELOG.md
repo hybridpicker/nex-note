@@ -34,6 +34,7 @@ All notable changes to nex-note are documented here.
 
 ### Changed
 
+- A note typed beside the beat keeps its value, as in MuseScore: a quarter after an eighth is one quarter and no longer two tied eighths. Only a barline or the end of a tuplet divides it.
 - A click selects an octave, pedal or text line. Its ends are moved by dragging or with `Shift+Left/Right`, `Delete` takes the whole line and no note, and a new line on the same beat replaces the old one. Copying takes octave lines along.
 - Undo goes back up to 1,000 steps, and at least 100 in a very long score. It was 100 for all.
 - Bars with lyrics are as wide as their notes and syllables need. One long syllable no longer stretches its whole bar, so lines break as in MuseScore.

@@ -62,12 +62,12 @@ test('a MIDI chord after a typed letter goes to the cursor', () => {
   harness.unmount();
 });
 
-test('a MIDI key after a typed off-beat value follows its tied tail', () => {
+test('a MIDI key after a typed off-beat value follows it', () => {
   const harness = mountOneBar();
   harness.press('N 4 c 5 d');
   playMidi(harness, [F5]);
   assert.deepEqual(voiceSummary(harness.xml, {}), [
-    'm1@0 C5 eighth', 'm1@0.5 D5 eighth~', 'm1@1 D5 eighth', 'm1@1.5 F5 eighth~', 'm1@2 F5 eighth', 'm1@2.5 r eighth', 'm1@3 r quarter',
+    'm1@0 C5 eighth', 'm1@0.5 D5 quarter', 'm1@1.5 F5 quarter', 'm1@2.5 r eighth', 'm1@3 r quarter',
   ]);
   assert.deepEqual(documentIssues(harness.xml), []);
   harness.unmount();
@@ -87,7 +87,7 @@ test('switching to pitch-before-duration after an entry commits at the cursor', 
   const harness = mountOneBar();
   harness.press('N 4 c M d 5 e 5');
   assert.deepEqual(voiceSummary(harness.xml, {}), [
-    'm1@0 C5 eighth', 'm1@0.5 D5 eighth~', 'm1@1 D5 eighth', 'm1@1.5 E5 eighth~', 'm1@2 E5 eighth', 'm1@2.5 r eighth', 'm1@3 r quarter',
+    'm1@0 C5 eighth', 'm1@0.5 D5 quarter', 'm1@1.5 E5 quarter', 'm1@2.5 r eighth', 'm1@3 r quarter',
   ]);
   harness.unmount();
 });

@@ -319,7 +319,7 @@ test('materialized rhythm spelling repairs stop endpoints and keeps first-fragme
   assert.deepEqual(last.lyrics, []);
 });
 
-test('core rhythmic commands materialize rhythm spelling before beam and tie repair', () => {
+test('a note entry command keeps the value it names, also over the half-bar', () => {
   const document = buildDottedHalfOnBeatTwoDocument();
   const execution = executeCoreCommands(document, [{
     type: 'changeNotePitch',
@@ -350,9 +350,9 @@ test('core rhythmic commands materialize rhythm spelling before beam and tie rep
   const events = execution.coreDocument.score.parts[0]!.staves[0]!.measures[0]!.voices[0]!.events
     .filter((event) => event.kind === 'note');
 
-  assert.equal(events.length, 2);
-  assert.equal(events[0]?.tieStart, true);
-  assert.equal(events[1]?.id, 'event:dotted-half-on-beat-two:spell:1:1');
+  assert.equal(events.length, 1);
+  assert.deepEqual([events[0]?.durationType, events[0]?.isDotted, events[0]?.durationDivisions], ['half', true, 3]);
+  assert.ok(!events[0]?.tieStart);
 });
 
 test('WF58: a half note on beat 2 of 4/4 is one value: quarter, half, quarter', () => {

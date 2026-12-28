@@ -149,7 +149,7 @@ test('K11: a quarter and an eighth make up a triplet, in either order', () => {
 
 test('K11: a value longer than the rest of the triplet goes on after it, tied', () => {
   inTriplet(['4', 'c', 'd', '5', 'e'], ['m1@0 C5 eighth', 'm1@0.333 D5 eighth', 'm1@0.667 E5 eighth~', 'm1@1 E5 eighth'], 3);
-  inTriplet(['4', 'c', 'd', '5', '0', 'f'], ['m1@0 C5 eighth', 'm1@0.333 D5 eighth', 'm1@0.667 r eighth', 'm1@1 r eighth', 'm1@1.5 F5 eighth~', 'm1@2 F5 eighth'], 3);
+  inTriplet(['4', 'c', 'd', '5', '0', 'f'], ['m1@0 C5 eighth', 'm1@0.333 D5 eighth', 'm1@0.667 r eighth', 'm1@1 r eighth', 'm1@1.5 F5 quarter', 'm1@2.5 r eighth'], 3);
   inTriplet(['6', 'c'], ['m1@0 C5 quarter.~', 'm1@1 C5 eighth'], 1);
 });
 
@@ -295,7 +295,7 @@ test('F30: a value that starts before a triplet and reaches into it removes the 
     assert.equal(importMusicXmlToCore(app.xml).tuplets.length, 0);
     assert.deepEqual(
       voiceSummary(app.xml, {}).filter((line) => line.startsWith('m3@')),
-      ['m3@0 F5 eighth', 'm3@0.5 F5 eighth~', 'm3@1 F5 eighth', 'm3@1.5 r eighth', 'm3@2 r half'],
+      ['m3@0 F5 eighth', 'm3@0.5 F5 quarter', 'm3@1.5 r eighth', 'm3@2 r half'],
     );
   } finally {
     app.unmount();

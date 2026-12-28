@@ -474,9 +474,9 @@ the first `C` is C5 in treble and C3 in bass clef. Only notes of the entry voice
 register: after a voice change a letter follows that voice's previous note, or the clef's middle
 line when it has none, never the note in the other voice. `M` starts from the same pitch.
 
-Values that cross a beat: the rhythm speller writes them as tied notes or as several rests (an
-off-beat quarter is eighth–tie–eighth). After such a value the cursor moves past all of its
-parts, as in MuseScore, so `4 C 5 D E` gives an eighth C, a quarter D and E on beat 2½.
+Values that cross a beat: a note keeps the value typed, as in MuseScore (a quarter after an eighth
+is one quarter); only a barline or the end of a tuplet divides it. A rest is written as several
+rests along the beats. The cursor moves past the whole value, so `4 C 5 D E` gives an eighth C, a quarter D and E on beat 2½.
 
 Past the end of the score: the next note, rest, MIDI key or `M` commit after the last position
 appends one bar and writes there, in one Undo step, as in MuseScore. A click or arrow key on the

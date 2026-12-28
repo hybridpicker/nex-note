@@ -52,7 +52,7 @@ test('F19: a dotted quarter leaves the rest of the cut note as a rest', () => {
   try {
     click(app, 1);
     app.press('N 5 . a');
-    assert.deepEqual(summary(app), ['m1@0 C5 quarter', 'm1@1 A4 quarter~', 'm1@2 A4 eighth', 'm1@2.5 r eighth', 'm1@3 F5 quarter', ...BAR2]);
+    assert.deepEqual(summary(app), ['m1@0 C5 quarter', 'm1@1 A4 quarter.', 'm1@2.5 r eighth', 'm1@3 F5 quarter', ...BAR2]);
   } finally {
     app.unmount();
   }

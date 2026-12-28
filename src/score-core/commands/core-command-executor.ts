@@ -8697,6 +8697,7 @@ export function executeCoreCommands(
       voiceId: Number(candidate.voiceId),
       timestampNum: Number(candidate.timestampNum),
       timestampDen: Number(candidate.timestampDen),
+      asTyped: true,
     });
   }
   finishDrumNotes(nextDocument, currentDocument);

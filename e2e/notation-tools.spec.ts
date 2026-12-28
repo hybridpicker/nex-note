@@ -1064,7 +1064,7 @@ test('the first note in an empty bass staff is resolved from the clef, as in Mus
   await expect.poll(pitches).toEqual(['C3', 'D3', 'E3']);
 });
 
-test('off-beat values keep their tied tail and the next entry follows them', async ({ page }) => {
+test('off-beat notes keep the typed value and the next entry follows them', async ({ page }) => {
   const fluteXml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1">
 <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
@@ -1084,12 +1084,10 @@ test('off-beat values keep their tied tail and the next entry follows them', asy
     });
   await expect.poll(summary).toEqual([
     '0:C5:eighth',
-    '0.5:D5:eighth~',
-    '1:D5:eighth',
+    '0.5:D5:quarter',
     '1.5:r:eighth',
     '2:r:eighth',
-    '2.5:E5:eighth~',
-    '3:E5:eighth',
+    '2.5:E5:quarter',
     '3.5:r:eighth',
   ]);
   await expectNoDoctorIssues(page, 'after off-beat entry');

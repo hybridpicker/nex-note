@@ -221,6 +221,7 @@ function splitEventAtMetricBoundaries(input: {
   valueUnits: MetricValueUnits;
   tuplet?: TupletRatio;
   hints?: MeasureSpellingHints;
+  asTyped?: boolean;
 }): RhythmSpellingFragmentWithEvent[] {
   const start = eventStartDivisions(input.event, input.divisions);
   const end = start + Math.max(input.event.durationDivisions, 0);
@@ -235,9 +236,19 @@ function splitEventAtMetricBoundaries(input: {
       divisions: input.divisions,
       tuplet: input.tuplet,
     }) !== null;
+  // As in MuseScore, a note keeps the value it was typed with: an off-beat quarter is a quarter. Only a
+  // length that no single value can say is cut, at the beats first.
+  const typedValue = Boolean(input.asTyped)
+    && input.event.kind === 'note'
+    && describeFragmentValue({
+      event: input.event,
+      durationDivisions: end - start,
+      divisions: input.divisions,
+      tuplet: input.tuplet,
+    }) !== null;
   // Quarter, half, quarter: a half note on beat 2 is written as one value (MuseScore, Dorico, Gould).
   const halfOnBeatTwo = input.event.kind === 'note' && start === input.divisions && end - start === 2 * input.divisions;
-  const metricPoints = spansFullMeasure
+  const metricPoints = spansFullMeasure || typedValue
     ? []
     : input.metricSplitPoints
       .filter((boundary) => !(boundary.halfBar && (singleValueOnDownbeat || halfOnBeatTwo)))
@@ -327,6 +338,8 @@ export function spellVoiceRhythm(input: {
   hints?: MeasureSpellingHints;
   /** Tuplet ratio per event id; tuplet members are judged in their tuplet context. */
   tupletRatios?: ReadonlyMap<string, TupletRatio>;
+  /** The notes were written by the user and keep their value (see `RhythmSpellingTarget`). */
+  asTyped?: boolean;
 }): RhythmSpellingVoiceProjection {
   const timing = getEffectiveMeasureTimingFromStaff(input.staff, {
     measureNumber: input.measureNumber,
@@ -366,6 +379,7 @@ export function spellVoiceRhythm(input: {
             valueUnits,
             tuplet: input.tupletRatios?.get(event.id),
             hints: input.hints,
+            asTyped: input.asTyped,
           })
     )),
   };
@@ -434,6 +448,8 @@ export interface RhythmSpellingTarget {
   voiceId: number;
   timestampNum: number;
   timestampDen: number;
+  /** The note at this place was written by the user: one value stays one value, wherever it begins. */
+  asTyped?: boolean;
 }
 
 export interface AppliedRhythmSpellingResult {
@@ -495,7 +511,7 @@ export function applyRhythmSpellingToDocument(
     && target.staffIndex === staffIndex
     && target.measureNumber === measureNumber
   ));
-  const isEventTargeted = (partId: string, event: TimedEvent) => targets.some((target) => (
+  const targetsOfEvent = (partId: string, event: TimedEvent) => targets.filter((target) => (
     (!target.partId || target.partId === partId)
     && target.staffIndex === event.staffIndex
     && target.measureNumber === event.measureNumber
@@ -520,7 +536,8 @@ export function applyRhythmSpellingToDocument(
 
         for (const voice of measure.voices) {
           voice.events = voice.events.flatMap((event, eventIndex) => {
-            if (!(measureTargeted && isEventTargeted(part.id, event)) && !needsRepair(event)) return [event];
+            const eventTargets = measureTargeted ? targetsOfEvent(part.id, event) : [];
+            if (!eventTargets.length && !needsRepair(event)) return [event];
             // Evaluate one event at a time. Legacy/imported documents can
             // temporarily contain duplicate IDs during an atomic chord batch;
             // ID-keyed grouping would otherwise multiply those chord tones.
@@ -530,6 +547,7 @@ export function applyRhythmSpellingToDocument(
               measureNumber: measure.measureNumber,
               voiceId: voice.voiceId,
               events: [event],
+              asTyped: eventTargets.some((target) => target.asTyped),
             });
             const fragments = eventProjection.fragments;
             if (fragments.length <= 1 || excludedEventIds.has(event.id)) return [event];

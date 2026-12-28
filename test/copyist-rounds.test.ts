@@ -714,7 +714,7 @@ const barsOf = (xml: string) => buildDocumentState(xml).coreDocument!.score.part
 test('WF135: a note beside the beat is written over two rests, whatever stands in later bars', () => {
   const editor = mountEditor(blank(['flute'], { measureCount: 3 }));
   editor.press('Cmd+Home Cmd+ArrowRight N 6 c d Escape Cmd+Home N 4 g 5 a b');
-  assert.deepEqual(barsOf(editor.xml).slice(0, 2), ['G eighth, A eighth~, A eighth, B eighth~, B eighth, r eighth, r quarter', 'C half, D half']);
+  assert.deepEqual(barsOf(editor.xml).slice(0, 2), ['G eighth, A quarter, B quarter, r eighth, r quarter', 'C half, D half']);
   editor.unmount();
 });
 
