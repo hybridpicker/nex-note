@@ -216,6 +216,31 @@ test('a finger beside a barline still holds a note of the bar it is in', async (
   await expect.poll(() => music(page)).toMatch(/^C5 D5 E5 F5 \| [^|]*B4[^|]*\| D5 r/);
 });
 
+test('WF197: the score listens for the lift without a gap while a finger holds a note', async ({ page }) => {
+  // A listener exchanged between two listeners of one lift never hears it. That moment comes by chance, on a
+  // busy page; that listeners are exchanged at all does not.
+  await page.addInitScript(() => {
+    const exchanged: string[] = [];
+    Object.assign(window, { exchanged });
+    const remove = window.removeEventListener.bind(window) as (type: string, ...rest: unknown[]) => void;
+    Object.assign(window, { removeEventListener: (type: string, ...rest: unknown[]) => {
+      if (type === 'pointerup' || type === 'pointercancel') exchanged.push(type);
+      remove(type, ...rest);
+    } });
+  });
+  await boot(page, score(3));
+  const fingers = await Fingers.on(page);
+  const place = await placeIn(page, 2, 0.5, 4);
+  await page.evaluate(() => { (window as unknown as { exchanged: string[] }).exchanged.length = 0; });
+  await fingers.down(place);
+  await expect(page.getByTestId('pitch-loupe')).toContainText('B4');
+  await fingers.slide([place], [{ x: place.x, y: (await placeIn(page, 2, 0.5, 2)).y }]);
+  await expect(page.getByTestId('pitch-loupe')).toContainText('D5');
+  expect(await page.evaluate(() => (window as unknown as { exchanged: string[] }).exchanged)).toEqual([]);
+  await fingers.up();
+  await expect.poll(() => music(page)).toMatch(/^C5 D5 E5 F5 \| [^|]*D5[^|]*\| r$/);
+});
+
 test('a second finger and a cancel let go of the held note', async ({ page }) => {
   await boot(page, score(3));
   const fingers = await Fingers.on(page);

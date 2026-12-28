@@ -14,6 +14,8 @@ import { barNumbersInFile, pageDefaults, readPageSetup } from '../page-defaults'
 import { readPartGroups } from '../part-groups';
 import { openStringName } from '@/src/score-core/tab-tuning';
 import { pitchToMidi } from '@/src/score-input/guitar-fretboard';
+import { restPitchAt } from '@/src/score-input/staff-pitch';
+import { clefInForce } from '@/src/score-core/clefs';
 import { writtenAccidentalToMusicXml } from '@/src/shared/music/accidentals';
 
 type XmlEl = ReturnType<XmlDocument['createElement']>;
@@ -1080,6 +1082,7 @@ function buildEventElement(
   tieStopEventPlacements: Map<string, TimedEvent['tiePlacement']>,
   chord = false,
   wholeBarRest?: 'typed' | 'untyped',
+  clef: () => ClefState | null = () => null,
 ) {
   const note = doc.createElement('note');
   if (event.hidden) note.setAttribute('print-object', 'no');
@@ -1111,6 +1114,11 @@ function buildEventElement(
   } else {
     const rest = doc.createElement('rest');
     if (wholeBarRest) rest.setAttribute('measure', 'yes');
+    if (event.place != null) {
+      const height = restPitchAt(clef(), event.place);
+      setOrCreateTextElement(doc, rest, 'display-step', height.step);
+      setOrCreateTextElement(doc, rest, 'display-octave', String(height.octave));
+    }
     note.appendChild(rest);
   }
 
@@ -1892,6 +1900,7 @@ function writeMeasureContent(
             shouldWriteChordMarker(renderableEvents, index, coreDocument),
             // The mark holds as long as the rest fills its bar.
             event.kind === 'rest' && event.timestampNum === 0 && event.durationDivisions === measureDuration ? event.measureRest : undefined,
+            () => clefInForce(partNode.staves.find((entry) => entry.staffIndex === event.staffIndex) ?? staff, measureRef.measureNumber, event),
           ));
         });
         const rhythmicEvent = renderableEvents.find((event) => (

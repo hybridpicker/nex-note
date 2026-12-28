@@ -102,6 +102,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'setNotesSilent',
   'toggleStemDirection',
   'setNoteHidden',
+  'setRestPlace',
   'setNoteColor',
   'setTupletStyle',
   'setGuitarFret',
@@ -4846,11 +4847,14 @@ function coalesceAdjacentRestsInMeasure(
   let restSpanStart: number | null = null;
   let restSpanEnd = 0;
   let restsInSpan: TimedEvent[] = [];
+  /** Rests at different heights are not one rest. */
+  const placeOf = (event: TimedEvent | undefined) => (event?.kind === 'rest' ? event.place : undefined);
 
   const flushRestSpan = () => {
     if (restSpanStart == null) return;
     const duration = restSpanEnd - restSpanStart;
     if (duration > 0) {
+      const place = placeOf(restsInSpan[0]);
       rebuilt.push(...buildRestEventsForSpan(
         measure,
         divisions,
@@ -4861,7 +4865,7 @@ function coalesceAdjacentRestsInMeasure(
         duration,
         timeSignature,
         restsInSpan.length > 1 && !restsInSpan.some((rest) => rest.isDotted),
-      ));
+      ).map((rest) => (place == null ? rest : { ...rest, place } as TimedEvent)));
     }
     restSpanStart = null;
     restSpanEnd = 0;
@@ -4873,6 +4877,7 @@ function coalesceAdjacentRestsInMeasure(
       isMergeableRest
       && restSpanStart != null
       && event.timestampNum === restSpanEnd
+      && placeOf(event) === placeOf(restsInSpan[0])
     ) {
       restSpanEnd = Math.max(restSpanEnd, event.timestampNum + event.durationDivisions);
       restsInSpan.push(event);
@@ -6185,6 +6190,17 @@ export function executeCoreCommands(
         // A gap of the file shown on the page is a rest like any other from then on.
         event.hidden = command.hidden ? true : undefined;
         event.gap = undefined;
+        break;
+      }
+      case 'setRestPlace': {
+        const found = findVoice(nextDocument, command.measureNumber, command.staffIndex, command.voiceId, commandScope(command));
+        const event = found?.voice.events[findCommandEventIndex(found.voice, command)];
+        if (event?.kind !== 'rest') {
+          diagnostics.push({ level: 'warning', code: 'rest_place_rejected', message: 'There is no rest to move.' });
+          break;
+        }
+        if (command.place == null) delete event.place;
+        else event.place = Math.round(command.place);
         break;
       }
       case 'setNoteColor': {
@@ -7771,6 +7787,21 @@ export function executeCoreCommands(
         if (notation && tabStaff && !targetStaves.includes(tabStaff)) targetStaves.push(tabStaff);
         const targetAbsoluteOffset = buildTargetAbsoluteOffset(target.staff, command.targetOffset);
         if (targetAbsoluteOffset == null) break;
+
+        // Behind the first note of a tuplet nothing can begin that is not part of it, as in MuseScore. Grace notes take no time.
+        const takesTime = clipboardData.timeline.some(({ event }) => event.durationDivisions > 0 && !clipboardData.graceNotes?.some((grace) => grace.eventId === event.id));
+        if (takesTime && laneMappings.some((mapping) => {
+          const laneStaff = staffForLane(mapping);
+          const at = buildTargetAbsoluteOffset(laneStaff, command.targetOffset) ?? targetAbsoluteOffset;
+          const events = flattenVoiceEventsToAbsoluteTimeline(laneStaff, mapping.targetVoiceId, true);
+          return nextDocument.tuplets.some((tuplet) => {
+            const own = events.filter(({ event }) => tuplet.eventIds.includes(event.id));
+            return own.some(({ absStart }) => absStart < at) && own.some(({ absStart, event }) => absStart + event.durationDivisions > at);
+          });
+        })) {
+          diagnostics.push({ level: 'warning', code: 'clipboard_command_rejected', message: 'Nothing can be pasted in the middle of a tuplet. Go to its first note or behind it.' });
+          break;
+        }
 
         const initialTimeline = buildStaffTimeline(target.staff);
         const initialTotalDuration = initialTimeline.reduce((sum, entry) => sum + entry.durationDivisions, 0);

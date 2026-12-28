@@ -72,6 +72,8 @@ export type LegacyScoreOperation =
   | ({ type: 'setNoteStyle'; notehead?: 'slash'; stem?: 'none' | 'up' | 'down'; hidden?: boolean } & NoteLocatorLike)
   | ({ type: 'toggleStemDirection' } & NoteLocatorLike)
   | ({ type: 'setNoteHidden'; hidden: boolean } & NoteLocatorLike)
+  /** Steps above the middle line of the staff; null leaves the place to the engraver. */
+  | ({ type: 'setRestPlace'; place: number | null } & NoteLocatorLike)
   /** `#RRGGBB`, or null for the black of the page. */
   | { type: 'setNoteColor'; eventIds: string[]; color: string | null }
   /** Bracket and number of the tuplets these notes are in; `null` leaves the bracket to the beam. */
@@ -360,6 +362,7 @@ const NOTE_EDIT_TYPES = new Set([
   'setNoteStyle',
   'toggleStemDirection',
   'setNoteHidden',
+  'setRestPlace',
   'setGuitarFret',
   'toggleGuitarTechnique',
   'toggleArticulation',
@@ -484,11 +487,14 @@ function ensureMeasureSpan(record: Record<string, unknown>, issues: string[], op
   }
 }
 
+/** How far from the middle line a rest may stand, in steps. */
+export const MOST_REST_PLACE = 20;
+
 function getCategory(type: string): ScoreCommandCategory {
   if (['setKey', 'setTimeSignature', 'setClef', 'removeClefChange', 'setPartTranspose', 'setConcertPitch', 'setTabTuning'].includes(type)) return 'attributes';
   if (['setSystemBreak', 'setPageBreak', 'setMeasureLayoutHint', 'applyPracticeProfile'].includes(type)) return 'layoutHints';
   if (['insertMeasureAfter', 'insertMeasureBefore', 'deleteMeasure', 'splitMeasure', 'joinMeasures', 'addStartRepeat', 'addEndRepeat', 'addVolta2', 'setEnding', 'setMeasureRepeat'].includes(type)) return 'structure';
-  if (['addSegno', 'addCoda', 'addDacapo', 'addDalsegno', 'addFine', 'addToCoda', 'addTempoText', 'setCueNote', 'setNoteHidden', 'setNoteColor', 'setTupletStyle'].includes(type)) return 'notation';
+  if (['addSegno', 'addCoda', 'addDacapo', 'addDalsegno', 'addFine', 'addToCoda', 'addTempoText', 'setCueNote', 'setNoteHidden', 'setRestPlace', 'setNoteColor', 'setTupletStyle'].includes(type)) return 'notation';
   if (['setSwing'].includes(type)) return 'layoutHints';
   if (['setInstrumentChange', 'setMultiMeasureRest', 'setCapo', 'setPartSound', 'spreadStaff', 'joinStaves', 'exchangeVoices', 'moveToStaff'].includes(type)) return 'structure';
   if (['addGuitarBend', 'addGuitarTap'].includes(type)) return 'notation';
@@ -681,6 +687,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'removeLyricLine':
     case 'setNoteStyle':
     case 'setNoteHidden':
+    case 'setRestPlace':
     case 'toggleStemDirection':
     case 'setGuitarFret':
     case 'toggleGuitarTechnique':
@@ -756,6 +763,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
         if (command.notehead != null && command.notehead !== 'slash') issues.push('notehead must be slash when provided');
         if (command.stem != null && !['none', 'up', 'down'].includes(String(command.stem))) issues.push('stem must be none, up, or down when provided');
       }
+      if (type === 'setRestPlace' && command.place !== null) ensureNumber(command, 'place', issues, { min: -MOST_REST_PLACE, max: MOST_REST_PLACE });
       if (type === 'setGuitarFret') {
         ensureNumber(command, 'string', issues, { min: 1, max: 6 });
         ensureNumber(command, 'fret', issues, { min: 0, max: 24 });

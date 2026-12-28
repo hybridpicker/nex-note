@@ -1,5 +1,5 @@
 import { clefInForce } from '@/src/score-core/clefs';
-import type { ScoreDocumentModel } from '../score-core/model/types';
+import type { ClefState, ScoreDocumentModel } from '../score-core/model/types';
 
 const STEP_ORDER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'] as const;
 export type Step = typeof STEP_ORDER[number];
@@ -88,6 +88,11 @@ export function topLineDiatonicIndex(clef: Clef): number {
   const octaveChange = Number.isFinite(clef.octaveChange) ? Math.trunc(clef.octaveChange!) : 0;
   return anchorIndex + 2 * (5 - line) + 7 * octaveChange;
 }
+
+/** MusicXML names the height of a rest by the note that would stand there: in steps from the middle line, and back. */
+const clefOfRest = (clef: ClefState | null): Clef => (clef?.sign === 'F' || clef?.sign === 'C' ? clef as Clef : { ...clef, sign: 'G', line: clef?.sign === 'G' ? clef.line! : 2 });
+export const restPlaceOf = (clef: ClefState | null, step: string, octave: number) => diatonicPitchIndex(step, octave) - (topLineDiatonicIndex(clefOfRest(clef)) - 4);
+export const restPitchAt = (clef: ClefState | null, place: number) => pitchFromDiatonicIndex(topLineDiatonicIndex(clefOfRest(clef)) - 4 + place);
 
 /** With an onset, a clef that begins inside the bar counts from its place on. */
 type ClefScope = { corePartId?: string | null; measureId?: string | null; timestampNum?: number | null; timestampDen?: number | null };

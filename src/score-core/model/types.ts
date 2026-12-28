@@ -229,6 +229,8 @@ export interface RestEvent extends BaseTimedEvent {
   kind: 'rest';
   /** A rest for the whole bar (MusicXML `measure="yes"`), written with or without its `<type>`. */
   measureRest?: 'typed' | 'untyped';
+  /** Where somebody put the rest: steps above the middle line of the staff. Without it the engraver finds the place. */
+  place?: number;
 }
 
 export interface DirectionNode {

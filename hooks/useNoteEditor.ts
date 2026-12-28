@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { type ArticulationKind, type DynamicKind, type BarlineKind } from '@/lib/note-editor';
+import { MOST_REST_PLACE } from '@/src/shared/schemas/score-command';
 import type { ScoreCommand } from '@/lib/score-commands';
 import { dbg } from '@/lib/debug';
 import { readClientVisualDebugEnabled } from '@/lib/debug-flags';
@@ -9,7 +10,7 @@ import { shouldUseNativeClipboardShortcut } from '@/lib/native-clipboard-shortcu
 import { prepareDocumentCommands, type PreparedDocumentCommands } from '@/src/score-core/commands/apply-document-commands';
 import { hasNoteMark } from '@/src/score-core/commands/core-command-executor';
 import { chordSymbolProblem } from '@/src/musicxml-adapter/chord-symbol';
-import { crossedLines } from '@/src/score-core/cross-staff';
+import { crossedLines, laneAcrossStaves } from '@/src/score-core/cross-staff';
 import type { GuitarTechniqueKind, NoteEvent, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { validateScoreDocument } from '@/src/score-core/validation/validate-score-document';
 import {
@@ -237,6 +238,8 @@ interface UseNoteEditorOptions {
   /** The part on the page when it is not the whole score: the keys stay in it. */
   viewedPartId?: string;
   onNoteInputActivated?: () => void;
+  /** The line of the staff a rest is drawn on, counted from below, as the page has it now. */
+  drawnRestLine?: (rest: SelectedNote) => number | null;
   onActiveNotePreview?: (note: SelectedNote | null) => void;
   onActiveNotesPreview?: (notes: SelectedNote[]) => void;
   hydratedSession?: {
@@ -643,9 +646,13 @@ function rowOfBar(osmd: any, document: ScoreDocumentModel | null, measureNumber:
 /** MuseScore `top-chord` / `bottom-chord`: the highest or the lowest note of the chord a note belongs to. */
 function findChordEnd(document: ScoreDocumentModel | null | undefined, current: SelectedNote, end: 'top' | 'bottom'): SelectedNote | null {
   if (current.isRest) return null;
-  const chord = document?.chordGroups.find((entry) => entry.eventIds.includes(current.coreEntityId ?? ''));
-  if (!chord) return null;
-  const tones = getSemanticNoteOrder(document).filter((entry) => chord.eventIds.includes(entry.coreEntityId ?? ''))
+  // A chord typed a moment ago has no group of its own yet: its notes are those that begin together in the voice.
+  const found = findEventReference(document, current);
+  if (!found) return null;
+  const chord = found.event.durationDivisions === 0
+    ? document?.chordGroups.find((entry) => entry.eventIds.includes(found.event.id))?.eventIds ?? []
+    : found.voice.events.filter((event) => event.kind === 'note' && event.durationDivisions > 0 && timestampsEqual(event.timestampNum, event.timestampDen, found.event.timestampNum, found.event.timestampDen)).map((event) => event.id);
+  const tones = getSemanticNoteOrder(document).filter((entry) => chord.includes(entry.coreEntityId ?? ''))
     .sort((left, right) => diatonicPitchIndex(left.step, left.octave) - diatonicPitchIndex(right.step, right.octave) || left.alter - right.alter);
   return (end === 'top' ? tones.at(-1) : tones[0]) ?? null;
 }
@@ -5400,8 +5407,14 @@ export function useNoteEditor(
     dbg.editor(`toggleSlur count=${targets.length}`);
     // Every voice of a range gets its own slur (`NotationInteraction::doAddSlur` in MuseScore).
     const lanes = new Map<string, SelectedNote[]>();
-    for (const note of targets) {
-      const lane = `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}`;
+    // A line that goes from one staff of a piano to the other is one voice.
+    const crossing = new Set(targets.flatMap((note) => {
+      const part = coreDocument?.score.parts.find((entry) => entry.id === note.corePartId);
+      const lane = part && laneAcrossStaves(part, note.measureNumber, note.voiceId);
+      return lane?.some(({ voice }) => voice.events.some((event) => event.kind === 'rest' && event.gap)) ? [`${note.corePartId}:${note.voiceId}`] : [];
+    }));
+    for (const note of [...targets].sort((left, right) => left.measureNumber - right.measureNumber || compareOnsets(left, right))) {
+      const lane = crossing.has(`${note.corePartId}:${note.voiceId}`) ? `${note.corePartId}:${note.voiceId}` : `${note.corePartId ?? ''}:${note.staffIndex}:${note.voiceId}`;
       lanes.set(lane, [...(lanes.get(lane) ?? []), note]);
     }
     const spans = [...lanes.values()].map((notes) => ({ first: notes[0]!, last: notes.length > 1 && !atOneOnset(notes) ? notes[notes.length - 1]! : null }));
@@ -5861,6 +5874,26 @@ export function useNoteEditor(
     setDrums(selectedTargets(focus, selectedNotesRef.current).filter((entry) => !entry.isRest && drumStaffAt(coreDocument, entry)), focus, () => key);
   }, [addToneToLastEntry, coreDocument, insertMidiChord, insertNote, selectedNote, setDrums, setNoteInputModeLive]);
 
+  /** Moves the rests by a space, as MuseScore does; null gives their place back to the engraver. Notes among them stay. */
+  const drawnRestLine = options?.drawnRestLine;
+  const moveRests = useCallback((direction: 1 | -1 | null) => {
+    const focus = selectedNoteRef.current ?? selectedNote;
+    const range = selectedNotesRef.current.length > 0 ? selectedNotesRef.current : selectedNotes;
+    const commands = selectedTargets(focus, range).flatMap((rest): ScoreCommand[] => {
+      const event = findEventReference(coreDocument, rest)?.event;
+      if (event?.kind !== 'rest') return [];
+      // On the page a whole rest hangs from the line above the middle one.
+      const drawn = event.place ?? Math.round(((drawnRestLine?.(rest) ?? (event.durationType === 'whole' || event.measureRest ? 4 : 3)) - 3) * 2);
+      const place = direction === null ? null : drawn + 2 * direction;
+      if (place === (event.place ?? null) || (place !== null && Math.abs(place) > MOST_REST_PLACE)) return [];
+      return [{
+        type: 'setRestPlace', place, coreEntityId: event.id, coreMeasureId: rest.coreMeasureId ?? undefined, corePartId: rest.corePartId ?? undefined,
+        measureNumber: rest.measureNumber, staffIndex: rest.staffIndex, voiceId: rest.voiceId, timestampNum: rest.timestampNum, timestampDen: rest.timestampDen,
+      }];
+    });
+    if (commands.length) onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(focus, range) });
+  }, [coreDocument, drawnRestLine, onApplyCommands, selectedNote, selectedNotes]);
+
   const transposeSelectedBySemitone = useCallback((semitones: 1 | -1) => {
     const explicitMultiSelection = selectedNotesRef.current.length > 1
       ? selectedNotesRef.current
@@ -5869,6 +5902,7 @@ export function useNoteEditor(
     const targetNote = noteInputModeRef.current && !explicitMultiSelection
       ? (lastNoteInputRef.current ?? focus)
       : pitchedFocus(focus ?? explicitMultiSelection?.at(-1) ?? null, explicitMultiSelection ?? []);
+    if (targetNote?.isRest) moveRests(semitones);
     if (!targetNote || targetNote.isRest) return;
     const selectionTargets = noteInputModeRef.current
       ? (explicitMultiSelection ?? [targetNote])
@@ -5947,7 +5981,7 @@ export function useNoteEditor(
     setSelectedNotes([updated]);
     lastSelectedRef.current = updated;
     options?.onActiveNotePreview?.(updated);
-  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, options, resolveRecentInputFromDocument, setDrums, setSelectedNoteLive, warnNoOpEdit, xml]);
+  }, [coreDocument, selectedNote, selectedNotes, applyEditorCommands, onApplyCommands, options, resolveRecentInputFromDocument, setDrums, setSelectedNoteLive, warnNoOpEdit, xml, moveRests]);
 
   const moveSelectedNoteToAdjacentStaff = useCallback((direction: 'up' | 'down') => {
     const current = selectedNoteRef.current ?? selectedNote;
@@ -7183,6 +7217,7 @@ export function useNoteEditor(
     toggleDoubleDot,
     toggleCueNotes,
     toggleHidden,
+    moveRests,
     toggleBend,
     setBeam,
     setAccidentalDisplay,

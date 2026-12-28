@@ -1,5 +1,6 @@
 import type { SelectedNote } from '@/hooks/useNoteEditor';
 import { boxOf, screenMatrixOf } from '@/src/shared/dom/still-frame';
+import { resolveSvgs } from '@/src/score-core/GeometryProxy';
 import type { ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import { findStaffMeasureById, findStaffMeasureByNumber } from '@/src/score-core/document-index';
 import { noteTimestampValue } from '@/src/score-core/rhythm-utils';
@@ -1094,8 +1095,8 @@ function measureNote(graphicalNote: any, svgEl: SVGSVGElement, container: HTMLEl
 export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocument?: ScoreDocumentModel | null, known?: DrawnNoteGeometry, only?: ReadonlySet<object>): RenderedNote[] {
   const containers = osmd?.GraphicSheet?.VerticalGraphicalStaffEntryContainers;
   if (!Array.isArray(containers)) return [];
-  const svgEl = container.querySelector('svg');
-  if (!(svgEl instanceof SVGSVGElement)) return [];
+  const svgOf = resolveSvgs(container);
+  if (!svgOf) return [];
 
   const notes: RenderedNote[] = [];
   for (const verticalEntry of containers) {
@@ -1117,7 +1118,7 @@ export function collectRenderedNotes(osmd: any, container: HTMLElement, coreDocu
             ? buildSelectedNoteFromMatchedEvent(normalized, semanticMatch, coreDocument!)
             : normalized;
 
-          const geometry = known?.get(graphicalNote) ?? measureNote(graphicalNote, svgEl, container);
+          const geometry = known?.get(graphicalNote) ?? measureNote(graphicalNote, svgOf(staffEntry?.parentMeasure) as SVGSVGElement, container);
           if (!geometry) continue;
           known?.set(graphicalNote, geometry);
           const { svgElement, svgCenter, domCenter, domRect, tintElement } = geometry;

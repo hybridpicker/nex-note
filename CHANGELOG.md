@@ -92,6 +92,16 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A note held with a finger is written also when the finger lifts while the page is busy; now and then it was lost.
+- Without MuseScore on the device, as on the iPad, a score plays at its own tempo also when the tempo is not shown on the page; it played at 120.
+- The up and down arrow keys move a selected rest by a space, and the Inspector has buttons for it. The height is kept in the file, and that of an opened file is no longer lost.
+- A hidden note or rest stays pale while it is selected; it looked like a visible one.
+- In page view a click on the second page wrote the note on the first one, and Go to did not leave the first page. Both know the later pages now, and so do the signs of written breaks.
+- Pasting into the middle of a tuplet is refused with a message; it broke the bar.
+- The keys for the highest and the lowest note of a chord work on chords that were just typed.
+- A slur over a line that goes from one piano staff to the other is one slur.
+- A hairpin over one note ends with that note beside a longer one of another voice, and a dynamic stands before the hairpin whichever was entered first.
+- A bracket around more players replaces the smaller ones within it.
 - Notes that were moved to the other staff of a piano belong to their voice: the arrow keys, a copied bar, a change of pitch, marks, lyrics and `Delete` take them along. A copied bar lost them.
 - Music in B major is written with flats for an alto saxophone, as its key signature is; the chord symbols too.
 - A text that is no chord symbol, such as "(D7)", is refused with a reason; it was accepted, not drawn and lost when the file was saved.

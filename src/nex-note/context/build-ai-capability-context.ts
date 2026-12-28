@@ -61,6 +61,7 @@ const CORE_BACKED_COMMANDS = [
   'exchangeVoices',
   'moveToStaff',
   'setNoteHidden',
+  'setRestPlace',
   'setNoteColor',
   'setTupletStyle',
   'addOttava',

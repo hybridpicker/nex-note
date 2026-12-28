@@ -27,6 +27,8 @@ interface Props {
   selectedNotes: SelectedNote[];
   currentMeasure: number;
   onApplyCommands: (commands: ScoreCommand[], label?: string) => void;
+  /** The selected rests a space up (1) or down (-1), or back to where the page puts them. */
+  onMoveRests?: (direction: 1 | -1 | null) => void;
   onOpenExtractedPart: (partId: string, partName: string) => void;
   /** While note input is on: its controls above the properties of the note. */
   noteEntry?: NoteEntryActions | null;
@@ -314,7 +316,7 @@ function partScope(note: { corePartId?: string | null }) {
 
 const propertyName = 'flex min-h-9 items-center text-slate-600';
 
-export default function ScoreInspector({ xml, coreDocument, selection, selectedNote, selectedNotes, currentMeasure, onApplyCommands, onOpenExtractedPart, noteEntry = null,
+export default function ScoreInspector({ xml, coreDocument, selection, selectedNote, selectedNotes, currentMeasure, onApplyCommands, onMoveRests, onOpenExtractedPart, noteEntry = null,
 }: Props) {
   const { t, pitch: pitchText } = useI18n();
   // Properties of the one selected note or rest (O3 in docs/note-entry-mastery-ledger.md).
@@ -344,6 +346,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
       voice: String(inputVoiceOf(event.voiceId)),
       stem: event.stem === 'up' || event.stem === 'down' ? event.stem : 'auto',
       hidden: Boolean(event.hidden),
+      placed: event.kind === 'rest' && event.place != null,
       styleCommand: (change: { stem?: 'up' | 'down'; hidden?: boolean }): ScoreCommand => ({
         type: 'setNoteStyle',
         coreEntityId: selectedNote.coreEntityId ?? undefined,
@@ -679,6 +682,27 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => onApplyCommands([noteProperties.styleCommand({ stem: stem === 'auto' ? undefined : stem })], t(key))}
                       className={`h-8 min-w-9 rounded-md border px-2.5 text-sm font-medium ${noteProperties.stem === stem ? 'border-transparent bg-nex-accent-muted text-nex-accent' : 'border-nex-border text-nex-ink hover:bg-nex-surface'}`}
+                    >
+                      {glyph}
+                    </button>
+                  ))}
+                </dd>
+              </>
+            )}
+            {noteProperties.isRest && onMoveRests && (
+              <>
+                <dt className={propertyName}>{t('inspector.restHeight')}</dt>
+                <dd data-property="rest-height" className="flex gap-1.5">
+                  {([[null, 'inspector.restAuto', t('inspector.auto')], [1, 'inspector.restUp', '↑'], [-1, 'inspector.restDown', '↓']] as const).map(([direction, key, glyph]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      title={t(key)}
+                      aria-label={t(key)}
+                      aria-pressed={direction === null ? !noteProperties.placed : undefined}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => onMoveRests(direction)}
+                      className={`h-8 min-w-9 rounded-md border px-2.5 text-sm font-medium ${direction === null && !noteProperties.placed ? 'border-transparent bg-nex-accent-muted text-nex-accent' : 'border-nex-border text-nex-ink hover:bg-nex-surface'}`}
                     >
                       {glyph}
                     </button>

@@ -30,6 +30,8 @@ import type {
   VoiceNode,
 } from '@/src/score-core/model/types';
 import { addDefaultBeams } from '@/src/score-core/beaming';
+import { clefInForce } from '@/src/score-core/clefs';
+import { restPlaceOf } from '@/src/score-input/staff-pitch';
 import { describeDirection } from '@/src/score-core/model/direction-source';
 import { spreadMeasureRepeats } from '@/src/score-core/measure-repeat';
 import { timeSymbol } from '@/src/score-core/measure-timing';
@@ -460,6 +462,22 @@ function buildMeasureAttributes(measure: XmlElement, measureNumber: number): { a
     };
   });
   return { attributes, inside };
+}
+
+/** The height a file gives a rest, as the note that would stand there. Its place needs the clef, see `readRestPlaces`. */
+function restHeight(note: XmlElement) {
+  const rest = note.getElementsByTagName('rest')[0];
+  const step = rest?.getElementsByTagName('display-step')[0]?.textContent?.trim().toUpperCase();
+  const octave = Number.parseInt(rest?.getElementsByTagName('display-octave')[0]?.textContent ?? '', 10);
+  return step && /^[A-G]$/.test(step) && Number.isFinite(octave) ? { place: octave * 7 + 'CDEFGAB'.indexOf(step) } : {};
+}
+
+/** From heights to places on the staff, once all clefs are known. */
+function readRestPlaces(staff: StaffNode) {
+  for (const measure of staff.measures) for (const voice of measure.voices) for (const event of voice.events) {
+    if (event.kind !== 'rest' || event.place == null) continue;
+    event.place = restPlaceOf(clefInForce(staff, measure.measureNumber, event), 'C', 0) + event.place;
+  }
 }
 
 /** A clef written after the last note of a bar is the clef of the next bar. */
@@ -1209,6 +1227,7 @@ function buildVoices(
       : {
         ...baseEvent,
         kind: 'rest',
+        ...restHeight(note),
         ...(wholeBarRest ? { measureRest: durationType ? 'typed' as const : 'untyped' as const } : {}),
         ...(filledValue ? { durationType: filledValue.type, isDotted: filledValue.dotted } : {}),
       };
@@ -1404,6 +1423,7 @@ function buildStaffs(part: XmlElement, collectors: SemanticCollectors, offsetsRe
     });
 
     carryClefsOverBarlines(measureNodes, staffIndex);
+    readRestPlaces({ staffIndex, measures: measureNodes } as StaffNode);
     spreadMeasureRepeats(measures.map((measure) => {
       const signs = Array.from(measure.getElementsByTagName('measure-style'))
         .filter((style) => !style.getAttribute('number') || parseIntSafe(style.getAttribute('number'), 1) === staffIndex)

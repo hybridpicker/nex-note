@@ -1,6 +1,7 @@
 'use client';
 
 import ScoreNavigator, { type NavigatorEntry } from '@/components/ScoreNavigator';
+import { findEventReference } from '@/src/score-core/query/note-editor';
 import { barFromShown, shownBar } from '@/src/score-core/bar-numbers';
 import { barsOnPage, continuousStretches, indexAt, type Box, type DrawnBar } from '@/src/layout/navigator-entries';
 import { createPortal } from 'react-dom';
@@ -295,6 +296,8 @@ interface Props {
   partChoiceLabel?: string;
   /** Colours notes their instrument cannot play. */
   colorOutOfRange?: boolean;
+  /** Filled with a way to ask on which line a rest is drawn. */
+  drawnRestLineRef?: React.MutableRefObject<((rest: SelectedNote) => number | null) | null>;
   onPartChoice?: (id: string) => void;
   /** Left out when no instrument transposes. */
   concertPitch?: { on: boolean; label: string; title: string; onToggle: () => void };
@@ -595,9 +598,11 @@ export function musicXmlHasTabClef(xml: string) {
 }
 
 function postProcessTabClefs(container: HTMLElement, hasTabClef = true) {
-  const svg = container.querySelector('svg');
-  if (!(svg instanceof SVGSVGElement)) return;
+  // Every page is a drawing of its own.
+  container.querySelectorAll<SVGSVGElement>(':scope > svg, [id^="osmdCanvasPage"] > svg').forEach((svg) => postProcessTabClefsOf(svg, hasTabClef));
+}
 
+function postProcessTabClefsOf(svg: SVGSVGElement, hasTabClef: boolean) {
   svg.querySelectorAll('[data-nex-tab-clef-label="true"]').forEach((label) => label.remove());
   svg.querySelectorAll<SVGGraphicsElement>('[data-nex-tab-clef-original="true"]').forEach((element) => {
     element.style.removeProperty('opacity');
@@ -5018,6 +5023,8 @@ function expandMeasureOverlayHorizontalBounds(
 
   return overlays.map((overlay) => expandedByOverlay.get(overlay) ?? overlay);
 }
+
+const HIDDEN_SELECTION_COLOR = '#A9BDF2';
 
 function tintRenderedNote(svgElement: SVGElement | null, color: string | null) {
   if (!svgElement) return;
@@ -12109,6 +12116,7 @@ export default function ScoreEditor({
   pageKey,
   partChoices,
   partChoiceLabel = 'Part',
+  drawnRestLineRef,
   colorOutOfRange = true,
   onPartChoice,
   concertPitch,
@@ -12298,6 +12306,7 @@ export default function ScoreEditor({
   const spanGeometry = useCallback((): SpanGeometry => ({ notes: renderedNotesRef.current, bars: measureLayoutOverlaysRef.current }), []);
   const waitingClicksRef = useRef<Array<{ click: WaitingClick; keys: Pick<PointerEventInit, 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'> }>>([]);
   const cancelGesturesRef = useRef<(() => void) | null>(null);
+  const gestureEndRef = useRef<Record<'pointerup' | 'pointercancel', (event: PointerEvent) => void> | null>(null);
   const handleDoubleClickRef = useRef<((event: MouseEvent) => void) | null>(null);
   const lastEmittedMeasureSelectionRef = useRef<{ measureIds: string[]; measureNumbers: number[] }>({
     measureIds: [],
@@ -15800,6 +15809,13 @@ export default function ScoreEditor({
     };
   }, [setZoom, showDrawingUnscaled, syncViewportBox, viewportShown]);
 
+  if (drawnRestLineRef) {
+    drawnRestLineRef.current = (rest) => {
+      const drawn = findRenderedSelectionTarget(rest, renderedNotesRef.current, coreDocument)?.note;
+      return drawn?.isRest ? drawn.graphicalNote?.vfnote?.[0]?.getKeyLine?.(0) ?? null : null;
+    };
+  }
+
   const tintSelection = useCallback(() => {
     clearActiveScoreTints();
     const tintedRenderedNoteElements = new Set<SVGElement>();
@@ -15869,7 +15885,9 @@ export default function ScoreEditor({
               })}`);
             }
           }
-          tintAndTrackRenderedNote(rendered ? getEffectiveTintElement(rendered) : null, index === targets.length - 1 ? '#1a56db' : '#1d4ed8');
+          // What is not on the paper stays pale, selected or not.
+          const hidden = findEventReference(coreDocument, target)?.event.hidden;
+          tintAndTrackRenderedNote(rendered ? getEffectiveTintElement(rendered) : null, hidden ? HIDDEN_SELECTION_COLOR : index === targets.length - 1 ? '#1a56db' : '#1d4ed8');
           const guitarFretText = findRenderedGuitarFretTextElement({
             coreDocument,
             container: containerRef.current,
@@ -16320,8 +16338,7 @@ export default function ScoreEditor({
     };
     window.addEventListener('blur', cancelActiveGestures);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('pointerup', handlePointerUp, true);
-    window.addEventListener('pointercancel', handlePointerCancel, true);
+    gestureEndRef.current = { pointerup: handlePointerUp, pointercancel: handlePointerCancel };
     const viewport = viewportRef.current;
     const handleLostPointerCapture = (event: PointerEvent) => {
       discardPendingTabletPointerMove();
@@ -16350,11 +16367,21 @@ export default function ScoreEditor({
     return () => {
       window.removeEventListener('blur', cancelActiveGestures);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('pointerup', handlePointerUp, true);
-      window.removeEventListener('pointercancel', handlePointerCancel, true);
       viewport?.removeEventListener('lostpointercapture', handleLostPointerCapture);
     };
   }, [discardPendingTabletPointerMove, dragTransposeMode, flushPendingTabletPointerMove, onDragTransposeCommit, onDragStringCommit, onInputValueClick, scheduleRenderedGeometryRefresh, viewportShown]);
+
+  // Listened to once and for all. The effect above runs again with nearly every drawing, on a busy device also
+  // between two listeners of one lift; a listener exchanged there never hears it, and the held note was lost.
+  useEffect(() => {
+    const handleEnd = (event: PointerEvent) => gestureEndRef.current?.[event.type as 'pointerup' | 'pointercancel'](event);
+    window.addEventListener('pointerup', handleEnd, true);
+    window.addEventListener('pointercancel', handleEnd, true);
+    return () => {
+      window.removeEventListener('pointerup', handleEnd, true);
+      window.removeEventListener('pointercancel', handleEnd, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (noteInputMode) return;

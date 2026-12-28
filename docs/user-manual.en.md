@@ -139,6 +139,7 @@ The iPad app works without the computer. Every export opens the share sheet: **S
 | Repeat selection | Outside note input, `R` repeats the selection directly after itself, over the music that follows, and selects the copy (MuseScore's Repeat selection). |
 | Voices | Toolbar or `Cmd/Ctrl+Alt/Option+1...4`. |
 | Deleting a range | `Delete` and `Cmd/Ctrl+X` on a range or on whole bars take the chord symbols, dynamics and texts of the staff there along, and lines that begin and end in it. Tempo, rehearsal marks and jumps stay. A single note leaves its dynamic and its chord symbol. |
+| Height of a rest | `ArrowUp` and `ArrowDown` move a selected rest by one space of the staff, for example where two voices share it. The Inspector has the same as buttons under **Height**, and **Auto** gives the place back to the page. The height is kept in the file. A rest taken off the paper (**Visible** off) stays pale on the screen, also while it is selected, and is not printed. |
 | Rests in a row | Rests that follow each other before a note are written as one value when that is the usual spelling: two typed quarter rests at the start of a bar become a half rest. To split one, select it and choose the shorter value. |
 | Duplicate | `Cmd/Ctrl+D` repeats the selection right behind itself, over the music that follows, as `R` does. |
 | Closing a gap | `Shift+Delete` takes the selection out and moves what follows up. It does not work inside a tuplet, only on a whole one. |

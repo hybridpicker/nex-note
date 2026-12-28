@@ -1093,7 +1093,13 @@ export default function NoteInputToolbar({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setQuery(''); } }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.stopPropagation();
+                // The first Escape empties the field, the next one gives the keys back to the score.
+                if (query) setQuery('');
+                else document.querySelector<HTMLElement>('[data-testid="score-viewport"]')?.focus();
+              }}
               placeholder={t('palette.search')}
               aria-label={t('palette.search')}
             />

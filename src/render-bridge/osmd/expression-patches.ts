@@ -61,7 +61,7 @@ function headAt(measure: GraphicalMeasure, time: number) {
  * than the first note of a bar keeps clear of the barline. Words stood centered over their note, often over the barline;
  * they begin with it.
  */
-export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader, SkyBottomLineCalculator, FontStyles, MoodExpression, UnknownExpression }: Pick<typeof Engraver, 'FontStyles' | 'MoodExpression' | 'UnknownExpression' | 'SkyBottomLineCalculator' | 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
+export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader, SkyBottomLineCalculator, SourceStaffEntry, FontStyles, MoodExpression, UnknownExpression }: Pick<typeof Engraver, 'SourceStaffEntry' | 'FontStyles' | 'MoodExpression' | 'UnknownExpression' | 'SkyBottomLineCalculator' | 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
   // A hairpin gives way to the dynamic beside it. The engraver took the free room between them for a negative
   // overlap and moved the other end of the hairpin by it; now what is far enough away moves nothing.
   const manager = AlignmentManager.prototype as unknown as { rules: { DynamicExpressionSpacer: number }; getOverlap(left: BoundingBox, right: BoundingBox): PointF2D };
@@ -73,7 +73,21 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
   };
 
   const calculator = VexFlowMusicSheetCalculator.prototype as unknown as Calculator;
-  const calculate = calculator.calculateGraphicalContinuousDynamic;
+  const calculateOnPage = calculator.calculateGraphicalContinuousDynamic;
+  // It ends with the shortest note of its last moment: the end stands behind the last note that ends there. The engraver
+  // took the longest, so beside a whole note of another voice a hairpin over a quarter ran on to the barline.
+  const longest = SourceStaffEntry.prototype.calculateMaxNoteLength;
+  const calculate = function calculateToItsNote(this: Calculator, hairpin: GraphicalContinuousDynamicExpression, start: PointF2D) {
+    SourceStaffEntry.prototype.calculateMaxNoteLength = function shortest(...args) {
+      const lengths = this.VoiceEntries.filter((entry) => !entry.IsGrace).flatMap((entry) => entry.Notes.map((note) => note.Length));
+      return lengths.length ? lengths.reduce((least, length) => (length.lt(least) ? length : least)) : longest.apply(this, args);
+    };
+    try {
+      calculateOnPage.call(this, hairpin, start);
+    } finally {
+      SourceStaffEntry.prototype.calculateMaxNoteLength = longest;
+    }
+  };
   calculator.calculateGraphicalContinuousDynamic = function calculateAtItsStaff(hairpin, start) {
     const line = hairpin.ParentStaffLine as StaffLine & { parentMusicSystem: MusicSystem };
     const from = hairpin.ContinuousDynamic.StartMultiExpression;

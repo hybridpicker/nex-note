@@ -76,6 +76,7 @@ export const SCORE_COMMAND_REFERENCE = `- {"type":"removeArticulations"} — rem
 - {"type":"spreadStaff","partId":"part:P1","staffIndex":1,"startMeasureNumber":1,"stopMeasureNumber":8} — each voice, or each note of the chords, goes to a staff of its own from this one down; the staves must exist
 - {"type":"joinStaves","staves":[{"partId":"part:P1","staffIndex":1},{"partId":"part:P2","staffIndex":1}],"startMeasureNumber":1,"stopMeasureNumber":8,"as":"voices"} — brings several staves onto the first; "as" is "voices" or "chords"
 - {"type":"setNoteHidden","hidden":true,"corePartId":"part:P1","staffIndex":1,"voiceId":2,"measureNumber":1,"timestampNum":0,"timestampDen":4} — a note or rest leaves the paper (false brings it back); it still sounds
+- {"type":"setRestPlace","place":6,"corePartId":"part:P1","staffIndex":1,"voiceId":1,"measureNumber":1,"timestampNum":0,"timestampDen":4} — the height of a rest, in steps above the middle line (even numbers, negative is below); null leaves it to the program
 - {"type":"exchangeVoices","partId":"part:P1","staffIndex":1,"voices":[1,2],"startMeasureNumber":1,"stopMeasureNumber":4} — two voices of a staff change places in whole bars
 - {"type":"moveToStaff","eventIds":["…"],"direction":1} — these notes go to the staff below (1) or above (-1) of the same part (a piano); a beam then goes across both staves
 - {"type":"setNoteColor","eventIds":["…"],"color":"#D32F2F"} — the colour of notes and rests on the page and in print; null is black again

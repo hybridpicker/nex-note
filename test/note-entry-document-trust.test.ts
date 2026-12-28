@@ -51,7 +51,7 @@ test('F10 guard (passed before the fix): after Delete the selection is the rest,
     app.press('Delete');
     assert.equal(app.editor.selectedNote?.isRest, true, 'the selection describes the rest Delete left');
     const afterDelete = app.xml;
-    app.press('Shift+ArrowUp J ArrowUp');
+    app.press('Shift+ArrowUp J');
     assert.equal(app.xml, afterDelete);
   } finally {
     app.unmount();

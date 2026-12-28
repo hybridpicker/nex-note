@@ -323,22 +323,36 @@ function extractStaffDetail(
   };
 }
 
-function resolveSvg(container: HTMLElement): SvgLike | null {
-  return asSvgLike(container.querySelector('svg'));
+type SvgOf = (graphicalMeasure: any) => SvgLike;
+
+/** The drawing a bar stands in. Every page has one of its own, whose places count from the top of that page. */
+export function resolveSvgs(container: HTMLElement): SvgOf | null {
+  const first = asSvgLike(container.querySelector('svg'));
+  if (!first) return null;
+  const pages = new Map<number, SvgLike>();
+  return (graphicalMeasure) => {
+    const page = Number(graphicalMeasure?.ParentStaffLine?.ParentMusicSystem?.Parent?.PageNumber);
+    if (!(page > 1)) return first;
+    const known = pages.get(page);
+    if (known) return known;
+    const own = asSvgLike(container.querySelector(`#osmdCanvasPage${page} > svg`)) ?? first;
+    pages.set(page, own);
+    return own;
+  };
 }
 
 export function buildStaffDetailsByMeasure(
   osmd: any,
   container: HTMLElement,
 ): Map<number, StaffDetail[]> {
-  const svgEl = resolveSvg(container);
-  if (!svgEl) return new Map();
+  const svgOf = resolveSvgs(container);
+  if (!svgOf) return new Map();
 
   const byMeasureNumber = new Map<number, StaffDetail[]>();
   for (const graphicalMeasure of collectGraphicalMeasures(osmd)) {
     const measureNumber = graphicalMeasureNumber(graphicalMeasure);
     if (measureNumber == null) continue;
-    const detail = extractStaffDetail(graphicalMeasure, svgEl, container);
+    const detail = extractStaffDetail(graphicalMeasure, svgOf(graphicalMeasure), container);
     if (!detail) continue;
 
     const existing = byMeasureNumber.get(measureNumber) ?? [];
@@ -469,7 +483,7 @@ function groupGraphicalMeasuresByVisualRow(
 
 function buildVisualMeasureIdentityMap(
   graphicalMeasures: any[],
-  svgEl: SvgLike,
+  svgOf: SvgOf,
   container: HTMLElement,
   coreDocument: ScoreDocumentModel | null | undefined,
 ): Map<any, string> {
@@ -480,7 +494,7 @@ function buildVisualMeasureIdentityMap(
     .map((graphicalMeasure) => {
       const measureNumber = graphicalMeasureNumber(graphicalMeasure);
       if (measureNumber == null) return null;
-      const domRect = extractMeasureDomRect(graphicalMeasure, svgEl, container);
+      const domRect = extractMeasureDomRect(graphicalMeasure, svgOf(graphicalMeasure), container);
       return domRect ? { graphicalMeasure, measureNumber, domRect } : null;
     })
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
@@ -595,11 +609,11 @@ export function buildGraphicalMeasureRectsById(
   container: HTMLElement,
   coreDocument: ScoreDocumentModel | null | undefined,
 ): Map<string, { x: number; y: number; width: number; height: number }> {
-  const svgEl = resolveSvg(container);
-  if (!svgEl) return new Map();
+  const svgOf = resolveSvgs(container);
+  if (!svgOf) return new Map();
   const byMeasureId = new Map<string, { x: number; y: number; width: number; height: number }>();
   const graphicalMeasures = collectGraphicalMeasures(osmd);
-  const visualMeasureIds = buildVisualMeasureIdentityMap(graphicalMeasures, svgEl, container, coreDocument);
+  const visualMeasureIds = buildVisualMeasureIdentityMap(graphicalMeasures, svgOf, container, coreDocument);
 
   for (const graphicalMeasure of graphicalMeasures) {
     const measureNumber = graphicalMeasureNumber(graphicalMeasure);
@@ -614,7 +628,7 @@ export function buildGraphicalMeasureRectsById(
       ).measureId;
     if (!measureId) continue;
 
-    const domRect = extractMeasureDomRect(graphicalMeasure, svgEl, container);
+    const domRect = extractMeasureDomRect(graphicalMeasure, svgOf(graphicalMeasure), container);
     if (!domRect) continue;
 
     const existing = byMeasureId.get(measureId);
@@ -630,14 +644,14 @@ function buildVirtualOverlaysForEmptyBars(
   coreDocument: ScoreDocumentModel | null | undefined,
   existingOverlays: RenderedMeasureLayoutOverlay[],
 ): RenderedMeasureLayoutOverlay[] {
-  const svgEl = resolveSvg(container);
-  if (!svgEl) return [];
+  const svgOf = resolveSvgs(container);
+  if (!svgOf) return [];
   // Disambiguate by measureId — two parallel parts can share measureNumber
   // but will always have distinct measureIds in the core document.
   const coveredIds = new Set(existingOverlays.map((o) => o.measureId));
   const byMeasureId = new Map<string, RenderedMeasureLayoutOverlay>();
   const graphicalMeasures = collectGraphicalMeasures(osmd);
-  const visualMeasureIds = buildVisualMeasureIdentityMap(graphicalMeasures, svgEl, container, coreDocument);
+  const visualMeasureIds = buildVisualMeasureIdentityMap(graphicalMeasures, svgOf, container, coreDocument);
 
   for (const graphicalMeasure of graphicalMeasures) {
     const measureNumber = graphicalMeasureNumber(graphicalMeasure);
@@ -652,7 +666,7 @@ function buildVirtualOverlaysForEmptyBars(
       ).measureId;
     if (!measureId || coveredIds.has(measureId)) continue;
 
-    const domRect = extractMeasureDomRect(graphicalMeasure, svgEl, container);
+    const domRect = extractMeasureDomRect(graphicalMeasure, svgOf(graphicalMeasure), container);
     if (!domRect) continue;
 
     // Same measureId across two graphical measures (e.g. grand-staff piano

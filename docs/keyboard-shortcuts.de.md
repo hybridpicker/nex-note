@@ -78,7 +78,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Shift+Home` / `Shift+End` | Auswahl bis zum Anfang/Ende der Zeile erweitern (wie MuseScore) | Noteneditor |
 | `Cmd/Ctrl+Alt/Option+ArrowUp` / `Cmd/Ctrl+Alt/Option+ArrowDown` | höchster/tiefster Ton des Akkords (wie MuseScore) | Noteneditor |
 | `Alt/Option+ArrowUp` / `Alt/Option+ArrowDown` | vertikal navigieren: Akkordton, Stimme, System und Stimme/Part darüber bzw. darunter (über Part-Grenzen hinweg, wie MuseScore); ohne Ereignis am selben Zeitpunkt das, was dort klingt | Noteneditor |
-| `ArrowUp` / `ArrowDown` | ausgewählte Note chromatisch um einen Halbton transponieren | Noteneditor |
+| `ArrowUp` / `ArrowDown` | ausgewählte Note chromatisch um einen Halbton transponieren; ausgewählte Pause einen Zwischenraum höher oder tiefer (wie MuseScore) | Noteneditor |
 | `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | ausgewählte Noten, Akkorde und Pausen auf die Notenzeile darüber/darunter setzen (wie MuseScore): Stimme, Zeichen und Balken bleiben, der Balken geht dann über beide Zeilen. Ein einzelner Akkordton geht allein; eine reine Pausen-Auswahl springt auf die passende Pause der Nachbarzeile | Noteneditor |
 | `Cmd/Ctrl+ArrowUp` / `Cmd/Ctrl+ArrowDown` | ausgewählte oder zuletzt eingegebene Note eine Oktave höher/tiefer setzen | Noteneditor |
 | `Shift+ArrowUp` / `Shift+ArrowDown` | ausgewählte oder zuletzt eingegebene Note eine Oktave höher/tiefer setzen | Noteneditor |

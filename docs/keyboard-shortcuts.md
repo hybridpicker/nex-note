@@ -77,7 +77,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Shift+Home` / `Shift+End` | extend the selection to the start or end of the line (as in MuseScore) | note editor |
 | `Cmd/Ctrl+Alt/Option+ArrowUp` / `Cmd/Ctrl+Alt/Option+ArrowDown` | highest or lowest note of the chord (as in MuseScore) | note editor |
 | `Alt/Option+ArrowUp` / `Alt/Option+ArrowDown` | go up or down: note of the chord, voice, staff, and on to the next part (as in MuseScore); where nothing begins at that moment, what sounds there | note editor |
-| `ArrowUp` / `ArrowDown` | selected note a semitone up or down | note editor |
+| `ArrowUp` / `ArrowDown` | selected note a semitone up or down; a selected rest a space of the staff up or down (as in MuseScore) | note editor |
 | `Cmd/Ctrl+Shift+ArrowUp` / `Cmd/Ctrl+Shift+ArrowDown` | move the selected notes, chords and rests to the staff above or below (as in MuseScore): voice, marks and beams stay, the beam then runs across both staves. A single note of a chord goes alone; a selection of rests alone goes to the matching rest of the other staff | note editor |
 | `Cmd/Ctrl+ArrowUp` / `Cmd/Ctrl+ArrowDown` | selected or last entered note an octave up or down | note editor |
 | `Shift+ArrowUp` / `Shift+ArrowDown` | selected or last entered note an octave up or down | note editor |

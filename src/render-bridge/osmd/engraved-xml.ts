@@ -188,9 +188,11 @@ function putDynamicsBeforeWords(measure: Element) {
     if (first.tagName !== 'direction' || second.tagName !== 'direction') continue;
     const words = shownBy(first);
     const dynamics = shownBy(second);
+    // A hairpin begins behind the dynamic of its note. Written before it, it pushed the dynamic down.
+    const hairpin = words.every((shown) => shown.tagName === 'wedge' && shown.getAttribute('type') !== 'stop');
     if (
-      !words.every((shown) => shown.tagName === 'words') || !dynamics.every((shown) => shown.tagName === 'dynamics')
-      || WORD_BEFORE_DYNAMIC.test(words[0]!.textContent?.trim() ?? '')
+      !(hairpin || words.every((shown) => shown.tagName === 'words')) || !dynamics.every((shown) => shown.tagName === 'dynamics')
+      || (!hairpin && WORD_BEFORE_DYNAMIC.test(words[0]!.textContent?.trim() ?? ''))
       || numberIn(first, 'offset', 0) !== 0 || numberIn(second, 'offset', 0) !== 0
       || numberIn(first, 'staff', 1) !== numberIn(second, 'staff', 1)
       || first.getAttribute('placement') !== second.getAttribute('placement')
@@ -246,7 +248,7 @@ function putLineEndsBehindTheirNotes({ events, directions }: MeasureContent, bef
       && shownBy(other.element).some((shown) => shown.tagName === tag && shown.getAttribute('type') !== 'stop'));
     const leadsTo = shownBy(element).some((shown) => shown.tagName === 'wedge') && over && at('dynamics', over.start) && !at('wedge', over.start);
     const goal = leadsTo ? over.start : time;
-    const candidates = goal > 0 ? events : before?.events ?? [];
+    const candidates = (goal > 0 ? events : before?.events ?? []).toSorted((left, right) => right.start - left.start);
     const end = goal > 0 ? goal : Math.max(0, ...candidates.map((event) => event.end));
     const last = candidates.find((event) => event.staff === staff && Math.abs(event.end - end) < 1e-6)?.notes.at(-1);
     if (last) last.parentNode!.insertBefore(element, last.nextSibling);

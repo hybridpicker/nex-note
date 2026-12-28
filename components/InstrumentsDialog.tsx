@@ -124,7 +124,8 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
   };
   const bindGroups = (next: ArrangedGroup[]) => setBonds(bondsOf(next, rows));
   const bracket = (symbol: ArrangedGroup['symbol'] | null) => {
-    const others = groups.filter((group) => group.from !== first || group.to !== last);
+    // The same sign around more players takes the place of the smaller ones.
+    const others = groups.filter((group) => (group.from !== first || group.to !== last) && !(group.symbol === symbol && group.from >= first && group.to <= last));
     bindGroups(symbol && last > first ? [...others, { from: first, to: last, symbol, barlines: true }].sort((a, b) => a.from - b.from || b.to - a.to) : groups.filter((group) => group.to < first || group.from > last));
   };
   const focusRow = () => panelRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();

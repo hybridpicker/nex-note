@@ -1343,13 +1343,15 @@ export default function Home({ searchParams }: HomeProps) {
   }, []);
 
   // Note editor
+  const drawnRestLineRef = useRef<((rest: SelectedNote) => number | null) | null>(null);
+  const drawnRestLine = useCallback((rest: SelectedNote) => drawnRestLineRef.current?.(rest) ?? null, []);
   const {
     selection, noteInputAnchor, selectedText, selectedNote, selectedNotes, clipboardCount, noteInputMode, selectedDuration, selectedAccidental,
     isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel: preparedLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
-    changePitchToLetter, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
+    changePitchToLetter, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, moveRests, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
     transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt, resetInputVoice,
   } = useNoteEditor(
     xml,
@@ -1374,6 +1376,7 @@ export default function Home({ searchParams }: HomeProps) {
       onActiveNotesPreview: (notes) => {
         if (inputAuditionEnabled) void previewNotes(notes);
       },
+      drawnRestLine,
       hydratedSession: {
         selectedDuration: session.selectedDuration,
         selectedVoice: Math.max(1, Math.min(4, session.selectedVoice)) as 1 | 2 | 3 | 4,
@@ -6364,6 +6367,7 @@ export default function Home({ searchParams }: HomeProps) {
       coreDocument={shownDocument}
       partChoices={viewOnly ? undefined : partChoices}
       partChoiceLabel={t('partView.label')}
+      drawnRestLineRef={viewOnly ? undefined : drawnRestLineRef}
       colorOutOfRange={colorOutOfRange}
       onPartChoice={handlePartChoice}
       concertPitch={viewOnly || !transposes ? undefined : { on: Boolean(coreDocument?.concertPitch), label: t('concertPitch.label'), title: t('concertPitch.description'), onToggle: toggleConcertPitch }}
@@ -7301,6 +7305,7 @@ export default function Home({ searchParams }: HomeProps) {
                     selectedNotes={selectedNotes}
                     currentMeasure={currentMeasure}
                     onApplyCommands={handleApplyCommands}
+                    onMoveRests={moveRests}
                     onOpenExtractedPart={handleOpenExtractedPart}
                     noteEntry={noteInputMode && !printView ? {
                       voice: selectedVoice, duration: selectedDuration, midiStatus: midiInputStatus, pitched: !onDrumStaff,

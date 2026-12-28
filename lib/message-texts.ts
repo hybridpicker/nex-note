@@ -19,6 +19,18 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'El cursor está dentro de un grupo irregular de otra voz. Vaya primero a un tiempo.',
     '光标位于另一声部的连音之中。请先移到一个拍点。',
   ],
+  'Nothing can be pasted in the middle of a tuplet. Go to its first note or behind it.': [
+    'Mitten in eine N-Tole kann nichts eingefügt werden. Geh auf ihre erste Note oder dahinter.',
+    "Rien ne peut être collé au milieu d'un n-olet. Allez à sa première note ou après lui.",
+    'No se puede pegar nada en medio de un grupo irregular. Vaya a su primera nota o detrás de él.',
+    '无法粘贴到连音中间。请移到它的第一个音符或其后。',
+  ],
+  'There is no rest to move.': [
+    'Hier ist keine Pause zum Verschieben.',
+    "Il n'y a pas de silence à déplacer.",
+    'No hay ningún silencio que mover.',
+    '没有可移动的休止符。',
+  ],
   'Short grace notes in a row are joined on their own.': [
     'Kurze Vorschlagsnoten hintereinander werden von selbst verbunden.',
     'Les appoggiatures brèves qui se suivent sont reliées automatiquement.',

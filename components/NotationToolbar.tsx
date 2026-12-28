@@ -20,6 +20,7 @@ import type { PlaybackState, PlaybackTransport } from '@/hooks/usePlayback';
 import type { NoteDuration, AccidentalChoice, NoteEntryMode, SelectedNote, ArticulationKind, BarlineKind, DynamicKind, GuitarTechniqueKind, TupletNumber } from '@/hooks/useNoteEditor';
 import type { GuitarTuningId, GuitarTuningPreset } from '@/src/score-input/guitar-fretboard';
 import { shownBar } from '@/src/score-core/bar-numbers';
+import { findEventReference } from '@/src/score-core/query/note-editor';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import type { MidiInputStatus } from '@/hooks/useMidiInput';
 import type {
@@ -308,7 +309,9 @@ function selectedEventValue(coreDocument: ScoreDocumentModel | null, selectedNot
       }
     }
   }
-  return { durationType: selectedNote.durationType ?? null, isDotted: Boolean(selectedNote.isDotted) };
+  // A new meter writes the rest of an empty bar anew: what stands at the place now counts, not what stood there.
+  const here = findEventReference(coreDocument, { ...selectedNote, coreEntityId: null })?.event ?? selectedNote;
+  return { durationType: here.durationType ?? null, isDotted: Boolean(here.isDotted) };
 }
 
 /**

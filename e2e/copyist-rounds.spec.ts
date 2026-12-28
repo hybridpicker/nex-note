@@ -1412,3 +1412,115 @@ test('WF187: the export of an opened project does not keep the ending of the pro
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /^MusicXML/ }).click()]);
   expect(download.suggestedFilename()).toBe('Harbour.mxl');
 });
+
+/** Two voices: a hidden half rest above, a quarter rest below, then a bar of rest and one whose rest has a height in the file. */
+const RESTS = blank({ instrumentIds: ['flute'], measureCount: 1 }).replace(/<measure[\s\S]*<\/measure>/, `
+  <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+    <note><pitch><step>E</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note><note print-object="no"><rest/><duration>8</duration><voice>1</voice><type>half</type></note><backup><duration>16</duration></backup>
+    <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>2</voice><type>quarter</type></note><note><rest/><duration>4</duration><voice>2</voice><type>quarter</type></note><note><pitch><step>C</step><octave>5</octave></pitch><duration>8</duration><voice>2</voice><type>half</type></note></measure>
+  <measure number="2"><note><rest measure="yes"/><duration>16</duration><voice>1</voice></note></measure>
+  <measure number="3"><note><rest><display-step>D</display-step><display-octave>6</display-octave></rest><duration>8</duration><voice>1</voice><type>half</type></note><note><rest><display-step>B</display-step><display-octave>4</display-octave></rest><duration>4</duration><voice>1</voice><type>quarter</type></note><note><rest/><duration>4</duration><voice>1</voice><type>quarter</type></note></measure>`);
+/** The middle of each rest on the page, voice by voice in every bar, in pixels: hidden, below it, whole bar, D6, B4, no height. */
+const restsOnPage = (page: Page) => page.getByTestId('score-canvas').evaluate((canvas) => (
+  [...canvas.querySelectorAll('.vf-stavenote')].filter((note) => !note.querySelector('.vf-stem')).map((note) => { const box = note.getBoundingClientRect(); return box.y + box.height / 2; })
+));
+
+test('WF188: the arrow keys move a rest by a space, from where it stands', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: RESTS });
+  const before = (await restsOnPage(page));
+  const space = await page.locator('.vf-stave path').first().evaluate((line) => { const [first, second] = [...line.parentElement!.querySelectorAll('path')].map((each) => each.getBoundingClientRect().y); return second! - first!; });
+  // The quarter rest with the height of the middle line stands where the one without a height does.
+  expect(Math.abs(before[4]! - before[5]!)).toBeLessThan(0.5);
+  await session.keys('Cmd+Home ArrowRight ArrowUp ArrowUp');
+  await session.settle();
+  const after = (await restsOnPage(page));
+  expect((before[0]! - after[0]!) / space).toBeCloseTo(2, 1);
+  expect(after[1]).toBeCloseTo(before[1]!, 0);
+  await session.keys('ArrowRight ArrowDown');
+  await session.settle();
+  expect((((await restsOnPage(page))[2]!) - after[2]!) / space).toBeCloseTo(1, 1);
+});
+
+test('WF189: a hidden rest stays pale when it is selected', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: RESTS });
+  const fill = () => page.getByTestId('score-canvas').evaluate((canvas) => [...canvas.querySelectorAll<SVGElement>('path.vf-notehead')].map((path) => path.style.fill).filter(Boolean));
+  await session.keys('Cmd+Home');
+  expect(await fill()).toContain('rgb(26, 86, 219)');
+  await session.keys('ArrowRight');
+  await expect(status(page)).toContainText('Rest');
+  const [selected] = await fill();
+  const light = selected!.match(/\d+/g)!.map(Number).reduce((sum, value) => sum + value) / 3;
+  expect(light).toBeGreaterThan(180);
+});
+
+/** Four quarters above, a whole note of the second voice below. */
+const HAIRPIN = (first: string) => blank({ instrumentIds: ['violin'], measureCount: 1 }).replace(/<measure[\s\S]*<\/measure>/, `
+  <measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+    ${first}${['G', 'F', 'E', 'D'].map((step, index) => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>${index === 0 ? '<direction placement="below"><direction-type><wedge type="stop" number="1"/></direction-type></direction>' : ''}`).join('')}
+    <backup><duration>4</duration></backup><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>2</voice><type>whole</type></note></measure>`);
+const WEDGE = '<direction placement="below"><direction-type><wedge type="diminuendo" number="1"/></direction-type></direction>';
+const PIANO = '<direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>';
+
+test('PG114: a hairpin over a quarter ends with it beside a whole note of the other voice', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: HAIRPIN(WEDGE) });
+  const right = Math.max(...(await boxesOf(page, '.osmd-wedge')).map((box) => box.right));
+  const heads = (await boxesOf(page, 'path.vf-notehead')).map((box) => box.left).sort((left, other) => left - other);
+  // The whole note and the first quarter stand together, then come the other quarters.
+  expect(right).toBeGreaterThan(heads[0]!);
+  expect(right).toBeLessThan(heads[2]! + 6);
+});
+
+test('PG115: a dynamic written behind the hairpin of its note stands before it on the same line', async ({ page }, testInfo) => {
+  // The second hairpin of a score; the first one was right before too.
+  const quarters = ['C', 'D', 'E', 'F'].map((step) => `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>`).join('');
+  const bar = (number: number, signs = '') => `<measure number="${number}">${signs}${quarters}${signs && '<direction placement="below"><direction-type><wedge type="stop" number="2"/></direction-type></direction>'}</measure>`;
+  const xml = [2, 3].reduce((score, number) => score.replace(new RegExp(`<measure number="${number}"[\\s\\S]*?</measure>`), bar(number, number === 3 ? WEDGE.replace('"1"', '"2"') + PIANO : '')), blank({ instrumentIds: ['violin'], measureCount: 6 }));
+  await EntrySession.boot(page, testInfo, { xml });
+  const [wedges, [dynamic], space] = [await boxesOf(page, '.osmd-wedge'), await boxesOf(page, '.osmd-dynamic'), await spaceOf(page)];
+  const middle = (Math.min(...wedges.map((box) => box.top)) + Math.max(...wedges.map((box) => box.bottom))) / 2;
+  expect(Math.abs(middle - (dynamic!.top + dynamic!.bottom) / 2) / space).toBeLessThan(1);
+  expect(Math.min(...wedges.map((box) => box.left))).toBeGreaterThan(dynamic!.right - 1);
+});
+
+test('WF195: on the second page the mouse, Go to and the sign of a break know where the bars stand', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['violin', 'viola', 'cello', 'flute'], measureCount: 60 }) });
+  await page.getByLabel('Score view mode').selectOption('page');
+  await expect(page.locator('#osmdCanvasPage2 .vf-stave').first()).toBeAttached();
+  await session.settle();
+  await session.keys('N 5');
+  const spot = await page.locator('#osmdCanvasPage2 .vf-stave').nth(4).evaluate((stave) => {
+    stave.scrollIntoView({ block: 'center' });
+    const box = stave.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+  await page.mouse.move(spot.x, spot.y);
+  await page.mouse.click(spot.x, spot.y);
+  await expect.poll(async () => (await boxesOf(page, '#osmdCanvasPage2 .vf-stem')).length).toBe(1);
+  await session.keys('Escape Escape Cmd+z');
+  // Bar 59 stands on the last page; Enter breaks the line there.
+  await session.keys('Cmd+f');
+  await page.keyboard.type('59');
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toContainText('Bar 59,');
+  await expect.poll(() => viewport(page).evaluate((element) => element.scrollTop), 'the page goes there').toBeGreaterThan(400);
+  await session.keys('Escape Enter');
+  await session.settle();
+  await page.getByRole('radio', { name: 'Layout' }).or(page.getByRole('button', { name: 'Layout' })).or(page.getByRole('tab', { name: 'Layout' })).first().click();
+  await page.getByLabel(/Show breaks/).check();
+  const sign = page.getByTestId('written-break');
+  await expect(sign).toHaveCount(1);
+  await expect.poll(async () => (await sign.boundingBox())!.y - (await page.locator('[id^=osmdCanvasPage]').nth(1).boundingBox())!.y).toBeGreaterThan(0);
+});
+
+test('WF193: a bracket around all players takes the place of the smaller one', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['flute', 'clarinet-bb', 'horn-f', 'bassoon'], measureCount: 2 }) });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Instruments/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('option').first().click();
+  await dialog.getByRole('option').last().click({ modifiers: ['Shift'] });
+  await dialog.getByRole('button', { name: 'Bracket', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await session.settle();
+  expect((await session.xml()).match(/<group-symbol[^>]*>bracket/g)).toHaveLength(1);
+});

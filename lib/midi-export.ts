@@ -1,5 +1,5 @@
 import { withRepeatedBars } from '@/src/score-core/measure-repeat';
-import { quarterTempo } from '@/src/score-core/model/direction-source';
+import { tempoOf } from '@/src/score-core/model/direction-source';
 import { alterInKey } from '@/src/score-core/transpose-interval';
 import { partTransposition, transpositionIn } from '@/src/score-core/query/clipboard';
 import { DOMParser, XMLSerializer, type Document as XmlDocument, type Element as XmlElement } from '@xmldom/xmldom';
@@ -332,11 +332,6 @@ function scorePlaybackOrder(parts: PartNode[]) {
   return buildScorePlaybackOrder(parts);
 }
 
-function tempoFromDirection(direction: DirectionNode) {
-  if (direction.kind !== 'metronome') return null;
-  return quarterTempo(direction);
-}
-
 function collectFallbackTempoEvents(parts: PartNode[]) {
   const events = new Map<number, number>();
 
@@ -346,7 +341,7 @@ function collectFallbackTempoEvents(parts: PartNode[]) {
       const timing = buildMeasureTiming(staff, order);
       for (const { measure, startTicks: measureStart } of timing.passes) {
         for (const direction of measure.directions) {
-          const bpm = tempoFromDirection(direction);
+          const bpm = tempoOf(direction);
           if (!bpm) continue;
           const ticks = measureStart + fractionToTicks(direction.timestampNum, direction.timestampDen);
           if (!events.has(ticks)) events.set(ticks, bpm);

@@ -419,14 +419,45 @@ function patchMeterBehindPickup({ MusicSystemBuilder, RhythmInstruction }: Engra
   };
 }
 
+interface PlacedRest { nexPlace?: Engraver.Pitch }
+
+/**
+ * A rest with a height of its own (`<display-step>`) was a note for the engraver in many ways: a rest of a whole bar got
+ * the value of the bar, and stood at the front. It reads the height here and draws the rest like any other; see `patchWholeRests`.
+ */
+function patchRestHeights({ VoiceGenerator }: EngraverModule) {
+  const reader = VoiceGenerator.prototype as unknown as { addRestNote(...args: unknown[]): PlacedRest & { pitch?: Engraver.Pitch } };
+  const add = reader.addRestNote;
+  reader.addRestNote = function readHeight(...args) {
+    const rest = add.apply(this, args);
+    [rest.nexPlace, rest.pitch] = [rest.pitch, undefined];
+    return rest;
+  };
+}
+
+/** The line a height stands on under a clef; 3 is the middle one. The engraver counts octaves from the third one on, but not those of a rest. */
+function lineOfHeight(height: Engraver.Pitch, clef: Engraver.ClefInstruction) {
+  const steps = [0, 2, 4, 5, 7, 9, 11];
+  const count = (pitch: Engraver.Pitch) => pitch.Octave * 7 + steps.indexOf(pitch.FundamentalNote);
+  return clef.ClefPitch ? clef.Line + (count(height) - 21 - count(clef.ClefPitch)) / 2 : null;
+}
+
 /** A whole rest hangs from the second line from above, also in a bar of 5/4 that it does not fill. The engraver hung it from the middle line there. */
 function patchWholeRests({ VexFlowConverter }: EngraverModule) {
-  interface Drawn { isRest(): boolean; getDuration(): string; getKeys(): string[]; getKeyLine(index: number): number; setKeyLine(index: number, line: number): unknown }
+  interface Drawn { shiftRestVerticalDisabled?: boolean; isRest(): boolean; getDuration(): string; getKeys(): string[]; getKeyLine(index: number): number; setKeyLine(index: number, line: number): unknown }
   const converter = VexFlowConverter as unknown as { StaveNote(entry: Engraver.GraphicalVoiceEntry): Drawn };
   const make = converter.StaveNote;
   converter.StaveNote = function hangWholeRests(entry) {
     const note = make.call(this, entry);
-    const rest = entry.notes[0] as (Engraver.GraphicalNote & { lineShift?: number }) | undefined;
+    const rest = entry.notes[0] as (Engraver.GraphicalNote & { lineShift?: number; staffLine?: number; Clef(): Engraver.ClefInstruction }) | undefined;
+    const height = (rest?.sourceNote as PlacedRest | undefined)?.nexPlace;
+    const line = height ? lineOfHeight(height, rest!.Clef()) : null;
+    if (line != null) {
+      note.setKeyLine(0, line);
+      note.shiftRestVerticalDisabled = true;
+      rest!.staffLine = line;
+      return note;
+    }
     if (rest?.sourceNote.isRest() && !rest.sourceNote.Pitch && !rest.lineShift && note.getDuration() === 'w' && note.getKeyLine(0) === 3 && rest.sourceNote.ParentStaff.StafflineCount > 2) note.setKeyLine(0, 4);
     return note;
   };
@@ -519,6 +550,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchPrintedBarNumbers(engraver);
   patchPlacesInEmptyBars(engraver);
   patchRehearsalMarks(engraver);
+  patchRestHeights(engraver);
   patchWholeRests(engraver);
   patchMeterBehindPickup(engraver);
   patchKeyChanges(engraver);
