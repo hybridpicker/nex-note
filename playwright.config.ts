@@ -1,14 +1,12 @@
 import { defineConfig } from '@playwright/test';
-import fs from 'node:fs';
 
 const PORT = Number(process.env.NEX_E2E_PORT ?? 3101);
 const HOST = process.env.NEX_E2E_HOST ?? 'localhost';
 const REUSE_EXISTING = process.env.NEX_E2E_REUSE === '1';
 const NO_ARTIFACTS = process.env.NEX_E2E_NO_ARTIFACTS === '1';
-const macChromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const executablePath = process.env.NEX_E2E_CHROME
-  ?? process.env.NEX_E2E_BROWSER_PATH
-  ?? (fs.existsSync(macChromePath) ? macChromePath : undefined);
+// Unset means Playwright's own Chromium (`npx playwright install chromium`). Never default to the
+// installed Google Chrome: while a headless run holds it, macOS cannot open Chrome for the user.
+const executablePath = process.env.NEX_E2E_CHROME ?? process.env.NEX_E2E_BROWSER_PATH;
 
 export default defineConfig({
   testDir: './e2e',

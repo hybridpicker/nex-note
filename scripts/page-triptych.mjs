@@ -50,8 +50,8 @@ if (!givenUrl) {
 }
 if (!(await answers(url))) { server?.kill(); throw new Error(`Nothing answers at ${url}. Run \`npm run build\` first.`); }
 
-const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const browser = await chromium.launch({ executablePath: process.env.NEX_E2E_CHROME ?? (existsSync(macChrome) ? macChrome : undefined) });
+// Unset means Playwright's own Chromium, never the installed Google Chrome (see playwright.config.ts).
+const browser = await chromium.launch({ executablePath: process.env.NEX_E2E_CHROME });
 
 async function drawInApp(job) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1.5 });
