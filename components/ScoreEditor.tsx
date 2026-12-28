@@ -1662,11 +1662,17 @@ type ScoreViewCommandAction =
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-reset'
-  | 'set-view-mode';
+  | 'set-view-mode'
+  | 'set-zoom'
+  | 'go-to-measure';
 
 interface ScoreViewCommandDetail {
   action: ScoreViewCommandAction;
   viewMode?: ScoreViewMode;
+  zoomPercent?: number;
+  measureNumber?: number;
+  /** For the sender: the page has the bar and goes there. */
+  done?: boolean;
 }
 
 const ZOOM_PRESETS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
@@ -15674,12 +15680,18 @@ export default function ScoreEditor({
         case 'set-view-mode':
           if (detail.viewMode) setViewMode(detail.viewMode);
           return;
+        case 'set-zoom':
+          if (detail.zoomPercent) setZoom(clamp(Math.round(detail.zoomPercent), MIN_ZOOM, MAX_ZOOM));
+          return;
+        case 'go-to-measure':
+          if (detail.measureNumber) detail.done = scrollToMeasureNumber(detail.measureNumber);
+          return;
       }
     };
 
     window.addEventListener('nex-note:score-view-command', handleScoreViewCommand);
     return () => window.removeEventListener('nex-note:score-view-command', handleScoreViewCommand);
-  }, [adjustZoom, setZoom]);
+  }, [adjustZoom, scrollToMeasureNumber, setZoom]);
 
   useEffect(() => {
     const viewport = viewportRef.current;

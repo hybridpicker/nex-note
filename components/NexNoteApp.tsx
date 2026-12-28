@@ -138,6 +138,7 @@ import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { logForE2E } from '@/lib/e2e-log';
+import { useAgentActions } from '@/hooks/useAgentActions';
 import { useLiveAgent } from '@/hooks/useLiveAgent';
 import type { LiveEdit, LiveEditAnswer } from '@/src/nex-note/agent/live-edit';
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
@@ -928,6 +929,13 @@ export default function Home({ searchParams }: HomeProps) {
   const [liveAgent, setLiveAgent] = useState(false);
   const [liveWindowId] = useState(createRandomId);
   const [liveReconnects, setLiveReconnects] = useState(0);
+  // With a score the server says it (`/api/score-session`). On the start page nobody asks it: there the switch of the
+  // desktop app does, so that an agent can open the first score.
+  useEffect(() => {
+    void window.nexNoteAgentAccess?.get().then((access) => setLiveAgent(access.on));
+  }, [liveReconnects]);
+  /** The bars an agent wants repeated. They are no selection: Delete must not reach them. */
+  const [agentLoopBars, setAgentLoopBars] = useState<number[] | null>(null);
   /** The score as it is now, also between an edit and the drawing of it. */
   const currentXmlRef = useRef('');
   const [chatTranscript, setChatTranscript] = useState<BugReportChatMessage[]>([]);
@@ -1302,7 +1310,7 @@ export default function Home({ searchParams }: HomeProps) {
     playbackState, currentMeasure, currentBeat, totalBeats, secondsAtBeat, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
     metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
-  } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers, sampleBank: playbackSampleBank });
+  } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: agentLoopBars ?? (selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers), sampleBank: playbackSampleBank });
 
   const markMidiReady = useCallback((loadedXml: string) => {
     setImportLifecycle((current) => current.xml === loadedXml
@@ -2423,7 +2431,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [handleOpenNewScoreDialog]);
 
   const handleCreateNewScore = useCallback(async (draft: NewScoreDraft) => {
-    if (!(await mayLeaveScore())) return;
+    if (!(await mayLeaveScore())) return false;
     const xml = createNewScoreXml(draft, locale);
     handleXmlFileLoaded(xml, buildNewScoreFilename(draft.title));
     setPrintView(false);
@@ -2431,6 +2439,7 @@ export default function Home({ searchParams }: HomeProps) {
     setLeftNotationSidebarCollapsed(initialLeftNotationSidebarCollapsed && !roomyWindowRef.current);
     setSidebarCollapsed(initialWorkspaceCollapsed && !roomyWindowRef.current);
     setNewScoreDialogOpen(false);
+    return true;
   }, [handleXmlFileLoaded, initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, mayLeaveScore]);
 
   const handleStartBlankScore = useCallback(() => {
@@ -2791,8 +2800,9 @@ export default function Home({ searchParams }: HomeProps) {
     };
   }, [handleSelectedFiles, t]);
 
-  const handleLibraryOpen = useCallback(async (score: LibraryScore) => {
-    if (!(await mayLeaveScore())) return;
+  /** True once the score is there; otherwise the window says why not. */
+  const openLibraryScore = useCallback(async (score: LibraryScore) => {
+    if (!(await mayLeaveScore())) return false;
     setScoreOpenStatus(`${t('library.opening')} ${score.name}…`);
     await waitForUiPaint();
     let storedXml: string | null = null;
@@ -2801,7 +2811,7 @@ export default function Home({ searchParams }: HomeProps) {
     } catch (error) {
       setScoreOpenStatus('');
       setImportError(t('library.unreadable', { name: score.name, reason: String(error) }));
-      return;
+      return false;
     }
     setImportError('');
     if (storedXml) {
@@ -2828,7 +2838,7 @@ export default function Home({ searchParams }: HomeProps) {
         setImportError(score.nativeName
           ? t('library.noAccess', { name: score.nativeName })
           : t('library.notThere', { name: score.name }));
-        return;
+        return false;
       }
     }
     void touchLibraryScore(score.id).catch(() => {});
@@ -2847,7 +2857,10 @@ export default function Home({ searchParams }: HomeProps) {
       filename: score.name,
       format: score.nativeName ? 'nxn' : 'xml',
     });
+    return true;
   }, [initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadFromNxn, loadXml, mayLeaveScore, stop, t]);
+
+  const handleLibraryOpen = useCallback(async (score: LibraryScore) => { await openLibraryScore(score); }, [openLibraryScore]);
 
   const viewedPartName = coreDocument?.score.parts.find((part) => part.sourcePartId === viewedPartId)?.name ?? viewedPartId;
   const handleOpenExtractedPart = useCallback(async (partId: string, partName: string) => {
@@ -2968,8 +2981,9 @@ export default function Home({ searchParams }: HomeProps) {
     void handleSelectedFile(file);
   }, [handleSelectedFile]);
 
-  const handleSave = useCallback(async () => {
-    if (!xml) return;
+  /** True when the library has the score, and also the file the user chose for it, if there is one. */
+  const saveScore = useCallback(async () => {
+    if (!xml) return false;
 
     const name = filename || 'score.musicxml';
     const id = currentScoreId ?? resolveLibraryScoreId({ name, xml });
@@ -2979,7 +2993,7 @@ export default function Home({ searchParams }: HomeProps) {
     const written = await scoreAutosave.flush();
     logForE2E(written ? 'save-written' : 'save-not-written');
     recordBugReportEvent('library', written ? 'save' : 'save-failed', { filename: name, scoreId: id });
-    if (!written) return;
+    if (!written) return false;
     setImportError('');
     addRecentFile(name, measureXmlBytes(xml), { libraryScoreId: id, importedName: name });
     const file = getLibraryScore(id)?.file;
@@ -2988,16 +3002,19 @@ export default function Home({ searchParams }: HomeProps) {
       const result = await electron.writeScoreFile(file.id, await buildScoreFile(file.format)).catch(() => ({ ok: false }));
       if (!result.ok) {
         setImportError(t('saveAs.fileFailed', { name: file.name }));
-        return;
+        return false;
       }
       showScoreStatusBriefly(t('saveAs.saved', { name: file.name }));
-      return;
+      return true;
     }
     const directory = nativeProjectCacheEnabled ? nxnProjectDirectoryRef.current : null;
     showScoreStatusBriefly(directory
       ? t('status.savedIn', { name: buildNxnFilename(name), folder: formatNxnProjectDirectoryLabel(directory) })
       : t('status.savedToLibrary', { name }));
+    return true;
   }, [buildScoreFile, currentScoreId, filename, nativeProjectCacheEnabled, scoreAutosave, showScoreStatusBriefly, t, xml]);
+
+  const handleSave = useCallback(async () => { await saveScore(); }, [saveScore]);
 
   const handleSaveAs = useCallback(async () => {
     if (!xml) return;
@@ -3905,10 +3922,62 @@ export default function Home({ searchParams }: HomeProps) {
     });
     return result;
   }, [applyCommands, coreDocument, currentSelectionAnchor, viewedPartId]);
+  // What the user marks or switches off counts more than the bars an agent repeats.
+  useEffect(() => { setAgentLoopBars(null); }, [selectedMeasureNumbers, rangeMeasureNumbers, currentScoreId]);
+  useEffect(() => { if (!loopEnabled) setAgentLoopBars(null); }, [loopEnabled]);
+  const { onAction: handleAgentAction, noteAgentEdit, pages: agentPages } = useAgentActions({
+    xml,
+    currentXml: () => currentXmlRef.current,
+    coreDocument,
+    scoreKey: chatScoreKey,
+    scoreId: currentScoreId,
+    filename,
+    sessionXml: scoreSessionXml,
+    openedCount,
+    canUndo,
+    locale,
+    playbackState,
+    playbackError,
+    loopBars: agentLoopBars,
+    printView,
+    viewedPartId,
+    flush: () => scoreAutosave.flush(),
+    openScore: openLibraryScore,
+    createScore: handleCreateNewScore,
+    loadCopy: handleXmlFileLoaded,
+    saveWithFile: saveScore,
+    undo: () => handleUndo(),
+    playFrom: async (measureNumber) => {
+      const [ready] = await Promise.all([ensureMidiLoaded(xml), prewarm()]);
+      if (!ready) return;
+      markMidiReady(xml);
+      if (measureNumber === null) await play();
+      else await startFromNote({ measureNumber, timestampNum: 0, timestampDen: 1 } as SelectedNote);
+    },
+    pause,
+    stop,
+    setTempo,
+    setLoopBars: setAgentLoopBars,
+    setLoop,
+    renderAudio: renderAudioFile,
+    renderMidi: async (music, document) => swingMidiFile((await loadPlaybackMidiBuffer(music)).buffer, document),
+    selectNotes,
+    choosePart: handlePartChoice,
+    leavePrintView: handlePrintViewToggle,
+    setViewMode: (mode) => dispatchScoreViewCommand('set-view-mode', mode),
+    setZoom: (zoomPercent) => { window.dispatchEvent(new CustomEvent('nex-note:score-view-command', { detail: { action: 'set-zoom', zoomPercent } })); },
+    scrollToMeasure: (measureNumber) => {
+      const detail = { action: 'go-to-measure', measureNumber, done: false };
+      window.dispatchEvent(new CustomEvent('nex-note:score-view-command', { detail }));
+      return detail.done;
+    },
+    tellExported: (name) => showScoreStatusBriefly(t('status.agentExported', { name })),
+  });
   const handleLiveEdit = useCallback((edit: LiveEdit): LiveEditAnswer => {
     if (scoreFingerprint(currentXmlRef.current) !== edit.baseFingerprint) return { status: 'stale' };
     const what = edit.explanation.trim().slice(0, 120).replace(/[.!。…\s]+$/, '');
     // Not by `handleApplyCommands`: an agent works on the score, whatever part is on the page.
+    const before = currentXmlRef.current;
     const result = applyCommands(edit.commands, { label: what, selectionAnchor: currentSelectionAnchor });
     recordBugReportEvent('commands', 'apply-agent', {
       commandTypes: edit.commands.map((command) => command.type),
@@ -3919,17 +3988,20 @@ export default function Home({ searchParams }: HomeProps) {
     setLastOperations(edit.commands);
     showScoreStatusBriefly(t('status.agentEdited', { what }));
     const nextXml = currentXmlRef.current;
+    noteAgentEdit(before, nextXml);
     return {
       status: 'applied',
       scoreKey: buildChatScoreKey(filename, nextXml, currentScoreId),
       revision: 'afterRevision' in result ? result.afterRevision ?? 0 : 0,
       xml: nextXml,
     };
-  }, [applyCommands, currentScoreId, currentSelectionAnchor, filename, showScoreStatusBriefly, t]);
+  }, [applyCommands, currentScoreId, currentSelectionAnchor, filename, noteAgentEdit, showScoreStatusBriefly, t]);
   useLiveAgent({
-    enabled: liveAgent && Boolean(xml),
+    enabled: liveAgent,
     windowId: liveWindowId,
+    hasScore: Boolean(xml),
     onEdit: handleLiveEdit,
+    onAction: handleAgentAction,
     onReconnect: useCallback(() => setLiveReconnects((count) => count + 1), []),
   });
   // MuseScore's keys: Enter begins a new system after the selected bar, Cmd/Ctrl+Enter a new page, and again
@@ -6418,6 +6490,7 @@ export default function Home({ searchParams }: HomeProps) {
 
   return (
     <div data-pencil-focus={pencilFocusActive ? "true" : "false"} className={`nex-app-shell h-screen bg-nex-surface flex flex-col overflow-hidden ${printView ? 'nex-print-view' : ''}`}>
+      {agentPages}
       {settingsOpen && (
         <SettingsDialog
           onClose={() => setSettingsOpen(false)}

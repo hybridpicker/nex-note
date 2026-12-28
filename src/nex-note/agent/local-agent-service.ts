@@ -10,7 +10,9 @@ import { readMeasures } from '@/src/nex-note/agent/read-measures';
 import { buildAiScoreContext } from '@/src/nex-note/context/build-ai-score-context';
 import { runAiCommandPipeline } from '@/src/nex-note/pipeline/run-ai-command-pipeline';
 import { repairCommandBatch } from '@/src/nex-note/repair/repair-command-batch';
-import { applyInLiveWindow, listLiveScores } from '@/src/nex-note/server/live-windows';
+import type { WindowActionName } from '@/src/nex-note/agent/live-action';
+import { ACTIONS_WITHOUT_SCORE } from '@/src/nex-note/agent/live-action';
+import { actInLiveWindow, applyInLiveWindow, listLiveScores } from '@/src/nex-note/server/live-windows';
 import { applyScoreSessionMutation, getScoreSession, storeScoreSession } from '@/src/nex-note/server/score-session-cache';
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
@@ -94,6 +96,21 @@ export function listOpenScores() {
 /** Every command with an example, as this version of the app knows them. */
 export function describeScoreCommands() {
   return { reference: SCORE_COMMAND_REFERENCE };
+}
+
+/** Has an open window do something that is no edit: open, save, export, play, show. */
+export async function runWindowAction(action: WindowActionName, scoreKey: string | undefined, args: Record<string, unknown> = {}) {
+  const withoutScore = ACTIONS_WITHOUT_SCORE.includes(action);
+  if (!withoutScore && !scoreKey) throw new LocalAgentError('invalid_request', 'scoreKey is required.');
+  const answer = await actInLiveWindow({ action, args, scoreKey: withoutScore ? undefined : scoreKey });
+  if (answer.status === 'done') return answer.result;
+  if (answer.status === 'refused') throw new LocalAgentError('window_refused', answer.reason || 'Nex Note could not do this.', 422);
+  if (answer.status === 'no-answer') {
+    throw new LocalAgentError('window_no_answer', 'The open window did not answer. It may have done this all the same: check before trying again.', 504);
+  }
+  throw withoutScore
+    ? new LocalAgentError('no_window', 'No window of Nex Note is ready. Ask the user to bring Nex Note to the front.', 404)
+    : new LocalAgentError('score_not_open', 'No open window has this score. list_open_scores gives the scores that are open now.', 404);
 }
 
 export type LocalAgentToolName =

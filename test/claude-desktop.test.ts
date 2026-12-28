@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { POST as callRoute } from '@/app/api/local-agent/route';
 import { connectionFiles, createNexNote } from '@/integrations/claude-desktop/nex-note';
-import { connectLiveWindow, noteLiveWindowScore, settleLiveEdit } from '@/src/nex-note/server/live-windows';
+import type { LiveEdit } from '@/src/nex-note/agent/live-edit';
+import { readMeasures } from '@/src/nex-note/agent/read-measures';
+import { connectLiveWindow, noteLiveWindowScore, settleLiveMessage } from '@/src/nex-note/server/live-windows';
 import { storeScoreSession } from '@/src/nex-note/server/score-session-cache';
 import { applyDocumentCommands, buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
 
@@ -58,11 +60,12 @@ function openScore() {
   storeScoreSession({ scoreKey: 'score-1', revision: 0, xml: XML, selection: null });
   noteLiveWindowScore('window-one', { scoreKey: 'score-1', name: 'Test.musicxml', revision: 0 });
   const state = { xml: XML };
-  connectLiveWindow('window-one', (edit) => {
+  connectLiveWindow('window-one', (_kind, message) => {
+    const edit = message as LiveEdit;
     const next = applyDocumentCommands(buildDocumentState(state.xml), edit.commands);
     state.xml = next.xml;
     // An unsaved score has another key after each change.
-    queueMicrotask(() => settleLiveEdit('window-one', edit.id, { status: 'applied', scoreKey: 'score-2', revision: next.revision, xml: next.xml }));
+    queueMicrotask(() => settleLiveMessage('window-one', 'edit', edit.id, { status: 'applied', scoreKey: 'score-2', revision: next.revision, xml: next.xml }));
   });
   return state;
 }
@@ -142,6 +145,19 @@ test('get_measures: one part, ids on request, wrong questions refused', async ()
   await assert.rejects(nexNote.withScore('get_measures', 'score-1', { startMeasureNumber: 3, endMeasureNumber: 2 }), /invalid_measures/);
 });
 
+test('get_measures tells slashes, silent notes and frets', () => {
+  const special = XML.replace(note('D', 5).repeat(4), [
+    note('B', 4).replace('<note>', '<note dynamics="0">').replace('</type>', '</type><notehead>slash</notehead>'),
+    note('B', 4).replace('</type>', '</type><notehead>slash</notehead>'),
+    note('E', 4, '<notations><technical><string>1</string><fret>0</fret></technical></notations>'),
+    note('D', 5),
+  ].join(''));
+  assert.notEqual(special, XML);
+  const { measures } = readMeasures(buildDocumentState(special).coreDocument!, { startMeasureNumber: 2, endMeasureNumber: 2, partId: 'P1' });
+  assert.equal((measures as Music['measures'])[0].staves[0].voices[1],
+    '0/4 quarter B4 slash-notehead silent, 1/4 quarter B4 slash-notehead, 2/4 quarter E4 string/fret 1/0, 3/4 quarter D5');
+});
+
 test('switched off, the extension gets nothing and says what to do', async () => {
   const connection = await allowedApp();
   openScore();
@@ -149,7 +165,7 @@ test('switched off, the extension gets nothing and says what to do', async () =>
   await nexNote.openScores();
   const old = readFileSync(connection.filePath, 'utf8');
   await connection.set(false);
-  await assert.rejects(nexNote.withScore('get_score_summary', 'score-1'), /switch on "Claude may read and edit open scores"/);
+  await assert.rejects(nexNote.withScore('get_score_summary', 'score-1'), /switch on "Claude may work in Nex Note"/);
 
   // Someone who kept the secret has no use for it, neither now nor after the next switch.
   const kept = join(folder(), 'kept.json');

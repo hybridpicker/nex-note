@@ -8,8 +8,10 @@ import {
   describeScoreCommands,
   listOpenScores,
   runLocalAgentTool,
+  runWindowAction,
   type LocalAgentToolName,
 } from '@/src/nex-note/agent/local-agent-service';
+import { WINDOW_ACTIONS, isWindowAction, type WindowActionName } from '@/src/nex-note/agent/live-action';
 
 const TOOL_NAMES: LocalAgentToolName[] = [
   'list_open_scores',
@@ -44,7 +46,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     name: 'nex-note-local-agent',
     transport: 'authenticated-local-http',
-    tools: TOOL_NAMES,
+    tools: [...TOOL_NAMES, ...WINDOW_ACTIONS],
   });
 }
 
@@ -53,7 +55,7 @@ export async function POST(req: NextRequest) {
   if (rejected) return rejected;
   try {
     const body = await req.json() as {
-      tool?: LocalAgentToolName;
+      tool?: LocalAgentToolName | WindowActionName;
       scoreKey?: string;
       arguments?: Record<string, unknown>;
       provider?: ProviderName;
@@ -62,6 +64,9 @@ export async function POST(req: NextRequest) {
     // The tools without a score: which there are, and what the commands look like.
     if (body.tool === 'list_open_scores') return NextResponse.json({ ok: true, result: listOpenScores() });
     if (body.tool === 'describe_score_commands') return NextResponse.json({ ok: true, result: describeScoreCommands() });
+    if (isWindowAction(body.tool)) {
+      return NextResponse.json({ ok: true, result: await runWindowAction(body.tool, body.scoreKey, body.arguments) });
+    }
     if (!body.tool || !TOOL_NAMES.includes(body.tool) || !body.scoreKey) {
       return NextResponse.json({ error: 'A supported tool and scoreKey are required.', code: 'invalid_request' }, { status: 400 });
     }

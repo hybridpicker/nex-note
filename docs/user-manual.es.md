@@ -202,13 +202,13 @@ Si no hay proveedor configurado, si una llamada falla o si la solicitud coincide
 
 ## Claude Desktop
 
-La aplicación Claude de tu ordenador puede leer y editar las partituras abiertas en Nex Note, con tu cuenta de Claude y sin clave API.
+La aplicación Claude de tu ordenador puede trabajar por ti en Nex Note, con tu cuenta de Claude y sin clave API: buscar, abrir y crear partituras, escribir y cambiar notas, mirar las páginas terminadas, reproducir y exportar.
 
 1. Abre `nex-note.mcpb` con doble clic e instala la extensión en Claude Desktop.
-2. En la aplicación de escritorio de Nex Note, abre **Ajustes > Asistente de IA** y activa **Claude puede leer y editar las partituras abiertas**. Al principio está desactivado.
-3. Abre una partitura y pide algo a Claude, por ejemplo: «Transporta la partitura abierta un tono más arriba».
+2. En la aplicación de escritorio de Nex Note, abre **Ajustes > Asistente de IA** y activa **Claude puede trabajar en Nex Note**. Al principio está desactivado.
+3. Pide algo a Claude, por ejemplo: «Abre mi vals, haz una copia un tono más arriba, revisa las páginas y dame un PDF».
 
-Cada cambio aparece al instante en la ventana abierta, y un solo **Deshacer** lo revierte. Claude no puede guardar, abrir, cerrar ni reproducir una partitura. Lo que Claude lee de una partitura se envía a Anthropic como parte de tu conversación. Con el ajuste desactivado, Claude no recibe nada más de Nex Note. Las versiones de navegador y iPad no tienen este ajuste.
+Cada cambio aparece al instante en la ventana abierta, y un solo **Deshacer** lo revierte. Claude solo abre partituras de la biblioteca; antes guarda en ella la partitura abierta. Los archivos exportados (PDF, MusicXML, MIDI, audio, ABC, partes) van a la carpeta Descargas y nunca sustituyen a otro. Claude solo sobrescribe el archivo elegido con Guardar como si se lo pides. Lo que Claude lee de una partitura, las imágenes de sus páginas y los nombres de tu biblioteca se envían a Anthropic como parte de tu conversación. Con el ajuste desactivado, Claude no recibe nada más de Nex Note. Las versiones de navegador y iPad no tienen este ajuste.
 
 ## Proveedores AI y benchmarks
 

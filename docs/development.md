@@ -40,11 +40,15 @@ The interface is disabled unless explicitly enabled, accepts only localhost host
 - `stale_preview`: the score changed after the preview, also when an undo brought the same revision number back.
 - `window_no_answer`: the edit was sent and may have been applied. Read the score before trying again.
 
-The window listens on `/api/local-agent/live` (server-sent events) only when the answer of `/api/score-session` says that the agent is on. That route takes only same-origin requests of a browser on this computer. The browser test needs the agent: `NEX_NOTE_ENABLE_LOCAL_AGENT=true NEX_NOTE_AGENT_SECRET=<random> npx playwright test e2e/live-agent.spec.ts --project regression`; without these variables it is skipped.
+Besides the edits there are actions that the open window carries out: `list_library`, `open_library_score`, `create_score`, `copy_score`, `save_score`, `export_file`, `control_playback`, `show_in_score`, `see_page` and `undo_last_change` (`src/nex-note/agent/live-action.ts`). They run one after the other in `hooks/useAgentActions.tsx`, with the functions of the app. The first three need no `scoreKey`. Rules to keep: only scores of the library are opened; the open score is saved before another takes its place; a file is overwritten only with `overwriteFile`, which the agent may set only at the user's request; exports are new files in the Downloads folder (`electron/agent-files.cjs`), and the window never sees a path; `undo_last_change` works only while the score is as the agent left it. Their errors are `no_window`, `score_not_open`, `window_refused` (the reason is meant for the agent) and `window_no_answer`.
+
+`see_page` and the PDF draw their pages out of sight (`data-agent-pages`), so the view of the user stays as it is. While the switch is on, the desktop app keeps drawing its window also when another one covers it.
+
+The window listens on `/api/local-agent/live` (server-sent events) only when the switch of the desktop app or the answer of `/api/score-session` says that the agent is on. That route takes only same-origin requests of a browser on this computer. The browser test needs the agent: `NEX_NOTE_ENABLE_LOCAL_AGENT=true NEX_NOTE_AGENT_SECRET=<random> npx playwright test e2e/live-agent.spec.ts --project regression`; without these variables it is skipped.
 
 ### Extension for Claude Desktop
 
-`integrations/claude-desktop` is a local MCP server (stdio) that passes its tools on to `/api/local-agent`. Claude plans the edits in the user's own Claude account; no provider key is involved, and the extension offers neither `plan_score_commands` nor `export_score`.
+`integrations/claude-desktop` is a local MCP server (stdio) that passes its tools on to `/api/local-agent`. Claude plans the edits in the user's own Claude account; no provider key is involved, and the extension offers neither `plan_score_commands` nor `export_score`, which writes beside the server and is of no use in the packaged app.
 
 ```bash
 npm run claude:extension   # dist/claude-desktop/nex-note.mcpb
@@ -52,11 +56,11 @@ npm run claude:extension   # dist/claude-desktop/nex-note.mcpb
 
 Install the package with a double click or in Claude Desktop under Settings > Extensions. Raise `version` in `manifest.json` for each package that goes to users. The commands and their examples come from the running app (`lib/score-command-reference.ts`, shared with the assistant's prompt), so the extension needs no update for a new command.
 
-The switch **Claude may read and edit open scores** (Settings > AI assistant, packaged desktop app only) writes `agent-connection.json` with mode 0600 into the user-data folder: the address of the app's server and a random secret that changes at every start (`electron/agent-connection.cjs`). Switching off deletes the file. The server gets its path as `NEX_NOTE_AGENT_FILE` and reads it for each request; the extension looks for it in the folders of Nex Note and Nex Note Dev, or where its own `NEX_NOTE_AGENT_FILE` points, and sends the secret only to `127.0.0.1`.
+The switch **Claude may work in Nex Note** (Settings > AI assistant, packaged desktop app only) writes `agent-connection.json` with mode 0600 into the user-data folder: the address of the app's server and a random secret that changes at every start (`electron/agent-connection.cjs`). Switching off deletes the file. The server gets its path as `NEX_NOTE_AGENT_FILE` and reads it for each request; the extension looks for it in the folders of Nex Note and Nex Note Dev, or where its own `NEX_NOTE_AGENT_FILE` points, and sends the secret only to `127.0.0.1`.
 
 The test of the whole way starts the desktop app and the packed extension: `npm run build && npm run claude:extension`, then `npx playwright test e2e/claude-desktop-electron.spec.ts --project regression`. It is skipped while either is missing.
 
-Not there yet: tools for the library, playback, views and PDF export, and the package as part of a Release.
+Not there yet: the package as part of a Release.
 
 ## Iframe Embedding
 

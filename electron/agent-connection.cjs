@@ -1,6 +1,6 @@
 'use strict';
 
-// The switch "Claude may read and edit open scores" of the desktop app. While it is on,
+// The switch "Claude may work in Nex Note" of the desktop app. While it is on,
 // <userData>/agent-connection.json (mode 0600) holds the address of the app's own server and a random
 // secret; the package for Claude Desktop (integrations/claude-desktop) reads both from there, and the
 // server checks the secret against the same file (lib/local-agent-access.ts). Off means: no file.
@@ -18,7 +18,8 @@ const { isLocalAppSender } = require('./secure-keys.cjs');
 const AGENT_CONNECTION_FILENAME = 'agent-connection.json';
 const CHANNELS = Object.freeze({ get: 'nex-note:agent-access:get', set: 'nex-note:agent-access:set' });
 
-function createAgentConnection({ userDataPath, fsImpl = fs }) {
+/** `onChange` hears whether an agent is allowed: once the server starts, and after each use of the switch. */
+function createAgentConnection({ userDataPath, fsImpl = fs, onChange = () => {} }) {
   const filePath = path.join(userDataPath, AGENT_CONNECTION_FILENAME);
   let serverUrl = null;
   let queue = Promise.resolve();
@@ -49,11 +50,14 @@ function createAgentConnection({ userDataPath, fsImpl = fs }) {
 
   return {
     filePath,
+    isOn,
     /** Before the server starts: an allowed agent finds it at its address of today, with a new secret. */
     serverStarts(url) {
       return exclusive(async () => {
         serverUrl = url;
-        if (await isOn()) await write();
+        const on = await isOn();
+        if (on) await write();
+        onChange(on);
       });
     },
     async get() {
@@ -66,6 +70,7 @@ function createAgentConnection({ userDataPath, fsImpl = fs }) {
         try {
           if (!on) await fsImpl.rm(filePath, { force: true });
           else if (!(await isOn())) await write();
+          onChange(Boolean(on));
           return { ok: true, on: Boolean(on) };
         } catch {
           return { ok: false, on: await isOn() };

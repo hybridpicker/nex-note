@@ -45,12 +45,16 @@ function describeTogether(events: TimedEvent[], marks: Marks, fermatas: Readonly
   const dots = '.'.repeat(first.dotCount ?? (first.isDotted ? 1 : 0));
   const length = first.kind === 'rest' && first.measureRest ? 'whole-bar' : `${first.durationType ?? 'unknown'}${dots}`;
   const notes = events.filter((event): event is NoteEvent => event.kind === 'note');
+  const frets = notes.flatMap((note) => (note.guitar ? `${note.guitar.string}/${note.guitar.fret}` : []));
   const has = (ids: ReadonlySet<string>) => events.some((event) => ids.has(event.id));
   const words = [
     `${first.timestampNum}/${first.timestampDen}`,
     marks.grace.has(first.id) ? `grace ${length}` : length,
     notes.length ? notes.map((note) => `${pitchName(note)}${note.tieStart ? '~' : ''}`).join('+') : 'rest',
     marks.tuplets.has(first.id) ? `tuplet ${marks.tuplets.get(first.id)}` : '',
+    events.some((event) => event.notehead === 'slash') ? 'slash-notehead' : '',
+    events.every((event) => event.silent) ? 'silent' : '',
+    frets.length ? `string/fret ${frets.join('+')}` : '',
     ...new Set(events.flatMap((event) => event.articulations ?? [])),
     has(fermatas) ? 'fermata' : '',
     has(marks.slurStarts) ? 'slur-start' : '',

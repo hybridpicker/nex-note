@@ -58,7 +58,7 @@ contextBridge.exposeInMainWorld('nexNoteSecureKeys', {
   },
 });
 
-// Whether an agent such as Claude Desktop may read and edit the open scores (electron/agent-connection.cjs).
+// Whether an agent such as Claude Desktop may work in the app (electron/agent-connection.cjs).
 const agentAccessCall = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, on: false }));
 contextBridge.exposeInMainWorld('nexNoteAgentAccess', {
   get() {
@@ -66,6 +66,17 @@ contextBridge.exposeInMainWorld('nexNoteAgentAccess', {
   },
   set(on) {
     return agentAccessCall('nex-note:agent-access:set', { on: on === true });
+  },
+});
+
+// Exports an agent asked for: into the Downloads folder, never over a file that is there (electron/agent-files.cjs).
+const agentFileCall = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, reason: 'failed' }));
+contextBridge.exposeInMainWorld('nexNoteAgentFiles', {
+  write(name, data) {
+    return agentFileCall('nex-note:agent-files:write', { name: String(name), data });
+  },
+  pdf(name) {
+    return agentFileCall('nex-note:agent-files:pdf', { name: String(name) });
   },
 });
 

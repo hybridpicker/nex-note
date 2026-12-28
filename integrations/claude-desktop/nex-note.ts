@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-const ANSWER_TIMEOUT_MS = 30_000;
+/** Longer than the app itself waits for its window, so that its own words arrive. */
+const ANSWER_TIMEOUT_MS = 120_000;
 const APP_NAMES = ['Nex Note', 'Nex Note Dev'];
 const CONNECTION_FILE = 'agent-connection.json';
 
-export const NOT_REACHABLE = 'Nex Note does not answer. Ask the user to open Nex Note, open a score in it, and switch on '
-  + '"Claude may read and edit open scores" under Settings > AI assistant. Then try again.';
+export const NOT_REACHABLE = 'Nex Note does not answer. Ask the user to open Nex Note and switch on '
+  + '"Claude may work in Nex Note" under Settings > AI assistant. Then try again.';
 
 interface Connection { url: string; secret: string }
 interface OpenScore { scoreKey: string; name: string; revision: number }
@@ -37,6 +38,17 @@ async function readConnection(file: string): Promise<Connection | null> {
 export function createNexNote(files = connectionFiles(), send: typeof fetch = fetch) {
   /** Which app has a score. The file is read for each call, since every start of the app writes another secret. */
   const home = new Map<string, string>();
+  /** Which app has a score of its library. */
+  const libraryHome = new Map<string, string>();
+  /** The app that did something last: what needs no score goes there first. */
+  let lastFile: string | null = null;
+  const inOrder = () => (lastFile ? [lastFile, ...files.filter((file) => file !== lastFile)] : files);
+  /** The score an app has open after a call. */
+  function keepHome(file: string, result: Record<string, unknown>) {
+    lastFile = file;
+    if (typeof result.scoreKey === 'string') home.set(result.scoreKey, file);
+    return result;
+  }
 
   async function call(file: string, tool: string, scoreKey: string | undefined, args: Record<string, unknown>) {
     const connection = await readConnection(file);
@@ -81,6 +93,43 @@ export function createNexNote(files = connectionFiles(), send: typeof fetch = fe
       }
       throw new Error(NOT_REACHABLE);
     },
+    /** What each running app has in its library. */
+    async library(args: Record<string, unknown> = {}) {
+      const answers = await Promise.all(files.map(async (file) => {
+        try {
+          return { file, result: await call(file, 'list_library', undefined, args) };
+        } catch (error) {
+          return { file, result: null, error };
+        }
+      }));
+      const reached = answers.filter((answer) => answer.result);
+      if (reached.length === 0) throw answers.find((answer) => answer.error)?.error ?? new Error(NOT_REACHABLE);
+      let total = 0;
+      const scores = reached.flatMap(({ file, result }) => {
+        total += Number(result!.total ?? 0);
+        return (result!.scores as Array<{ libraryId: string }>).map((score) => {
+          libraryHome.set(score.libraryId, file);
+          return score;
+        });
+      });
+      return { total, scores };
+    },
+    async openFromLibrary(libraryId: string) {
+      if (!libraryHome.has(libraryId)) await this.library({ limit: 200 });
+      const file = libraryHome.get(libraryId);
+      if (!file) throw new Error('The library has no such score. Call list_library for the scores it has.');
+      const result = await call(file, 'open_library_score', undefined, { libraryId });
+      if (!result) throw new Error(NOT_REACHABLE);
+      return keepHome(file, result);
+    },
+    /** In the app used last, or in the first one that is running. */
+    async createScore(args: Record<string, unknown>) {
+      for (const file of inOrder()) {
+        const result = await call(file, 'create_score', undefined, args);
+        if (result) return keepHome(file, result);
+      }
+      throw new Error(NOT_REACHABLE);
+    },
     async withScore(tool: string, scoreKey: string, args: Record<string, unknown> = {}) {
       if (!home.has(scoreKey)) await openScores();
       const file = home.get(scoreKey);
@@ -88,8 +137,7 @@ export function createNexNote(files = connectionFiles(), send: typeof fetch = fe
       const result = await call(file, tool, scoreKey, args);
       if (!result) throw new Error(NOT_REACHABLE);
       // A score that was never saved gets another key with each change.
-      if (typeof result.scoreKey === 'string') home.set(result.scoreKey, file);
-      return result;
+      return keepHome(file, result);
     },
   };
 }

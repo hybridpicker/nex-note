@@ -1,28 +1,40 @@
 import { randomBytes } from 'node:crypto';
+import type { LiveAction, LiveActionAnswer } from '@/src/nex-note/agent/live-action';
 import type { LiveEdit, LiveEditAnswer } from '@/src/nex-note/agent/live-edit';
 
+/** What goes to a window, by the name of its event, and what comes back. */
+interface LiveMessages {
+  edit: { message: LiveEdit; answer: LiveEditAnswer };
+  action: { message: LiveAction; answer: LiveActionAnswer };
+}
+export type LiveMessageKind = keyof LiveMessages;
+type SendToWindow = (kind: LiveMessageKind, message: LiveEdit | LiveAction) => void;
+
 /**
- * The open windows that take edits of an agent. The window owns the score and its undo history, so an edit is sent
+ * The open windows that work for an agent. The window owns the score and its undo history, so an edit is sent
  * there and counts only when the window says so.
  */
 interface LiveWindow {
   id: string;
   score?: { scoreKey: string; name: string; revision: number };
-  send?: (edit: LiveEdit) => void;
+  send?: SendToWindow;
   connectedAt: number;
 }
 
-interface PendingEdit {
+interface PendingAnswer {
   windowId: string;
-  settle: (answer: LiveEditAnswer | null) => void;
+  kind: LiveMessageKind;
+  settle: (answer: LiveEditAnswer | LiveActionAnswer | null) => void;
 }
 
 const MAX_WINDOWS = 24;
 const ANSWER_TIMEOUT_MS = 10_000;
+/** An action can draw a long score or render its sound. */
+const ACTION_TIMEOUT_MS = 110_000;
 
 declare global {
   // eslint-disable-next-line no-var
-  var __NEX_NOTE_LIVE_WINDOWS__: { windows: Map<string, LiveWindow>; pending: Map<string, PendingEdit> } | undefined;
+  var __NEX_NOTE_LIVE_WINDOWS__: { windows: Map<string, LiveWindow>; pending: Map<string, PendingAnswer> } | undefined;
 }
 
 // On globalThis, because every route of the server has its own copy of this module.
@@ -45,12 +57,13 @@ function windowOf(id: string) {
   return entry;
 }
 
-export function noteLiveWindowScore(windowId: string, score: { scoreKey: string; name: string; revision: number }) {
-  windowOf(windowId).score = score;
+/** Null when the window has closed its score. */
+export function noteLiveWindowScore(windowId: string, score: { scoreKey: string; name: string; revision: number } | null) {
+  windowOf(windowId).score = score ?? undefined;
 }
 
 /** Returns what to call when the window is gone. */
-export function connectLiveWindow(windowId: string, send: (edit: LiveEdit) => void) {
+export function connectLiveWindow(windowId: string, send: SendToWindow) {
   const entry = windowOf(windowId);
   entry.send = send;
   entry.connectedAt = Date.now();
@@ -63,30 +76,35 @@ export function connectLiveWindow(windowId: string, send: (edit: LiveEdit) => vo
 }
 
 function connectedWindows() {
-  return [...getStore().windows.values()].filter((entry) => entry.send && entry.score).sort((a, b) => b.connectedAt - a.connectedAt);
+  return [...getStore().windows.values()].filter((entry) => entry.send).sort((a, b) => b.connectedAt - a.connectedAt);
 }
+
+const windowsWith = (scoreKey: string) => connectedWindows().filter((entry) => entry.score?.scoreKey === scoreKey);
 
 export function listLiveScores() {
-  return connectedWindows().map((entry) => ({ ...entry.score! }));
+  return connectedWindows().flatMap((entry) => (entry.score ? [{ ...entry.score }] : []));
 }
 
-function askWindow(entry: LiveWindow, edit: LiveEdit, timeoutMs: number) {
+function askWindow<Kind extends LiveMessageKind>(entry: LiveWindow, kind: Kind, message: LiveMessages[Kind]['message'], timeoutMs: number) {
   const { pending } = getStore();
-  return new Promise<LiveEditAnswer | null>((resolve) => {
-    const settle = (answer: LiveEditAnswer | null) => {
+  return new Promise<LiveMessages[Kind]['answer'] | null>((resolve) => {
+    const settle = (answer: LiveEditAnswer | LiveActionAnswer | null) => {
       clearTimeout(timer);
-      pending.delete(edit.id);
-      resolve(answer);
+      pending.delete(message.id);
+      // `settleLiveMessage` lets through only an answer of this kind.
+      resolve(answer as LiveMessages[Kind]['answer'] | null);
     };
     const timer = setTimeout(() => settle(null), timeoutMs);
-    pending.set(edit.id, { windowId: entry.id, settle });
+    pending.set(message.id, { windowId: entry.id, kind, settle });
     try {
-      entry.send!(edit);
+      entry.send!(kind, message);
     } catch {
       settle(null);
     }
   });
 }
+
+const messageId = () => randomBytes(12).toString('base64url');
 
 /**
  * Hands an edit to the window with this score. `no-window`: nobody has it open. `no-answer`: it was sent, and whether
@@ -97,12 +115,12 @@ export async function applyInLiveWindow(
   edit: Omit<LiveEdit, 'id'>,
   timeoutMs = ANSWER_TIMEOUT_MS,
 ): Promise<LiveEditAnswer | { status: 'no-window' } | { status: 'no-answer' }> {
-  const windows = connectedWindows().filter((entry) => entry.score!.scoreKey === scoreKey);
+  const windows = windowsWith(scoreKey);
   if (windows.length === 0) return { status: 'no-window' };
   // Two windows can have the same score in different states; only the one the edit was planned for takes it.
   for (const entry of windows) {
     if (!entry.send) continue;
-    const answer = await askWindow(entry, { ...edit, id: randomBytes(12).toString('base64url') }, timeoutMs);
+    const answer = await askWindow(entry, 'edit', { ...edit, id: messageId() }, timeoutMs);
     if (!answer) return { status: 'no-answer' };
     if (answer.status === 'applied') {
       entry.score = { ...entry.score!, scoreKey: answer.scoreKey, revision: answer.revision };
@@ -112,10 +130,20 @@ export async function applyInLiveWindow(
   return { status: 'stale' };
 }
 
+/** Has the window with this score do something, or without a score the window that was opened last. */
+export async function actInLiveWindow(
+  request: Omit<LiveAction, 'id'>,
+  timeoutMs = ACTION_TIMEOUT_MS,
+): Promise<LiveActionAnswer | { status: 'no-window' } | { status: 'no-answer' }> {
+  const [entry] = request.scoreKey ? windowsWith(request.scoreKey) : connectedWindows();
+  if (!entry) return { status: 'no-window' };
+  return await askWindow(entry, 'action', { ...request, id: messageId() }, timeoutMs) ?? { status: 'no-answer' };
+}
+
 /** False when nobody waits for this answer any more, or when another window gives it. */
-export function settleLiveEdit(windowId: string, editId: string, answer: LiveEditAnswer) {
-  const pending = getStore().pending.get(editId);
-  if (!pending || pending.windowId !== windowId) return false;
+export function settleLiveMessage<Kind extends LiveMessageKind>(windowId: string, kind: Kind, id: string, answer: LiveMessages[Kind]['answer']) {
+  const pending = getStore().pending.get(id);
+  if (!pending || pending.windowId !== windowId || pending.kind !== kind) return false;
   pending.settle(answer);
   return true;
 }

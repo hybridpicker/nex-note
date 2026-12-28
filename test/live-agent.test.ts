@@ -5,7 +5,7 @@ import { POST as callTool } from '@/app/api/local-agent/route';
 import { GET as listen, POST as answerEdit } from '@/app/api/local-agent/live/route';
 import { POST as storeSession } from '@/app/api/score-session/route';
 import type { LiveEdit, LiveEditAnswer } from '@/src/nex-note/agent/live-edit';
-import { applyInLiveWindow, connectLiveWindow, listLiveScores, noteLiveWindowScore, settleLiveEdit } from '@/src/nex-note/server/live-windows';
+import { applyInLiveWindow, connectLiveWindow, listLiveScores, noteLiveWindowScore, settleLiveMessage } from '@/src/nex-note/server/live-windows';
 import { getScoreSession } from '@/src/nex-note/server/score-session-cache';
 import { applyDocumentCommands, buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
@@ -29,7 +29,8 @@ const openScore = (xml = XML, revision = 0, headers?: Record<string, string>, ho
 function openWindow(id = WINDOW, xml = XML) {
   const received: LiveEdit[] = [];
   const state = { xml };
-  const disconnect = connectLiveWindow(id, (edit) => {
+  const disconnect = connectLiveWindow(id, (_kind, message) => {
+    const edit = message as LiveEdit;
     received.push(edit);
     let answer: LiveEditAnswer = { status: 'stale' };
     if (scoreFingerprint(state.xml) === edit.baseFingerprint) {
@@ -37,7 +38,7 @@ function openWindow(id = WINDOW, xml = XML) {
       state.xml = next.xml;
       answer = { status: 'applied', scoreKey: 'score-1', revision: next.revision, xml: next.xml };
     }
-    queueMicrotask(() => settleLiveEdit(id, edit.id, answer));
+    queueMicrotask(() => settleLiveMessage(id, 'edit', edit.id, answer));
   });
   return { received, state, disconnect };
 }
@@ -97,7 +98,7 @@ test('a score that changed is refused: in the window, and on the server under th
 test('a refusal of the window and a window that goes away are told apart from success', async () => {
   await openScore();
   let gone = () => {};
-  const disconnect = connectLiveWindow(WINDOW, (edit) => queueMicrotask(() => settleLiveEdit(WINDOW, edit.id, { status: 'rejected', reason: 'no-xml-change' })));
+  const disconnect = connectLiveWindow(WINDOW, (_kind, edit) => queueMicrotask(() => settleLiveMessage(WINDOW, 'edit', edit.id, { status: 'rejected', reason: 'no-xml-change' })));
   const refused = await tool('apply_score_preview', { previewId: await previewTitle('A'), confirm: true });
   assert.deepEqual([refused.status, refused.body.code], [422, 'window_rejected']);
   disconnect();
@@ -119,9 +120,9 @@ test('of two windows with one score only the one in the planned state takes the 
 
   right.disconnect(); other.disconnect();
   let editId = '';
-  connectLiveWindow('window-one', (edit) => { editId = edit.id; });
+  connectLiveWindow('window-one', (_kind, edit) => { editId = edit.id; });
   const waiting = applyInLiveWindow('score-1', { commands: [], explanation: '', baseFingerprint: '' }, 30);
-  assert.equal(settleLiveEdit('window-two', editId, { status: 'stale' }), false);
+  assert.equal(settleLiveMessage('window-two', 'edit', editId, { status: 'stale' }), false);
   assert.equal((await waiting).status, 'no-answer');
 });
 

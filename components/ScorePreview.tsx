@@ -3,6 +3,7 @@
 import { publishEngraver } from '@/lib/engraver-handle';
 import { useI18n } from '@/lib/i18n';
 import { applyNotationFont } from '@/lib/notation-font';
+import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-display';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
@@ -19,18 +20,22 @@ import { installOsmdGlyphBoundsCache } from '@/src/render-bridge/osmd/glyph-boun
 interface Props {
   xml: string;
   className?: string;
-  onRendered?: (xml: string) => void;
+  /** `engraver` is the drawn OpenSheetMusicDisplay. */
+  onRendered?: (xml: string, engraver: OpenSheetMusicDisplay) => void;
+  onFailed?: (reason: string) => void;
   /** The page of a single part: its name stands at the head and not beside the staves. */
   ofPart?: string;
 }
 
-export default function ScorePreview({ xml, className = '', onRendered, ofPart }: Props) {
+export default function ScorePreview({ xml, className = '', onRendered, onFailed, ofPart }: Props) {
   const { t } = useI18n();
   const textRef = useRef(t);
   textRef.current = t;
   const containerRef = useRef<HTMLDivElement>(null);
   const onRenderedRef = useRef(onRendered);
   onRenderedRef.current = onRendered;
+  const onFailedRef = useRef(onFailed);
+  onFailedRef.current = onFailed;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(DEFAULT_PAGE_SETUP);
@@ -47,7 +52,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
       try {
         // Dynamic import to avoid SSR issues
         const engraver = await import('opensheetmusicdisplay');
-        const { OpenSheetMusicDisplay } = engraver;
+        const { OpenSheetMusicDisplay: Engraver } = engraver;
         patchEngraver(engraver);
         if (cancelled || !containerRef.current) return;
 
@@ -59,7 +64,7 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
         const setup = core.pageSetup ?? DEFAULT_PAGE_SETUP;
         setPage(setup);
         container.style.width = `${pageWidthInUnits(setup)}px`;
-        const osmd = new OpenSheetMusicDisplay(container, {
+        const osmd = new Engraver(container, {
             autoResize: false,
             ...metadataDrawOptions,
             ...(ofPart ? { drawPartNames: false, drawPartAbbreviations: false, drawLyricist: true } : {}),
@@ -98,11 +103,12 @@ export default function ScorePreview({ xml, className = '', onRendered, ofPart }
         frame = window.requestAnimationFrame(() => {
           if (cancelled) return;
           setLoading(false);
-          onRenderedRef.current?.(xml);
+          onRenderedRef.current?.(xml, osmd);
         });
       } catch (err) {
         if (!cancelled) {
           setError(textRef.current('score.previewError', { reason: String(err) }));
+          onFailedRef.current?.(String(err));
           setLoading(false);
         }
       }
