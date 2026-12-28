@@ -23,6 +23,8 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSet
   rules.BetweenSyllableMinimumDistance = BETWEEN_SYLLABLES;
   // Bold letters, so a little smaller than MuseScore's; the engraver has them at half that size.
   rules.RehearsalMarkFontSize = 18;
+  // Four spaces are less than a bar with one note has.
+  rules.MultipleRestMeasureDefaultWidth = 9;
   // Empty bars stay bars of their own; a rest over several bars is what the file asks for.
   rules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
   // The engraver puts signs up to two spaces apart on one level. A hairpin to the end of its bar and the

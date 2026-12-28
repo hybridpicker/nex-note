@@ -57,7 +57,11 @@ export function pitchRanges(document: ScoreDocumentModel) {
     }
     return parts.get(partId)!;
   };
-  return (partId: string, measureNumber: number, pitch: { step: string; alter: number; octave: number }): RangeFault | null => {
+  // Cue notes are what another player has.
+  const cues = new Set(document.score.parts.flatMap((part) => part.staves).flatMap((staff) => staff.measures).flatMap((measure) => measure.voices)
+    .flatMap((voice) => voice.events).filter((event) => event.kind === 'note' && event.preservedXml?.beforePitch?.some((xml) => xml.startsWith('<cue'))).map((event) => event.id));
+  return (partId: string, measureNumber: number, pitch: { step: string; alter: number; octave: number; coreEntityId?: string | null }): RangeFault | null => {
+    if (pitch.coreEntityId && cues.has(pitch.coreEntityId)) return null;
     const part = known(partId);
     if (!part || part.changed.has(measureNumber)) return null;
     const key = pitchToMidiNumber(pitch) + part.offset;

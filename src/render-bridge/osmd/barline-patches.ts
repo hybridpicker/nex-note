@@ -1,7 +1,7 @@
 import type * as Engraver from 'opensheetmusicdisplay';
 import type { GraphicalMeasure, Instrument, StaffLine } from 'opensheetmusicdisplay';
 
-type EngraverModule = Pick<typeof Engraver, 'MusicSheetReader' | 'VexFlowMusicSystem' | 'SystemLinesEnum' | 'SystemLinePosition'>;
+type EngraverModule = Pick<typeof Engraver, 'MusicSheetReader' | 'MusicSystemBuilder' | 'VexFlowMusicSystem' | 'SystemLinesEnum' | 'SystemLinePosition'>;
 
 export type DrawnBarStyle = 'dashed' | 'dotted' | 'heavy' | 'heavy-light' | 'light-heavy' | 'light-light' | 'tick' | 'short';
 export interface BarRect { x: number; y: number; width: number; height: number }
@@ -81,7 +81,22 @@ export function partsWithJoinedBarlines(entries: PartListEntry[]): Set<string> {
  * The engraver ends every barline at the staves of one part, whatever `<group-barline>` says, and draws
  * dashed, dotted, heavy, tick and short barlines as plain ones. Both are completed here.
  */
-export function patchBarlines({ MusicSheetReader, VexFlowMusicSystem, SystemLinesEnum, SystemLinePosition }: EngraverModule) {
+export function patchBarlines({ MusicSheetReader, MusicSystemBuilder, VexFlowMusicSystem, SystemLinesEnum, SystemLinePosition }: EngraverModule) {
+  // Between two repeats the engraver draws one sign for both, over the key or the meter that changes there.
+  // Those stand between the two signs, as in MuseScore.
+  interface Builder { measureList: Array<Array<GraphicalMeasure | undefined>>; measureListIndex: number; getMeasureStartLine(): number; getMeasureEndLine(): number }
+  const builder = MusicSystemBuilder.prototype as unknown as Builder;
+  const { getMeasureStartLine: startLine, getMeasureEndLine: endLine } = builder;
+  const hasSigns = (bar?: Array<GraphicalMeasure | undefined>) => Boolean(bar?.[0]?.parentSourceMeasure.hasBeginInstructions());
+  builder.getMeasureStartLine = function startLineBehindSigns() {
+    const line = startLine.call(this);
+    return line === SystemLinesEnum.DotsBoldBoldDots && hasSigns(this.measureList[this.measureListIndex]) ? SystemLinesEnum.BoldThinDots : line;
+  };
+  builder.getMeasureEndLine = function endLineBeforeSigns() {
+    const line = endLine.call(this);
+    return line === SystemLinesEnum.DotsBoldBoldDots && hasSigns(this.measureList[this.measureListIndex + 1]) ? SystemLinesEnum.DotsThinBold : line;
+  };
+
   const joinedToNext = new WeakSet<Instrument>();
   const reader = MusicSheetReader.prototype as unknown as { createInstrumentGroups: (entries: PartListEntry[]) => unknown };
   const readGroups = reader.createInstrumentGroups;
@@ -132,7 +147,15 @@ export function patchBarlines({ MusicSheetReader, VexFlowMusicSystem, SystemLine
   };
 
   const createVertical = system.createVerticalLineForMeasure;
-  system.createVerticalLineForMeasure = function createJoinedLine(this: { staffLines: StaffLine[]; createSystemLine: CreateLine }, x, width, type, position, index, measure) {
+  system.createVerticalLineForMeasure = function createJoinedLine(this: { staffLines: StaffLine[]; createSystemLine: CreateLine; createVerticalLineForMeasure: CreateVertical }, x, width, type, position, index, measure) {
+    // Before a repeat that begins, the engraver leaves out the barline of the bar before. With a key or a meter between them both are seen.
+    const before = position === SystemLinePosition.MeasureBegin && index > 0 && hasSigns([measure]) ? measure.ParentStaffLine.Measures[index - 1] : undefined;
+    const ending = before?.endsWithLineRepetition() ? SystemLinesEnum.DotsThinBold : before?.parentSourceMeasure.endingBarStyleEnum;
+    if (before && ending !== undefined && ending !== SystemLinesEnum.SingleThin && ending !== SystemLinesEnum.None) {
+      const { RelativePosition, BorderRight } = before.PositionAndShape;
+      const wide = before.getLineWidth(ending);
+      this.createVerticalLineForMeasure(RelativePosition.x + BorderRight - wide, wide, ending, SystemLinePosition.MeasureEnd, index - 1, before);
+    }
     createVertical.call(this, x, width, type, position, index, measure);
     // From the last staff of this part to the first staff of the next one.
     const at = this.staffLines.indexOf(measure.ParentStaffLine);

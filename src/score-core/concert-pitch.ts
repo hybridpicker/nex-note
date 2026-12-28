@@ -1,3 +1,4 @@
+import { harmonyRootName, NO_CHORD_PATTERN, parseHarmonyRoot, splitHarmonyBass } from '@/src/musicxml-adapter/chord-symbol';
 import { writtenAccidentalToAlter, type WrittenAccidental } from '@/src/shared/music/accidentals';
 import type { PartNode, ScoreDocumentModel, StaffNode } from './model/types';
 import { concertKey, writtenKey } from './part-key';
@@ -15,11 +16,14 @@ const clefsOf = (part: PartNode) => part.staves.flatMap((staff) => staff.measure
 
 /** Root and bass of "Bb7/D" moved by an interval, so that the way back gives the same letters. */
 export function chordSymbol(value: string | undefined, diatonic: number, chromatic: number) {
-  return value?.replace(/(^\s*|\/\s*)([A-Ga-g])([#b]?)/g, (_, before: string, step: string, sign: string) => {
-    const pitch = transposePitchByInterval({ step: step.toUpperCase(), alter: sign === '#' ? 1 : sign === 'b' ? -1 : 0, octave: 4 }, diatonic, chromatic);
-    const simple = Math.abs(pitch.alter) > 1 ? respelled(pitch) : pitch;
-    return `${before}${simple.step}${simple.alter > 0 ? '#' : simple.alter < 0 ? 'b' : ''}`;
-  });
+  if (!value || NO_CHORD_PATTERN.test(value)) return value;
+  const moved = (name: string) => {
+    const root = parseHarmonyRoot(name);
+    if (!root) return name;
+    const pitch = transposePitchByInterval({ step: root.step, alter: root.alter, octave: 4 }, diatonic, chromatic);
+    return `${harmonyRootName(Math.abs(pitch.alter) > 1 ? respelled(pitch) : pitch)}${root.suffix}`;
+  };
+  return splitHarmonyBass(value).filter((part) => part !== undefined).map(moved).join('/');
 }
 
 /** A chord on a double accidental is named after the neighbouring letter: E double flat is D. */

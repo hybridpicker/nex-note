@@ -6,7 +6,7 @@ import { partTransposition } from '@/src/score-core/query/clipboard';
 import type { ClefState, DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, TimedEvent, VoiceNode } from '@/src/score-core/model/types';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import { describeDirection, quarterTempo } from '@/src/score-core/model/direction-source';
-import { parseChordSuffix } from '../chord-symbol';
+import { NO_CHORD_PATTERN, parseChordSuffix, parseHarmonyRoot, splitHarmonyBass } from '../chord-symbol';
 import { namedSoundId, resolveMidiInstrumentSound, resolvePartInstrumentId, SOUND_CHOICES } from '@/lib/midi-instruments';
 import { barStyleOf } from '@/src/score-core/barlines';
 import { barNumbersInFile, pageDefaults, readPageSetup } from '../page-defaults';
@@ -22,75 +22,6 @@ const METADATA_PLACEHOLDER_TEXT = new Set(['title', 'subtitle', 'work number', '
 function isMetadataPlaceholder(value: string | null | undefined) {
   const trimmed = value?.trim();
   return Boolean(trimmed && METADATA_PLACEHOLDER_TEXT.has(trimmed.toLowerCase()));
-}
-
-/** "N.C.", "NC" and "no chord" (MusicXML kind "none"). */
-const NO_CHORD_PATTERN = /^\s*(?:N\.?\s?C\.?|no\s+chord)\s*$/i;
-
-/**
- * Splits a chord symbol into root part and bass. A slash is a bass note only when a note name
- * follows ("Am7/G"); "C6/9" keeps its suffix.
- */
-function splitHarmonyBass(value: string): [string, string | undefined] {
-  const slash = value.lastIndexOf('/');
-  if (slash <= 0) return [value, undefined];
-  const candidate = value.slice(slash + 1);
-  const bass = parseHarmonyRoot(candidate);
-  if (!bass || bass.suffix.trim()) return [value, undefined];
-  return [value.slice(0, slash), candidate];
-}
-
-const GERMAN_HARMONY_ROOTS: Record<string, { step: string; alter: number }> = {
-  cis: { step: 'C', alter: 1 },
-  ces: { step: 'C', alter: -1 },
-  des: { step: 'D', alter: -1 },
-  dis: { step: 'D', alter: 1 },
-  es: { step: 'E', alter: -1 },
-  ees: { step: 'E', alter: -1 },
-  eis: { step: 'E', alter: 1 },
-  fes: { step: 'F', alter: -1 },
-  fis: { step: 'F', alter: 1 },
-  ges: { step: 'G', alter: -1 },
-  gis: { step: 'G', alter: 1 },
-  as: { step: 'A', alter: -1 },
-  aes: { step: 'A', alter: -1 },
-  ais: { step: 'A', alter: 1 },
-  h: { step: 'B', alter: 0 },
-};
-
-function suffixResolvesToKnownKind(suffix: string) {
-  return parseChordSuffix(suffix).kind !== 'other';
-}
-
-function parseGermanHarmonyRoot(value: string) {
-  const compact = value.trim();
-  const rootMatch = compact.match(/^(cis|ces|des|dis|ees|eis|fes|fis|ges|gis|aes|ais|es|as|h)(.*)$/i);
-  if (!rootMatch) return null;
-  const [, rootName, suffix = ''] = rootMatch;
-  if ((rootName.toLowerCase() === 'as' || rootName.toLowerCase() === 'es') && /^us/i.test(suffix)) return null;
-  const root = GERMAN_HARMONY_ROOTS[rootName.toLowerCase()];
-  if (!root) return null;
-  return { ...root, suffix };
-}
-
-function parseEnglishHarmonyRoot(value: string) {
-  const rootMatch = value.trim().replace('♭', 'b').replace('♯', '#').match(/^([A-Ga-g])(##|bb|#|b)?(.*)$/);
-  if (!rootMatch) return null;
-  const [, step, accidental, suffix = ''] = rootMatch;
-  return {
-    step: step.toUpperCase(),
-    alter: { '##': 2, '#': 1, b: -1, bb: -2 }[accidental ?? ''] ?? 0,
-    suffix,
-  };
-}
-
-function parseHarmonyRoot(value: string) {
-  const english = parseEnglishHarmonyRoot(value);
-  const german = parseGermanHarmonyRoot(value);
-  if (!german) return english;
-  if (!english) return german;
-  if (!suffixResolvesToKnownKind(english.suffix) && suffixResolvesToKnownKind(german.suffix)) return german;
-  return english;
 }
 
 function serialize(doc: XmlDocument) {

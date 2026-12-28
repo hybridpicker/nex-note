@@ -1287,6 +1287,7 @@ export function usePlayback(options?: {
   const [loopEnabled, setLoopEnabled] = useState(false);
   const loopEnabledRef = useRef(false);
   const [totalBeats, setTotalBeats]           = useState(0);
+  const [rendering, setRendering]             = useState<ParsedMidi | null>(null);
   const [playbackPosition, setPlaybackPosition] = useState<{
     currentMeasure: number;
     currentBeat: number;
@@ -2185,6 +2186,7 @@ export function usePlayback(options?: {
       ranges: resolveRenderedMeasureBeatRanges(coreDocumentRef.current, parsed),
     };
     setTotalBeats(Math.ceil(secondsToScoreBeats(parsed.durationSeconds, parsed)));
+    setRendering(parsed);
   }
 
   function onSchedulerTick() {
@@ -2272,6 +2274,7 @@ export function usePlayback(options?: {
       playbackGeometryCacheRef.current = { parsed, coreDocument: coreDocumentRef.current, ranges };
       laterMidiRef.current = null;
       setTotalBeats(Math.ceil(secondsToScoreBeats(parsed.durationSeconds, parsed)));
+      setRendering(parsed);
       parsedMidiRef.current = parsed;
       playbackStartScoreTimeRef.current = 0;
       const initialSnapshot = buildPlayheadSnapshot(0, 0, parsed, resolveRenderedMeasureBeatRanges(options?.coreDocument ?? null, parsed), false);
@@ -2807,8 +2810,13 @@ export function usePlayback(options?: {
     audioCtxRef.current?.close();
   }, []);
 
+  /** When the music reaches a beat, in seconds from its beginning, with its tempo marks and at the speed chosen. */
+  const secondsAtBeat = useCallback((beats: number) => (
+    rendering ? Math.min(beatsToSeconds(beats, rendering), rendering.durationSeconds) / resolvePlaybackTempoScale(rendering, tempoOverride) : 0
+  ), [rendering, tempoOverride]);
+
   return {
-    playbackState, currentMeasure, currentBeat, totalBeats,
+    secondsAtBeat, playbackState, currentMeasure, currentBeat, totalBeats,
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
     loadMidi, ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,

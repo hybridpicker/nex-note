@@ -195,7 +195,7 @@ One field opens at the cursor or the selection. It shows what it understood befo
 
 | Shortcut | Entry | What to type |
 | --- | --- | --- |
-| `Cmd/Ctrl+L` | lyrics (as in MuseScore) | a syllable; `Space` next note, `-` hyphen and next note, `_` melisma, `Shift+Space` back, `ArrowDown`/`ArrowUp` next or previous verse, `Enter` done. On a note that has verse 1 the entry begins in verse 2. `Alt/Option+-` and `Alt/Option+_` type the characters themselves |
+| `Cmd/Ctrl+L` | lyrics (as in MuseScore) | a syllable; `Space` next note, `-` hyphen and next note, `_` melisma, `Shift+Space` back, `ArrowDown`/`ArrowUp` next or previous verse, `Enter` done. On a note that has verse 1 the entry begins in verse 2. A syllable that is there already is shown and stays unless you type. `Alt/Option+-` and `Alt/Option+_` type the characters themselves |
 | `Cmd/Ctrl+K` | chord symbol (as in MuseScore) | `Cmaj7`, `F#dim7`, `C/E`; `Space` next beat or note, `Shift+Space` back, `Tab` or `Cmd/Ctrl+ArrowRight` next bar, `Shift+Tab` or `Cmd/Ctrl+ArrowLeft` previous bar, `;` next beat, `:` previous beat, `Cmd/Ctrl+1` … `7` on by a note value (`6` = half) |
 | `Alt/Option+Shift+D` | dynamics | `pp`, `mf`, `sfz` …; `<`, `>`, `cresc`, `dim` write a hairpin over the selection (with one note to its end) |
 | `Cmd/Ctrl+T` or `Alt/Option+Shift+X` | staff text (as in MuseScore) | any text at this place. Chrome on Linux opens a new tab with `Ctrl+T`; use the second key there |

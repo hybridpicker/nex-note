@@ -30,7 +30,7 @@ const SUFFIX_KIND: Record<string, string> = {
   dim7: 'diminished-seventh', o7: 'diminished-seventh', '°7': 'diminished-seventh',
   aug7: 'augmented-seventh', '+7': 'augmented-seventh',
   m7b5: 'half-diminished', 'm7(b5)': 'half-diminished', min7b5: 'half-diminished', 'min7(b5)': 'half-diminished', '-7b5': 'half-diminished', 'ø': 'half-diminished', 'ø7': 'half-diminished',
-  'm(maj7)': 'major-minor', 'min(maj7)': 'major-minor', mM7: 'major-minor', mMaj7: 'major-minor', mmaj7: 'major-minor',
+  'mΔ': 'major-minor', 'mΔ7': 'major-minor', 'm(maj7)': 'major-minor', 'min(maj7)': 'major-minor', mM7: 'major-minor', mMaj7: 'major-minor', mmaj7: 'major-minor',
   '6': 'major-sixth', m6: 'minor-sixth', min6: 'minor-sixth', '-6': 'minor-sixth',
   '9': 'dominant-ninth', maj9: 'major-ninth', ma9: 'major-ninth', M9: 'major-ninth', m9: 'minor-ninth', min9: 'minor-ninth', '-9': 'minor-ninth',
   '11': 'dominant-11th', maj11: 'major-11th', ma11: 'major-11th', m11: 'minor-11th', min11: 'minor-11th', '-11': 'minor-11th',
@@ -67,7 +67,7 @@ const HELD_DEGREES: [RegExp, string[]][] = [
 const ACCIDENTAL: Record<string, number> = { bb: -2, b: -1, '': 0, '#': 1, '##': 2 };
 
 function plain(suffix: string) {
-  return suffix.trim().replace(/\s+/g, '').replace(/♭/g, 'b').replace(/♯/g, '#');
+  return suffix.trim().replace(/\s+/g, '').replace(/♭/g, 'b').replace(/♯/g, '#').replace(/[△∆]/g, 'Δ');
 }
 
 function lookUp(table: Record<string, string>, suffix: string): string | undefined {
@@ -137,4 +137,88 @@ export function chordSuffixText(kind: string, kindText: string | null, degrees: 
     else suffix += token;
   }
   return `${stacked}${suffix}${inBrackets.length ? `(${inBrackets.join(',')})` : ''}`;
+}
+
+/** "N.C.", "NC" and "no chord" (MusicXML kind "none"). */
+export const NO_CHORD_PATTERN = /^\s*(?:N\.?\s?C\.?|no\s+chord)\s*$/i;
+
+/**
+ * Splits a chord symbol into root part and bass. A slash is a bass note only when a note name
+ * follows ("Am7/G"); "C6/9" keeps its suffix.
+ */
+export function splitHarmonyBass(value: string): [string, string | undefined] {
+  const slash = value.lastIndexOf('/');
+  if (slash <= 0) return [value, undefined];
+  const candidate = value.slice(slash + 1);
+  const bass = parseHarmonyRoot(candidate);
+  if (!bass || bass.suffix.trim()) return [value, undefined];
+  return [value.slice(0, slash), candidate];
+}
+
+const GERMAN_HARMONY_ROOTS: Record<string, { step: string; alter: number }> = {
+  cis: { step: 'C', alter: 1 },
+  ces: { step: 'C', alter: -1 },
+  des: { step: 'D', alter: -1 },
+  dis: { step: 'D', alter: 1 },
+  es: { step: 'E', alter: -1 },
+  ees: { step: 'E', alter: -1 },
+  eis: { step: 'E', alter: 1 },
+  fes: { step: 'F', alter: -1 },
+  fis: { step: 'F', alter: 1 },
+  ges: { step: 'G', alter: -1 },
+  gis: { step: 'G', alter: 1 },
+  as: { step: 'A', alter: -1 },
+  aes: { step: 'A', alter: -1 },
+  ais: { step: 'A', alter: 1 },
+  h: { step: 'B', alter: 0 },
+};
+
+function suffixResolvesToKnownKind(suffix: string) {
+  return parseChordSuffix(suffix).kind !== 'other';
+}
+
+function parseGermanHarmonyRoot(value: string) {
+  const compact = value.trim();
+  const rootMatch = compact.match(/^(cis|ces|des|dis|ees|eis|fes|fis|ges|gis|aes|ais|es|as|h)(.*)$/i);
+  if (!rootMatch) return null;
+  const [, rootName, suffix = ''] = rootMatch;
+  if ((rootName.toLowerCase() === 'as' || rootName.toLowerCase() === 'es') && /^us/i.test(suffix)) return null;
+  const root = GERMAN_HARMONY_ROOTS[rootName.toLowerCase()];
+  if (!root) return null;
+  return { ...root, suffix };
+}
+
+function parseEnglishHarmonyRoot(value: string) {
+  const rootMatch = value.trim().replace('♭', 'b').replace('♯', '#').match(/^([A-Ga-g])(##|bb|#|b)?(.*)$/);
+  if (!rootMatch) return null;
+  const [, step, accidental, suffix = ''] = rootMatch;
+  return {
+    step: step.toUpperCase(),
+    alter: { '##': 2, '#': 1, b: -1, bb: -2 }[accidental ?? ''] ?? 0,
+    suffix,
+  };
+}
+
+export function parseHarmonyRoot(value: string) {
+  const english = parseEnglishHarmonyRoot(value);
+  const german = parseGermanHarmonyRoot(value);
+  if (!german) return english;
+  if (!english) return german;
+  if (!suffixResolvesToKnownKind(english.suffix) && suffixResolvesToKnownKind(german.suffix)) return german;
+  return english;
+}
+
+/** "B", "Eb", "F##": a note name as the document writes it. */
+export function harmonyRootName({ step, alter }: { step: string; alter: number }) {
+  return `${step}${alter < 0 ? 'b'.repeat(-alter) : '#'.repeat(alter)}`;
+}
+
+/** A chord symbol as typed, with English note names and plain signs: "H7", "Es7" and "B♭/D" become "B7", "Eb7" and "Bb/D". */
+export function canonicalChordSymbol(value: string) {
+  const text = value.trim();
+  const [rootPart, bassPart] = splitHarmonyBass(text);
+  const root = NO_CHORD_PATTERN.test(text) ? null : parseHarmonyRoot(rootPart);
+  if (!root) return text;
+  const bass = bassPart ? parseHarmonyRoot(bassPart) : null;
+  return `${harmonyRootName(root)}${root.suffix}${bass ? `/${harmonyRootName(bass)}` : ''}`;
 }

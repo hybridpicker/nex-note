@@ -15,6 +15,27 @@ type State = Map<string, Element>;
 const childrenOf = (element: Element) => Array.from(element.childNodes).filter((node) => node.nodeType === 1) as Element[];
 const has = (element: Element, tag: string) => element.getElementsByTagName(tag).length > 0;
 
+/** What a direction sets for the playback: the dynamic of a staff, the tempo. */
+function soundKeysOf(direction: Element) {
+  return [
+    ...(has(direction, 'dynamics') ? [`dynamics:${direction.getElementsByTagName('staff')[0]?.textContent ?? ''}`] : []),
+    ...(has(direction, 'metronome') || Array.from(direction.getElementsByTagName('sound')).some((sound) => sound.getAttribute('tempo')) ? ['tempo:'] : []),
+  ];
+}
+
+/** What a bar sets itself on its first beat. Of two tempi at one place MuseScore plays the wrong one. */
+function setAtItsStart(measure: Element) {
+  const keys = new Set<string>();
+  let position = 0;
+  for (const child of childrenOf(measure)) {
+    const duration = Number(child.getElementsByTagName('duration')[0]?.textContent ?? 0);
+    if (child.tagName === 'backup') position -= duration;
+    else if (child.tagName === 'forward' || (child.tagName === 'note' && !has(child, 'chord'))) position += duration;
+    else if (child.tagName === 'direction' && position === 0 && !has(child, 'offset')) soundKeysOf(child).forEach((key) => keys.add(key));
+  }
+  return keys;
+}
+
 function advance(state: State, measure: Element): State {
   const next = new Map(state);
   for (const child of childrenOf(measure)) {
@@ -23,8 +44,7 @@ function advance(state: State, measure: Element): State {
         if (STATE_TAGS.includes(entry.tagName)) next.set(`${entry.tagName}:${entry.getAttribute('number') ?? ''}`, entry);
       }
     } else if (child.tagName === 'direction') {
-      if (has(child, 'dynamics')) next.set(`dynamics:${child.getElementsByTagName('staff')[0]?.textContent ?? ''}`, child);
-      if (has(child, 'metronome') || Array.from(child.getElementsByTagName('sound')).some((sound) => sound.getAttribute('tempo'))) next.set('tempo:', child);
+      for (const key of soundKeysOf(child)) next.set(key, child);
     }
   }
   return next;
@@ -43,7 +63,7 @@ function withoutJumps(measure: Element) {
         if (jumps) child.removeChild(type);
         return !jumps;
       });
-      if (!kept.length) copy.removeChild(child);
+      if (types.length && !kept.length) copy.removeChild(child);
     }
   }
   return copy;
@@ -51,7 +71,8 @@ function withoutJumps(measure: Element) {
 
 /** Puts what is in force before `target` at the start of its copy, where it differs from what was just played. */
 function restoreState(doc: Document, copy: Element, wanted: State, current: State) {
-  const changed = [...wanted].filter(([key, element]) => current.get(key) !== element);
+  const own = setAtItsStart(copy);
+  const changed = [...wanted].filter(([key, element]) => current.get(key) !== element && !own.has(key));
   const first = copy.firstChild;
   const attributes = doc.createElement('attributes');
   for (const tag of STATE_TAGS) {
@@ -61,7 +82,7 @@ function restoreState(doc: Document, copy: Element, wanted: State, current: Stat
   for (const [key, element] of changed) {
     if (key.startsWith('dynamics:') || key === 'tempo:') copy.insertBefore(element.cloneNode(true), first);
   }
-  if (current.has('tempo:') && !wanted.has('tempo:')) {
+  if (current.has('tempo:') && !wanted.has('tempo:') && !own.has('tempo:')) {
     // The score names no tempo before the target, so it goes at the 120 every renderer starts with.
     const direction = doc.createElement('direction');
     const type = doc.createElement('direction-type');

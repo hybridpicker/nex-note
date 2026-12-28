@@ -4620,8 +4620,8 @@ export function useNoteEditor(
     const prepared = prepareDocumentCommands({ xml, coreDocument }, commands);
     const rejection = prepared.result.diagnostics.find((diagnostic) => diagnostic.code.endsWith('_rejected'));
     if (rejection) return { ok: false, message: rejection.message };
-    // A barline that is there already is what was asked for: every new score ends with a final one.
-    if (prepared.result.xml === xml && commands.every((command) => command.type === 'setBarline')) return { ok: true };
+    // A barline or a syllable that is there already is what was asked for: every new score ends with a final barline.
+    if (prepared.result.xml === xml && commands.every((command) => command.type === 'setBarline' || command.type === 'setLyricLine')) return { ok: true };
     if (prepared.result.xml === xml) return { ok: false, message: 'Nothing changed.' };
     preparedCommandsRef.current = prepared;
     const target = selectedNoteRef.current ?? selectedNote;

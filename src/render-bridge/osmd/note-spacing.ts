@@ -97,7 +97,8 @@ interface TickContext {
 }
 interface Voice { getTickables(): Array<{ getTicks(): Ticks; getTickContext(): TickContext | undefined; shouldIgnoreTicks(): boolean }> }
 interface Measure {
-  parentSourceMeasure: { VerticalMeasureList: Array<(GraphicalMeasure & { vfVoices?: Record<string, Voice> }) | undefined> };
+  endsWithLineRepetition(): boolean;
+  parentSourceMeasure: { endingBarStyleEnum?: number; VerticalMeasureList: Array<(GraphicalMeasure & { vfVoices?: Record<string, Voice> }) | undefined> };
   getVFStave(): { getNoteEndX(): number; getNoteStartX(): number };
 }
 type FormatVoices = (width: number, measure: Measure) => void;
@@ -192,6 +193,8 @@ function placeNotes({ contexts, start, least, weights, pairs }: Needs, width: nu
 
 /** The engraver itself keeps this much free at the end of a bar, in pixels. */
 const END_OF_BAR = 10;
+/** How far a repeat sign reaches into the bar it ends, in pixels. The engraver leaves no room for a barline of several lines. */
+const REPEAT_REACHES = 11;
 
 interface Calculator { calculateMeasureXLayout(measures: GraphicalMeasure[]): number }
 
@@ -199,9 +202,11 @@ interface Calculator { calculateMeasureXLayout(measures: GraphicalMeasure[]): nu
  * Part of `patchEngraver`. The engraver hands each bar the function that places its notes; ours goes behind it.
  * It does so for the first time while it looks for the width of the bar, before the lines are broken.
  */
-export function patchNoteSpacing({ VexFlowMeasure, MusicSheetCalculator, VexFlowMusicSheetCalculator }: Pick<typeof Engraver, 'VexFlowMeasure' | 'MusicSheetCalculator' | 'VexFlowMusicSheetCalculator'>) {
+export function patchNoteSpacing({ VexFlowMeasure, MusicSheetCalculator, VexFlowMusicSheetCalculator, SystemLinesEnum }: Pick<typeof Engraver, 'VexFlowMeasure' | 'MusicSheetCalculator' | 'VexFlowMusicSheetCalculator' | 'SystemLinesEnum'>) {
+  const reach = new Map<number | undefined, number>([[SystemLinesEnum.ThinBold, 9], [SystemLinesEnum.DoubleThin, 4]]);
+  const endOfBar = (measure: Measure) => END_OF_BAR + (measure.endsWithLineRepetition() ? REPEAT_REACHES : reach.get(measure.parentSourceMeasure.endingBarStyleEnum) ?? 0);
   /** While the width of a bar is looked for: what was found. */
-  let looking: { width: number | null; least: number } | null = null;
+  let looking: { width: number | null; least: number; end: number } | null = null;
   // The engraver compares these functions to leave out what it has done, so one stays one.
   const spaced = new WeakMap<FormatVoices, FormatVoices>();
   const given = new WeakMap<object, FormatVoices | undefined>();
@@ -217,11 +222,12 @@ export function patchNoteSpacing({ VexFlowMeasure, MusicSheetCalculator, VexFlow
           if (looking) {
             looking.width = widthOfNotes(needs.least, needs.weights, needs.pairs, EIGHTH * 10) + needs.start;
             looking.least = widthOfNotes(needs.least, needs.weights, needs.pairs, 0) + needs.start;
+            looking.end = endOfBar(measure);
             placeNotes(needs, looking.width);
             return;
           }
           const stave = measure.getVFStave();
-          placeNotes(needs, stave.getNoteEndX() - stave.getNoteStartX() - END_OF_BAR);
+          placeNotes(needs, stave.getNoteEndX() - stave.getNoteStartX() - endOfBar(measure));
         });
       }
       given.set(this, format && spaced.get(format));
@@ -232,15 +238,15 @@ export function patchNoteSpacing({ VexFlowMeasure, MusicSheetCalculator, VexFlow
   const calculate = calculator.calculateMeasureXLayout;
   const { setMeasuresMinStaffEntriesWidth } = MusicSheetCalculator as unknown as { setMeasuresMinStaffEntriesWidth(measures: GraphicalMeasure[], width: number): void };
   calculator.calculateMeasureXLayout = function widthByNotes(measures) {
-    const found = { width: null as number | null, least: 0 };
+    const found = { width: null as number | null, least: 0, end: END_OF_BAR };
     looking = found;
     try {
       const regular = calculate.call(this, measures);
       if (found.width === null) return regular;
-      const width = (found.width + END_OF_BAR) / 10;
+      const width = (found.width + found.end) / 10;
       setMeasuresMinStaffEntriesWidth(measures, width);
       const bar = measures.find(Boolean)?.parentSourceMeasure;
-      if (bar) widths.set(bar, { width, least: (found.least + END_OF_BAR) / 10 });
+      if (bar) widths.set(bar, { width, least: (found.least + found.end) / 10 });
       return width;
     } finally {
       looking = null;

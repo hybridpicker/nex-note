@@ -57,6 +57,8 @@ interface OpenEntry {
   verse: number;
   /** The syllable before ended with a hyphen. */
   lyricContinues: boolean;
+  /** The syllable before was made to end or to go on, so that this one has another place in the word. */
+  wordChanged?: boolean;
   /** A melisma line is open: where it started and the last note the entry passed with `_`. */
   melisma: { start: EntryPosition; startText: string; startSyllabic: 'single' | 'begin' | 'middle' | 'end'; last: EntryPosition | null } | null;
   step: number;
@@ -139,13 +141,25 @@ function fingeringAt(document: ScoreDocumentModel | null, position: EntryPositio
   return fingers.some(Boolean) ? fingers.join(',').replace(/,+$/, '') : '';
 }
 
-/** What a syllable (or the end of a line) at the place of the entry writes, and the state it leaves behind. */
+/** The syllable of a verse on a note belongs to the word of the one before it. */
+function goesOnFromBefore(document: ScoreDocumentModel | null, position: EntryPosition, verse: number) {
+  const syllabic = lyricAt(document, position.coreEntityId, verse)?.syllabic;
+  return syllabic === 'middle' || syllabic === 'end';
+}
+
+/**
+ * What a syllable (or the end of a line) at the place of the entry writes, and the state it leaves behind. A syllable
+ * that stands there and is left as it is writes nothing: Space goes through a text that is finished, as in MuseScore.
+ */
 function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance | null, document: ScoreDocumentModel | null) {
   const { position } = entry;
   const here = toLocator(position);
   const commands: ScoreCommand[] = [];
+  const given = entry.value.trim();
+  const before = given ? lyricAt(document, position.coreEntityId, entry.verse) : null;
   let melisma = entry.melisma;
   let lyricContinues = entry.lyricContinues;
+  let wordChanged = false;
   if (text) {
     if (melisma) {
       // A new syllable ends the melisma on the note before it; a line that reached no further
@@ -154,25 +168,32 @@ function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance |
       else commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: melisma.startText, syllabic: melisma.startSyllabic, ...toLocator(melisma.start) } as ScoreCommand);
       melisma = null;
     }
-    // A syllable that is corrected, and not written on from, keeps its place in the word.
-    const before = entry.value.trim() ? lyricAt(document, position.coreEntityId, entry.verse) : null;
-    const goesOn = advance === 'hyphen' || advance === 'next' || advance === 'melisma';
-    const syllabic = before?.syllabic && !goesOn ? before.syllabic : lyricSyllabic(lyricContinues || before?.syllabic === 'middle' || before?.syllabic === 'end', advance === 'hyphen');
-    commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text, syllabic, ...(advance === 'melisma' ? { extend: 'start' } : {}), ...here } as ScoreCommand);
-    lyricContinues = advance === 'hyphen';
+    // A syllable that is left as it is, or corrected and not written on from, keeps its place in the word and its line.
+    const wentOn = before?.syllabic === 'begin' || before?.syllabic === 'middle';
+    const writtenOn = advance === 'hyphen' || advance === 'melisma' || (advance === 'next' && text !== given);
+    const goesOn = advance === 'hyphen' || (!writtenOn && wentOn);
+    const syllabic = lyricSyllabic(lyricContinues, goesOn);
+    const extend = advance === 'melisma' ? 'start' : writtenOn ? undefined : before?.extend;
+    const asItWas = before !== null && text === given && !entry.wordChanged && (!writtenOn || (goesOn === wentOn && extend === before.extend));
+    if (!asItWas) commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text, syllabic, ...(extend ? { extend: extend === 'plain' ? 'start' : extend } : {}), ...here } as ScoreCommand);
+    wordChanged = !asItWas && goesOn !== wentOn;
+    lyricContinues = goesOn;
     if (advance === 'melisma') melisma = { start: position, startText: text, startSyllabic: syllabic, last: null };
   } else if (melisma) {
-    if (advance === 'melisma') melisma = { ...melisma, last: position };
-    else if (advance == null || advance === 'next') {
+    if (advance === 'melisma') {
+      melisma = { ...melisma, last: position };
+      // The line goes on under this note: a syllable emptied here goes.
+      if (given) commands.push({ type: 'removeLyricLine', verseNumber: entry.verse, ...here } as ScoreCommand);
+    } else if (advance == null || advance === 'next') {
       // The line ends on this note.
       commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...here } as ScoreCommand);
       melisma = null;
     }
-  } else if (entry.value.trim()) {
+  } else if (given) {
     // An emptied field takes the syllable away.
     commands.push({ type: 'removeLyricLine', verseNumber: entry.verse, ...here } as ScoreCommand);
   }
-  return { commands, melisma, lyricContinues };
+  return { commands, melisma, lyricContinues, wordChanged };
 }
 
 const byTime = (left: SelectedNote, right: SelectedNote) => (
@@ -200,7 +221,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     if (request.at) {
       setEntry({
         kind: request.kind, position: toPosition(request.at.note), left: request.at.left, top: request.at.top,
-        value: request.at.value, rangeEnd: null, verse: request.at.verse ?? 1, lyricContinues: false, melisma: null, step: 0,
+        value: request.at.value, rangeEnd: null, verse: request.at.verse ?? 1, lyricContinues: goesOnFromBefore(coreDocument, toPosition(request.at.note), request.at.verse ?? 1), melisma: null, step: 0,
       });
       return;
     }
@@ -305,7 +326,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     }
 
     if (kind === 'lyrics') {
-      const { commands, melisma, lyricContinues } = lyricStep(entry, text.trim(), advance, coreDocument);
+      const { commands, melisma, lyricContinues, wordChanged } = lyricStep(entry, text.trim(), advance, coreDocument);
       if (commands.length > 0) {
         const applied = onApplyInlineEntry?.(commands) ?? { ok: false };
         if (!applied.ok) return false;
@@ -313,13 +334,17 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
       if (advance == null) { close(); return true; }
       if (advance === 'verseDown' || advance === 'verseUp') {
         const verse = Math.max(1, entry.verse + (advance === 'verseDown' ? 1 : -1));
-        setEntry({ ...entry, verse, lyricContinues: false, melisma: null, value: lyricAt(coreDocument, position.coreEntityId, verse)?.text ?? '', step: entry.step + 1 });
+        setEntry({ ...entry, verse, lyricContinues: goesOnFromBefore(coreDocument, position, verse), wordChanged: false, melisma: null, value: lyricAt(coreDocument, position.coreEntityId, verse)?.text ?? '', step: entry.step + 1 });
         return true;
       }
       const direction = advance === 'previous' || advance === 'previousBar' || advance === 'previousBeat' ? -1 : 1;
       const next = lyricNeighbour(coreDocument, position, direction);
       if (!next) { close(); return true; }
-      moveTo(next, { lyricContinues, melisma }, direction < 0 ? lyricAt(coreDocument, next.coreEntityId, entry.verse)?.text ?? '' : '');
+      // What stands under the next note is shown, so that nobody writes over it unawares.
+      moveTo(next, {
+        lyricContinues: direction < 0 ? goesOnFromBefore(coreDocument, next, entry.verse) : lyricContinues,
+        wordChanged: direction > 0 && wordChanged, melisma,
+      }, lyricAt(coreDocument, next.coreEntityId, entry.verse)?.text ?? '');
       return true;
     }
 

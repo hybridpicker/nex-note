@@ -31,6 +31,9 @@ All notable changes to nex-note are documented here.
 
 ### Changed
 
+- Playback shows its time and its tempo by the tempo marks of the score. The slider changes all of them in the same proportion.
+- Chord symbols typed with German names (`H7`, `Es7`, `Fis/Cis`) are written with English ones.
+- The lyrics field shows the syllable that stands under the next note.
 - A new time signature changes the bars up to the next time signature. The music after it stays in its bars, and repeats, endings, jumps and keys go with their music.
 - A letter typed on a selected note takes the octave nearest to that note. It was the octave nearest to the note before.
 - `/` on a grace note adds another one before the same main note.
@@ -64,6 +67,13 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- `Space`, `-` and `_` in the lyrics field go over syllables that are there already. They stopped, or took a syllable away.
+- A bar deleted at the beginning or the end of an ending or a repeat no longer leaves half of it behind.
+- A jump back to a bar with its own tempo mark no longer changes the tempo of the bars before it.
+- Notes of the left hand moved to the upper staff leave the stems of the other notes alone.
+- `F△7`, `Cm△7` and chords with `♭` or `♯` play all their notes and follow a transposition; so does the bass of `C6/9/E`.
+- Notes keep their distance from a final barline and an end repeat, a new key between two repeats stands between their signs, and a collected rest is as wide as a bar.
+- The keys for the zoom work after Find, cue notes have no range colour, and a tempo mark over high notes is whole on the card of the start screen.
 - A note written into an empty place of a second voice no longer moves the later music of that voice.
 - A new pitch goes to all notes tied to the selected one. The tie was lost.
 - Music pasted onto the same beats keeps its values and ties.

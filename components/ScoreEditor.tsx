@@ -16404,6 +16404,8 @@ export default function ScoreEditor({
         if (findVisible) {
           setFindVisible(false);
           setFindStatus(null);
+          // The next key belongs to the score again: zoom, arrows, notes.
+          focusScore();
           return;
         }
         applyMeasureSelection([], null);
@@ -16470,7 +16472,7 @@ export default function ScoreEditor({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [adjustZoom, applyMeasureSelection, findQuery, findVisible, onNoteClick, openFind, setZoom, submitFind]);
+  }, [adjustZoom, applyMeasureSelection, findQuery, findVisible, focusScore, onNoteClick, openFind, setZoom, submitFind]);
 
   // Before the marked bars are painted: a key pressed at once has to mean what is on screen.
   useLayoutEffect(() => {
@@ -18062,13 +18064,6 @@ export default function ScoreEditor({
               onChange={(event) => {
                 setFindQuery(event.target.value);
                 setFindStatus(null);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setFindVisible(false);
-                  setFindStatus(null);
-                }
               }}
               placeholder={text('statusBar.findHint')}
               className="w-52 rounded-md border border-nex-border px-2 py-1 text-sm text-slate-700 outline-none focus:border-nex-accent"

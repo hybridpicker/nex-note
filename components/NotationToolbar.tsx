@@ -3,8 +3,8 @@
 import { drumName } from '@/components/DrumPads';
 import { drumKeyOfNote } from '@/src/score-core/drums';
 import { pitchRanges } from '@/lib/pitch-range';
-import { openingTempo } from '@/src/score-core/model/direction-source';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { openingTempo, tempoBefore } from '@/src/score-core/model/direction-source';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import PlaybackMixer from '@/components/PlaybackMixer';
@@ -59,6 +59,9 @@ interface Props {
   currentMeasure: number;
   totalBeats: number;
   currentBeat: number;
+  /** Where in the bar the playback stands, in whole notes. */
+  playbackOnset?: number;
+  secondsAtBeat: (beats: number) => number;
   /** Live playback clock: while playing, the progress bar follows it every frame. */
   playbackTransport?: PlaybackTransport | null;
   coreDocument: ScoreDocumentModel | null;
@@ -346,13 +349,12 @@ export function describeSelectionStatus(coreDocument: ScoreDocumentModel | null,
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 /** Where the playback stands, as a slider with times. While playing it follows the sound every frame, without React. */
-function PlaybackPosition({ transport, beat, totalBeats, tempo, playing, onSeek }: {
-  transport: PlaybackTransport | null; beat: number; totalBeats: number; tempo: number; playing: boolean; onSeek: (beat: number) => void;
+function PlaybackPosition({ transport, beat, totalBeats, secondsAtBeat, playing, onSeek }: {
+  transport: PlaybackTransport | null; beat: number; totalBeats: number; secondsAtBeat: (beats: number) => number; playing: boolean; onSeek: (beat: number) => void;
 }) {
   const { t } = useI18n();
   const slider = useRef<HTMLInputElement | null>(null);
   const time = useRef<HTMLSpanElement | null>(null);
-  const seconds = (beats: number) => (beats * 60) / Math.max(1, tempo);
   useEffect(() => {
     let frame = 0;
     const show = (at: number) => {
@@ -360,7 +362,7 @@ function PlaybackPosition({ transport, beat, totalBeats, tempo, playing, onSeek 
         slider.current.value = String(at);
         slider.current.style.setProperty('--nex-fill', `${totalBeats > 0 ? Math.min(100, (at / totalBeats) * 100) : 0}%`);
       }
-      const text = clock(seconds(at));
+      const text = clock(secondsAtBeat(at));
       if (time.current && time.current.textContent !== text) time.current.textContent = text;
     };
     show(beat);
@@ -372,21 +374,20 @@ function PlaybackPosition({ transport, beat, totalBeats, tempo, playing, onSeek 
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beat, playing, tempo, totalBeats, transport]);
+  }, [beat, playing, secondsAtBeat, totalBeats, transport]);
   return (
     <div className="flex min-w-[220px] flex-1 items-center gap-4 px-2 text-sm tabular-nums text-nex-ink" data-testid="playback-position">
       <span ref={time}>0:00</span>
       <input ref={slider} type="range" min={0} max={Math.max(totalBeats, 0.01)} step="any" defaultValue={0} disabled={totalBeats <= 0}
         aria-label={t('toolbar.position')} className="nex-range min-w-0 flex-1" onChange={(event) => onSeek(Number(event.target.value))} />
-      <span>{clock(seconds(totalBeats))}</span>
+      <span>{clock(secondsAtBeat(totalBeats))}</span>
     </div>
   );
 }
 
 export default function NotationToolbar({
   statusSlot = null, selectedText = null, mode, panel = null, onTogglePanel, recordSlot = null, tupletLabel = null, layoutTools = null, printButton = null, loopEnabled = false, onToggleLoop, followPlayback = true, onToggleFollowPlayback,
-  playbackState, currentMeasure, totalBeats, currentBeat, playbackTransport = null, midiLoading,
+  playbackState, currentMeasure, totalBeats, currentBeat, playbackOnset = 0, secondsAtBeat, playbackTransport = null, midiLoading,
   playbackError, tempoOverride, metronomeEnabled, onPlay, onPause, onStop, onTempoChange, onSeek, onToggleMetronome, mixerState, onMixerChange,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, microphoneInputEnabled, microphoneInputStatus, microphoneDetectedPitchLabel, microphoneDetectedSoundingPitchLabel, microphoneSignalLevelDb, microphoneSignalQuality, microphoneInputDevices, microphoneSelectedDeviceId, microphoneDetectionMode, microphoneInstrumentMode, microphoneInputProfile = 'microphone', microphoneAmpInputChoice = null, leadsheetMode, selectedDuration, selectedAccidental, isDotted, selectedVoice,
   guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
@@ -402,7 +403,13 @@ export default function NotationToolbar({
   const isPaused  = playbackState === 'paused';
   const isStopped = playbackState === 'stopped';
   const showPlaybackProgress = totalBeats > 0 && (isPlaying || isPaused || Boolean(selectedNote));
-  const displayTempo = Math.round(tempoOverride ?? openingTempo(coreDocument) ?? 120);
+  // While the music plays, the tempo of the place it has reached; the slider changes all of them alike.
+  const firstTempo = openingTempo(coreDocument) ?? 120;
+  const markedTempo = useMemo(
+    () => (coreDocument && !isStopped ? tempoBefore(coreDocument, currentMeasure, playbackOnset + 1e-6) : firstTempo),
+    [coreDocument, currentMeasure, firstTempo, isStopped, playbackOnset],
+  );
+  const displayTempo = Math.round(markedTempo * (tempoOverride ?? firstTempo) / firstTempo);
   const progress = totalBeats > 0 ? Math.min(1, currentBeat / totalBeats) : 0;
   const progressFillRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -554,7 +561,7 @@ export default function NotationToolbar({
               min={20}
               max={320}
               value={displayTempo}
-              onChange={e => onTempoChange(Number(e.target.value))}
+              onChange={e => onTempoChange(Number(e.target.value) * firstTempo / markedTempo)}
               className="h-1 w-44 cursor-pointer accent-nex-accent"
               title={t('toolbar.tempoTitle', { bpm: displayTempo })}
               aria-label={t('newScore.tempo')}
@@ -803,7 +810,7 @@ export default function NotationToolbar({
             <Divider />
             {tempoTools}
             <Divider />
-            <PlaybackPosition transport={playbackTransport} beat={currentBeat} totalBeats={totalBeats} tempo={displayTempo} playing={isPlaying} onSeek={onSeek} />
+            <PlaybackPosition transport={playbackTransport} beat={currentBeat} totalBeats={totalBeats} secondsAtBeat={secondsAtBeat} playing={isPlaying} onSeek={onSeek} />
             <Divider />
             {onToggleFollowPlayback && (
               <label className="flex shrink-0 cursor-pointer items-center gap-3 px-2 text-sm text-nex-ink">

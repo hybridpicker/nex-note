@@ -50,3 +50,18 @@ test('PG70: the cards show chord names, words and signs as the page does', async
     expect(small.texts.filter((text) => !large.includes(text)), `${name}: other words than the page`).toEqual([]);
   }
 });
+
+test('PG88: a tempo mark over high notes is not cut off on the card', async ({ page }) => {
+  await page.route('**/api/chat', (route) => route.fulfill({ json: {} }));
+  const notes = [...'EGEG'].map((step) => `<note><pitch><step>${step}</step><octave>7</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>`).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>76</per-minute></metronome></direction-type><sound tempo="76"/></direction>${notes}</measure></part></score-partwise>`;
+  const score = { ...startScores(1)[0]!, name: 'high.musicxml', xml, sizeBytes: xml.length, lastOpenedAt: Date.now() };
+  await page.addInitScript((library) => { localStorage.setItem('nex-note:score-library', JSON.stringify(library)); }, [score]);
+  await page.goto('/nex-note-app?locale=en');
+  await page.getByRole('button', { name: 'All scores', exact: true }).click();
+  const drawing = page.locator('.start-notation svg').first();
+  await expect(drawing.locator('.vf-notehead').first()).toBeAttached({ timeout: 20_000 });
+  await expect(drawing).toContainText('76');
+  const { top, highest } = await drawing.evaluate((svg: SVGSVGElement) => ({ top: svg.viewBox.baseVal.y, highest: svg.getBBox().y }));
+  expect(highest).toBeGreaterThanOrEqual(top);
+});

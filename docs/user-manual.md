@@ -451,7 +451,9 @@ Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im ge
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
 | Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. `Cmd/Ctrl+P` druckt die Seiten; `Escape` oder **Zurück zur Bearbeitung** verlaesst die Druckansicht. |
 
-Eine Halbe auf Schlag 2 im 4/4-Takt bleibt eine Halbe, wie in MuseScore. Im Liedtext ist jede Silbe ein eigener Undo-Schritt; ein geleertes Feld entfernt die Silbe. Systemtext steht einmal ueber der obersten Zeile und in jeder Stimme.
+Eine Halbe auf Schlag 2 im 4/4-Takt bleibt eine Halbe, wie in MuseScore. Im Liedtext ist jede Silbe ein eigener Undo-Schritt; ein geleertes Feld entfernt die Silbe. Systemtext steht einmal ueber der obersten Zeile und in jeder Stimme. Steht unter der naechsten Note schon eine Silbe, zeigt das Feld sie an: `Space`, `-` und `_` gehen weiter und lassen sie stehen, Tippen ersetzt sie.
+
+Wird ein Takt geloescht, mit dem eine Klammer oder eine Wiederholung beginnt oder endet, uebernimmt der Nachbartakt Klammer und Zeichen. Akkordsymbole nehmen auch deutsche Namen an (`H7`, `Es7`, `Fis/Cis`) und stehen mit englischen auf der Seite (`B7`, `Eb7`, `F#/C#`). Uhr und Tempofeld der Wiedergabe folgen den Tempoangaben; der Regler macht alle im selben Verhaeltnis schneller oder langsamer.
 
 Die fortlaufende Ansicht fuellt das Fenster und bricht deshalb an anderen Takten um als die Seite. Seitenansicht und Modus Layout zeigen die Zeilen des Drucks.
 

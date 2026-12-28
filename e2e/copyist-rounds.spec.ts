@@ -437,3 +437,155 @@ test('WF101: while the music plays the button pauses it, also with a note select
   await pause.click();
   await expect(page.getByRole('button', { name: 'Play (Space)', exact: true })).toBeVisible();
 });
+
+/* WF106 to WF110 and PG84 to PG88: what a copyist found in round 8. */
+const syllables = async (session: EntrySession) => [...((await session.xml()) ?? '').matchAll(/<note\b[\s\S]*?<\/note>/g)].map(([note]) => /<text>([^<]*)<\/text>/.exec(note)?.[1] ?? '').filter(Boolean);
+const field = (page: Page) => page.getByTestId('inline-entry-popover').locator('input');
+
+test('WF106: the lyrics field goes through syllables that stand there and changes only what is typed', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute() });
+  await session.keys('N 5 g a b a 7 g Escape Cmd+Home Cmd+l');
+  await page.keyboard.type('one two three-four');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  const before = await session.xml();
+  expect(await syllables(session)).toEqual(['one', 'two', 'three', 'four']);
+
+  // The key opens the first free verse; the arrow goes up to the one that stands there.
+  await session.keys('Cmd+Home Cmd+l ArrowUp');
+  for (const [shown, key] of [['one', 'Space'], ['two', 'Space'], ['three', '-'], ['four', 'Space']] as const) {
+    await expect(field(page)).toHaveValue(shown);
+    await page.keyboard.press(key);
+  }
+  await page.keyboard.press('Escape');
+  await session.settle();
+  expect(await session.xml()).toBe(before);
+
+  // A syllable corrected on the way keeps its neighbours, and a line drawn up to a syllable keeps that one.
+  await session.keys('Cmd+Home Cmd+l ArrowUp');
+  await page.keyboard.press('Space');
+  await expect(field(page)).toHaveValue('two');
+  await page.keyboard.type('tea');
+  await page.keyboard.press('Space');
+  await expect(field(page)).toHaveValue('three');
+  await page.keyboard.press('Escape');
+  await session.keys('Cmd+Home Cmd+l ArrowUp');
+  await page.keyboard.press('_');
+  await expect(field(page)).toHaveValue('tea');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Escape');
+  await session.settle();
+  expect(await syllables(session)).toEqual(['one', 'tea', 'three', 'four']);
+});
+
+test('WF109: the clock and the tempo field follow the tempo marks', async ({ page }, testInfo) => {
+  const tempo = { ...createDefaultNewScoreDraft().tempo, bpm: 60, beatUnit: 'quarter', showMarking: false } as const;
+  const state = applyDocumentCommands(buildDocumentState(flute({ tempo })), [
+    ...[1, 2, 3, 4].map((measureNumber) => ({ type: 'insertNoteAt', measureNumber, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 1, step: 'C', octave: 5, alter: 0, durationType: 'whole', isDotted: false })),
+    { type: 'addTempoText', measureNumber: 2, staffIndex: 1, timestampNum: 0, timestampDen: 1, text: 'q=120', bpm: 120, beatUnit: 'quarter' },
+  ] as unknown as Parameters<typeof applyDocumentCommands>[1]);
+  const session = await EntrySession.boot(page, testInfo, { xml: state.xml });
+  // The real rendering, of a score the app has not heard yet.
+  await page.unroute('**/api/midi');
+  await session.keys('Cmd+Home ArrowUp');
+  await session.settle();
+  await expect(page.getByTestId('tempo-value')).toHaveText('60');
+  await page.getByRole('tab', { name: 'Playback' }).or(page.getByRole('button', { name: 'Playback', exact: true })).first().click();
+  await viewport(page).focus();
+  await page.keyboard.press('Space');
+  const position = page.getByTestId('playback-position');
+  // A bar of four seconds and three of two.
+  await expect(position.locator('span').last()).toHaveText('0:10', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Play (Space)', exact: true })).toBeVisible({ timeout: 12_000 });
+  await session.keys('Cmd+Home');
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('tempo-value')).toHaveText('60');
+  await expect(page.getByTestId('tempo-value')).toHaveText('120', { timeout: 8_000 });
+  await expect(position.locator('span').first()).toHaveText(/0:0[45]/);
+  await page.keyboard.press('Space');
+});
+
+test('WF110: after Find and Escape the keys belong to the score again', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute() });
+  const zoom = page.getByRole('group', { name: 'Zoom' }).locator('input').first();
+  const before = await zoom.inputValue();
+  await session.keys('Cmd+f');
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(viewport(page)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+=');
+  await expect(zoom).not.toHaveValue(before);
+  await page.keyboard.press('ControlOrMeta+0');
+  await expect(zoom).toHaveValue(before);
+});
+
+/** Where each quarter stands and which way its stem goes. */
+const stems = (page: Page) => page.getByTestId('score-canvas').locator('.vf-stavenote').evaluateAll((notes) => notes.flatMap((note) => {
+  const [stem, head] = ['.vf-stem', '.vf-notehead'].map((part) => note.querySelector(part)?.getBoundingClientRect());
+  return stem?.height && head ? [{ left: Math.round(head.left), top: Math.round(head.top), up: stem.top + stem.height / 2 < head.top + head.height / 2 }] : [];
+}));
+
+test('PG84: notes of the left hand moved to the upper staff leave the stems of the others alone', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute({ instrumentIds: ['piano'] }) });
+  await session.keys('N 5 5 c d e f Escape Cmd+Home Alt+ArrowDown N 5 g Cmd+ArrowDown a b c d e g a Escape Cmd+Home Alt+ArrowDown Cmd+ArrowRight');
+  const before = await stems(page);
+  expect(before.some(({ up }) => up) && before.some(({ up }) => !up)).toBe(true);
+  // The last note of the first bar of the left hand.
+  await session.keys('ArrowLeft Cmd+Shift+ArrowUp Escape');
+  await session.settle();
+  expect(await session.xml()).toMatch(/<voice>5<\/voice>(?:(?!<\/note>)[\s\S])*<staff>1<\/staff>/);
+  const after = await stems(page);
+  const inOrder = (all: typeof before) => all.map(({ up }) => up);
+  // The right hand has a second voice over its last quarter alone.
+  expect(inOrder(after).slice(0, 3)).toEqual(inOrder(before).slice(0, 3));
+  expect(inOrder(after).slice(-4)).toEqual(inOrder(before).slice(-4));
+});
+
+const measure = (content: string[]) => content.map((bar, index) => `<measure number="${index + 1}">${bar}</measure>`).join('');
+const pitches = (steps: string, type: string, duration: number) => [...steps].map((step) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration><voice>1</voice><type>${type}</type></note>`).join('');
+const line = (location: string, style: string, direction = '') => `<barline location="${location}"><bar-style>${style}</bar-style>${direction ? `<repeat direction="${direction}"/>` : ''}</barline>`;
+const SETUP = '<attributes><divisions>2</divisions><key><fifths>1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>';
+const solo = (...content: string[]) => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1">${measure(content)}</part></score-partwise>`;
+/** Each bar of the first staff in spaces: its left and right end, the heads, the signs of the key and the dots of repeats. */
+const barsInSpaces = (page: Page) => page.getByTestId('score-canvas').evaluate((canvas) => {
+  const space = canvas.querySelector('.vf-stave')!.getBoundingClientRect().height / 4;
+  const spans = (root: Element, selector: string) => [...root.querySelectorAll(selector)].map((element) => element.getBoundingClientRect()).filter((box) => box.width > 0).map((box) => ({ left: box.left / space, right: box.right / space }));
+  const dots = [...canvas.querySelectorAll('path')].filter((path) => !path.closest('.vf-stavenote')).map((path) => path.getBoundingClientRect())
+    .filter((box) => Math.abs(box.width - box.height) < 0.05 * space && box.width > 0.25 * space && box.width < 0.6 * space).map((box) => ({ left: box.left / space, right: box.right / space }));
+  return { dots, bars: [...canvas.querySelectorAll('.vf-measure')].map((bar) => ({ ...spans(bar, '.vf-stave')[0]!, heads: spans(bar, '.vf-notehead'), key: spans(bar, '.vf-keysignature') })) };
+});
+
+test('PG85 and PG87: repeats and final barlines stand clear of the notes and of a new key', async ({ page }, testInfo) => {
+  const eighths = pitches('FGABAGFG', 'eighth', 1);
+  await EntrySession.boot(page, testInfo, { xml: solo(
+    `${SETUP}${eighths}${line('right', 'light-heavy', 'backward')}`,
+    `${line('left', 'heavy-light', 'forward')}<attributes><key><fifths>-3</fifths></key></attributes>${eighths}${line('right', 'light-heavy', 'backward')}`,
+    `${eighths}${line('right', 'light-heavy')}`,
+  ) });
+  const { bars, dots } = await barsInSpaces(page);
+  expect(bars).toHaveLength(3);
+  const [first, second, third] = bars;
+  // Three signs: the end of the first repeat, the beginning and the end of the second.
+  expect(dots).toHaveLength(6);
+  const key = { left: Math.min(...second!.key.map((sign) => sign.left)), right: Math.max(...second!.key.map((sign) => sign.right)) };
+  expect(dots.filter((dot) => dot.right > key.left && dot.left < key.right), 'dots under the key').toEqual([]);
+  expect(dots.filter((dot) => dot.right <= key.left)).toHaveLength(2);
+  expect(dots.filter((dot) => dot.left >= key.right && dot.right < second!.heads[0]!.left)).toHaveLength(2);
+  for (const bar of [first!, second!]) {
+    const end = Math.min(...dots.map((dot) => dot.left).filter((left) => left > bar.heads.at(-1)!.left && left < bar.right + 0.5));
+    expect(end - bar.heads.at(-1)!.right).toBeGreaterThan(0.8);
+  }
+  // The thin line of the final barline stands nine tenths before the end.
+  expect(third!.right - 0.9 - third!.heads.at(-1)!.right).toBeGreaterThan(0.8);
+});
+
+test('PG86: a collected rest is no narrower than a bar with one note', async ({ page }, testInfo) => {
+  const rest = '<note><rest measure="yes"/><duration>8</duration><voice>1</voice></note>';
+  await EntrySession.boot(page, testInfo, { xml: solo(
+    `${SETUP}${pitches('C', 'whole', 8)}`, pitches('D', 'whole', 8), pitches('E', 'whole', 8), `<attributes><measure-style><multiple-rest>4</multiple-rest></measure-style></attributes>${rest}`, rest, rest, rest, pitches('G', 'whole', 8),
+  ) });
+  const { bars } = await barsInSpaces(page);
+  expect(bars).toHaveLength(5);
+  expect(bars[3]!.right - bars[3]!.left).toBeGreaterThanOrEqual(bars[1]!.right - bars[1]!.left - 0.5);
+});

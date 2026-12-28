@@ -9,6 +9,8 @@ import { sanitizeXmlForMidiExport } from '../lib/midi-export.ts';
 import { swingMidiFile } from '../lib/midi-swing.ts';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score.ts';
 import { extractPartMusicXml } from '../lib/part-extraction.ts';
+import { pitchRanges } from '../lib/pitch-range.ts';
+import { parseChordSuffix } from '../src/musicxml-adapter/chord-symbol.ts';
 import { engravedXml } from '../src/render-bridge/osmd/engraved-xml.ts';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { pageSetupOfPart, partViewOf } from '../src/score-core/part-view.ts';
@@ -443,3 +445,80 @@ test('WF103: swing counts the beats from the first full bar, not from the pickup
   const file = new Midi(await swingMidiFile(even.toArray().slice().buffer as ArrayBuffer, score));
   near(file.tracks[0]!.notes.map((note) => note.ticks / file.header.ppq), 'file');
 });
+
+/* WF104 to WF111 and PG84 to PG88: what a copyist found in round 8. */
+test('WF104: after a jump to a bar with its own tempo mark the bars before it keep theirs', () => {
+  const tempo = { ...createDefaultNewScoreDraft().tempo, bpm: 60, beatUnit: 'quarter', showMarking: false };
+  const editor = mountEditor(blank(['flute'], { measureCount: 4, tempo }));
+  editor.press('N 7 c d e f Escape');
+  const { xml } = run(editor.xml,
+    { type: 'addTempoText', measureNumber: 2, staffIndex: 1, timestampNum: 0, timestampDen: 1, text: 'q=120', bpm: 120, beatUnit: 'quarter' },
+    { type: 'addSegno', measureNumber: 2 }, { type: 'addDalsegno', measureNumber: 4 });
+  const bars = sanitizeXmlForMidiExport(xml).xml.match(/<measure\b[\s\S]*?<\/measure>/g)!;
+  const tempi = bars.map((bar) => [...bar.matchAll(/<sound\b[^>]*\btempo="([^"]+)"/g)].map(([, value]) => Number(value)));
+  assert.equal(bars.length, 7, 'bars 1 to 4, then 2 to 4');
+  assert.deepEqual([...new Set(tempi[0])], [60]);
+  assert.deepEqual([...new Set(tempi[1])], [120]);
+  assert.ok(tempi.slice(2).flat().every((bpm) => bpm === 120), JSON.stringify(tempi));
+});
+
+test('WF105: a bar deleted at the edge of an ending leaves the ending and the repeat to its neighbour', () => {
+  const barline = (location: string, inner: string) => `<barline location="${location}">${inner}</barline>`;
+  const ending = (number: number, type: string) => `<ending number="${number}" type="${type}"/>`;
+  const repeat = (direction: string) => `<repeat direction="${direction}"/>`;
+  const left: Record<number, string> = { 1: repeat('forward'), 3: ending(1, 'start'), 5: ending(2, 'start') };
+  const right: Record<number, string> = { 4: `${ending(1, 'stop')}${repeat('backward')}`, 6: ending(2, 'discontinue') };
+  let bar = 0;
+  const xml = blank(['flute']).replace(/(<measure\b[^>]*>)([\s\S]*?)(<\/measure>)/g, (_, open, inner, close) => {
+    bar += 1;
+    return `${open}${left[bar] ? barline('left', left[bar]!) : ''}${inner}${right[bar] ? barline('right', right[bar]!) : ''}${close}`;
+  });
+  const signs = (from: string) => buildDocumentState(from).coreDocument!.score.parts[0]!.staves[0]!.measures.map((measure) => [
+    measure.leftBarline === 'repeat-start' ? '|:' : '', measure.leftEnding ? `[${measure.leftEnding.number}` : '',
+    measure.rightEnding ? `${measure.rightEnding.number}]` : '', measure.rightBarline === 'repeat-end' ? ':|' : '',
+  ].join(''));
+  const after = (measureNumber: number, from = xml) => run(from, { type: 'deleteMeasure', measureNumber }).xml;
+  assert.deepEqual(signs(xml).slice(0, 6), ['|:', '', '[1', '1]:|', '[2', '2]']);
+  assert.deepEqual(signs(after(1)).slice(0, 5), ['|:', '[1', '1]:|', '[2', '2]']);
+  assert.deepEqual(signs(after(3)).slice(0, 5), ['|:', '', '[11]:|', '[2', '2]']);
+  assert.deepEqual(signs(after(4)).slice(0, 5), ['|:', '', '[11]:|', '[2', '2]']);
+  assert.deepEqual(signs(after(5)).slice(0, 5), ['|:', '', '[1', '1]:|', '[22]']);
+  assert.deepEqual(signs(after(6)).slice(0, 5), ['|:', '', '[1', '1]:|', '[22]']);
+});
+
+test('WF107: chord symbols with German names, signs of print and a ninth are transposed, root and bass', () => {
+  for (const [typed, stored, up] of [
+    ['H7', 'B7', 'C#7'], ['Es7', 'Eb7', 'F7'], ['B♭m7', 'Bbm7', 'Cm7'], ['C6/9', 'C6/9', 'D6/9'], ['C6/9/E', 'C6/9/E', 'D6/9/F#'], ['F♯m/Cis', 'F#m/C#', 'G#m/D#'], ['Am7/G', 'Am7/G', 'Bm7/A'],
+  ] as const) {
+    const symbol = (xml: string) => buildDocumentState(xml).coreDocument!.score.parts[0]!.staves[0]!.measures[0]!.directions.find((direction) => direction.kind === 'harmony')?.value;
+    const entered = run(blank(['flute']), { type: 'setHarmonyAt', measureNumber: 1, staffIndex: 1, timestampNum: 0, timestampDen: 1, value: typed });
+    assert.equal(symbol(entered.xml), stored, typed);
+    for (const command of [{ type: 'transposeDocumentChromatic', semitones: 2 }, { type: 'transposeByInterval', diatonic: 1, chromatic: 2, chordSymbols: true }]) {
+      assert.equal(symbol(run(entered.xml, command).xml), up, `${typed} a tone up by ${command.type}`);
+    }
+  }
+});
+
+test('WF108: the triangle of a major seventh is read in each of its three forms', () => {
+  for (const sign of ['Δ', '△', '∆']) {
+    assert.equal(parseChordSuffix(`${sign}7`).kind, 'major-seventh', sign);
+    assert.equal(parseChordSuffix(`m${sign}7`).kind, 'major-minor', `m${sign}`);
+  }
+});
+
+test('WF111: cue notes are not judged by the range of the instrument they stand in', () => {
+  const { xml } = mountedNote();
+  const cue = xml.replace(/<note>(?=<pitch>)/, '<note><cue/>');
+  const faultOf = (from: string) => {
+    const document = buildDocumentState(from).coreDocument!;
+    const part = document.score.parts[0]!;
+    const event = part.staves[0]!.measures[0]!.voices[0]!.events.find((entry) => entry.kind === 'note')!;
+    return event.kind === 'note' ? pitchRanges(document)(part.id, 1, { ...event.pitch, coreEntityId: event.id }) : undefined;
+  };
+  assert.notEqual(cue, xml);
+  assert.equal(faultOf(xml), 'tooHigh');
+  assert.equal(faultOf(cue), null);
+});
+function mountedNote() {
+  return run(blank(['tuba']), { type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 1, step: 'C', octave: 7, alter: 0, durationType: 'quarter', isDotted: false });
+}

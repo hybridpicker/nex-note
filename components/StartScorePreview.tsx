@@ -50,7 +50,9 @@ async function draw(host: HTMLElement, score: Pick<LibraryScore, 'id' | 'xml'>, 
   touchUpPage(container);
   const svg = container.querySelector('svg');
   if (!svg || !svg.querySelector('path')) return false;
-  svg.setAttribute('viewBox', `0 0 ${svg.width.baseVal.value} ${svg.height.baseVal.value}`);
+  // A tempo mark over high notes stands above the page the engraver measured.
+  const top = Math.min(0, svg.getBBox().y - 4);
+  svg.setAttribute('viewBox', `0 ${top} ${svg.width.baseVal.value} ${svg.height.baseVal.value - top}`);
   svg.removeAttribute('height');
   svg.removeAttribute('width');
   host.replaceChildren(svg);

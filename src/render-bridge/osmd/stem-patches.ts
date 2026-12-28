@@ -107,11 +107,18 @@ interface Measure {
   vfbeams: Record<string, DrawnBeam[]>;
   vftuplets: Record<string, Array<DrawnTuplet | undefined>>;
 }
-interface VoiceEntry { IsGrace: boolean; ParentVoice: unknown; ParentSourceStaffEntry: { VoiceEntries: VoiceEntry[]; Link?: unknown } }
+interface VoiceEntry {
+  IsGrace: boolean;
+  ParentVoice: unknown;
+  Notes: Array<{ isRest(): boolean; PrintObject: boolean }>;
+  ParentSourceStaffEntry: { VoiceEntries: VoiceEntry[]; Link?: unknown; ParentStaff: { Voices: unknown[] } };
+}
 
 /**
  * - The engraver takes the average of a beam for its stems; the farthest note decides.
- * - A grace note counted as a second voice, so that the note behind it always had its stem up.
+ * - A grace note counted as a second voice, so that the note behind it always had its stem up. So did a rest nobody sees.
+ * - The left hand of a piano counted as a second voice, all stems down, when one of its notes stands on the upper staff
+ *   before the first on its own.
  * - The bracket of a tuplet stands on the side of the stems, as in MuseScore, unless the file says where.
  * - A beam rises as little as in MuseScore; the engraver lets it rise by a quarter of its length.
  */
@@ -148,10 +155,12 @@ export function patchStems({ VexFlowMeasure, MusicSheetCalculator, StemDirection
 
   const calculator = MusicSheetCalculator.prototype as unknown as { calculateStemDirectionFromVoices: (entry: VoiceEntry) => void };
   const fromVoices = calculator.calculateStemDirectionFromVoices;
-  calculator.calculateStemDirectionFromVoices = function stemsWithoutGraceNotes(entry) {
-    const others = entry.ParentSourceStaffEntry.VoiceEntries.filter((other) => other !== entry);
-    if (entry.ParentSourceStaffEntry.Link === undefined && !entry.IsGrace && others.length > 0
-      && others.every((other) => other.IsGrace && other.ParentVoice === entry.ParentVoice)) return;
+  calculator.calculateStemDirectionFromVoices = function stemsOfVoicesSeen(entry) {
+    const { VoiceEntries, Link, ParentStaff } = entry.ParentSourceStaffEntry;
+    const alone = VoiceEntries.every((other) => other === entry || (other.IsGrace && other.ParentVoice === entry.ParentVoice)
+      || other.Notes.every((note) => note.isRest() && !note.PrintObject));
+    // Where two voices sound together, the file for the engraver says which way the stems go (`pointStemsApart`).
+    if (Link === undefined && !entry.IsGrace && alone && ParentStaff.Voices[0] === entry.ParentVoice) return;
     fromVoices.call(this, entry);
   };
 }

@@ -2,6 +2,7 @@ import { copyDocument } from '@/src/score-core/copy-document';
 import { tupletsOfNotes } from '@/src/score-core/query/tuplets-of-notes';
 import { settleSpanNumbers } from '@/src/score-core/span-numbers';
 import { finishDrumNotes, neighbouringDrum } from '@/src/score-core/drums';
+import { canonicalChordSymbol, harmonyRootName, NO_CHORD_PATTERN, parseHarmonyRoot, splitHarmonyBass } from '@/src/musicxml-adapter/chord-symbol';
 import { forgetCapoOf } from '../capo';
 import { continuedXml, continues } from '../continued-note';
 import { moveToStaff } from '../cross-staff';
@@ -376,6 +377,19 @@ function keepLinesOfRemovedBar(staff: StaffNode, index: number) {
     const starts = removed.directions.filter((direction) => [...open.values()].some((line) => direction === line || (line.kind === 'dashes' && dashesOf(removed, direction) === line)));
     behind.directions.unshift(...starts.map((line) => ({ ...line, measureNumber: behind.measureNumber, timestampNum: 0, timestampDen: line.timestampDen ?? 1 })));
   }
+}
+
+/** An ending or a repeat that begins or ends with a bar that goes, begins or ends with its neighbour, unless the bar was all of it. */
+function keepRepeatsOfRemovedBar(staff: StaffNode, index: number) {
+  const removed = staff.measures[index]!;
+  const before = staff.measures[index - 1];
+  const behind = staff.measures[index + 1];
+  if (removed.leftEnding && !removed.rightEnding && behind) behind.leftEnding ??= removed.leftEnding;
+  if (removed.rightEnding && !removed.leftEnding && before) before.rightEnding ??= removed.rightEnding;
+  const begins = removed.leftBarline === 'repeat-start';
+  const ends = removed.rightBarline === 'repeat-end';
+  if (begins && !ends && behind) behind.leftBarline = 'repeat-start';
+  if (ends && !begins && before) before.rightBarline = 'repeat-end';
 }
 
 function carryAttributesToFollowingBar(
@@ -1261,16 +1275,13 @@ function transposePitch(step: string, alter: number, octave: number, semitones: 
 }
 
 function transposeChordToken(token: string, semitones: number, preferFlats: boolean) {
-  const match = token.match(/^([A-Ga-g])([#b]?)(.*)$/);
-  if (!match) return token;
-  const [, rawStep, accidental, suffix] = match;
-  const transposed = transposePitch(rawStep.toUpperCase(), accidental === '#' ? 1 : accidental === 'b' ? -1 : 0, 4, semitones, preferFlats);
-  return `${transposed.step}${transposed.alter === 1 ? '#' : transposed.alter === -1 ? 'b' : ''}${suffix}`;
+  const root = NO_CHORD_PATTERN.test(token) ? null : parseHarmonyRoot(token);
+  return root ? `${harmonyRootName(transposePitch(root.step, root.alter, 4, semitones, preferFlats))}${root.suffix}` : token;
 }
 
 function transposeHarmonyValue(value: string | undefined, semitones: number, preferFlats: boolean) {
   if (!value?.trim()) return value;
-  const [rootPart, bassPart] = value.split('/');
+  const [rootPart, bassPart] = splitHarmonyBass(value);
   const nextRoot = transposeChordToken(rootPart.trim(), semitones, preferFlats);
   if (!bassPart) return nextRoot;
   const nextBass = transposeChordToken(bassPart.trim(), semitones, preferFlats);
@@ -5478,6 +5489,7 @@ export function executeCoreCommands(
               const following = staff.measures[index + 1];
               if (following) carryAttributesToFollowingBar(removed, following);
               keepLinesOfRemovedBar(staff, index);
+              keepRepeatsOfRemovedBar(staff, index);
               // The score still ends where it ends.
               const last = staff.measures[index - 1];
               if (!following && last && removed.rightBarline === 'final' && (!last.rightBarline || last.rightBarline === 'regular')) last.rightBarline = 'final';
@@ -6610,7 +6622,7 @@ export function executeCoreCommands(
           const [measureToken, chordToken] = segment.split(':');
           const measureNumber = Number.parseInt(measureToken, 10);
           if (!Number.isFinite(measureNumber) || !chordToken?.trim()) return;
-          byMeasure.set(measureNumber, [...(byMeasure.get(measureNumber) ?? []), chordToken.trim()]);
+          byMeasure.set(measureNumber, [...(byMeasure.get(measureNumber) ?? []), canonicalChordSymbol(chordToken)]);
         });
         // They stand once in the score: where symbols are already, else over the first part.
         const withSymbols = nextDocument.score.parts.filter((part) => part.staves.some((staff) => staff.measures.some((measure) => measure.directions.some((direction) => direction.kind === 'harmony'))));
@@ -6660,7 +6672,7 @@ export function executeCoreCommands(
           hostMeasure.directions.push({
             id: `${hostMeasure.id}:harmony:${hostStaff.staffIndex}:${command.timestampNum}:${Date.now()}`,
             kind: 'harmony',
-            value: command.value.trim(),
+            value: canonicalChordSymbol(command.value),
             measureNumber: command.measureNumber,
             staffIndex: hostStaff.staffIndex,
             timestampNum: command.timestampNum,

@@ -220,7 +220,7 @@ Ein gemeinsames Eingabefeld erscheint an der Einfügemarke bzw. an der Auswahl. 
 
 | Shortcut | Eingabe | Was getippt wird |
 | --- | --- | --- |
-| `Cmd/Ctrl+L` | Liedtext (wie MuseScore) | Silbe; `Space` nächste Note, `-` Trennstrich und nächste Note, `_` Melisma, `Shift+Space` zurück, `ArrowDown`/`ArrowUp` nächste/vorige Strophe, `Enter` fertig. Auf einer Note mit Strophe 1 beginnt die Eingabe in Strophe 2. `Alt/Option+-` und `Alt/Option+_` tippen die Zeichen selbst |
+| `Cmd/Ctrl+L` | Liedtext (wie MuseScore) | Silbe; `Space` nächste Note, `-` Trennstrich und nächste Note, `_` Melisma, `Shift+Space` zurück, `ArrowDown`/`ArrowUp` nächste/vorige Strophe, `Enter` fertig. Auf einer Note mit Strophe 1 beginnt die Eingabe in Strophe 2. Eine Silbe, die schon dasteht, wird gezeigt und bleibt, wenn man nichts tippt. `Alt/Option+-` und `Alt/Option+_` tippen die Zeichen selbst |
 | `Cmd/Ctrl+K` | Akkordsymbol (wie MuseScore) | `Cmaj7`, `F#dim7`, `C/E`; `Space` nächster Schlag bzw. nächste Note/Pause, `Shift+Space` zurück, `Tab` oder `Cmd/Ctrl+ArrowRight` nächster Takt, `Shift+Tab` oder `Cmd/Ctrl+ArrowLeft` voriger Takt, `;` nächster Schlag, `:` voriger Schlag, `Cmd/Ctrl+1` … `7` um einen Notenwert weiter (`6` = Halbe) |
 | `Alt/Option+Shift+D` | Dynamik | `pp`, `mf`, `sfz` …; `<`, `>`, `cresc`, `dim` schreiben eine Gabel über die Auswahl (bei einer Note bis zu deren Ende) |
 | `Cmd/Ctrl+T` oder `Alt/Option+Shift+X` | Notenzeilentext (wie MuseScore) | beliebiger Text an der Position. Chrome unter Linux öffnet mit `Ctrl+T` einen neuen Tab, dort gilt die zweite Taste |

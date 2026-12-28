@@ -1284,7 +1284,7 @@ export default function Home({ searchParams }: HomeProps) {
     };
   }, [activeSampleTemplate]);
   const {
-    playbackState, currentMeasure, currentBeat, totalBeats, midiLoading,
+    playbackState, currentMeasure, currentBeat, totalBeats, secondsAtBeat, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
     metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers, sampleBank: playbackSampleBank });
@@ -6741,6 +6741,8 @@ export default function Home({ searchParams }: HomeProps) {
                     currentMeasure={currentMeasure}
                     totalBeats={totalBeats}
                     currentBeat={currentBeat}
+                    playbackOnset={playbackCursorTarget ? playbackCursorTarget.timestampNum / playbackCursorTarget.timestampDen : 0}
+                    secondsAtBeat={secondsAtBeat}
                     playbackTransport={playbackTransport}
                     coreDocument={deferredCoreDocument}
                     midiLoading={midiLoading}
