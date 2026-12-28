@@ -114,8 +114,30 @@ test('Claude Desktop reads and edits the open score once the user allows it', as
     });
     await expect(canvas.getByText('Written by Claude')).toHaveCount(0);
 
+    // From the score to a new chat in Claude Desktop. The link goes into a list here, not to the Claude of this computer.
+    const askInMenu = (click: boolean) => app.evaluate(({ Menu, BrowserWindow }, press) => {
+      const item = Menu.getApplicationMenu()!.items.flatMap((entry) => entry.submenu?.items ?? []).find((entry) => entry.label === 'Ask Claude…');
+      if (press) item!.click(undefined, BrowserWindow.getAllWindows()[0], undefined);
+      return item?.accelerator ?? null;
+    }, click);
+    await app.evaluate(({ app: electronApp, shell }) => {
+      const links: string[] = [];
+      Object.assign(globalThis, { links });
+      electronApp.getApplicationNameForProtocol = () => 'Claude';
+      shell.openExternal = async (url) => { links.push(url); };
+    });
+    const links = () => app.evaluate(() => (globalThis as unknown as { links: string[] }).links.map((url) => decodeURIComponent(url)));
+    await canvas.locator('.vf-notehead').nth(1).click({ force: true });
+    expect(await askInMenu(true)).toBe('CommandOrControl+Alt+C');
+    await expect.poll(links).toEqual(['claude://claude.ai/new?q=In Nex Note, selected bar 1: ']);
+    await page.getByRole('button', { name: 'Search commands' }).click();
+    await page.getByPlaceholder('Search commands, exports, notation tools...').fill('Ask Claude');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await links()).length).toBe(2);
+
     await flipSwitch(page);
     await expect.poll(async () => (await tool('list_open_scores')).isError).toBe(true);
+    expect(await askInMenu(false), 'no menu entry without the switch').toBeNull();
     expect(fs.existsSync(connectionFile)).toBe(false);
   } finally {
     await stop();

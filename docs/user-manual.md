@@ -427,7 +427,9 @@ Die Claude-App auf deinem Computer kann fuer dich in Nex Note arbeiten, mit dein
 | PDF, MusicXML, MIDI, Audio, ABC oder Stimmen exportieren | Die Datei liegt danach im Ordner Downloads und ersetzt nie eine vorhandene. |
 | Speichern | Jede Aenderung steht ohnehin in der Library. Die Datei, die du mit Speichern unter gewaehlt hast, ueberschreibt Claude nur, wenn du es verlangst. |
 
-Was Claude aus einer Partitur liest, die Bilder der Seiten und die Namen in deiner Library gehen als Teil deines Gespraechs mit Claude an Anthropic. macOS fragt eventuell einmal, ob Nex Note den Ordner Downloads benutzen darf. Nex Note muss laufen; ist nur sein Fenster geschlossen, oeffnet es sich wieder, sobald Claude es braucht. Ist der Schalter aus, bekommt Claude nichts mehr aus Nex Note. Im Browser und auf dem iPad gibt es den Schalter nicht.
+Was Claude aus einer Partitur liest, die Bilder der Seiten und die Namen in deiner Library gehen als Teil deines Gespraechs mit Claude an Anthropic. macOS fragt eventuell einmal, ob Nex Note den Ordner Downloads benutzen darf. Mit **Hilfe > Claude fragen…** (`Cmd/Ctrl+Alt+C`) springst du von der Partitur in ein neues Gespraech in Claude Desktop. Die markierten Takte stehen schon im Text; du schreibst weiter und schickst ihn selbst ab.
+
+Nex Note muss laufen; ist nur sein Fenster geschlossen, oeffnet es sich wieder, sobald Claude es braucht. Ist der Schalter aus, bekommt Claude nichts mehr aus Nex Note. Im Browser und auf dem iPad gibt es den Schalter nicht.
 
 ## AI Provider und Benchmarks
 

@@ -6,7 +6,7 @@ All notable changes to nex-note are documented here.
 
 ### Added
 
-- An extension for Claude Desktop: Claude works in Nex Note with the user's own Claude account, without an API key. It finds, opens, creates and copies scores of the library, reads and edits them, looks at the finished pages, plays, shows a place, exports PDF, MusicXML, MIDI, audio, ABC and parts to Downloads, and takes back its own changes. If the window of Nex Note is closed, it opens again when Claude needs it. The desktop app has a switch for it under Settings > AI assistant, which is off at first. `npm run claude:extension` builds `nex-note.mcpb`.
+- An extension for Claude Desktop: Claude works in Nex Note with the user's own Claude account, without an API key. It finds, opens, creates and copies scores of the library, reads and edits them, looks at the finished pages, plays, shows a place, exports PDF, MusicXML, MIDI, audio, ABC and parts to Downloads, and takes back its own changes. If the window of Nex Note is closed, it opens again when Claude needs it. **Ask Claude…** (`Cmd/Ctrl+Alt+C`) goes from the score to a new chat in Claude Desktop that names the selected bars. The desktop app has a switch for it under Settings > AI assistant, which is off at first. `npm run claude:extension` builds `nex-note.mcpb`.
 - The local agent interface edits the score in the open window: the change is on the page at once, and one Undo takes it back. `list_open_scores` names the open scores.
 - Chord diagrams of an opened MusicXML file are drawn below the names of their chords, on screen, in print and in the PDF. A small circle above the tablature marks a natural harmonic.
 - The rest of the app speaks German, French, Spanish and Chinese: the messages of the editor, the names of instruments and templates, the fields for frets, MIDI and microphone, the bug report, and the previews while typing at a note.
@@ -117,6 +117,7 @@ All notable changes to nex-note are documented here.
 - Copying a piano bar whose notes cross the staves, or giving it another meter, prints no extra rests; a note sent to the other staff and back leaves none behind.
 - An emptied syllable takes the end of its line along.
 - **Instruments** finds "contrabass", "french horn" and "cor anglais", and puts an instrument of another family behind a bracket, not into it.
+- Play pressed while the sound of a note just written is still loading: that note is no longer heard ahead of the music.
 - A note sent to the empty left hand keeps a voice of its own there; the next note typed in the left hand replaced it.
 - A tie ends when the note it leads to is deleted with its bar or by `Shift+Delete`, and `Shift+Delete` leaves the notes before the place as they are written.
 - Every tempo and every text stands by itself: two texts on a note have a line each with the tempo above, words without a number take none from another tempo, and "Meno mosso" is bold.

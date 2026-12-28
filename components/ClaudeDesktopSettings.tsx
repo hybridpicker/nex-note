@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { shortcutLabel } from '@/lib/shortcut-hints';
+import { ASK_CLAUDE_SHORTCUT } from '@/src/nex-note/agent/ask-claude';
 
 interface AgentAccess { ok: boolean; on: boolean }
 
 declare global {
   interface Window {
     /** Only in the desktop app: `electron/agent-connection.cjs`. */
-    nexNoteAgentAccess?: { get: () => Promise<AgentAccess>; set: (on: boolean) => Promise<AgentAccess> };
+    nexNoteAgentAccess?: { get: () => Promise<AgentAccess>; set: (on: boolean) => Promise<AgentAccess>; ask: (text: string) => Promise<{ ok: boolean }> };
   }
 }
 
@@ -43,6 +45,7 @@ export default function ClaudeDesktopSettings({ onChange }: { onChange: () => vo
         <input id="setting-claude-desktop" type="checkbox" role="switch" className="nex-switch shrink-0" aria-describedby="setting-claude-desktop-note" checked={access.on} onChange={() => void toggle()} />
       </div>
       <p id="setting-claude-desktop-note" className="max-w-prose text-xs text-slate-600">{t('settings.claudeDesktop.note')}</p>
+      {access.on && <p className="mt-2 max-w-prose text-xs text-slate-600">{t('settings.claudeDesktop.ask', { key: shortcutLabel(ASK_CLAUDE_SHORTCUT) })}</p>}
       {failed && <p role="alert" className="mt-2 text-sm text-nex-ink">{t('settings.claudeDesktop.failed')}</p>}
     </section>
   );

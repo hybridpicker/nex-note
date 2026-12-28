@@ -2414,6 +2414,14 @@ export function usePlayback(options?: {
     return loadMidi(xml);
   }, [loadMidi]);
 
+  /** Everything Play needs. A note just written whose sound is still loading must not be heard ahead of the music. */
+  const prepareToPlay = useCallback(async (xml: string) => {
+    previewGenerationRef.current += 1;
+    // `play` meets a fault of the sound again and shows it.
+    const [ready] = await Promise.all([ensureMidiLoaded(xml), prewarm().catch(() => undefined)]);
+    return ready;
+  }, [ensureMidiLoaded, prewarm]);
+
   const preloadMidi = useCallback(async (xml: string) => {
     return loadMidi(xml, { silent: true });
   }, [loadMidi]);
@@ -2819,7 +2827,7 @@ export function usePlayback(options?: {
     secondsAtBeat, playbackState, currentMeasure, currentBeat, totalBeats,
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
-    loadMidi, ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
+    loadMidi, ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
     setTempo, resetTempo, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile,
     transport: transportRef.current,
   };

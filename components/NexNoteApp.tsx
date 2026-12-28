@@ -141,6 +141,7 @@ import { clearAfterReading } from '@/lib/timed-status';
 import { logForE2E } from '@/lib/e2e-log';
 import { useAgentActions } from '@/hooks/useAgentActions';
 import { useLiveAgent } from '@/hooks/useLiveAgent';
+import { ASK_CLAUDE_SHORTCUT, askClaudeText } from '@/src/nex-note/agent/ask-claude';
 import type { LiveEdit, LiveEditAnswer } from '@/src/nex-note/agent/live-edit';
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import { createRandomId } from '@/lib/random-id';
@@ -1331,7 +1332,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [activeSampleTemplate]);
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, secondsAtBeat, midiLoading,
-    ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
+    ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
     metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: agentLoopBars ?? (selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers), sampleBank: playbackSampleBank });
 
@@ -1977,12 +1978,7 @@ export default function Home({ searchParams }: HomeProps) {
           const fromNote = startNote && (playbackState === 'stopped' || noteKey !== startKey) ? startNote : null;
           probeMark('press');
           void (async () => {
-            const [ready] = await Promise.all([
-              ensureMidiLoaded(xml),
-              // `play` meets the same fault again and shows it.
-              prewarm().catch(() => {}),
-            ]);
-            if (!ready) return;
+            if (!await prepareToPlay(xml)) return;
             markMidiReady(xml);
             playbackStartNoteKeyRef.current = noteKey;
             if (fromNote) await startFromNote(fromNote);
@@ -2017,7 +2013,6 @@ export default function Home({ searchParams }: HomeProps) {
     stepInputKeyboardMode,
     clearSelectedMeasures,
     selectedNotes,
-    ensureMidiLoaded,
     focusInspectorTarget,
     handleKeyDown,
     moveLineEnd,
@@ -2031,7 +2026,7 @@ export default function Home({ searchParams }: HomeProps) {
     pause,
     play,
     playbackState,
-    prewarm,
+    prepareToPlay,
     redo,
     selectMicrophoneDetectionMode,
     startFromNote,
@@ -3976,8 +3971,7 @@ export default function Home({ searchParams }: HomeProps) {
     saveWithFile: saveScore,
     undo: () => handleUndo(),
     playFrom: async (measureNumber) => {
-      const [ready] = await Promise.all([ensureMidiLoaded(xml), prewarm()]);
-      if (!ready) return;
+      if (!await prepareToPlay(xml)) return;
       markMidiReady(xml);
       if (measureNumber === null) await play();
       else await startFromNote({ measureNumber, timestampNum: 0, timestampDen: 1 } as SelectedNote);
@@ -4097,6 +4091,15 @@ export default function Home({ searchParams }: HomeProps) {
   // Bars selected with the mouse hold their notes as the selection.
   const transposeTargets = !transposeOpen ? [] : (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).flatMap((note) => (note.isRest || !note.coreEntityId ? [] : [note.coreEntityId]));
   const barsForInsertion = selectedMeasureNumbers.length ? selectedMeasureNumbers : selectedNotes.length ? selectedNotes.map((note) => note.measureNumber) : [selectedBarlineMeasureNumber ?? selectedNote?.measureNumber ?? Math.max(currentMeasure, 1)];
+
+  /** A new chat in Claude Desktop that begins with the selected bars. Claude reads the notes itself. */
+  const askClaude = useCallback(async () => {
+    const bars = selectedMeasureNumbers.length ? selectedMeasureNumbers
+      : (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).map((note) => note.measureNumber);
+    recordBugReportEvent('workspace', 'ask-claude', { bars: bars.length });
+    const opened = await window.nexNoteAgentAccess?.ask(askClaudeText(t, bars, coreDocument));
+    if (!opened?.ok) showScoreStatusBriefly(t('status.askClaudeFailed'));
+  }, [coreDocument, selectedMeasureNumbers, selectedNote, selectedNotes, showScoreStatusBriefly, t]);
 
   /** Splits the bar before the selected note, or joins the bar with the one after it. */
   const reshapeBars = useCallback((how: 'split' | 'join') => {
@@ -4232,10 +4235,7 @@ export default function Home({ searchParams }: HomeProps) {
       } : null,
     });
     probeMark('play-handler');
-    const [ready] = await Promise.all([
-      ensureMidiLoaded(xml),
-      prewarm(),
-    ]);
+    const ready = await prepareToPlay(xml);
     probeMark('play-ready');
     if (!ready) return;
     markMidiReady(xml);
@@ -4245,7 +4245,7 @@ export default function Home({ searchParams }: HomeProps) {
       return;
     }
     await play();
-  }, [activePlaybackNote, ensureMidiLoaded, markMidiReady, play, playbackState, prewarm, startFromNote, xml]);
+  }, [activePlaybackNote, markMidiReady, play, playbackState, prepareToPlay, startFromNote, xml]);
 
   const chordClickRef = useRef<string | null>(null);
   useEffect(() => {
@@ -4521,11 +4521,15 @@ export default function Home({ searchParams }: HomeProps) {
             setCommandCenterOpen(true);
           }
           break;
+        case 'help:askClaude':
+          void askClaude();
+          break;
         default:
           break;
       }
     });
   }, [
+    askClaude,
     copySelection,
     cutSelection,
     dispatchScoreViewCommand,
@@ -5773,6 +5777,14 @@ export default function Home({ searchParams }: HomeProps) {
           setWorkspaceTab('assistant');
         },
       },
+      ...(liveAgent && window.nexNoteAgentAccess ? [{
+        id: 'ask-claude',
+        title: t('command.askClaude.title'),
+        description: t('command.askClaude.description'),
+        group: t('command.group.workspace'),
+        shortcut: ASK_CLAUDE_SHORTCUT,
+        onRun: () => { void askClaude(); },
+      }] : []),
       {
         id: 'library-panel',
         title: t('command.library.title'),
@@ -5864,6 +5876,8 @@ export default function Home({ searchParams }: HomeProps) {
     toggleCueNotes,
     toggleHidden,
     selectionHidden,
+    askClaude,
+    liveAgent,
     addAppoggiatura,
     toggleBend,
     toggleGuitarTechnique,

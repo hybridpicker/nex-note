@@ -67,6 +67,10 @@ contextBridge.exposeInMainWorld('nexNoteAgentAccess', {
   set(on) {
     return agentAccessCall('nex-note:agent-access:set', { on: on === true });
   },
+  // A new chat in Claude Desktop with this text, not sent (electron/ask-claude.cjs).
+  ask(text) {
+    return agentAccessCall('nex-note:agent-access:ask', { text: String(text) });
+  },
 });
 
 // Exports an agent asked for: into the Downloads folder, never over a file that is there (electron/agent-files.cjs).
