@@ -1064,7 +1064,7 @@ test('the first note in an empty bass staff is resolved from the clef, as in Mus
   await expect.poll(pitches).toEqual(['C3', 'D3', 'E3']);
 });
 
-test('off-beat notes keep the typed value and the next entry follows them', async ({ page }) => {
+test('off-beat notes and rests keep the typed value and the next entry follows them', async ({ page }) => {
   const fluteXml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1">
 <measure number="1"><attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
@@ -1085,8 +1085,7 @@ test('off-beat notes keep the typed value and the next entry follows them', asyn
   await expect.poll(summary).toEqual([
     '0:C5:eighth',
     '0.5:D5:quarter',
-    '1.5:r:eighth',
-    '2:r:eighth',
+    '1.5:r:quarter',
     '2.5:E5:quarter',
     '3.5:r:eighth',
   ]);

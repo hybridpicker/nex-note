@@ -30,6 +30,8 @@ export interface ScoreClipboardPayload {
   sourceTranspose?: { chromatic: number; diatonic: number };
   /** The written key the music was copied from, in fifths. */
   sourceKey?: number;
+  /** The meter the music was copied from. */
+  sourceTime?: { beats: number; beatType: number };
   tuplets?: TupletSpan[];
   graceNotes?: GraceNoteLink[];
   durationDivisions: number;

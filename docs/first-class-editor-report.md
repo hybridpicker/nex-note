@@ -94,8 +94,8 @@ None. Everything found could be mended in the file for the engraver, its rules o
 
 ## Blocked rows
 
-None. The one open question is answered: a note typed beside the beat keeps its value, as in MuseScore (decided by the owner on
-2026-12-28, WF198).
+None. The one open question is answered: a note or rest typed beside the beat keeps its value, as in MuseScore (decided by the owner on
+2026-12-28, WF198 and WF199).
 
 ## Known and left as it is
 

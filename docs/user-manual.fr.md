@@ -126,7 +126,7 @@ Selectionnez une note et utilisez `A` a `G`, les boutons de hauteur, les fleches
 
 En Note Input, une alteration armee n'est consommee qu'apres la prochaine saisie de hauteur reussie. L'alteration sonore reste valable pour la meme lettre et la meme octave sur cette portee jusqu'a la barre de mesure, meme entre les voix; une autre octave et la mesure suivante gardent leur propre contexte. Le signe ecrit est conserve separement dans MusicXML, Copy/Paste, notation/TAB et Undo/Redo.
 
-Une note garde la valeur saisie, ou qu'elle commence, comme dans MuseScore : une noire apres une croche reste une noire. Elle n'est divisee et liee qu'a la barre de mesure ou a la fin d'un n-olet.
+Une note garde la valeur saisie, ou qu'elle commence, comme dans MuseScore : une noire apres une croche reste une noire. Elle n'est divisee et liee qu'a la barre de mesure ou a la fin d'un n-olet. Un silence saisi garde aussi sa valeur ; les silences qui completent la mesure suivent les temps.
 
 Appuyez plusieurs fois sur `J` pour parcourir les graphies enharmoniques d'une note, d'un accord ou d'une plage sans modifier MIDI, identite, selection, liaisons de tenue ni doigté TAB. Quand le clavier QWERTY est actif, `J` reste sa touche La diese. Pour une alteration explicitement ecrite, utilisez Edit Palette → Accidentals ou l'Inspector afin de la marquer comme precaution et de choisir aucune enclosure, des parentheses rondes ou des crochets. La hauteur ne change pas et MusicXML, Copy/Paste, notation/TAB et Undo/Redo conservent cette presentation. La detection automatique reste ouverte.
 

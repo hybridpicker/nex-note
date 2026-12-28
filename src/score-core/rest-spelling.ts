@@ -1,10 +1,10 @@
-import { buildDurationCandidates } from '@/src/score-core/duration-utils';
+import { buildDurationCandidates, decomposeDurationDivisions, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { EffectiveTimeSignature } from '@/src/score-core/measure-timing';
 
 /**
- * Rest spelling on the beat grid of the bar's meter. Shared by the command executor (rests it
- * writes) and the document normalizer (rests it accepts or re-splits), so a document the executor
- * produced is a fixed point of normalization and of an export -> import round trip.
+ * Rest spelling on the beat grid of the bar's meter, for the rests the command executor writes to fill
+ * up a bar. The document normalizer uses it only for a length that no single value can say; a rest
+ * that is one value stays as it was typed or read from a file, as in MuseScore.
  */
 
 export type RestSpellingGrid = {
@@ -109,4 +109,26 @@ export function isRestSpelledForMeter(
 ) {
   const chunks = decomposeRestSpanDivisions(durationDivisions, divisions, durationDivisions, startOffset, timeSignature);
   return chunks.length === 1 && chunks[0] === durationDivisions;
+}
+
+/** The values that one rest is written with where nobody chose its value: it shows the beats it crosses. */
+export function restChunksForMeter(
+  durationDivisions: number,
+  offset: number,
+  divisions: number,
+  time?: EffectiveTimeSignature | null,
+) {
+  if (resolveRestSpellingGrid(divisions, time).compound) {
+    // Compound meters (6/8, 9/8, 12/8) beat in dotted quarters.
+    return isRepresentableDuration(durationDivisions, divisions)
+      && isRestSpelledForMeter(durationDivisions, divisions, offset, time)
+      ? [durationDivisions]
+      : decomposeRestSpanDivisions(durationDivisions, divisions, 0, offset, time);
+  }
+  const beatDivisions = Math.max(divisions, 1);
+  const crossesBeatBoundary = offset % beatDivisions !== 0
+    && durationDivisions > beatDivisions - (offset % beatDivisions);
+  return isRepresentableDuration(durationDivisions, divisions) && !crossesBeatBoundary
+    ? [durationDivisions]
+    : decomposeDurationDivisions(durationDivisions, divisions, 0, offset);
 }

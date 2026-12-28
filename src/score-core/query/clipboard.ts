@@ -354,6 +354,7 @@ function contentOfPart(
     sourceDivisions,
     sourceTranspose,
     sourceKey: part.staves[0] ? keyInBar(part.staves[0], copied[0]?.event.measureNumber ?? 0) : 0,
+    sourceTime: part.staves[0] ? getEffectiveMeasureTimingFromStaff(part.staves[0], { measureNumber: copied[0]?.event.measureNumber ?? 0 })?.timeSignature ?? undefined : undefined,
     tuplets: structuredClone(document.tuplets.filter((tuplet) => tuplet.eventIds.every(has))),
     graceNotes: structuredClone(document.graceNotes.filter((grace) => has(grace.eventId))),
     durationDivisions: Math.max(1, clip.end - clip.start),

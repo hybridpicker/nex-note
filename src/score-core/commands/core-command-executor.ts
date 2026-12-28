@@ -42,7 +42,7 @@ import { timestampsEqual } from '@/src/shared/music/timestamp-match';
 import type { ClipboardAbsoluteEvent, ClipboardTargetOffset, ClipboardTimedDirection, ScoreClipboardPayload } from '@/src/shared/schemas/clipboard';
 import { partTransposition, transpositionIn, transposePitchByInterval } from '@/src/score-core/query/clipboard';
 import { inputVoiceOf, storedVoiceFor } from '@/src/score-input/voice-mapping';
-import { decomposeRestSpanDivisions } from '@/src/score-core/rest-spelling';
+import { decomposeRestSpanDivisions, isRestSpelledForMeter, restChunksForMeter } from '@/src/score-core/rest-spelling';
 import type { ValidatedScoreCommand } from '@/src/shared/schemas/score-command';
 import { applyRhythmSpellingToDocument, type RhythmSpellingTarget } from '@/src/layout/rhythm-speller';
 
@@ -2225,11 +2225,15 @@ function deleteTimedEvent(document: ScoreDocumentModel, context: EventVoiceConte
     if (!event.isChord) remainingTones[0]!.isChord = false;
   } else {
     const timing = resolveMeasureTiming(context.staff, context.measure);
-    context.voice.events.splice(index, 1, ...buildRestEventsForSpan(
-      context.measure, timing.divisions, event.staffIndex, event.voiceId,
-      event.timestampNum, event.durationDivisions, event.durationDivisions,
-      timing.timeSignature, false,
-    ));
+    // One value leaves one rest of that value, wherever it begins.
+    const rests = isRepresentableDuration(event.durationDivisions, timing.divisions)
+      ? [buildRestEventFromSpan(context.measure, timing.divisions, event.staffIndex, event.voiceId, event.timestampNum, event.durationDivisions)]
+      : buildRestEventsForSpan(
+          context.measure, timing.divisions, event.staffIndex, event.voiceId,
+          event.timestampNum, event.durationDivisions, event.durationDivisions,
+          timing.timeSignature, false,
+        );
+    context.voice.events.splice(index, 1, ...rests);
   }
   removeDeletedEventReferences(document, new Set([event.id]));
 }
@@ -3501,6 +3505,76 @@ function syncNotatedValuesToDurations(
           if (restsSplit) voice.events = events;
         }
       }
+    }
+  }
+}
+
+/** One value that the rests of the bar would not be written with: somebody chose it. */
+function isRestBesideBeats(event: TimedEvent, timing: ReturnType<typeof resolveMeasureTiming>) {
+  return event.kind === 'rest' && !event.isChord
+    && isRepresentableDuration(event.durationDivisions, timing.divisions)
+    && !isRestSpelledForMeter(event.durationDivisions, timing.divisions, event.timestampNum, timing.timeSignature);
+}
+
+const REST_VALUE_COMMANDS = new Set<ValidatedScoreCommand['type']>(['replaceWithRest', 'insertRest', 'insertRestAt', 'changeNoteDuration']);
+
+/**
+ * Rests that an edit left over (the rest of a cut rest, the gap behind a shorter note) show the beats of
+ * the bar. A rest whose value the user named keeps it, wherever it begins, and so does every rest the
+ * edit did not touch and the rest that takes the place of one deleted note.
+ */
+function spellLeftoverRests(
+  nextDocument: ScoreDocumentModel,
+  previousDocument: ScoreDocumentModel,
+  commands: readonly ValidatedScoreCommand[],
+  keep: ReadonlySet<string>,
+) {
+  const same = (a: TimedEvent, b: TimedEvent) => (
+    a.timestampNum * b.timestampDen === b.timestampNum * a.timestampDen
+    && a.durationDivisions * b.timestampDen === b.durationDivisions * a.timestampDen
+  );
+  // Asked only for a rest beside the beats, which few edits leave: this runs on every edit of a long score.
+  const stoodThere = (measure: MeasureNode, voiceId: number, rest: TimedEvent) => previousDocument.score.parts.some((part) => (
+    part.staves.some((staff) => staff.measures.find((entry) => entry.id === measure.id)?.voices
+      .find((voice) => voice.voiceId === voiceId)?.events.some((event) => !event.isChord && same(event, rest)))
+  ));
+  const named = commands.filter((command) => REST_VALUE_COMMANDS.has(command.type)) as unknown as Array<RhythmSpellingTarget & { corePartId?: string | null }>;
+  const tupletEventIds = buildTupletEventIdSet(nextDocument);
+  let newId: ReturnType<typeof eventIdsOfDocument> | null = null;
+  for (const part of nextDocument.score.parts) for (const staff of part.staves) for (const measure of staff.measures) {
+    let timing: ReturnType<typeof resolveMeasureTiming> | null = null;
+    for (const voice of measure.voices) {
+      const respelled = new Map<string, TimedEvent[]>();
+      for (const event of voice.events) {
+        if (event.kind !== 'rest' || event.isChord || event.measureRest || event.durationDivisions <= 0 || tupletEventIds.has(event.id) || keep.has(event.id)) continue;
+        if (named.some((command) => (
+          (!command.corePartId || command.corePartId === part.id)
+          && command.measureNumber === measure.measureNumber
+          && command.staffIndex === staff.staffIndex
+          && command.voiceId === voice.voiceId
+          && command.timestampNum * event.timestampDen === event.timestampNum * command.timestampDen
+        ))) continue;
+        timing ??= resolveMeasureTiming(staff, measure);
+        if (event.timestampDen !== Math.max(timing.divisions * 4, 1) || !isRepresentableDuration(event.durationDivisions, timing.divisions)) continue;
+        const chunks = restChunksForMeter(event.durationDivisions, event.timestampNum, timing.divisions, timing.timeSignature);
+        if (chunks.length < 2 || stoodThere(measure, voice.voiceId, event)) continue;
+        let offset = event.timestampNum;
+        respelled.set(event.id, chunks.map((durationDivisions, index) => {
+          const value = describeDuration(durationDivisions, timing!.divisions);
+          newId ??= eventIdsOfDocument(nextDocument);
+          const rest: TimedEvent = {
+            ...event,
+            id: index === 0 ? event.id : newId(`${event.id}:beats:${index}`),
+            timestampNum: offset,
+            durationDivisions,
+            durationType: value.type,
+            isDotted: value.dotted,
+          };
+          offset += durationDivisions;
+          return rest;
+        }));
+      }
+      if (respelled.size) voice.events = voice.events.flatMap((event) => respelled.get(event.id) ?? [event]);
     }
   }
 }
@@ -5213,6 +5287,8 @@ export function executeCoreCommands(
   const diagnostics: CoreCommandExecutionResult['diagnostics'] = [];
   /** Notes a structural command re-barred; they are respelled for their new meter. */
   const rebarredRhythmSpellingTargets: RhythmSpellingTarget[] = [];
+  /** Pasted rests on the beats they were copied from: they keep the value somebody chose. */
+  const copiedRestIds = new Set<string>();
   const batchTargetKeyFifths = [...commands]
     .reverse()
     .find((command) => command.type === 'setKey')?.fifths;
@@ -7963,7 +8039,10 @@ export function executeCoreCommands(
           const pasteEnd = laneAbsoluteOffset + clipboardData.durationDivisions;
           const around = command.mode === 'insert' ? [] : currentEvents
             .filter(({ event, absStart }) => event.kind === 'rest' && (absStart + event.durationDivisions <= laneAbsoluteOffset || absStart >= pasteEnd)).map(({ event }) => event.id);
-          respellRestRunsForMeter(nextDocument, laneStaff, mapping.targetVoiceId, firstMeasureNumber, lastMeasureNumber, around);
+          const targetTime = resolveMeasureTiming(laneStaff, laneStaff.measures.find((measure) => measure.measureNumber === firstMeasureNumber)!).timeSignature;
+          const sameMeter = clipboardData.sourceTime?.beats === targetTime?.beats && clipboardData.sourceTime?.beatType === targetTime?.beatType;
+          if (onItsOwnBeats && sameMeter) for (const { event } of pastedLaneEvents) if (event.kind === 'rest') copiedRestIds.add(event.id);
+          respellRestRunsForMeter(nextDocument, laneStaff, mapping.targetVoiceId, firstMeasureNumber, lastMeasureNumber, [...around, ...copiedRestIds]);
         });
 
         settleCrossedLanes(target.part);
@@ -8174,10 +8253,15 @@ export function executeCoreCommands(
             endMeasureNumber: lastAffectedMeasure,
           });
           // Rests that moved with the music stand elsewhere in the beat now.
-          if (preserveOverflow && requestedDuration > absorbedRestDivisions) respellRestRunsForMeter(nextDocument, found.staff, command.voiceId, found.measure.measureNumber, lastAffectedMeasure);
+          if (preserveOverflow && requestedDuration > absorbedRestDivisions) {
+            const before = flattenedVoiceEvents.filter((entry) => entry.event.kind === 'rest' && entry.absStart + entry.event.durationDivisions <= insertionAbsoluteOffset);
+            respellRestRunsForMeter(nextDocument, found.staff, command.voiceId, found.measure.measureNumber, lastAffectedMeasure, before.filter(({ event }) => isRestBesideBeats(event, timing)).map(({ event }) => event.id));
+          }
           break;
         }
 
+        // A rest beside the beat that this entry does not touch keeps the value somebody gave it.
+        const restsBefore = new Map(found.voice.events.flatMap((event) => (isRestBesideBeats(event, timing) ? [[event.id, [event.timestampNum, event.durationDivisions]] as const] : [])));
         const inserted = buildInsertedEvent(found.measure, command, insertionOffset, timing.divisions, timing.durationDivisions);
         if (inserted.isChord) joinChord(nextDocument, found.voice, inserted);
         const pairedGuitarStaff = inserted.kind === 'note' && inserted.guitar
@@ -8260,7 +8344,9 @@ export function executeCoreCommands(
               found.staff.staffIndex,
               command.voiceId,
               found.voice.events,
-              buildTupletEventIdSet(nextDocument),
+              new Set([...buildTupletEventIdSet(nextDocument), ...found.voice.events.filter((event) => (
+                event.timestampNum === restsBefore.get(event.id)?.[0] && event.durationDivisions === restsBefore.get(event.id)?.[1]
+              )).map((event) => event.id)]),
               timing.timeSignature,
             )
         ).sort((a, b) => a.timestampNum - b.timestampNum);
@@ -8723,6 +8809,7 @@ export function executeCoreCommands(
   }
   syncNotatedValuesToDurations(nextDocument, currentDocument, rhythmSpellingTargets);
   applyRhythmSpellingToDocument(nextDocument, rhythmSpellingTargets);
+  spellLeftoverRests(nextDocument, currentDocument, commands, copiedRestIds);
   keepSilentBars(nextDocument, currentDocument, noteEntryBatch);
   repairTrillLines(nextDocument, currentDocument);
   settleSpanNumbers(nextDocument);

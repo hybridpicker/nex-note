@@ -1,8 +1,8 @@
 import { copyDocument } from '@/src/score-core/copy-document';
 import { eventIdsOfDocument, type EventIds } from '@/src/score-core/event-ids';
-import { decomposeDurationDivisions, describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
+import { describeDuration, isRepresentableDuration } from '@/src/score-core/duration-utils';
 import type { MeasureAttributes, PartNode, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
-import { decomposeRestSpanDivisions, isRestSpelledForMeter, resolveRestSpellingGrid } from '@/src/score-core/rest-spelling';
+import { restChunksForMeter } from '@/src/score-core/rest-spelling';
 
 function normalizeAttributes(attributes: MeasureAttributes[]): MeasureAttributes[] {
   return attributes.map((attribute, index) => ({
@@ -15,23 +15,6 @@ function normalizeAttributes(attributes: MeasureAttributes[]): MeasureAttributes
 }
 
 type NormalizedTimeSignature = NonNullable<MeasureAttributes['time']> | null;
-
-function restChunksForMeter(event: TimedEvent, offset: number, divisions: number, time: NormalizedTimeSignature) {
-  if (resolveRestSpellingGrid(divisions, time).compound) {
-    // Compound meters (6/8, 9/8, 12/8) beat in dotted quarters: the same rule the command
-    // executor writes rests with, so its output is a fixed point here.
-    return isRepresentableDuration(event.durationDivisions, divisions)
-      && isRestSpelledForMeter(event.durationDivisions, divisions, offset, time)
-      ? [event.durationDivisions]
-      : decomposeRestSpanDivisions(event.durationDivisions, divisions, 0, offset, time);
-  }
-  const beatDivisions = Math.max(divisions, 1);
-  const crossesBeatBoundary = offset % beatDivisions !== 0
-    && event.durationDivisions > beatDivisions - (offset % beatDivisions);
-  return isRepresentableDuration(event.durationDivisions, divisions) && !crossesBeatBoundary
-    ? [event.durationDivisions]
-    : decomposeDurationDivisions(event.durationDivisions, divisions, 0, offset);
-}
 
 function normalizeRestEventDuration(
   event: TimedEvent,
@@ -54,7 +37,11 @@ function normalizeRestEventDuration(
   // Less than a quarter that no sum of note values makes up (a sixth of a quarter, left beside a duplet
   // off the triplet grid): a finer grid would only cut it into crumbs, on every edit that refines it.
   if (event.durationDivisions < divisions && (event.durationDivisions * 256) % divisions !== 0) return [event];
-  const chunks = restChunksForMeter(event, Math.round(exactOffset), divisions, time);
+  // A rest that is one value stays that value, wherever it begins: somebody wrote it so, here or in the
+  // file. The rests that fill up a bar are spelled along the beats by the command that writes them.
+  const chunks = isRepresentableDuration(event.durationDivisions, divisions)
+    ? [event.durationDivisions]
+    : restChunksForMeter(event.durationDivisions, Math.round(exactOffset), divisions, time);
   if (chunks.length === 1 && event.timestampDen === Math.max(divisions * 4, 1)) {
     const duration = describeDuration(chunks[0]!, divisions);
     return [{ ...event, durationType: duration.type, isDotted: duration.dotted }];
