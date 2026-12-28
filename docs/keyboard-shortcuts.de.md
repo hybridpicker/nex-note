@@ -56,9 +56,9 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Cmd/Ctrl+P` | Seiten drucken | Score-Viewport |
 | `Escape` | Druckansicht verlassen | Druckansicht |
 | `Escape` | Find/Go to schließen; sonst Measure-/Notenauswahl löschen | Score-Viewport |
-| `Cmd/Ctrl+0` | Zoom auf 100 Prozent setzen | Score-Viewport |
-| `Cmd/Ctrl++` / `Cmd/Ctrl+=` | hineinzoomen | Score-Viewport |
-| `Cmd/Ctrl+-` | herauszoomen | Score-Viewport |
+| `Cmd/Ctrl+0` | Zoom auf 100 Prozent setzen | überall, solange nichts getippt wird und kein Dialog offen ist |
+| `Cmd/Ctrl++` / `Cmd/Ctrl+=` | hineinzoomen | überall, solange nichts getippt wird und kein Dialog offen ist |
+| `Cmd/Ctrl+-` | herauszoomen | überall, solange nichts getippt wird und kein Dialog offen ist |
 | `Cmd/Ctrl` + Mausrad | am Mauszeiger hinein-/herauszoomen (die Stelle unter dem Zeiger bleibt dort) | Score-Viewport |
 | `PageDown` / `PageUp` | ungefähr eine Bildschirmhöhe scrollen | Score-Viewport |
 | `Cmd/Ctrl+PageDown` / `Cmd/Ctrl+PageUp` | ungefähr eine Viewport-Höhe scrollen | Score-Viewport |

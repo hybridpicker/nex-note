@@ -2115,6 +2115,17 @@ export function useNoteEditor(
     return findSelectedVisualDeleteCommand() != null;
   }, [coreDocument, findSelectedVisualDeleteCommand, selectedNote, selectedVisual]);
 
+  /** The words of a selected text, as they stand in the score now: an edit changes them under the selection. */
+  const selectedText = useMemo(() => {
+    if (!selectedVisual?.visualOnly || !selectedVisual.text?.trim()) return null;
+    const { mark, measureNumber } = selectedVisual;
+    const written = mark && ['words', 'rehearsal'].includes(mark.kind)
+      ? coreDocument?.score.parts.flatMap((part) => part.staves).flatMap((staff) => staff.measures.filter((measure) => measure.measureNumber === mark.measureNumber))
+        .flatMap((measure) => measure.directions).find((direction) => direction.id === mark.directionId)?.value?.trim()
+      : undefined;
+    return { text: written || selectedVisual.text.trim(), measureNumber };
+  }, [coreDocument, selectedVisual]);
+
   const deleteSelectedNote = useCallback((behaviour?: unknown) => {
     // Buttons pass their click event here; only the cut asks for the collapsed selection.
     const collapseToFirst = Boolean(behaviour && typeof behaviour === 'object' && (behaviour as { collapseToFirst?: unknown }).collapseToFirst === true);
@@ -7074,7 +7085,7 @@ export function useNoteEditor(
       voiceId: (lastSelectedRef.current ?? selectedNote)?.voiceId,
     } satisfies EditorSelection,
     noteInputAnchor: noteInputMode ? (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote) : (selectedNoteRef.current ?? selectedNote),
-    selectedText: selectedVisual?.visualOnly && selectedVisual.text?.trim() ? { text: selectedVisual.text.trim(), measureNumber: selectedVisual.measureNumber } : null,
+    selectedText,
     selectedNote,
     selectedNotes,
     clipboardCount: [clipboard, ...(clipboard?.below ?? []).map((entry) => entry.content)].reduce((count, content) => count + (content?.timeline.length ?? 0), 0),

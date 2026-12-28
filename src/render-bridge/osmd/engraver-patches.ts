@@ -1,4 +1,6 @@
 import { patchDrawnLines } from './drawn-marks';
+import { WITHOUT_NUMBER } from './engraved-xml';
+import { TEMPO_WITHOUT_NUMBER } from './page-touch-up';
 import type * as Engraver from 'opensheetmusicdisplay';
 import { patchBarlines } from './barline-patches';
 import { patchChordDiagrams } from './chord-diagrams';
@@ -75,6 +77,32 @@ export function keepChordSymbolsApart(measure: GraphicalMeasure, spacing: number
     position.x += shift;
     free = start + shift + labelWidth(container) + spacing;
   }
+}
+
+/** The engraver knows a rehearsal mark by its bar only. One that stands on a later beat goes there, as in MuseScore. */
+function patchRehearsalMarks({ ExpressionReader, VexFlowMusicSheetCalculator }: EngraverModule) {
+  const times = new WeakMap<object, number>();
+  interface Bar { rehearsalExpression?: object; measureListIndex: number; Duration: { RealValue: number } }
+  const reader = ExpressionReader.prototype as unknown as { interpretRehearsalMark(text: string, bar: Bar, time: { RealValue: number } | undefined, ...rest: unknown[]): void };
+  const read = reader.interpretRehearsalMark;
+  reader.interpretRehearsalMark = function readItsBeat(text, bar, time, ...rest) {
+    read.call(this, text, bar, time, ...rest);
+    if (bar.rehearsalExpression && time) times.set(bar.rehearsalExpression, time.RealValue);
+  };
+  interface Calculator { graphicalMusicSheet: { MeasureList: GraphicalMeasure[][] }; calculateRehearsalMark(bar: Bar): void }
+  const calculator = VexFlowMusicSheetCalculator.prototype as unknown as Calculator;
+  const calculate = calculator.calculateRehearsalMark;
+  calculator.calculateRehearsalMark = function placeAtItsBeat(bar) {
+    calculate.call(this, bar);
+    const time = bar.rehearsalExpression && times.get(bar.rehearsalExpression);
+    if (!time || !bar.Duration.RealValue) return;
+    const measure = this.graphicalMusicSheet.MeasureList[bar.measureListIndex]?.find((entry) => entry?.isVisible());
+    const section = (measure as unknown as { getVFStave(): { getModifiers(): Array<{ getCategory(): string; x: number }> } } | undefined)?.getVFStave().getModifiers().findLast((modifier) => modifier.getCategory() === 'stavesection');
+    if (!measure || !section) return;
+    const notes = measure.staffEntries.filter((entry) => entry.graphicalVoiceEntries.length > 0).map((entry) => ({ share: entry.relInMeasureTimestamp.RealValue / bar.Duration.RealValue, x: startOfEntry(entry) }));
+    const place = placeBetween(time / bar.Duration.RealValue, notes, measure.PositionAndShape.Size.width);
+    if (notes.length && Number.isFinite(place)) section.x += (place - notes[0]!.x) * 10;
+  };
 }
 
 interface PlaceCalculator {
@@ -207,7 +235,9 @@ function patchHiddenSigns({ SvgVexFlowBackend }: EngraverModule) {
   const backend = SvgVexFlowBackend.prototype;
   const draw = backend.renderText;
   backend.renderText = function withoutHiddenSigns(height, style, font, text, ...rest) {
-    return draw.call(this, height, style, font, text.replace(/\u2060/g, ''), ...rest);
+    const node = draw.call(this, height, style, font, text.replace(/\u2060/g, ''), ...rest);
+    if (text.endsWith(WITHOUT_NUMBER)) (node as unknown as Element | undefined)?.querySelector?.('text')?.setAttribute(TEMPO_WITHOUT_NUMBER, '');
+    return node;
   };
 }
 
@@ -337,7 +367,7 @@ function patchSlurContinuations({ GraphicalSlur }: EngraverModule) {
 }
 
 interface SlurSide {
-  slur: { PlacementXml: unknown };
+  slur: Engraver.Slur & { PlacementXml: unknown };
   placement: unknown;
   staffEntries: GraphicalStaffEntry[];
   calculatePlacement(...args: unknown[]): void;
@@ -372,14 +402,61 @@ function patchRestsUnderHeldNotes({ VexFlowConverter }: typeof Engraver) {
   };
 }
 
+/** The engraver draws no meter behind a pickup that has one, also when it is another: a pickup in 4/4 before bars of 3/4. */
+function patchMeterBehindPickup({ MusicSystemBuilder, RhythmInstruction }: EngraverModule) {
+  interface Bar { ImplicitMeasure: boolean; RhythmPrinted?: Engraver.RhythmInstruction; measureListIndex: number }
+  interface Builder { measureList: GraphicalMeasure[][]; rules: { MinMeasureToDrawIndex: number }; AddInstructionsAtMeasureBegin(first: Engraver.SourceStaffEntry | undefined, measure: GraphicalMeasure, ...rest: unknown[]): number }
+  const builder = MusicSystemBuilder.prototype as unknown as Builder;
+  const add = builder.AddInstructionsAtMeasureBegin;
+  builder.AddInstructionsAtMeasureBegin = function addAnotherMeter(first, measure, ...rest) {
+    const meter = first?.Instructions.findLast((sign) => sign instanceof RhythmInstruction) as Engraver.RhythmInstruction | undefined;
+    const index = (measure.parentSourceMeasure as unknown as Bar).measureListIndex - 1 - this.rules.MinMeasureToDrawIndex;
+    const before = this.measureList[index]?.[0]?.parentSourceMeasure as unknown as Bar | undefined;
+    const printed = before?.ImplicitMeasure ? before.RhythmPrinted : undefined;
+    if (!before || !printed || !meter || (meter.Rhythm.Numerator === printed.Rhythm.Numerator && meter.Rhythm.Denominator === printed.Rhythm.Denominator)) return add.call(this, first, measure, ...rest);
+    before.RhythmPrinted = undefined;
+    try { return add.call(this, first, measure, ...rest); } finally { before.RhythmPrinted = printed; }
+  };
+}
+
+/** A whole rest hangs from the second line from above, also in a bar of 5/4 that it does not fill. The engraver hung it from the middle line there. */
+function patchWholeRests({ VexFlowConverter }: EngraverModule) {
+  interface Drawn { isRest(): boolean; getDuration(): string; getKeys(): string[]; getKeyLine(index: number): number; setKeyLine(index: number, line: number): unknown }
+  const converter = VexFlowConverter as unknown as { StaveNote(entry: Engraver.GraphicalVoiceEntry): Drawn };
+  const make = converter.StaveNote;
+  converter.StaveNote = function hangWholeRests(entry) {
+    const note = make.call(this, entry);
+    const rest = entry.notes[0] as (Engraver.GraphicalNote & { lineShift?: number }) | undefined;
+    if (rest?.sourceNote.isRest() && !rest.sourceNote.Pitch && !rest.lineShift && note.getDuration() === 'w' && note.getKeyLine(0) === 3 && rest.sourceNote.ParentStaff.StafflineCount > 2) note.setKeyLine(0, 4);
+    return note;
+  };
+}
+
+/** Whether the notes under a slur have stems in both directions: MuseScore sets it above then. Also over the end of a line. */
+function hasMixedStems({ StartNote, EndNote }: Engraver.Slur, { Up, Down }: typeof Engraver.StemDirectionType) {
+  if (!StartNote || !EndNote || StartNote.IsGraceNote || EndNote.IsGraceNote) return false;
+  const timeOf = (entry: Engraver.VoiceEntry) => entry.ParentSourceStaffEntry.AbsoluteTimestamp.RealValue;
+  const entries = StartNote.ParentVoiceEntry.ParentVoice.VoiceEntries;
+  const [from, to] = [timeOf(StartNote.ParentVoiceEntry), timeOf(EndNote.ParentVoiceEntry)];
+  let [low, high] = [0, entries.length];
+  while (low < high) { const middle = (low + high) >> 1; if (timeOf(entries[middle]!) < from) low = middle + 1; else high = middle; }
+  const seen = new Set<unknown>();
+  for (let index = low; index < entries.length && timeOf(entries[index]!) <= to; index += 1) {
+    const entry = entries[index]!;
+    if (!entry.IsGrace && !entry.Notes[0]?.isRest() && (entry.StemDirection === Up || entry.StemDirection === Down)) seen.add(entry.StemDirection);
+  }
+  return seen.size > 1;
+}
+
 /** Over words the engraver sets every slur above, through the brackets of triplets. MuseScore sets it at the heads, also there. */
 function patchSlurSides({ GraphicalSlur, PlacementEnum, StemDirectionType }: EngraverModule) {
   const curve = GraphicalSlur.prototype as unknown as SlurSide;
   const calculate = curve.calculatePlacement;
   curve.calculatePlacement = function atTheHeads(...args) {
     calculate.apply(this, args);
-    if (this.placement !== PlacementEnum.Above || this.slur.PlacementXml !== PlacementEnum.NotYetDefined) return;
-    if (this.staffEntries.some((entry) => entry.parentMeasure.hasMultipleVoices()) || !this.staffEntries.some((entry) => entry.LyricsEntries.length > 0)) return;
+    if (this.slur.PlacementXml !== PlacementEnum.NotYetDefined || this.staffEntries.some((entry) => entry.parentMeasure.hasMultipleVoices())) return;
+    if (hasMixedStems(this.slur, StemDirectionType)) this.placement = PlacementEnum.Above;
+    if (this.placement !== PlacementEnum.Above || !this.staffEntries.some((entry) => entry.LyricsEntries.length > 0)) return;
     if (this.staffEntries.every((entry) => entry.graphicalVoiceEntries[0]?.parentVoiceEntry.StemDirection === StemDirectionType.Up)) this.placement = PlacementEnum.Below;
   };
 }
@@ -441,6 +518,9 @@ export function patchEngraver(engraver: EngraverModule) {
   patchLineNumbers(engraver);
   patchPrintedBarNumbers(engraver);
   patchPlacesInEmptyBars(engraver);
+  patchRehearsalMarks(engraver);
+  patchWholeRests(engraver);
+  patchMeterBehindPickup(engraver);
   patchKeyChanges(engraver);
   patchSlurContinuations(engraver);
   patchSlurSides(engraver);

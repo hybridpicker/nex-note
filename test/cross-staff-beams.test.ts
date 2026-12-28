@@ -64,13 +64,14 @@ test('notes go to the other staff and back; their beam goes with them', () => {
   sound(up);
 });
 
-test('a line goes to an empty staff, which rests again when the line comes back', () => {
+test('a line goes to an empty staff, which keeps its rest', () => {
   const state = buildDocumentState(piano(`${note('C5', 3, 'eighth', 1, 1, beam('begin'))}${note('E4', 3, 'eighth', 1, 1, beam('end'))}${note('D5', 18, 'half', 1, 1).replace('<type>half</type>', '<type>half</type><dot/>')}${back}<note><rest measure="yes"/><duration>24</duration><voice>1</voice><staff>2</staff></note>`));
   const down = move(state, 1, 'E4');
-  assert.deepEqual(file(down.xml), ['C5 s1 v1 begin', 'E4 s2 v1 end', 'D5 s1 v1']);
+  // The left hand keeps its rest, in a voice of its own.
+  assert.deepEqual(file(down.xml), ['C5 s1 v1 begin', 'E4 s2 v1 end', 'D5 s1 v1', 'backup', 'rest s2 v5']);
   sound(down);
   const up = move(down, -1, 'E4');
-  assert.deepEqual(file(up.xml).at(-1), 'rest s2 v1');
+  assert.deepEqual(file(up.xml).at(-1), 'rest s2 v5');
   sound(up);
 });
 

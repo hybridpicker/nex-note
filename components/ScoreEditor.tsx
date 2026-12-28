@@ -12161,6 +12161,7 @@ export default function ScoreEditor({
   const [viewMode, setViewMode] = useState<ScoreViewMode>(sessionViewMode ?? 'continuous-vertical');
   const [zoomPercent, setZoomPercent] = useState(() => clamp(sessionZoomPercent ?? 100, MIN_ZOOM, MAX_ZOOM));
   const zoomPercentRef = useRef(zoomPercent);
+  const beforeLayoutRef = useRef<{ navigator: boolean; zoom: number; fitted: number | null } | null>(null);
   zoomPercentRef.current = zoomPercent;
   /** Pixels for one unit of the engraver; ten units are one staff space. */
   const unitPx = pixelsPerUnit(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP, zoomPercent);
@@ -12348,9 +12349,12 @@ export default function ScoreEditor({
 
   useEffect(() => {
     if (!onSessionZoomPercentChange) return;
-    if (lastEmittedSessionZoomPercentRef.current === zoomPercent) return;
-    lastEmittedSessionZoomPercentRef.current = zoomPercent;
-    onSessionZoomPercentChange(zoomPercent);
+    // The zoom that fits the pages of the layout mode lasts as long as the mode: the score keeps the one from before.
+    const before = beforeLayoutRef.current;
+    const own = before && zoomPercent === before.fitted ? before.zoom : zoomPercent;
+    if (lastEmittedSessionZoomPercentRef.current === own) return;
+    lastEmittedSessionZoomPercentRef.current = own;
+    onSessionZoomPercentChange(own);
   }, [onSessionZoomPercentChange, zoomPercent]);
 
   selectedDurationRef.current = selectedDuration;
@@ -12582,7 +12586,6 @@ export default function ScoreEditor({
 
   // The layout mode opens the navigator and shows the whole width of the page, also when a panel
   // opens or the window changes. Leaving it puts both back. A zoom of one's own stays.
-  const beforeLayoutRef = useRef<{ navigator: boolean; zoom: number; fitted: number | null } | null>(null);
   const pageWidthAt100 = pageWidthInUnits(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP) * pixelsPerUnit(coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP, 100);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -16439,7 +16442,10 @@ export default function ScoreEditor({
         return;
       }
 
-      if (!focusInsideScore && target !== findInputRef.current) return;
+      // The zoom keys work wherever nothing is typed: a click on a button of the toolbar takes the focus from the score.
+      const zoomKey = (event.ctrlKey || event.metaKey) && !event.altKey && ['0', '+', '=', '-'].includes(event.key);
+      const zoomsFromOutside = zoomKey && !typingTarget && !document.querySelector('[role="dialog"], [role="menu"]');
+      if (!focusInsideScore && target !== findInputRef.current && !zoomsFromOutside) return;
 
       if (event.key === 'Escape') {
         event.preventDefault();

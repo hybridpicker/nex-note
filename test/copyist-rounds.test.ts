@@ -132,7 +132,7 @@ test('PG71: a text above the staff looks the same whatever it says; tempo words 
   const plain = (text: string, look = '') => page(text, look).includes(`>\u2060${text}<`);
   for (const text of ['a little faster', 'poco meno mosso', 'slower', 'With energy', 'dolce']) assert.ok(plain(text), text);
   for (const text of ['rit.', 'accel.', 'a tempo', 'Allegro', 'Andante con moto', 'D.S. al Coda', 'Fine']) assert.ok(!plain(text), text);
-  assert.ok(!plain('faster', ' font-weight="bold"'), 'the file asks for bold');
+  assert.match(page('faster', ' font-weight="bold"'), /<words font-weight="bold">\u2060?faster\u2060*</, 'the file asks for bold');
 });
 
 test('PG72: a new score has the brackets of its families and numbers for two of a kind', () => {
@@ -892,4 +892,61 @@ test('WF152: the rests of a cue are small with its notes, and a note typed over 
   assert.equal(cues(), 'pitch pitch pitch');
   assert.deepEqual(barsOf(editor.xml)[0], 'C quarter, D quarter, G quarter, E quarter');
   editor.unmount();
+});
+
+/* WF154 to WF164 and PG104 to PG110: what the copyists of rounds 17 and 18 found. */
+const lanes = (xml: string, bar = 1) => buildDocumentState(xml).coreDocument!.score.parts[0]!.staves.map((staff) => staff.measures[bar - 1]!.voices.map((voice) => `${voice.voiceId}:${voice.events
+  .filter((event) => !(event.kind === 'rest' && event.gap)).map((event) => (event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : 'rest')).join(' ')}`).join(' | '));
+
+test('WF154: a note of the right hand goes to an empty left hand, which keeps its rest and its own voice', () => {
+  const editor = mountEditor(blank(['piano'], { measureCount: 2 }));
+  editor.press('N 5 c d e f Escape');
+  const part = buildDocumentState(editor.xml).coreDocument!.score.parts[0]!;
+  const [corePartId, coreEntityId] = [part.id, part.staves[0]!.measures[0]!.voices[0]!.events[3]!.id];
+  const crossed = run(editor.xml, { type: 'moveToStaff', eventIds: [coreEntityId], direction: 1 }).xml;
+  assert.deepEqual(lanes(crossed), ['1:C5 D5 E5', '1:F5 | 5:rest']);
+  // The left hand writes its bar full; the line of the right hand stays whole.
+  const written = run(crossed, { type: 'insertNoteAt', corePartId, measureNumber: 1, staffIndex: 2, voiceId: 5, timestampNum: 0, timestampDen: 4, step: 'C', alter: 0, octave: 3, durationType: 'half' }).xml;
+  assert.match(lanes(written)[1]!, /^1:F5 \| 5:C3/);
+  assert.equal(lanes(written)[0], '1:C5 D5 E5');
+  editor.unmount();
+});
+
+const tied = (keys: string) => { const editor = mountEditor(blank(['flute'], { measureCount: 5 })); editor.press(keys); const { xml } = editor; editor.unmount(); return xml; };
+const withTies = (xml: string) => buildDocumentState(xml).coreDocument!.score.parts[0]!.staves[0]!.measures.map((bar) => bar.voices.flatMap((voice) => voice.events
+  .map((event) => (event.kind === 'note' ? `${event.pitch.step}${event.durationType![0]}${event.tieStart ? '~' : ''}` : 'r'))).join(' '));
+
+test('WF155: a tie ends with the note it led to, whichever way that goes', () => {
+  // C5 tied over the barline into bar 2, and another C5 at the beginning of bar 3.
+  const xml = tied('N 6 g c T g c Escape');
+  assert.deepEqual(withTies(xml).slice(0, 3), ['Gh Ch~', 'Ch Gh', 'Ch r']);
+  assert.deepEqual(withTies(run(xml, { type: 'deleteMeasure', measureNumber: 2 }).xml).slice(0, 2), ['Gh Ch', 'Ch r']);
+  const next = tied('N 6 g c T c Escape');
+  assert.deepEqual(withTies(next).slice(0, 2), ['Gh Ch~', 'Ch Ch']);
+  const pulled = withTies(run(next, { type: 'rippleDelete', measureNumber: 2, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4 }).xml);
+  assert.deepEqual(pulled.slice(0, 2), ['Gh Ch', 'Ch r']);
+});
+
+test('WF156: deleting with the music pulled up leaves the tied notes before the place as they are written', () => {
+  const xml = tied('N 6 c T 5 d e f g Escape');
+  assert.deepEqual(withTies(xml).slice(0, 2), ['Ch~ Ch', 'Dq Eq Fq Gq']);
+  const after = withTies(run(xml, { type: 'rippleDelete', measureNumber: 2, staffIndex: 1, voiceId: 1, timestampNum: 1, timestampDen: 4 }).xml);
+  assert.deepEqual(after.slice(0, 2), ['Ch~ Ch', 'Dq Fq Gq r']);
+});
+
+test('WF157: a new meter leaves the ends of lines in the bars before it where they are', () => {
+  const lines = run(blank(['flute'], { measureCount: 7 }), { type: 'addWedge', kind: 'crescendo', placement: 'below', staffIndex: 1, voiceId: 1, startMeasureNumber: 1, startTimestampNum: 0, startTimestampDen: 4, stopMeasureNumber: 2, stopTimestampNum: 4, stopTimestampDen: 4 }).xml;
+  const wedges = (xml: string) => buildDocumentState(xml).coreDocument!.score.parts[0]!.staves[0]!.measures.flatMap((bar) => bar.directions.filter((entry) => entry.kind === 'wedge').map((entry) => `${bar.measureNumber}:${entry.value}`));
+  assert.deepEqual(wedges(lines), ['1:crescendo', '2:stop']);
+  assert.deepEqual(wedges(run(lines, { type: 'setTimeSignature', beats: 3, beatType: 4, measureNumber: 6 }).xml), ['1:crescendo', '2:stop']);
+});
+
+test('WF158: the score ends with a final barline when its last bars go, also behind a double one', () => {
+  const xml = run(blank(['flute'], { measureCount: 4 }), { type: 'setBarline', measureNumber: 3, barline: 'double' }, { type: 'deleteMeasure', measureNumber: 4 }).xml;
+  assert.equal(buildDocumentState(xml).coreDocument!.score.parts[0]!.staves[0]!.measures.at(-1)!.rightBarline, 'final');
+});
+
+test('PG111: the dynamic stands before the words of its note, whichever was typed first', () => {
+  const page = (offset: string) => engravedXml(blank(['flute']).replace(/<note>/, `<direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type>${offset}<staff>1</staff></direction><direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type>${offset}<staff>1</staff></direction><note>`));
+  for (const offset of ['', '<offset>0</offset>']) assert.ok(page(offset).indexOf('<p/>') < page(offset).indexOf('dolce'), offset);
 });

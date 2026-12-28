@@ -56,9 +56,9 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Cmd/Ctrl+P` | print the pages | score |
 | `Escape` | leave the print view | print view |
 | `Escape` | close Find/Go to, otherwise clear the selection | score |
-| `Cmd/Ctrl+0` | zoom to 100 percent | score |
-| `Cmd/Ctrl++` / `Cmd/Ctrl+=` | zoom in | score |
-| `Cmd/Ctrl+-` | zoom out | score |
+| `Cmd/Ctrl+0` | zoom to 100 percent | anywhere while nothing is typed and no dialog is open |
+| `Cmd/Ctrl++` / `Cmd/Ctrl+=` | zoom in | anywhere while nothing is typed and no dialog is open |
+| `Cmd/Ctrl+-` | zoom out | anywhere while nothing is typed and no dialog is open |
 | `Cmd/Ctrl` + mouse wheel | zoom at the pointer; the place under it stays there | score |
 | `PageDown` / `PageUp` | scroll by about one screen | score |
 | `Cmd/Ctrl+PageDown` / `Cmd/Ctrl+PageUp` | scroll by about the height of the view | score |

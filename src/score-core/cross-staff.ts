@@ -126,9 +126,9 @@ export function moveToStaff(document: ScoreDocumentModel, eventIds: string[], di
     const bar = to.measures.find((entry) => entry.measureNumber === measureNumber)!;
     const barLength = getEffectiveMeasureTimingFromStaff(to, { measureNumber })!.durationDivisions;
     const inBar = () => bar.voices.find((entry) => entry.voiceId === voice.voiceId);
-    const itsOwn = inBar()?.events.some((event) => !isGap(event)) && !laneAcrossStaves(part, measureNumber, voice.voiceId);
-    // The other hand has a voice of this number: it gets the number of its own staff, so that the line keeps this one.
-    if (itsOwn && inBar()!.events.some((event) => event.kind === 'note')) {
+    // The other hand has a voice of this number, with notes or a rest: it gets the number of its own staff, so that the line
+    // keeps this one. The rest was taken away once, and what the left hand wrote then went over the notes of the right.
+    if (inBar()?.events.some((event) => !isGap(event)) && !laneAcrossStaves(part, measureNumber, voice.voiceId)) {
       renumber(document, from.staffIndex > to.staffIndex ? from : to, voice.voiceId);
     }
     const { voiceId } = voice;
@@ -137,8 +137,7 @@ export function moveToStaff(document: ScoreDocumentModel, eventIds: string[], di
       target = { id: `voice:${bar.id}:${to.staffIndex}:${voiceId}:cross`, voiceId, events: [] };
       bar.voices = [...bar.voices, target].sort((left, right) => left.voiceId - right.voiceId);
     }
-    // The gaps around the chord; a hand that only rested gives way to the line.
-    const music = target.events.filter((event) => !isGap(event) && !(itsOwn && event.kind === 'rest'));
+    const music = target.events.filter((event) => !isGap(event));
     const moving = voice.events.filter((event) => event.timestampNum === start);
     voice.events = voice.events.filter((event) => !moving.includes(event));
     if (length > 0) voice.events.push(gapEvent(newId, measure, from.staffIndex, voiceId, start, length, divisions));

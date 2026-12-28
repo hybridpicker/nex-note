@@ -113,6 +113,9 @@ function writeModulationsAsText(doc: Document) {
   }
 }
 
+/** Ends the word of a tempo without a number, so that the page does not give it the number of another tempo in its bar. */
+export const WITHOUT_NUMBER = '\u2060\u2060';
+
 /** The engraver takes these for a tempo by itself, and leaves less room above them than above other words. */
 const OTHER_TEMPO = /^più mosso\b/i;
 
@@ -142,8 +145,10 @@ function leaveTextsPlain(measure: Element) {
     if (direction.tagName !== 'direction' || direction.getAttribute('placement') !== 'above' || !shownBy(direction).every((shown) => shown.tagName === 'words')) continue;
     for (const words of shownBy(direction)) {
       const text = words.textContent?.trim() ?? '';
-      if (!text || text.startsWith('\u2060') || words.getAttribute('font-weight') === 'bold' || TEMPO_CHANGE.test(text) || TEMPO_NAME.test(text) || JUMP.test(text)) continue;
-      words.textContent = `\u2060${text}`;
+      if (!text || text.startsWith('\u2060') || JUMP.test(text)) continue;
+      // A tempo of its own is bold in the file. One without a number was in italics ("Meno mosso") or in the middle of the note.
+      if (words.getAttribute('font-weight') !== 'bold' && (TEMPO_CHANGE.test(text) || TEMPO_NAME.test(text))) continue;
+      words.textContent = `\u2060${text}${words.getAttribute('font-weight') === 'bold' ? WITHOUT_NUMBER : ''}`;
     }
   }
 }
@@ -186,7 +191,7 @@ function putDynamicsBeforeWords(measure: Element) {
     if (
       !words.every((shown) => shown.tagName === 'words') || !dynamics.every((shown) => shown.tagName === 'dynamics')
       || WORD_BEFORE_DYNAMIC.test(words[0]!.textContent?.trim() ?? '')
-      || childOf(first, 'offset') || childOf(second, 'offset')
+      || numberIn(first, 'offset', 0) !== 0 || numberIn(second, 'offset', 0) !== 0
       || numberIn(first, 'staff', 1) !== numberIn(second, 'staff', 1)
       || first.getAttribute('placement') !== second.getAttribute('placement')
     ) continue;

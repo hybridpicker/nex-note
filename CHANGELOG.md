@@ -90,6 +90,15 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A note sent to the empty left hand keeps a voice of its own there; the next note typed in the left hand replaced it.
+- A tie ends when the note it leads to is deleted with its bar or by `Shift+Delete`, and `Shift+Delete` leaves the notes before the place as they are written.
+- Every tempo and every text stands by itself: two texts on a note have a line each with the tempo above, words without a number take none from another tempo, and "Meno mosso" is bold.
+- A slur over stems of both directions stands above, a rehearsal mark over its beat, a melisma line at its verse, and a change of meter behind a pickup is drawn.
+- A new meter leaves the lines before it alone, and a score whose last bars are deleted ends with a final barline.
+- An instrument moved past a bracketed pair in **Instruments** leaves the bracket as it is.
+- `_` in the lyrics field after a `Space` draws the line of the last syllable on to the note.
+- `Cmd/Ctrl` with `+`, `-` and `0` zooms after a click on a button too, and a new score made in the layout mode keeps its own zoom.
+- The status line shows the words of a text as they are now, and follows the selection while playback is paused.
 - A click selects a clef, a key signature, a time signature, a repeat barline or an ending, and `Delete` takes it away. The music goes on in the clef, key or meter before it.
 - Deleting or cutting a range or whole bars takes their chord symbols, dynamics, texts and lines along. Tempo, rehearsal marks and jumps stay.
 - **Start repeat**, **1st ending** and **2nd ending** in the Command Center and the inspector stand at the selected bars, endings close with them, and the same menus take them away again.

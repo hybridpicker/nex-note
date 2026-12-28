@@ -146,6 +146,19 @@ function fingeringAt(document: ScoreDocumentModel | null, position: EntryPositio
 }
 
 /** The syllable of a verse on a note belongs to the word of the one before it. */
+interface SungBefore { at: EntryPosition; text: string; syllabic: 'single' | 'begin' | 'middle' | 'end'; /** Ends of an older line between it and the place of the entry. */ ends: EntryPosition[] }
+
+/** The last syllable before a place, for a line that is drawn from it after the fact. */
+function sungBefore(document: ScoreDocumentModel | null, position: EntryPosition, verse: number): SungBefore | null {
+  const ends: EntryPosition[] = [];
+  for (let at = lyricNeighbour(document, position, -1); at; at = lyricNeighbour(document, at, -1)) {
+    const lyric = lyricAt(document, at.coreEntityId, verse);
+    if (lyric?.text) return { at, text: lyric.text, syllabic: lyric.syllabic ?? 'single', ends };
+    if (lyric) ends.push(at);
+  }
+  return null;
+}
+
 function goesOnFromBefore(document: ScoreDocumentModel | null, position: EntryPosition, verse: number) {
   const syllabic = lyricAt(document, position.coreEntityId, verse)?.syllabic;
   return syllabic === 'middle' || syllabic === 'end';
@@ -164,6 +177,7 @@ function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance |
   let melisma = entry.melisma;
   let lyricContinues = entry.lyricContinues;
   let wordChanged = false;
+  const sung = !text && !melisma && advance === 'melisma' ? sungBefore(document, position, entry.verse) : null;
   if (text) {
     if (melisma) {
       // A new syllable ends the melisma on the note before it; a line that reached no further
@@ -193,6 +207,11 @@ function lyricStep(entry: OpenEntry, text: string, advance: InlineEntryAdvance |
       commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: '', extend: 'stop', ...here } as ScoreCommand);
       melisma = null;
     }
+  } else if (advance === 'melisma' && !given && sung) {
+    // `_` under a note without a syllable: the last one sounds on up to here, as if `_` had followed it.
+    commands.push({ type: 'setLyricLine', verseNumber: entry.verse, text: sung.text, syllabic: sung.syllabic, extend: 'start', ...toLocator(sung.at) } as ScoreCommand);
+    commands.push(...sung.ends.map((end) => ({ type: 'removeLyricLine', verseNumber: entry.verse, ...toLocator(end) }) as ScoreCommand));
+    melisma = { start: sung.at, startText: sung.text, startSyllabic: sung.syllabic, last: position };
   } else if (given) {
     // An emptied field takes the syllable away.
     commands.push({ type: 'removeLyricLine', verseNumber: entry.verse, ...here } as ScoreCommand);

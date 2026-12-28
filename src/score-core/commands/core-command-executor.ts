@@ -2408,6 +2408,8 @@ type AbsoluteVoiceEvent = {
 type AbsoluteTimedDirection = {
   direction: ScoreDocumentModel['score']['parts'][number]['staves'][number]['measures'][number]['directions'][number];
   absStart: number;
+  /** At the end of its bar, as the end of a line: not at the beginning of the next one. */
+  atEnd?: boolean;
 };
 
 type AbsoluteClef = { clef: MeasureAttributes['clefs'][number]; absStart: number };
@@ -4193,6 +4195,7 @@ function snapshotStaffForTimeSignatureRebar(
   const directions = timeline.flatMap((entry) => entry.measure.directions.map((direction) => ({
     direction: copyDocument(direction),
     absStart: entry.startOffset + Math.max(0, direction.timestampNum ?? 0),
+    atEnd: (direction.timestampNum ?? 0) >= entry.durationDivisions,
   })));
   const voices = [...voiceIds].map((voiceId) => ({
     voiceId,
@@ -4227,7 +4230,8 @@ function rewriteTimedDirectionsFromAbsoluteTimeline(
   });
 
   directions.forEach((absoluteDirection) => {
-    const timelineEntry = getTimelineEntryForAbsoluteOffset(timeline, absoluteDirection.absStart);
+    const timelineEntry = (absoluteDirection.atEnd ? timeline.find((entry) => entry.startOffset + entry.durationDivisions === absoluteDirection.absStart) : null)
+      ?? getTimelineEntryForAbsoluteOffset(timeline, absoluteDirection.absStart);
     if (!timelineEntry) return;
     const direction = copyDocument(absoluteDirection.direction);
     direction.measureNumber = timelineEntry.measure.measureNumber;
@@ -4588,6 +4592,17 @@ function collapseTiedFragmentsAcrossMeasures(
   return remapSelectionRemapTargets(selectionRemap, collapsedIdMap);
 }
 
+/** A tie to a note that goes ends there: it would else run to the next note of the same pitch that takes the place. */
+function endTiesInto(staff: ScoreDocumentModel['score']['parts'][number]['staves'][number], voiceId: number, gone: Set<string>) {
+  const timeline = flattenVoiceEventsToAbsoluteTimeline(staff, voiceId, true);
+  for (const { event, absStart } of timeline) {
+    if (event.kind !== 'note' || !event.tieStart || gone.has(event.id)) continue;
+    const end = absStart + event.durationDivisions;
+    const next = timeline.filter((entry) => Math.abs(entry.absStart - end) < 1e-6 && sameTiePitch(event, entry.event));
+    if (next.length > 0 && next.every((entry) => gone.has(entry.event.id))) event.tieStart = false;
+  }
+}
+
 function removeAndPullVoiceTimeline(
   document: ScoreDocumentModel,
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
@@ -4597,6 +4612,7 @@ function removeAndPullVoiceTimeline(
   const removedEventIds = new Set(eventIdsToRemove);
   if (removedEventIds.size === 0) return { selectionRemap: {} as SelectionRemap };
 
+  endTiesInto(staff, voiceId, removedEventIds);
   const flattened = dropTrailingRestOnlyMeasures(staff, flattenVoiceEventsToAbsoluteTimeline(staff, voiceId));
   const removedEntries = flattened.filter((entry) => removedEventIds.has(entry.event.id));
   if (removedEntries.length === 0) return { selectionRemap: {} as SelectionRemap };
@@ -4643,6 +4659,8 @@ function removeAndPullVoiceTimeline(
       divisions: entry.divisions,
     }));
 
+  // Tied notes before the place keep their spelling.
+  const from = removedIntervals[0]!.start;
   rewriteTimedDirectionsAfterAbsoluteDelete(staff, voiceId, removedIntervals);
   rewriteVoiceFromAbsoluteTimeline(staff, voiceId, nextEvents);
   removeDeletedEventReferences(document, removedEventIds);
@@ -4659,7 +4677,7 @@ function removeAndPullVoiceTimeline(
   });
 
   return {
-    selectionRemap: collapseTiedFragmentsAcrossMeasures(document, staff, voiceId, selectionRemap),
+    selectionRemap: collapseTiedFragmentsAcrossMeasures(document, staff, voiceId, selectionRemap, { startAbs: from, endAbs: Infinity }),
   };
 }
 
@@ -5637,13 +5655,14 @@ export function executeCoreCommands(
             const index = staff.measures.findIndex((measure) => measure.measureNumber === command.measureNumber);
             if (index >= 0) {
               const removed = staff.measures[index]!;
+              for (const voice of removed.voices) endTiesInto(staff, voice.voiceId, new Set(voice.events.map((event) => event.id)));
               const following = staff.measures[index + 1];
               if (following) carryAttributesToFollowingBar(removed, following);
               keepLinesOfRemovedBar(staff, index);
               keepRepeatsOfRemovedBar(staff, index);
               // The score still ends where it ends.
               const last = staff.measures[index - 1];
-              if (!following && last && removed.rightBarline === 'final' && (!last.rightBarline || last.rightBarline === 'regular')) last.rightBarline = 'final';
+              if (!following && last && removed.rightBarline === 'final' && (last.rightBarline ?? 'regular') !== 'repeat-end') last.rightBarline = 'final';
               removed.voices.forEach((voice) => voice.events.forEach((event) => removedEventIds.add(event.id)));
               staff.measures.splice(index, 1);
             }

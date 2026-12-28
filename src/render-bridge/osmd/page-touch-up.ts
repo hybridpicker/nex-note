@@ -52,6 +52,9 @@ function barRest(bar: Element | null, space: number) {
 /** In spaces. A staccato dot as near to the note of a metronome mark as to its own reads as a part of the mark. */
 const CLEAR_BELOW_TEMPO = 1.25;
 
+/** On the word of a tempo that has no number. */
+export const TEMPO_WITHOUT_NUMBER = 'data-tempo-without-number';
+
 const boxOf = (element: Element): Box => element.getBoundingClientRect();
 
 /** What is drawn on the staff and around it, without the lines of the staff and the marks that are about to move. */
@@ -85,11 +88,12 @@ function placeTempo(mark: SVGGElement, staff: Element, movable: Element[], matri
     .map((element) => ({ element, box: boxOf(element) }))
     .filter(({ element, box: { left, bottom } }) => (
       element.getAttribute('font-weight') === 'bold' && !element.hasAttribute('transform')
+      && !element.hasAttribute(TEMPO_WITHOUT_NUMBER)
       && Math.abs(left - box.left) < reach
       && Math.abs(bottom - numberBox.bottom) < 5 * space
     ))
-    // A fingering under the word lifts it well above the number; of two words the nearer one is meant.
-    .sort((a, b) => Math.abs(a.box.bottom - numberBox.bottom) - Math.abs(b.box.bottom - numberBox.bottom))[0];
+    // Of two in one bar the one over the same note.
+    .sort((a, b) => Math.abs(a.box.left - box.left) - Math.abs(b.box.left - box.left))[0];
   const first = Array.from(bar.children).find((part) => part.matches('.vf-stavenote'));
   const meter = Array.from(bar.children).find((part) => part.matches('.vf-timesignature'));
   const left = word ? Math.min(word.box.left, box.left) : box.left;
@@ -129,7 +133,9 @@ function placeSign(sign: SVGGraphicsElement, staff: Element, waiting: Element[],
     const clef = Array.from(bar.children).find((part) => part.matches('.vf-clef'));
     const beginning = boxOf(stave).left;
     const opensLine = clef && boxOf(clef).left < beginning + 2 * space;
-    dx = Math.min(0, (opensLine ? boxOf(clef).right + 0.3 * space : beginning) - box.left);
+    const first = Array.from(bar.children).find((part) => part.matches('.vf-stavenote'));
+    // One on a later beat stays there.
+    if (!first || box.left < boxOf(first).right + 1.5 * space) dx = Math.min(0, (opensLine ? boxOf(clef).right + 0.3 * space : beginning) - box.left);
   }
   const moved = { ...box, left: box.left + dx, right: box.right + dx };
   const dy = lowestFree([moved], drawnAround(staff, [sign, ...waiting]), boxOf(stave).top - space, space, 0.5);

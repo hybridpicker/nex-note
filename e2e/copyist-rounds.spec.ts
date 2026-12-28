@@ -1147,3 +1147,163 @@ test('PG102 and PG103: chord symbols, texts and dynamics of an empty bar stand a
   // One line of symbols, none pushed up over another.
   expect(new Set([lines.a, lines.d, lines.g, lines.c].map(({ top }) => top)).size, JSON.stringify(lines)).toBe(1);
 });
+
+/* WF159 to WF163 and PG104 to PG110: what the copyists of rounds 17 and 18 found around the score and on the page. */
+const wordsOn = (page: Page, texts: string[]) => page.getByTestId('score-canvas').evaluate((canvas, wanted) => {
+  const heads = [...canvas.querySelectorAll('.vf-notehead')].map((entry) => entry.getBoundingClientRect()).sort((a, b) => a.top - b.top || a.left - b.left);
+  return { heads: heads.map(({ left, top }) => ({ left, top })), texts: wanted.map((text) => {
+    const found = [...canvas.querySelectorAll('text')].find((entry) => entry.textContent?.trim() === text);
+    if (!found) return null;
+    const { left, right, top, bottom } = found.getBoundingClientRect();
+    return { left, right, top, bottom, weight: found.getAttribute('font-weight'), style: found.getAttribute('font-style') };
+  }) };
+}, texts);
+const bold = (text: string) => direct(`<words font-weight="bold">${text}</words>`, 'above');
+const plain = (text: string) => direct(`<words>${text}</words>`, 'above');
+const numbered = (text: string, number: number) => `<direction placement="above"><direction-type><words font-weight="bold">${text}</words></direction-type><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${number}</per-minute></metronome></direction-type></direction>`;
+
+test('PG104 and PG105: every tempo and every text stands by itself, at its note', async ({ page }, testInfo) => {
+  const [c, d, e, f] = ['C5', 'D5', 'E5', 'F5'].map((pitch) => noteXml(pitch, 12, 'quarter'));
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    `${numbered('Medium Swing', 112)}${plain('lightly')}${c}${d}${e}${f}`, `${numbered('Faster', 90)}${c}${d}${bold('Largo')}${e}${f}`, `${plain('Solo')}${plain('Con moto')}${c}${d}${e}${f}`,
+    `<print new-system="yes"/>${bold('Meno mosso')}${c}${d}${e}${f}`, `${bold('Allegro con brio')}${c}${d}${e}${f}`, `${plain('pizz.')}${numbered('Slower', 60)}${c}${d}${e}${f}`,
+  ]) });
+  const space = await spaceOf(page);
+  const { texts, heads } = await wordsOn(page, ['Medium Swing', 'lightly', 'Faster', 'Largo', '= 90', 'Solo', 'Con moto', 'Meno mosso', 'Allegro con brio', 'pizz.', 'Slower', '= 60']);
+  const [swing, lightly, faster, largo, ninety, solo, moto, meno, allegro, pizz, slower, sixty] = texts.map((box, index) => { expect(box, `text ${index}`).not.toBeNull(); return box!; });
+  // Texts of one note are two lines, the tempo above.
+  for (const [upper, lower] of [[swing, lightly], [slower, pizz], [moto, solo]] as const) expect(upper!.bottom, 'one above the other').toBeLessThan(lower!.bottom - space);
+  for (const text of [swing, faster, largo, meno, allegro, slower]) { expect(text!.weight).toBe('bold'); expect(text!.style).toBe('normal'); }
+  for (const text of [lightly, solo, moto, pizz]) expect(text!.weight).not.toBe('bold');
+  // The number stands behind its own word.
+  for (const [word, number] of [[faster, ninety], [slower, sixty]] as const) {
+    expect(number!.left).toBeGreaterThan(word!.right); expect(number!.left - word!.right).toBeLessThan(4 * space); expect(Math.abs(number!.bottom - word!.bottom)).toBeLessThan(space);
+  }
+  // Each begins with its head.
+  const nearest = (text: { left: number }) => Math.min(...heads.map((head) => Math.abs(head.left - text.left))) / space;
+  for (const text of [faster, largo, meno, allegro, solo, moto]) expect(nearest(text!), JSON.stringify(text)).toBeLessThan(1.1);
+});
+
+test('PG106: a rehearsal mark that comes to a later beat with a new meter stands over its note', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(voice([four('CDEF'), four('GABC'), four('CDEF'), four('CDEF')])), [
+    { type: 'addRehearsalMark', text: 'A', measureNumber: 3 }, { type: 'setTimeSignature', beats: 3, beatType: 4, measureNumber: 1 },
+  ] as never);
+  await EntrySession.boot(page, testInfo, { xml });
+  const [mark] = await boxesOf(page, '.vf-stavesection');
+  const heads = (await boxesOf(page, '.vf-notehead')).sort((a, b) => a.left - b.left);
+  // The ninth note: the last of the third bar of 3/4.
+  expect(Math.abs((mark!.left + mark!.right) / 2 - (heads[8]!.left + heads[8]!.right) / 2) / (await spaceOf(page))).toBeLessThan(1.6);
+});
+
+test('PG107: another meter behind a pickup is drawn', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(flute(PICKUP)), [{ type: 'setTimeSignature', beats: 3, beatType: 4, measureNumber: 2 }] as never);
+  await EntrySession.boot(page, testInfo, { xml });
+  await expect(page.getByTestId('score-canvas').locator('.vf-timesignature')).toHaveCount(2);
+});
+
+test('PG108: a whole rest hangs from the same line whether it fills its bar or not', async ({ page }, testInfo) => {
+  const rest = (duration: number, more = '') => `<note><rest${more}/><duration>${duration}</duration><voice>1</voice><type>whole</type></note>`;
+  const five = '<attributes><time><beats>5</beats><beat-type>4</beat-type></time></attributes>';
+  await EntrySession.boot(page, testInfo, { xml: voice([four('CDEF'), `${five}${noteXml('C5', 12, 'quarter')}${rest(48)}`, rest(60, ' measure="yes"')]) });
+  const [stave] = await boxesOf(page, '.vf-stavebarline');
+  const rests = (await boxesOf(page, '.vf-notehead')).filter((box) => box.bottom - box.top < 0.75 * (stave!.bottom - stave!.top) / 4);
+  expect(rests).toHaveLength(2);
+  expect(Math.abs(rests[0]!.top - rests[1]!.top)).toBeLessThan(0.5);
+  expect((rests[0]!.top - stave!.top) / (await spaceOf(page))).toBeLessThan(1.2);
+});
+
+test('PG109: a slur over stems of both directions stands above, on both sides of a line break', async ({ page }, testInfo) => {
+  const slur = (type: string) => ({ notations: `<slur type="${type}" number="1"/>` });
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    `${noteXml('G4', 12, 'quarter', slur('start'))}${noteXml('F4', 12, 'quarter')}${noteXml('E4', 12, 'quarter')}${noteXml('F4', 12, 'quarter')}`,
+    `<print new-system="yes"/>${noteXml('D5', 24, 'half')}${noteXml('E5', 24, 'half', slur('stop'))}`,
+  ]) });
+  const [slurs, heads, staves] = await Promise.all(['.vf-curve', '.vf-notehead', '.vf-stave'].map((selector) => boxesOf(page, selector)));
+  expect(slurs).toHaveLength(2);
+  expect(staves).toHaveLength(2);
+  // Each piece lies above all the heads of its line.
+  for (const stave of staves!) {
+    const near = <Box extends { top: number }>(all: Box[]) => all.filter((box) => staves!.every((other) => Math.abs(box.top - stave.top) <= Math.abs(box.top - other.top)));
+    expect(near(slurs!)).toHaveLength(1);
+    expect(near(slurs!)[0]!.top).toBeLessThan(Math.min(...near(heads!).map((head) => head.top)));
+  }
+});
+
+test('PG110: the line of a melisma goes on at the height of the verse in its new system', async ({ page }, testInfo) => {
+  const sung = (text: string, extend = '') => ({ lyric: `<lyric number="1"><syllabic>single</syllabic>${text ? `<text>${text}</text>` : ''}${extend ? `<extend type="${extend}"/>` : ''}</lyric>` });
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    noteXml('A3', 48, 'whole', sung('low', 'start')), `<print new-system="yes"/>${noteXml('C5', 24, 'half')}${noteXml('C5', 24, 'half', { lyric: '<lyric number="1"><extend type="stop"/></lyric>' })}`,
+    `${noteXml('C5', 24, 'half', sung('high'))}${noteXml('D5', 24, 'half', sung('up'))}`,
+  ]) });
+  const { texts: [high] } = await wordsOn(page, ['high']);
+  const lines = await page.getByTestId('score-canvas').evaluate((canvas) => [...canvas.querySelectorAll('path, line, rect')].map((entry) => entry.getBoundingClientRect())
+    .filter((box) => box.width > 20 && box.height < 3).map(({ left, top, bottom }) => ({ left, top, bottom })));
+  // Under the verse there is no other line than its own, close to the foot of the letters.
+  const own = lines.filter((line) => line.top > high!.top && line.top < high!.bottom + 80);
+  expect(own.length).toBeGreaterThan(0);
+  for (const line of own) expect(line.top).toBeLessThan(high!.bottom + 1);
+});
+
+test('WF159: an instrument moved past a bracketed pair leaves the bracket', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['flute', 'clarinet-bb', 'cello'], measureCount: 4 }) });
+  const groups = async () => ((await session.xml()).match(/<part-group type="start"/g) ?? []).length;
+  expect(await groups()).toBe(1);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Instruments/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('option').nth(2).click();
+  for (let step = 0; step < 2; step += 1) await dialog.getByRole('button', { name: /^Move up|^Up/ }).click();
+  await expect(dialog.getByRole('option').first()).toContainText(/Cello/);
+  await dialog.getByRole('button', { name: /^(Apply|OK|Done|Save)/ }).click();
+  await expect.poll(async () => (await session.xml()).indexOf('Cello') < (await session.xml()).indexOf('Flute')).toBe(true);
+  expect(await groups()).toBe(1);
+});
+
+test('WF160: the zoom keys work after a click on a button, and the pages side by side keep their zoom to themselves', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await EntrySession.boot(page, testInfo, { xml: voice(Array.from({ length: 90 }, () => four('CDEF'))) });
+  const zoom = page.locator('.nex-zoom-input');
+  const before = await zoom.inputValue();
+  await page.getByRole('button', { name: 'Layout', exact: true }).click();
+  await page.getByLabel('Two pages side by side').check();
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeLessThan(80);
+  // A new score made from here began with the small zoom and kept it.
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^New/ }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /Choose instruments/ }).click();
+  await dialog.locator('#instrument-search').fill('Flute');
+  await dialog.getByRole('button', { name: /flute/i }).first().click();
+  await dialog.getByRole('button', { name: /^Create/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('score-canvas').locator('.vf-stave').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Write', exact: true }).click();
+  await expect(zoom).toHaveValue(before);
+  await page.keyboard.press('ControlOrMeta+-');
+  await expect(zoom).not.toHaveValue(before);
+  await page.getByRole('button', { name: 'Playback', exact: true }).click();
+  await page.keyboard.press('ControlOrMeta+0');
+  await expect(zoom).toHaveValue('100');
+});
+
+test('WF161: the status line says what a text says now', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: voice([`${plain('Solo')}${four('CDEF')}`, four('CDEF')]) });
+  const text = drawn(page, 'text', 'Solo');
+  await text.click();
+  await expect(status(page)).toContainText('Solo');
+  await text.dblclick();
+  await field(page).fill('Tutti');
+  await page.keyboard.press('Enter');
+  await expect(drawn(page, 'text', 'Tutti')).toBeVisible();
+  await expect(status(page)).not.toContainText('Solo');
+});
+
+test('WF162: _ under a note without a syllable draws the line of the last one on to it', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([four('CDEF'), four('CDEF')]) });
+  await session.keys('Cmd+Home Cmd+l');
+  for (const key of ['calls', ' ', '_', '_', 'home']) await page.keyboard.type(key);
+  await page.keyboard.press('Enter');
+  await session.settle();
+  const lyrics = [...(await session.xml()).matchAll(/<note\b[\s\S]*?<\/note>/g)].slice(0, 4).map(([entry]) => `${/<text>([^<]*)</.exec(entry)?.[1] ?? ''}${/<extend type="(\w+)"/.exec(entry)?.[1] ?? ''}`);
+  expect(lyrics).toEqual(['callsstart', '', 'stop', 'home']);
+});

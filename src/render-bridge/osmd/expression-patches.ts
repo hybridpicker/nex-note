@@ -2,6 +2,7 @@ import type * as Engraver from 'opensheetmusicdisplay';
 import type { GraphicalContinuousDynamicExpression, GraphicalInstantaneousDynamicExpression, BoundingBox, GraphicalLyricEntry, GraphicalMeasure, GraphicalStaffEntry, MusicSystem, PointF2D, StaffLine } from 'opensheetmusicdisplay';
 
 import { MELISMA_LENGTH } from './engraved-xml';
+import { WITHOUT_NUMBER } from './engraved-xml';
 
 /** From the middle of a head to its left edge, in staff spaces. */
 const HALF_HEAD = 0.6;
@@ -25,11 +26,13 @@ interface Moment { EntriesList: TimedWords[]; UnknownList: unknown[] }
 
 type Melisma = GraphicalLyricEntry['LyricsEntry'] & { melismaLength?: number };
 interface Calculator {
+  rules: { TempoExpressionTextAlignment: number };
   graphicalMusicSheet: { VerticalGraphicalStaffEntryContainers: Array<{ StaffEntries: Array<GraphicalStaffEntry | null> }> };
   calculateLyricExtend(lyric: GraphicalLyricEntry): void;
   calculateDashesOfLabel(expression: unknown, label: unknown, line: StaffLine): void;
   calculateMoodAndUnknownExpression(moment: Moment, measure: number, staff: number): void;
   calculateSingleLyricWordWithUnderscore(line: StaffLine, from: number, to: number, y: number): void;
+  wordsBeforeDynamicInFile(moment: Moment, dynamic: unknown): boolean | undefined;
   dynamicExpressionMap: Map<number, unknown>;
   calculateGraphicalContinuousDynamic(hairpin: GraphicalContinuousDynamicExpression, start: PointF2D): void;
   calculateGraphicalInstantaneousDynamicExpression(dynamic: GraphicalInstantaneousDynamicExpression, start: PointF2D, ...rest: unknown[]): void;
@@ -58,7 +61,7 @@ function headAt(measure: GraphicalMeasure, time: number) {
  * than the first note of a bar keeps clear of the barline. Words stood centered over their note, often over the barline;
  * they begin with it.
  */
-export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader, SkyBottomLineCalculator }: Pick<typeof Engraver, 'SkyBottomLineCalculator' | 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
+export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader, SkyBottomLineCalculator, FontStyles, MoodExpression, UnknownExpression }: Pick<typeof Engraver, 'FontStyles' | 'MoodExpression' | 'UnknownExpression' | 'SkyBottomLineCalculator' | 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
   // A hairpin gives way to the dynamic beside it. The engraver took the free room between them for a negative
   // overlap and moved the other end of the hairpin by it; now what is far enough away moves nothing.
   const manager = AlignmentManager.prototype as unknown as { rules: { DynamicExpressionSpacer: number }; getOverlap(left: BoundingBox, right: BoundingBox): PointF2D };
@@ -148,6 +151,10 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
     const placeOf = (entry: GraphicalStaffEntry) => entry.parentMeasure.PositionAndShape.RelativePosition.x + entry.PositionAndShape.RelativePosition.x;
     // The pages are not made up yet: the staves in between are those of the notes in between.
     const lines = new Set(entries.slice(entries.indexOf(first), entries.indexOf(last) + 1).flatMap((entry) => entry.parentMeasure.ParentStaffLine ?? []));
+    // In another system the verse has a height of its own.
+    const verseOf = (line: StaffLine) => line.Measures.flatMap((measure) => measure.staffEntries).flatMap((entry) => entry.LyricsEntries ?? [])
+      .find(({ LyricsEntry }) => LyricsEntry.VerseNumber === lyric.LyricsEntry.VerseNumber);
+    const heightIn = (line: StaffLine) => (verseOf(line)?.VerseLineY ?? lyric.VerseLineY) - label.Label.fontHeight / 4;
     for (const line of lines) {
       const bar = line.Measures.at(-1)!.PositionAndShape;
       const opening = line.Measures[0] as (GraphicalMeasure & { beginInstructionsWidth: number }) | undefined;
@@ -155,7 +162,7 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
         ? placeOf(first) + label.PositionAndShape.BorderMarginRight
         : Math.min((opening?.staffEntries[0]?.PositionAndShape.RelativePosition.x ?? 0) - BEFORE_LINE, opening?.beginInstructionsWidth ?? 0);
       const end = line === to ? placeOf(last) + last.PositionAndShape.BorderMarginRight : bar.RelativePosition.x + bar.Size.width;
-      this.calculateSingleLyricWordWithUnderscore(line, start, end, y);
+      this.calculateSingleLyricWordWithUnderscore(line, start, end, line === from ? y : heightIn(line));
     }
   };
 
@@ -175,14 +182,22 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
   };
 
   // Words of one moment were joined to one text, also where one stands over the staff and the other under it.
+  const wholeMoments = new WeakMap<object, Moment>();
+  const before = calculator.wordsBeforeDynamicInFile;
+  calculator.wordsBeforeDynamicInFile = function inTheWholeMoment(moment, dynamic) { return before.call(this, wholeMoments.get(moment) ?? moment, dynamic); };
   const words = calculator.calculateMoodAndUnknownExpression;
   calculator.calculateMoodAndUnknownExpression = function eachOnItsSide(moment, measure, staff) {
     const isBelow = (entry: TimedWords) => entry.expression.Placement === PlacementEnum.Below;
-    const below = moment.EntriesList.filter(isBelow);
-    if (!below.length || below.length === moment.EntriesList.length) { words.call(this, moment, measure, staff); return; }
-    for (const side of [moment.EntriesList.filter((entry) => !isBelow(entry)), below]) {
-      const texts = moment.UnknownList.filter((text) => side.some((entry) => entry.expression === text));
-      words.call(this, Object.create(moment, { EntriesList: { value: side }, UnknownList: { value: texts } }) as Moment, measure, staff);
+    const isBold = (entry: TimedWords) => /Bold/.test(FontStyles[(entry.expression as { fontStyle?: number }).fontStyle ?? 0] ?? '');
+    const isWords = (entry: TimedWords) => entry.expression instanceof MoodExpression || entry.expression instanceof UnknownExpression;
+    const texts = moment.EntriesList.filter(isWords);
+    if (texts.length < 2) { words.call(this, moment, measure, staff); return; }
+    // Each text stands on a line of its own, that of a tempo above the others. The engraver made one phrase of them.
+    for (const entry of [...texts].sort((a, b) => Number(isBelow(a)) - Number(isBelow(b)) || Number(isBold(a)) - Number(isBold(b)))) {
+      const unknown = moment.UnknownList.filter((text) => text === entry.expression);
+      const part = Object.create(moment, { EntriesList: { value: [entry] }, UnknownList: { value: unknown } }) as Moment;
+      wholeMoments.set(part, moment);
+      words.call(this, part, measure, staff);
     }
   };
 
@@ -196,8 +211,11 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
   const label = calculator.calculateLabel;
   calculator.calculateLabel = function beginWithNote(line, place, text, style, side, height, alignment, away, ...rest) {
     // Only words of the staff come without an alignment; a tempo brings its own.
-    if (alignment !== undefined) return label.call(this, line, place, text, style, side, height, alignment, away, ...rest);
+    // The bold words of a tempo with a number get their place from the page: `placeTempo`.
+    if (alignment !== undefined && (alignment !== this.rules.TempoExpressionTextAlignment || (style === FontStyles.Bold && !text.endsWith(WITHOUT_NUMBER)))) return label.call(this, line, place, text, style, side, height, alignment, away, ...rest);
     place.x -= HALF_HEAD;
+    // The engraver sets "rit." to both sides of the note; it begins with it as well.
+    if (alignment !== undefined) return label.call(this, line, place, text, style, side, height, TextAlignmentEnum.LeftBottom, away, ...rest);
     return label.call(this, line, place, text, style, side, height, TextAlignmentEnum.LeftBottom, Math.max(away ?? 0, OFF_NOTES), ...rest);
   };
 }
