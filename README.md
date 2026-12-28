@@ -30,8 +30,8 @@ It does not try to replace MuseScore, Dorico, Sibelius, or Guitar Pro. It focuse
     <td width="50%"><img src="./docs/screenshots/lead-sheet.png" alt="Lead sheet with chord symbols and lyrics"><br><sub><b>Lead sheets</b> with chord symbols and multi-syllable lyrics.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="./docs/screenshots/ai-edit-preview.png" alt="AI assistant showing an arrangement preview with Apply and Cancel"><br><sub><b>Preview before apply</b>: AI edits are shown as a plan and applied only after you confirm.</sub></td>
-    <td width="50%"><img src="./docs/screenshots/welcome.jpg" alt="nex-note start screen"><br><sub><b>Start screen</b> with templates, recent files, and AI provider status.</sub></td>
+    <td width="50%"><img src="./docs/screenshots/ai-edit-preview.png" alt="AI assistant showing an arrangement preview with Discard and Apply"><br><sub><b>Preview before apply</b>: AI edits are shown as a plan and applied only after you confirm.</sub></td>
+    <td width="50%"><img src="./docs/screenshots/welcome.jpg" alt="nex-note start screen"><br><sub><b>Start screen</b> with your library, recent files, and templates.</sub></td>
   </tr>
 </table>
 

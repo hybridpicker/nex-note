@@ -13,7 +13,6 @@ import path from 'node:path';
 const BASE_URL = (process.argv[2] ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
 const OUT_DIR = path.join(process.cwd(), 'docs', 'screenshots');
 const FIXTURE_DIR = path.join(process.cwd(), 'e2e', 'fixtures');
-const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const VIEWPORT = { width: 1440, height: 900 };
 
 // The AI screenshot shows the preview-before-apply flow. The provider response
@@ -69,7 +68,7 @@ async function bootWithScore(page, fileName, xml) {
     localStorage.setItem('nex-note:readme-booted', '1');
   }, { xml, fileName });
   await page.goto(`${BASE_URL}/?locale=en`);
-  await page.getByTitle('Save as').waitFor({ timeout: 30_000 });
+  await page.getByTestId('export-menu').waitFor({ timeout: 30_000 });
   await page.locator('[data-testid="score-canvas"] .vf-notehead').first().waitFor({ timeout: 30_000 });
   await page.waitForTimeout(800);
 }
@@ -77,9 +76,20 @@ async function bootWithScore(page, fileName, xml) {
 async function openAiPanel(page) {
   const showPanel = page.getByRole('button', { name: /Show panel/ });
   if (await showPanel.isVisible()) await showPanel.click();
-  const aiTab = page.getByRole('button', { name: 'AI', exact: true });
+  const aiTab = page.getByRole('button', { name: 'AI assistant', exact: true });
   if (await aiTab.isVisible()) await aiTab.click();
   await page.getByPlaceholder('Describe your edit…').waitFor({ timeout: 15_000 });
+  // The card that asks for an API key would push the preview out of view.
+  const notNow = page.getByRole('button', { name: 'Not now', exact: true });
+  if (await notNow.isVisible()) await notNow.click();
+}
+
+/** Folds the palette and the right panel away, so the score gets the full window width. */
+async function hideSidePanels(page) {
+  for (const name of ['Hide notation tools', 'Hide panel']) {
+    const button = page.getByRole('button', { name, exact: true });
+    if (await button.isVisible()) await button.click();
+  }
 }
 
 async function save(page, name, target) {
@@ -109,7 +119,7 @@ const SHOTS = [
     name: 'welcome.jpg',
     async run(page) {
       await page.goto(`${BASE_URL}/?locale=en`);
-      await page.getByText('Write without').waitFor({ timeout: 30_000 });
+      await page.getByTestId('welcome-screen').waitFor({ timeout: 30_000 });
       await page.waitForTimeout(800);
     },
   },
@@ -125,6 +135,7 @@ const SHOTS = [
     viewport: { width: 1440, height: 1500 },
     async run(page) {
       await bootWithScore(page, 'morning-etude.musicxml', await readFixture('readme-piano-etude.musicxml'));
+      await hideSidePanels(page);
       await zoomScore(page, CLOSEUP_ZOOM_PERCENT);
       return page.locator('[data-testid="score-canvas"]');
     },
@@ -161,7 +172,8 @@ const SHOTS = [
 
 const only = new Set(process.argv.slice(3));
 await fs.mkdir(OUT_DIR, { recursive: true });
-const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true });
+// Unset means Playwright's own Chromium, never the installed Google Chrome (see playwright.config.ts).
+const browser = await chromium.launch({ executablePath: process.env.NEX_E2E_CHROME, headless: true });
 try {
   for (const shot of SHOTS) {
     if (only.size && !only.has(shot.name)) continue;

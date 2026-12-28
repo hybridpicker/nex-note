@@ -22,7 +22,7 @@ export type DownloadCopy = {
 type Card = { title: string; text: string };
 /** Pixel size of the image file; most screenshots are 1440×900 editor windows at 2×. */
 type Shot = { src: string; title: string; text: string; alt: string; width?: number; height?: number };
-const SCORE_CLOSEUP = { src: '/screenshots/score-closeup.png', width: 2646, height: 2142 } as const;
+const SCORE_CLOSEUP = { src: '/screenshots/score-closeup.png', width: 2646, height: 1416 } as const;
 /** `aComingSoon` replaces the answer while no Release can be downloaded. */
 type Faq = { q: string; a: string; aComingSoon?: string };
 
@@ -114,7 +114,7 @@ const en: LandingCopy = {
         src: '/screenshots/ai-edit-preview.png',
         title: 'AI with preview',
         text: 'The assistant proposes a change and waits. Nothing is applied until you confirm.',
-        alt: 'Nex Note AI assistant showing an arrangement preview with Apply and Cancel buttons',
+        alt: 'Nex Note AI assistant showing an arrangement preview with Discard and Apply buttons',
       },
     ],
   },
@@ -267,7 +267,7 @@ const de: LandingCopy = {
         src: '/screenshots/ai-edit-preview.png',
         title: 'KI mit Vorschau',
         text: 'Der Assistent schlägt eine Änderung vor und wartet. Erst wenn du bestätigst, wird sie übernommen.',
-        alt: 'Nex Note KI-Assistent mit Arrangement-Vorschau und den Schaltflächen Übernehmen und Abbrechen',
+        alt: 'Nex Note KI-Assistent mit Arrangement-Vorschau und den Schaltflächen Verwerfen und Übernehmen',
       },
     ],
   },
