@@ -288,7 +288,7 @@ function PanelSectionContent({
       <div>
         <div className="grid grid-cols-6 gap-1">
           {ARTICULATIONS.map(a => (
-            <PaletteButton key={a.kind} title={t(a.titleKey)} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleArticulation(a.kind)}>
+            <PaletteButton key={a.kind} title={t(a.titleKey)} disabled={disabled || (isRest && a.kind !== 'fermata')} disabledReason={a.kind === 'fermata' && !disabled ? undefined : pitchedActionDisabledReason} onClick={() => onToggleArticulation(a.kind)}>
               {ARTICULATION_GLYPHS[a.kind]}
             </PaletteButton>
           ))}

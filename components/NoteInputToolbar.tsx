@@ -595,9 +595,9 @@ export default function NoteInputToolbar({
         <TBtn
           key={a.kind}
           onClick={() => onToggleArticulation(a.kind)}
-          disabled={!selectedNote || isRest}
+          disabled={!selectedNote || (isRest && a.kind !== 'fermata')}
           title={formatShortcutHint(t(a.titleKey))}
-          disabledReason={pitchedSelectionDisabledReason}
+          disabledReason={a.kind === 'fermata' && selectedNote ? undefined : pitchedSelectionDisabledReason}
         >
           {a.icon}
         </TBtn>

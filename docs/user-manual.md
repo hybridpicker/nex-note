@@ -246,7 +246,7 @@ Die Note Input Toolbar bietet schnelle Artikulationen fuer die aktive Note. Die 
 | Enden von Linien | Gabel, Bindebogen, Oktav-, Pedal- oder Textlinie auswaehlen. An den Enden erscheinen Griffe: auf eine andere Note ziehen, oder das Ende mit `Shift+Links/Rechts` verschieben. |
 | Linien mit Text | `Alt/Option+Shift+O` mit `rit.`, `cresc.` oder beliebigem Text und `--` zeichnet den Text mit gestrichelter Linie ueber die Auswahl. Ein Tempowort veraendert das Playback bis zum Ende der Linie; eine solche Linie und ein Tempowort ohne Zahl gelten fuer alle Instrumente und stehen in jeder Stimme. |
 | Atem und Spieltechnik | Atemzeichen, Zaesur, Scoop, Plop, Doit, Fall, Glissando, Bogenstriche, Bartok-Pizzicato, gestopft und leere Saite: in der Palette oder mit ihrem Namen im Command Center. |
-| Doppelpunkt, Swing | Mit ihrem Namen im Command Center. Swing veraendert das Playback, nicht die Notation. |
+| Doppelpunkt, Swing | Mit ihrem Namen im Command Center. Swing veraendert die Wiedergabe und die MIDI-Datei, nicht die Notation. **Straight** nimmt ihn wieder weg. |
 | Taktgrenzen | Ein Wert, der laenger ist als der Rest des Takts, wird mit Taste, MIDI, Finger und Maus geteilt und ueber den Taktstrich gebunden; die Vorschau am Zeiger zeigt die gebundenen Noten. |
 | Stichnoten | **Stichnoten** im Command Center macht die ausgewaehlten Noten klein. Sie werden nicht gespielt und stehen in der Partitur ebenso wie in der Stimme: Beide zeigen dieselbe Musik. Eine Note, die ueber eine Stichnote geschrieben wird, ist eine gewoehnliche Note. |
 | Grace Note | `/` fuegt eine eigene zeitlose Vorschlagsnote vor dem Anker ein, ohne Dauer oder Identitaet der Hauptnote zu aendern; ausserhalb der Noteneingabe ist die neue Note ausgewaehlt, die naechste Pfeiltaste oder der naechste Buchstabe setzt ihre Tonhoehe; mehrere kurze Vorschlagsnoten vor einer Note bekommen einen gemeinsamen Balken, und `Pfeil links/rechts` erreicht sie in der Reihenfolge, in der sie klingen; Taktanfang und gepaarte Notation/TAB werden unterstuetzt. |
@@ -327,7 +327,9 @@ Die Bereiche sind als ein- und ausklappbare Sektionen organisiert. Die Chips dir
 | Lyrics | Lyrics an selektierte Noten haengen. |
 | Parts & Instruments | Part Name, Abbreviation, Instrument Name, Transposition, Part Extraction und Layout-Presets. |
 
-Um die Taktart eines Takts zu aendern, eine Note oder Pause in diesem Takt auswaehlen, **Inspector → Time & Clef** oeffnen und die Ziel-Taktart waehlen. Bereits geschriebene Musik wird in die neue Taktart umgebrochen statt verworfen; bei einer kuerzeren Taktart kann deshalb ein weiterer Takt entstehen.
+Um die Taktart eines Takts zu aendern, eine Note oder Pause in diesem Takt auswaehlen, **Inspector → Time & Clef** oeffnen und die Ziel-Taktart waehlen. Bereits geschriebene Musik wird in die neue Taktart umgebrochen statt verworfen; bei einer kuerzeren Taktart kann deshalb ein weiterer Takt entstehen. Die Aenderung reicht bis zur naechsten Taktart; die Musik dahinter bleibt in ihren Takten, und der letzte Takt davor wird mit Pausen gefuellt. Tonarten, Wiederholungen, Klammern und Spruenge gehen mit ihrer Musik oder an den naechsten Taktstrich.
+
+Ein Buchstabe auf einer ausgewaehlten Note nimmt die Oktave, die dieser Note am naechsten liegt. Eine neue Tonhoehe gilt fuer alle Noten, die mit der ausgewaehlten durch Haltebogen verbunden sind. `Delete` auf den Pausen von Stimme 2, 3 oder 4 nimmt diese Stimme aus dem Takt, wenn sie dort keine Noten hat. `/` auf einer Vorschlagsnote setzt eine weitere vor dieselbe Hauptnote.
 
 Eine Note oder Pause auswaehlen und `Delete` oder `Backspace` druecken, um sie durch eine gleich lange Pause zu ersetzen. Im Note Input ersetzt oder teilt eine an einer ausgewaehlten Pause eingegebene Note diese Pause entsprechend der gewaehlten Dauer; zwei Achtelnoten an einer Viertelpause fuellen genau diese Viertelposition.
 

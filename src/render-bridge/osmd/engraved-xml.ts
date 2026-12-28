@@ -29,6 +29,42 @@ function markGaps(doc: Document) {
   }
 }
 
+/** How far the line of a melisma goes, in whole notes from its syllable to its last note. The engraver knows its beginning only. */
+export const MELISMA_LENGTH = 'data-melisma';
+function measureMelismas(doc: Document) {
+  if (!doc.getElementsByTagName('extend').length) return;
+  for (const part of Array.from(doc.getElementsByTagName('part'))) {
+    let divisions = 1;
+    let barStart = 0;
+    const open = new Map<string, { extend: Element; onset: number }>();
+    for (const measure of childrenOf(part)) {
+      let [at, onset, barEnd] = [0, 0, 0];
+      for (const element of childrenOf(measure)) {
+        if (element.tagName === 'attributes') divisions = numberIn(element, 'divisions', divisions);
+        const length = numberIn(element, 'duration', 0) / (divisions * 4);
+        if (element.tagName === 'backup') at -= length;
+        if (element.tagName === 'forward') at += length;
+        if (element.tagName === 'note') {
+          if (!childOf(element, 'chord')) {
+            onset = at;
+            if (!childOf(element, 'grace')) at += length;
+          }
+          for (const lyric of childrenOf(element).filter((child) => child.tagName === 'lyric')) {
+            const key = `${childOf(element, 'voice')?.textContent ?? 1}:${lyric.getAttribute('number') ?? 1}`;
+            const extend = childOf(lyric, 'extend');
+            const begun = open.get(key);
+            if (extend?.getAttribute('type') === 'stop' && begun) begun.extend.setAttribute(MELISMA_LENGTH, String(barStart + onset - begun.onset));
+            if (childOf(lyric, 'text') || extend?.getAttribute('type') === 'stop') open.delete(key);
+            if (extend && childOf(lyric, 'text')) open.set(key, { extend, onset: barStart + onset });
+          }
+        }
+        barEnd = Math.max(barEnd, at);
+      }
+      barStart += barEnd;
+    }
+  }
+}
+
 function dropWhatCannotBeDrawn(doc: Document) {
   for (const sound of Array.from(doc.getElementsByTagName('sound'))) {
     sound.removeAttribute('tempo');
@@ -276,7 +312,7 @@ export function chordOnPage(harmony: Element) {
     alter: numberIn(degree, 'degree-alter', 0),
     type: (childOf(degree, 'degree-type')?.textContent?.trim() ?? 'add') as ChordDegree['type'],
   }));
-  const suffix = chordSuffixText(kind.textContent?.trim() ?? '', given, degrees);
+  const suffix = chordSuffixText(kind.textContent?.trim() ?? '', given, degrees, kind.getAttribute('parentheses-degrees') === 'yes');
   const bass = childOf(harmony, 'bass');
   const text = `${pitchName(root, 'root')}${given ? suffix : suffix.replace(/^min/, 'm')}${bass ? `/${pitchName(bass, 'bass')}` : ''}`;
   return ACCIDENTAL_SIGNS.reduce((value, [letters, sign]) => value.replace(letters, sign), text);
@@ -322,6 +358,7 @@ export function engravedDocument(xml: string) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   dropWhatCannotBeDrawn(doc);
   markGaps(doc);
+  measureMelismas(doc);
   writeModulationsAsText(doc);
   writeChordsOut(doc);
   writeInstrumentNamesOut(doc);

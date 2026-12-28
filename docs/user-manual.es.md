@@ -223,6 +223,8 @@ La Biblioteca guarda partituras en el almacenamiento local del navegador. Puedes
 
 Una blanca en el tiempo 2 de 4/4 queda como una blanca, como en MuseScore. `Cmd/Ctrl+Shift+Flecha izquierda/derecha` amplia la seleccion por compases, con todas las voces de esos compases. En la letra cada silaba es un paso propio de Deshacer; un campo vaciado la quita. El texto de sistema esta una vez, sobre el primer pentagrama, y en todas las partes. Si una copia de dos pentagramas se pega en el pentagrama inferior de un piano, el inferior de la copia no tiene sitio: se omite y la barra de estado lo dice.
 
+Una letra sobre una nota seleccionada toma la octava mas cercana a esa nota. Una altura nueva vale para todas las notas ligadas a la seleccionada. `Delete` sobre los silencios de la voz 2, 3 o 4 quita esa voz del compas si no tiene notas en el. `/` sobre una nota de adorno anade otra delante de la misma nota principal. Un cambio de compas llega hasta la siguiente indicacion de compas; la musica posterior queda en sus compases. El swing vale tambien para el archivo MIDI; **Straight** lo quita.
+
 MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.
 
 ## Layout y vista

@@ -88,6 +88,10 @@ test('unswing maps a swung offbeat back to its written position', () => {
   close(unswingBeats(2 / 3, swing), 0.5);
   close(unswingBeats(swingBeats(1.3, swing), swing), 1.3);
   close(unswingBeats(1, swing), 1);
+  // An eighth of pickup: the beats lie on the halves.
+  close(swingBeats(1, { ...swing, upbeat: 0.5 }), 0.5 + 2 / 3);
+  close(unswingBeats(0.5 + 2 / 3, { ...swing, upbeat: 0.5 }), 1);
+  close(unswingBeats(swingBeats(0.2, { ...swing, upbeat: 0.5 }), { ...swing, upbeat: 0.5 }), 0.2);
   close(unswingBeats(0.75, { ratio: 0.5, unit: 'eighth' }), 0.75);
 });
 

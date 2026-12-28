@@ -1280,6 +1280,13 @@ export function sanitizeXmlForMidiExport(xml: string) {
   const wroteOutJumps = writeOutJumps(doc, xml);
   const tempoSteps = writeOutTempoChanges(doc, xml);
   const removedMalformedTieStarts = stripMalformedTieStarts(doc);
+  // MuseScore turns the pair of <swing> round (2:1 comes out even, 1:1 at the end of the beat). The app swings by itself.
+  for (const swing of Array.from(doc.getElementsByTagName('swing'))) swing.parentNode?.removeChild(swing);
+  // The pitches of the file sound as they stand, with an octave line and without. MuseScore cuts a tie that leaves the line.
+  for (const line of Array.from(doc.getElementsByTagName('octave-shift')) as XmlEl[]) {
+    const direction = line.parentNode?.parentNode as XmlEl | undefined;
+    if (direction?.tagName === 'direction') direction.parentNode?.removeChild(direction);
+  }
   writeSilentNotesAsCues(doc);
   writeCapoAsTransposition(doc);
   shortenCrushedNotes(doc);

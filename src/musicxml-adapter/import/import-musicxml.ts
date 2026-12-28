@@ -127,7 +127,7 @@ function readHarmonySuffix(harmony: XmlElement) {
       type: type === 'alter' || type === 'subtract' ? type : 'add',
     };
   });
-  return chordSuffixText((kind?.textContent ?? '').trim() || 'major', kind?.getAttribute('text') ?? null, degrees);
+  return chordSuffixText((kind?.textContent ?? '').trim() || 'major', kind?.getAttribute('text') ?? null, degrees, kind?.getAttribute('parentheses-degrees') === 'yes');
 }
 
 /** MuseScore writes a tempo inside a piece as text, with the note from its music font (SMuFL metronome notes). */

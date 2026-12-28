@@ -52,6 +52,8 @@ export interface MetronomeClick {
 export interface PlaybackSwing {
   ratio: number;
   unit: 'eighth' | '16th';
+  /** Quarter beats of the pickup bar: the pairs are counted from the first full bar. */
+  upbeat?: number;
 }
 
 export interface PlaybackTimeline {
@@ -124,7 +126,8 @@ export function unswingBeats(beats: number, swing: PlaybackSwing | null | undefi
   const pair = unit * 2;
   const ratio = Math.max(0.01, Math.min(0.99, swing.ratio));
   const swungOffbeat = pair * ratio;
-  const pairStart = Math.floor(beats / pair) * pair;
+  const upbeat = swing.upbeat ?? 0;
+  const pairStart = Math.floor((beats - upbeat) / pair) * pair + upbeat;
   const within = beats - pairStart;
   if (within < swungOffbeat) return pairStart + within * (unit / swungOffbeat);
   return pairStart + unit + (within - swungOffbeat) * ((pair - unit) / (pair - swungOffbeat));
@@ -136,7 +139,8 @@ export function swingBeats(beats: number, swing: PlaybackSwing | null | undefine
   const pair = unit * 2;
   const ratio = Math.max(0.01, Math.min(0.99, swing.ratio));
   const swungOffbeat = pair * ratio;
-  const pairStart = Math.floor(beats / pair) * pair;
+  const upbeat = swing.upbeat ?? 0;
+  const pairStart = Math.floor((beats - upbeat) / pair) * pair + upbeat;
   const within = beats - pairStart;
   if (within < unit) return pairStart + within * (swungOffbeat / unit);
   return pairStart + swungOffbeat + (within - unit) * ((pair - swungOffbeat) / (pair - unit));

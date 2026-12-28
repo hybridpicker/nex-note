@@ -98,7 +98,7 @@ export default function NoteEntryPanel({ actions, pitch, isRest, articulations, 
         </div>)}
         {row(t('palette.articulations'), <div className="grid grid-cols-4 gap-1.5">
           {choice('slur', plain(t('note.slur')), slurred, noNote, actions.onToggleSlur, <svg width="26" height="10" viewBox="0 0 22 10" fill="none" aria-hidden><path d="M1.2 8C5 2.4 17 2.4 20.8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>)}
-          {ARTICULATIONS.map(({ kind, titleKey }) => choice(kind, plain(t(titleKey)), articulations.includes(kind), noNote, () => actions.onToggleArticulation(kind), ARTICULATION_GLYPHS[kind]))}
+          {ARTICULATIONS.map(({ kind, titleKey }) => choice(kind, plain(t(titleKey)), articulations.includes(kind), kind === 'fermata' ? !pitch : noNote, () => actions.onToggleArticulation(kind), ARTICULATION_GLYPHS[kind]))}
           {choice('trill', t('mark.trill-mark'), false, noNote, actions.onToggleTrill, <NoteMarkGlyph mark="trill-mark" />)}
         </div>)}
         {row('MIDI', <button type="button" data-midi-status={actions.midiStatus} title={t('noteEntry.midi')} onMouseDown={(event) => event.preventDefault()} onClick={actions.onOpenMidi}

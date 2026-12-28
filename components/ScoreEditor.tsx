@@ -12841,6 +12841,8 @@ export default function ScoreEditor({
     drawnScoreRef.current = null;
     drawingsRef.current += 1;
     takeBackPreviewRef.current = null;
+    // The sheet keeps its height while it is empty: a page scrolled down would jump back to its top.
+    containerRef.current.style.minHeight = `${containerRef.current.offsetHeight}px`;
     containerRef.current.innerHTML = '';
     const setup = viewMode === 'page' ? coreDocument?.pageSetup ?? DEFAULT_PAGE_SETUP : null;
     const wide = viewMode === 'continuous-vertical' ? widerSheet(viewportRef.current?.clientWidth ?? 0, zoomPercent, unitPx) : null;
@@ -12947,6 +12949,7 @@ export default function ScoreEditor({
     recordInputMetric('osmd-load', performance.now() - loadStarted);
     const renderStarted = performance.now();
     osmd.render();
+    containerRef.current?.style.removeProperty('min-height');
     if (containerRef.current) touchUpPage(containerRef.current);
     const glyphCacheInstalled = installOsmdGlyphBoundsCache(osmd);
     if (containerRef.current) containerRef.current.dataset.glyphBoundsCache = String(glyphCacheInstalled);
@@ -16770,8 +16773,9 @@ export default function ScoreEditor({
     let dy = 0;
     if (caretRect.right > viewRect.right - marginX) dx = caretRect.right - (viewRect.right - marginX);
     else if (caretRect.left < viewRect.left + marginX) dx = caretRect.left - (viewRect.left + marginX);
-    if (caretRect.bottom > viewRect.bottom - marginY) dy = caretRect.bottom - (viewRect.bottom - marginY);
-    else if (caretRect.top < viewRect.top + marginY) dy = caretRect.top - (viewRect.top + marginY);
+    // Up and down only for a caret that is cut off: a click on a staff at the edge must not move the page under the mouse.
+    if (caretRect.bottom > viewRect.bottom) dy = caretRect.bottom - (viewRect.bottom - marginY);
+    else if (caretRect.top < viewRect.top) dy = caretRect.top - (viewRect.top + marginY);
     if (dx !== 0 || dy !== 0) viewport.scrollBy({ left: dx, top: dy });
   }, [noteInputCaret]);
 

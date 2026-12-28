@@ -907,6 +907,17 @@ function writeOpeningClefs(doc: XmlDocument, part: PartNode, first: MeasureNode,
   for (const clef of [...clefs.values()].sort((left, right) => left.staffIndex - right.staffIndex)) insertAttributesChildInOrder(attributes, buildClef(doc, clef));
 }
 
+/** A key that has moved to another bar is taken out of the bar of the file it stood in; the first bar keeps its own. */
+function dropMovedKey(part: PartNode, first: MeasureNode, xmlMeasure: XmlEl) {
+  if (first === part.staves[0]!.measures[0]) return;
+  const blocks = directChildren(xmlMeasure, 'attributes').filter((block) => directChildren(block, 'key').some((key) => directChildren(key, 'fifths').length));
+  if (!blocks.length || part.staves.some((staff) => staff.measures.find((entry) => entry.measureNumber === first.measureNumber)?.attributes.some((entry) => entry.keyFifths != null))) return;
+  for (const block of blocks) {
+    removeDirectChildrenByTag(block, 'key');
+    if (!Array.from(block.childNodes).some((child) => child.nodeType === 1)) xmlMeasure.removeChild(block);
+  }
+}
+
 function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   const xmlParts = partsOf(doc);
   for (const partNode of coreDocument.score.parts) {
@@ -917,7 +928,10 @@ function updateAttributes(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
       for (const measure of staff.measures) {
         const xmlMeasure = getMeasureForCoreMeasure(xmlPart as XmlEl, measure);
         if (!xmlMeasure) continue;
-        if (staff === partNode.staves[0]) writeOpeningClefs(doc, partNode, measure, xmlMeasure as XmlEl);
+        if (staff === partNode.staves[0]) {
+          writeOpeningClefs(doc, partNode, measure, xmlMeasure as XmlEl);
+          dropMovedKey(partNode, measure, xmlMeasure as XmlEl);
+        }
         // A collected rest is told in `<attributes>`, also in a bar that states nothing else.
         const attributeSource: MeasureNode['attributes'][number] | undefined = measure.attributes[0] ?? (collectedRestBars(partNode, measure) > 1 ? { id: '', clefs: [] } : undefined);
         if (!attributeSource) continue;
@@ -1451,9 +1465,10 @@ function buildDirectionElement(
       rootEl.appendChild(rootAlter);
     }
     harmony.appendChild(rootEl);
-    const { kind: chordKind, text: kindText, degrees } = parseChordSuffix(root.suffix);
+    const { kind: chordKind, text: kindText, degrees, bracketed } = parseChordSuffix(root.suffix);
     const kindEl = doc.createElement('kind');
     if (kindText) kindEl.setAttribute('text', kindText);
+    if (bracketed) kindEl.setAttribute('parentheses-degrees', 'yes');
     kindEl.textContent = chordKind;
     harmony.appendChild(kindEl);
     if (bassPart?.trim()) {

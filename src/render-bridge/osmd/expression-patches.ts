@@ -1,5 +1,7 @@
 import type * as Engraver from 'opensheetmusicdisplay';
-import type { GraphicalContinuousDynamicExpression, GraphicalInstantaneousDynamicExpression, BoundingBox, GraphicalMeasure, MusicSystem, PointF2D, StaffLine } from 'opensheetmusicdisplay';
+import type { GraphicalContinuousDynamicExpression, GraphicalInstantaneousDynamicExpression, BoundingBox, GraphicalLyricEntry, GraphicalMeasure, GraphicalStaffEntry, MusicSystem, PointF2D, StaffLine } from 'opensheetmusicdisplay';
+
+import { MELISMA_LENGTH } from './engraved-xml';
 
 /** From the middle of a head to its left edge, in staff spaces. */
 const HALF_HEAD = 0.6;
@@ -15,7 +17,10 @@ const SHORTEST_MELISMA = 1;
 interface TimedWords { expression: { Placement: number } }
 interface Moment { EntriesList: TimedWords[]; UnknownList: unknown[] }
 
+type Melisma = GraphicalLyricEntry['LyricsEntry'] & { melismaLength?: number };
 interface Calculator {
+  graphicalMusicSheet: { VerticalGraphicalStaffEntryContainers: Array<{ StaffEntries: Array<GraphicalStaffEntry | null> }> };
+  calculateLyricExtend(lyric: GraphicalLyricEntry): void;
   calculateMoodAndUnknownExpression(moment: Moment, measure: number, staff: number): void;
   calculateSingleLyricWordWithUnderscore(line: StaffLine, from: number, to: number, y: number): void;
   dynamicExpressionMap: Map<number, unknown>;
@@ -46,7 +51,7 @@ function headAt(measure: GraphicalMeasure, time: number) {
  * than the first note of a bar keeps clear of the barline. Words stood centered over their note, often over the barline;
  * they begin with it.
  */
-export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression }: Pick<typeof Engraver, 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression'>) {
+export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader }: Pick<typeof Engraver, 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
   // A hairpin gives way to the dynamic beside it. The engraver took the free room between them for a negative
   // overlap and moved the other end of the hairpin by it; now what is far enough away moves nothing.
   const manager = AlignmentManager.prototype as unknown as { rules: { DynamicExpressionSpacer: number }; getOverlap(left: BoundingBox, right: BoundingBox): PointF2D };
@@ -106,6 +111,40 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
       }
     }
     if (end - from >= SHORTEST_MELISMA) underline.call(this, line, from, end, y);
+  };
+
+  // The engraver knows no end of a melisma but the next syllable, a rest or the end of the piece. The file tells it.
+  const read = LyricsReader.prototype.addLyricEntry;
+  LyricsReader.prototype.addLyricEntry = function readMelismas(nodes, entry) {
+    read.call(this, nodes, entry);
+    for (const node of nodes ?? []) {
+      const length = node.element('extend')?.attribute(MELISMA_LENGTH)?.value;
+      const lyric = length ? entry.LyricsEntries.getValue(node.attribute('number')?.value ?? '1') as Melisma | undefined : undefined;
+      if (lyric) lyric.melismaLength = Number(length);
+    }
+  };
+  const extend = calculator.calculateLyricExtend;
+  calculator.calculateLyricExtend = function extendToTheLastNote(lyric) {
+    const { melismaLength } = lyric.LyricsEntry as Melisma;
+    const first = lyric.StaffEntryParent;
+    const time = first.getAbsoluteTimestamp().RealValue + (melismaLength ?? 0);
+    const staff = first.parentMeasure.ParentStaff.idInMusicSheet;
+    const entries = melismaLength === undefined ? [] : this.graphicalMusicSheet.VerticalGraphicalStaffEntryContainers.flatMap((container) => container.StaffEntries[staff] ?? []);
+    const last = entries.find((entry) => Math.abs(entry.getAbsoluteTimestamp().RealValue - time) < 1e-6);
+    const [from, to] = [first.parentMeasure.ParentStaffLine, last?.parentMeasure.ParentStaffLine];
+    if (!last || !from || !to) { extend.call(this, lyric); return; }
+    if (last === first) return;
+    const label = lyric.GraphicalLabel;
+    const y = lyric.VerseLineY - label.Label.fontHeight / 4;
+    const placeOf = (entry: GraphicalStaffEntry) => entry.parentMeasure.PositionAndShape.RelativePosition.x + entry.PositionAndShape.RelativePosition.x;
+    // The pages are not made up yet: the staves in between are those of the notes in between.
+    const lines = new Set(entries.slice(entries.indexOf(first), entries.indexOf(last) + 1).flatMap((entry) => entry.parentMeasure.ParentStaffLine ?? []));
+    for (const line of lines) {
+      const bar = line.Measures.at(-1)!.PositionAndShape;
+      const start = line === from ? placeOf(first) + label.PositionAndShape.BorderMarginRight : line.Measures[0]?.staffEntries[0]?.PositionAndShape.RelativePosition.x ?? 0;
+      const end = line === to ? placeOf(last) + last.PositionAndShape.BorderMarginRight : bar.RelativePosition.x + bar.Size.width;
+      this.calculateSingleLyricWordWithUnderscore(line, start, end, y);
+    }
   };
 
   // Words of one moment were joined to one text, also where one stands over the staff and the other under it.

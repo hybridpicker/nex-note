@@ -17,7 +17,7 @@ Updated: 2026-12-27. Deutsch: [keyboard-shortcuts.de.md](./keyboard-shortcuts.de
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo | everywhere |
 | `Cmd/Ctrl+T` | open the Inspector at the staff text field | score open, nothing selected, not in text fields |
 | `Cmd/Ctrl+M` | open the Inspector at the rehearsal mark field | score open, nothing selected, not in text fields |
-| `Space` | start or pause playback; from the selected note when playback is stopped | everywhere but in text fields |
+| `Space` | start or pause playback, like the play button; from the selected note when playback is stopped | everywhere but in text fields |
 | `Escape` | leave note input and clear the selection | note editor |
 | `Cmd/Ctrl+Shift+E` | export a PDF (vector, on the paper of the page setup) | desktop app, score open |
 | `Cmd/Ctrl++` / `Cmd/Ctrl+-` / `Cmd/Ctrl+0` | zoom in, zoom out, reset the zoom | desktop app, score open |
@@ -89,7 +89,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Cmd/Ctrl+X` | cut the selection; if it cannot be copied (an incomplete tuplet, for example), the music stays and a message says so | note editor |
 | `Cmd/Ctrl+C` | copy the selection, also over several instruments, with chord symbols, texts, dynamics and the marks of the notes. The copy uses the common grid (`<divisions>`) of the copied bars | note editor |
 | `Cmd/Ctrl+V` | paste at the selection; overwrites the music that follows, as in MuseScore, in insert and overwrite mode alike. Several copied instruments go to the instruments below, guitar with tablature to both staves | note editor |
-| `Delete` / `Backspace` | delete the selection; bars selected with the mouse are emptied, their rests stay; in a chord only the selected note goes. In note input `Backspace` takes back the note just entered: it becomes a rest again and the cursor stands in its place (as in MuseScore), each further press goes one note back | note editor or note input |
+| `Delete` / `Backspace` | delete the selection; bars selected with the mouse are emptied, their rests stay; in a chord only the selected note goes; on the rests of voice 2 to 4 without notes in this bar the voice goes. In note input `Backspace` takes back the note just entered: it becomes a rest again and the cursor stands in its place (as in MuseScore), each further press goes one note back | note editor or note input |
 | `Shift+Delete` / `Shift+Backspace` | delete and close the gap | note editor or note input |
 | `Cmd/Ctrl+Backspace` | delete and close the gap | note editor or note input |
 | `Insert` | insert an empty bar before the bar of the selection; the selection then stands in the new bar (as MuseScore's `Ins`). Before bar 1 the new bar takes over clef, key and time signature; nothing is inserted before a pickup | note editor or note input |
@@ -114,7 +114,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `.` | dot on or off (outside note input on the selected note or rest); a newly chosen value (`1`–`9`, toolbar) takes the dot away, as in MuseScore, but not in the duration-last mode `M` | note editor |
 | `Q` / `W` | halve or double the value; outside note input of the selected note, in note input of the note just entered, with the cursor moving behind it; time that is set free becomes rests | note editor |
 | `Shift+Q` / `Shift+W` | dotted value one step smaller or larger | note editor |
-| `A` … `G`, `H` | change the pitch or enter a note (`H` and `B` give the same note, as in MuseScore). In note input the octave nearest to the previous note is taken. Without a sign of your own the last sign on the same line of this bar counts, then the key | note editor |
+| `A` … `G`, `H` | change the pitch or enter a note (`H` and `B` give the same note, as in MuseScore). In note input the octave nearest to the previous note is taken, on a selected note the one nearest to that note. Without a sign of your own the last sign on the same line of this bar counts, then the key | note editor |
 | `J` | respell the selected notes; each press goes on to the next usual spelling (a black key only as sharp or flat), the sound stays | note editor or note input, QWERTY piano off |
 | `Cmd/Ctrl+Shift+H` | chord input on or off | note input |
 | `P` | show or hide the QWERTY piano; switches note input on when needed | note editor |
@@ -139,7 +139,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Shift+N` / `Shift+-` | tenuto on or off (`Shift+N` as in MuseScore) | selection |
 | `<` / `>` | crescendo or diminuendo hairpin over the selection (as in MuseScore), with one note to its end; in note input at the note just entered or over the `Shift+Arrow` range | selection |
 | `Cmd/Ctrl+2` … `9` | in note input (as in MuseScore): the active value is the length of the whole tuplet at the cursor (quarter + `Cmd/Ctrl+3` = eighth triplet); the cursor goes into the group and its unit becomes the value. Otherwise: divide exactly one selected note, chord or rest into a tuplet of 2:3 to 9:8 | one position; values that cannot be written, ranges, ties and nested tuplets are refused with a message |
-| `/` | grace note before the selected note | selection; the main note does not change |
+| `/` | grace note before the selected note | selection; the main note does not change; on a grace note another one before the same main note |
 | `Cmd/Ctrl+/` | fill the selected bars with rhythm slashes | selection |
 | `Cmd/Ctrl+K` | chord symbol at the selected note, with the present one ready to edit | selection |
 

@@ -15,6 +15,8 @@ export interface ChordQuality {
   /** What `<kind text>` says: the suffix without the degrees that follow it. */
   text: string;
   degrees: ChordDegree[];
+  /** The degrees stand in brackets: "7(b9)". MusicXML has `parentheses-degrees` for it. */
+  bracketed?: boolean;
 }
 
 const SUFFIX_KIND: Record<string, string> = {
@@ -110,26 +112,29 @@ export function parseChordSuffix(suffix: string): ChordQuality {
   return {
     kind,
     text: base,
+    ...(found.length && text.slice(base.length).startsWith('(') ? { bracketed: true } : {}),
     degrees: found.map(({ value, alter, mark }) => ({ value, alter, type: mark === 'no' || mark === 'omit' ? 'subtract' : mark !== 'add' && held.includes(value) ? 'alter' : 'add' })),
   };
 }
 
 /** The suffix of a chord from its MusicXML parts. A `text` that already names a degree is not told twice. */
-export function chordSuffixText(kind: string, kindText: string | null, degrees: ChordDegree[]) {
+export function chordSuffixText(kind: string, kindText: string | null, degrees: ChordDegree[], bracketed = false) {
   const given = plain(kindText ?? '');
   let suffix = given || (KIND_TEXT[kind] ?? (kind === 'other' ? '' : kind));
   const suspended = /sus/i.test(suffix);
   const named = suspended && /^\d/.test(given);
   let stacked = '';
+  const inBrackets: string[] = [];
   for (const { value, alter, type } of degrees) {
     const accidental = Object.keys(ACCIDENTAL).find((key) => ACCIDENTAL[key] === alter) ?? '';
     const token = `${accidental}${value}`;
     if (given && given.replace(/[()]/g, '').replace(accidental ? '' : /[b#]\d+/g, '').includes(token)) continue;
     if (named && alter === 0 && ['7', '9', '13'].includes(value)) continue; // "9sus4" says 7 and 9
-    if (type === 'subtract') suffix += `no${value}`;
+    if (bracketed && !suspended) inBrackets.push(type === 'subtract' ? `no${value}` : alter === 0 ? `add${value}` : token);
+    else if (type === 'subtract') suffix += `no${value}`;
     else if (suspended && alter === 0 && ['7', '9', '13'].includes(value)) stacked = value;
     else if (alter === 0) suffix += /(^|\D)6$/.test(suffix) && value === '9' ? '/9' : `add${value}`;
     else suffix += token;
   }
-  return `${stacked}${suffix}`;
+  return `${stacked}${suffix}${inBrackets.length ? `(${inBrackets.join(',')})` : ''}`;
 }

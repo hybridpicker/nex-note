@@ -401,7 +401,6 @@ export default function NotationToolbar({
   const isPlaying = playbackState === 'playing';
   const isPaused  = playbackState === 'paused';
   const isStopped = playbackState === 'stopped';
-  const playRestartsSelection = isPlaying && Boolean(selectedNote);
   const showPlaybackProgress = totalBeats > 0 && (isPlaying || isPaused || Boolean(selectedNote));
   const displayTempo = Math.round(tempoOverride ?? openingTempo(coreDocument) ?? 120);
   const progress = totalBeats > 0 ? Math.min(1, currentBeat / totalBeats) : 0;
@@ -468,7 +467,7 @@ export default function NotationToolbar({
   const layoutDisabledReason = layoutCleanupLoading ? t('command.disabled.layoutLoading') : undefined;
   const playButtonTitle = midiLoading
     ? t('toolbar.preparing')
-    : playRestartsSelection || !isPlaying
+    : !isPlaying
       ? t('toolbar.play')
       : t('toolbar.pause');
   const microphoneSignalLabel = microphoneSignalQuality === 'silent'
@@ -516,13 +515,13 @@ export default function NotationToolbar({
   const transportTools = (
         <Group>
           <ToolBtn
-            onClick={playRestartsSelection || !isPlaying ? onPlay : onPause}
+            onClick={isPlaying ? onPause : onPlay}
             disabled={midiLoading}
             title={playButtonTitle}
-            active={(isPlaying && !playRestartsSelection) || mode === 'playback'}
+            active={isPlaying || mode === 'playback'}
             disabledReason={playDisabledReason}
           >
-            {midiLoading ? <IconSpinner /> : isPlaying && !playRestartsSelection ? <IconPause /> : <IconPlay />}
+            {midiLoading ? <IconSpinner /> : isPlaying ? <IconPause /> : <IconPlay />}
           </ToolBtn>
           <ToolBtn
             onClick={onStop}

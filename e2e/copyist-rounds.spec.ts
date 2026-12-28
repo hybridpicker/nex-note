@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import JSZip from 'jszip';
+import { Midi } from '@tonejs/midi';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands';
 import { EntrySession } from './support/entry-session';
@@ -325,4 +326,114 @@ test('WF86: the cards of the library show the beginning of a score', async ({ pa
     expect(box.y).toBeGreaterThan(card.y);
     expect(box.x + box.width).toBeLessThan(card.x + card.width);
   }
+});
+
+const flute = (more = {}) => blank({ instrumentIds: ['flute'], measureCount: 4, ...more });
+const midiOf = async (page: Page) => {
+  // The real one, not the file the other tests answer with.
+  await page.unroute('**/api/midi');
+  await page.getByTestId('export-menu').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /^MIDI/ }).click()]);
+  return new Midi(readFileSync((await download.path())!));
+};
+
+test('PG82: the line of a melisma ends under its last note, not at the end of the music', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute() });
+  await session.keys('N 5 g a b a g a b a 6 g a Escape Cmd+Home Cmd+l');
+  await page.keyboard.type('la__');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await session.xml()).toMatch(/<extend type="stop"/);
+  const stop = [...((await session.xml()) ?? '').matchAll(/<note\b[\s\S]*?<\/note>/g)].findIndex(([note]) => note.includes('<extend type="stop"'));
+  expect(stop).toBeGreaterThan(0);
+  const heads = await page.getByTestId('score-canvas').locator('.vf-notehead').evaluateAll((all) => all.map((head) => head.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+  const label = (await page.getByTestId('score-canvas').locator('text', { hasText: /^la$/ }).boundingBox())!;
+  const lines = await page.getByTestId('score-canvas').evaluate((canvas, from) => [...canvas.querySelectorAll('path, line, rect')].filter((mark) => !mark.closest('.vf-stave, .vf-measure')).map((mark) => mark.getBoundingClientRect())
+    .filter((box) => box.height < 4 && box.width > 12 && Math.abs(box.top - from.y) < from.height && box.left >= from.x + from.width - 2).map(({ left, right }) => ({ left, right })), label);
+  expect(lines).toHaveLength(1);
+  expect(Math.abs(lines[0]!.right - heads[stop]!.right)).toBeLessThan(6);
+});
+
+test('WF96: the exported MIDI has the swing of the score, once and the right way round', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const start = applyDocumentCommands(buildDocumentState(flute()), Array.from({ length: 8 }, (_, index) => ({
+    type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: index, timestampDen: 8, step: 'CDEFGABC'[index], octave: 5, alter: 0, durationType: 'eighth', isDotted: false,
+  })) as unknown as Parameters<typeof applyDocumentCommands>[1]);
+  for (const [ratio, place] of [[0.5, 0.5], [0.6, 0.6], [0.667, 0.667], [0.75, 0.75]] as const) {
+    const { xml } = applyDocumentCommands(start, [{ type: 'setSwing', ratio }] as Parameters<typeof applyDocumentCommands>[1]);
+    expect(xml.includes('Swing'), `${ratio}`).toBe(ratio !== 0.5);
+    const tab = await page.context().newPage();
+    await EntrySession.boot(tab, testInfo, { xml });
+    const midi = await midiOf(tab);
+    const beats = midi.tracks.flatMap((track) => track.notes).map((note) => note.ticks / midi.header.ppq).sort((left, right) => left - right);
+    expect(beats).toHaveLength(8);
+    beats.forEach((beat, index) => expect(Math.abs(beat % 1 - (index % 2 ? place : 0)), `note ${index} at ${beat}`).toBeLessThan(0.02));
+    await tab.close();
+  }
+});
+
+test('WF98: a note tied out of an octave line sounds once', async ({ page }, testInfo) => {
+  const tied = `<note><pitch><step>B</step><octave>5</octave></pitch><duration>32</duration>${'<tie type="start"/>'}<voice>1</voice><type>whole</type><notations><tied type="start"/></notations></note>`;
+  const held = tied.replaceAll('type="start"', 'type="stop"');
+  const shift = (type: string) => `<direction placement="above"><direction-type><octave-shift type="${type}" size="8"/></direction-type></direction>`;
+  const bars = (content: string[]) => { let index = -1; return flute().replace(/<note>[\s\S]*?<\/note>/g, (note) => { index += 1; return content[index] ?? note; }); };
+  const tab = await page.context().newPage();
+  await EntrySession.boot(tab, testInfo, { xml: bars([`${shift('down')}${tied}${shift('stop')}`, held]) });
+  const notes = (await midiOf(tab)).tracks.flatMap((track) => track.notes);
+  expect(notes.map((note) => note.midi)).toEqual([83]);
+  expect(notes[0]!.duration).toBeGreaterThan(3);
+});
+
+test('WF97: a new score begins in voice 1', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute() });
+  await session.keys('N Cmd+Alt+2 5 g Escape');
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^New/ }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.type('flute');
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: /Score information|Information/ }).first().click();
+  await dialog.getByRole('button', { name: 'Create score' }).click();
+  await expect(dialog).toHaveCount(0);
+  await session.waitForScore();
+  await session.keys('N 5 g Escape');
+  const voices = (await session.core()).score.parts[0]!.staves[0]!.measures[0]!.voices.filter((voice) => voice.events.some((event) => event.kind === 'note'));
+  expect(voices.map((voice) => voice.voiceId)).toEqual([1]);
+});
+
+test('WF99: a fermata stands over a rest, by its command', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute() });
+  await session.keys('N 5 g a Escape Cmd+Home ArrowRight ArrowRight');
+  await expect(status(page)).toContainText(/rest/i);
+  await page.locator('header button').filter({ hasText: /⌘K|Ctrl\+K/ }).first().click();
+  await page.keyboard.type('fermata');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => /<rest\/>(?:(?!<\/note>)[\s\S])*<fermata/.test((await session.xml()) ?? '')).toBe(true);
+});
+
+test('WF100: a click that writes a note leaves the page where it was scrolled to', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const session = await EntrySession.boot(page, testInfo, { xml: flute() });
+  await page.getByLabel('Score view mode').selectOption('page');
+  await session.keys('N 5');
+  await viewport(page).evaluate((view) => { view.scrollTop = 80; });
+  const { x, y, height } = (await session.measureBox(1))!;
+  const top = await viewport(page).evaluate((view) => view.scrollTop);
+  expect(top).toBeGreaterThan(40);
+  await page.mouse.click(x + 90, y + height / 2);
+  await expect.poll(async () => ((await session.xml()) ?? '').includes('<pitch>')).toBe(true);
+  await session.settle();
+  expect(await viewport(page).evaluate((view) => view.scrollTop)).toBe(top);
+});
+
+test('WF101: while the music plays the button pauses it, also with a note selected', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute({ measureCount: 24 }) });
+  await session.keys('N 4 c d e f g a b c Escape Cmd+Home');
+  await page.keyboard.press('Space');
+  const pause = page.getByRole('button', { name: 'Pause (Space)', exact: true });
+  await expect(pause).toBeVisible();
+  await pause.click();
+  await expect(page.getByRole('button', { name: 'Play (Space)', exact: true })).toBeVisible();
 });

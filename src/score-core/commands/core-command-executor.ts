@@ -2374,6 +2374,9 @@ type TimeSignatureRebarSnapshot = {
   }>;
   directions: AbsoluteTimedDirection[];
   minimumDurationDivisions: number;
+  /** Jumps that wait for the new bars, and the last bar of the new meter. */
+  jumps: Array<{ measure: MeasureNode; direction: DirectionNode }>;
+  lastMeasureNumber: number;
 };
 
 type EventFragmentIdentity = {
@@ -3070,6 +3073,25 @@ function buildAppendedBar(
     inserted.voices = [firstVoice];
   }
   return inserted;
+}
+
+/** Voice 2, 3 or 4 of a bar with rests alone beside another voice: rests nobody needs. */
+function isSilentExtraVoice(measure: MeasureNode, voice: VoiceNode) {
+  return voice.voiceId > 1 && voice.events.length > 0 && voice.events.every((event) => event.kind === 'rest')
+    && measure.voices.some((other) => other !== voice && other.events.length > 0);
+}
+
+/** Takes a voice out of a bar, in the tablature of the same music too. MuseScore deletes the rests of these voices the same way. */
+function takeVoiceOut(document: ScoreDocumentModel, part: PartNode, staff: PartNode['staves'][number], measure: MeasureNode, voice: VoiceNode) {
+  const paired = findPairedStaffVoice(part, staff.staffIndex, measure.measureNumber, voice.voiceId);
+  const removed = new Set(voice.events.map((event) => event.id));
+  measure.voices = measure.voices.filter((other) => other !== voice);
+  if (paired?.voice.events.every((event) => event.kind === 'rest')) {
+    paired.voice.events.forEach((event) => removed.add(event.id));
+    const bar = part.staves.find((other) => other.staffIndex === paired.staff.staffIndex)?.measures.find((entry) => entry.measureNumber === measure.measureNumber);
+    if (bar) bar.voices = bar.voices.filter((other) => other !== paired.voice);
+  }
+  removeDeletedEventReferences(document, removed);
 }
 
 /** A bar appended after the last one takes the final barline over: it stands at the end of the music. */
@@ -4098,6 +4120,8 @@ function snapshotStaffForTimeSignatureRebar(
     clefs: clefTimeline(staff),
     directions,
     minimumDurationDivisions,
+    jumps: [],
+    lastMeasureNumber: staff.measures.length,
   };
 }
 
@@ -4122,26 +4146,142 @@ function rewriteTimedDirectionsFromAbsoluteTimeline(
   });
 }
 
+/** What a bar bears as a whole, taken off for the time the bars are divided anew. */
+interface BarMarks {
+  start: number;
+  end: number;
+  left: Partial<Pick<MeasureNode, 'leftBarline' | 'leftEnding' | 'print' | 'multiMeasureRest'>>;
+  right: Partial<Pick<MeasureNode, 'rightBarline' | 'rightEnding'>>;
+  keyFifths?: number;
+  jumps: DirectionNode[];
+  /** Each bar says it for itself, so that every new bar takes it from the music it holds. */
+  transposition?: MeasureNode['transposition'];
+}
+
+const isEndOfBarJump = (direction: DirectionNode) => direction.kind === 'words' && /^(D\.?\s?[CS]\b|Fine$|To Coda$)/i.test(direction.value ?? '');
+const isStartOfBarJump = (direction: DirectionNode) => direction.kind === 'segno' || direction.kind === 'coda';
+
+function takeBarMarks({ measure, startOffset, durationDivisions }: StaffTimelineEntry, first: boolean): BarMarks {
+  const marks: BarMarks = { start: startOffset, end: startOffset + durationDivisions, left: {}, right: {}, jumps: [], transposition: measure.transposition };
+  for (const key of ['rightBarline', 'rightEnding'] as const) {
+    if (measure[key] === undefined) continue;
+    Object.assign(marks.right, { [key]: measure[key] });
+    delete measure[key];
+  }
+  marks.jumps = measure.directions.filter((direction) => isEndOfBarJump(direction) || (!first && isStartOfBarJump(direction)));
+  measure.directions = measure.directions.filter((direction) => !marks.jumps.includes(direction));
+  if (first) return marks;
+  for (const key of ['leftBarline', 'leftEnding', 'print', 'multiMeasureRest'] as const) {
+    if (measure[key] === undefined) continue;
+    Object.assign(marks.left, { [key]: measure[key] });
+    delete measure[key];
+  }
+  const keyed = measure.attributes.find((entry) => entry.keyFifths != null);
+  if (keyed) {
+    marks.keyFifths = keyed.keyFifths;
+    measure.attributes.forEach((entry) => { delete entry.keyFifths; });
+  }
+  return marks;
+}
+
 /**
- * Longer bars need fewer of them for the same music. What is left over at the end, empty in every staff, goes;
- * the barline of the last bar stays the last one.
+ * Divides the music from one bar on into bars of another meter, as far as the next time signature, where the old
+ * bars go on. Repeats, endings, keys, breaks and jumps go with the music they stood at: to the bar that begins or
+ * ends there, or else to the nearest barline.
  */
-function dropBarsPastTheOldEnd(document: ScoreDocumentModel, snapshots: TimeSignatureRebarSnapshot[]) {
-  const staves = document.score.parts.flatMap((part) => part.staves);
-  const keep = Math.max(...snapshots.map((snapshot) => {
-    const staff = findPartStaff(document, snapshot.partId, snapshot.staffIndex)?.staff;
-    return staff ? buildStaffTimeline(staff).filter((entry) => entry.startOffset < snapshot.minimumDurationDivisions).length : 0;
-  }));
-  const isEmpty = (measure: MeasureNode | undefined) => Boolean(measure)
-    && measure!.directions.length === 0 && measure!.attributes.every((attribute) => !attribute.time && attribute.keyFifths == null && attribute.clefs.length === 0)
-    && !measure!.leftBarline && !measure!.leftEnding && !measure!.rightEnding
-    && measure!.voices.every((voice) => voice.events.every((event) => event.kind === 'rest'));
-  while (keep > 0 && staves[0]!.measures.length > keep && staves.every((staff) => isEmpty(staff.measures.at(-1)))) {
-    for (const staff of staves) {
-      const [last] = staff.measures.splice(-1);
-      if (last?.rightBarline) staff.measures.at(-1)!.rightBarline = last.rightBarline;
+function rebarForMeter(document: ScoreDocumentModel, targetMeasure: number, writeMeter: () => void): TimeSignatureRebarSnapshot[] {
+  const staves = document.score.parts.flatMap((part) => part.staves.map((staff) => ({ part, staff })));
+  const firstIndex = staves[0]?.staff.measures.findIndex((measure) => measure.measureNumber === targetMeasure) ?? -1;
+  if (firstIndex < 0) { writeMeter(); return []; }
+  const nextMeter = staves[0]!.staff.measures.findIndex((measure, index) => index > firstIndex && measure.attributes.some((entry) => entry.time));
+  const oldEnd = nextMeter < 0 ? staves[0]!.staff.measures.length : nextMeter;
+  const before = staves.map(({ part, staff }) => {
+    const timeline = buildStaffTimeline(staff);
+    const marks = timeline.slice(firstIndex, oldEnd).map((entry, index) => takeBarMarks(entry, index === 0));
+    return { part, staff, marks, sectionEnd: timeline[oldEnd]?.startOffset ?? null, snapshot: snapshotStaffForTimeSignatureRebar(part.id, staff) };
+  });
+  writeMeter();
+
+  // As many bars as the longest staff needs; the last one is filled up with rests.
+  const lengths = before.map(({ staff, sectionEnd, snapshot }) => {
+    const timeline = buildStaffTimeline(staff);
+    const need = sectionEnd ?? snapshot.minimumDurationDivisions;
+    const { timeSignature, divisions } = resolveMeasureTiming(staff, staff.measures[oldEnd - 1]!);
+    const bar = timeSignature ? Math.max(1, Math.round((timeSignature.beats * divisions * 4) / timeSignature.beatType)) : divisions * 4;
+    let count = timeline.slice(firstIndex, oldEnd).findIndex((entry) => entry.startOffset + entry.durationDivisions >= need) + 1;
+    const last = timeline[oldEnd - 1]!;
+    if (!count) count = oldEnd - firstIndex + Math.ceil((need - last.startOffset - last.durationDivisions) / bar);
+    return count;
+  });
+  const count = Math.max(1, ...lengths);
+  const added = count - (oldEnd - firstIndex);
+  for (const { staff } of before) {
+    const reference = staff.measures[oldEnd - 1]!;
+    for (let index = 0; index < added; index += 1) {
+      staff.measures.splice(oldEnd + index, 0, buildAppendedBar(staff, reference, reference.measureNumber + index + 1));
+    }
+    if (added < 0) staff.measures.splice(oldEnd + added, -added);
+  }
+  renumberMeasures(document);
+
+  let barOf: (measureNumber: number) => number = (measureNumber) => measureNumber;
+  const snapshots = before.map(({ staff, marks, sectionEnd, snapshot }, staffPosition) => {
+    const timeline = buildStaffTimeline(staff);
+    const bars = timeline.slice(firstIndex, firstIndex + count);
+    const nearest = (offset: number) => bars.reduce((best, bar, index) => (
+      Math.abs(bar.startOffset - offset) < Math.abs(bars[best]!.startOffset - offset) ? index : best), 0);
+    const nearestEnd = (offset: number, atLeast: number) => Math.max(atLeast, bars.reduce((best, bar, index) => (
+      Math.abs(bar.startOffset + bar.durationDivisions - offset) < Math.abs(bars[best]!.startOffset + bars[best]!.durationDivisions - offset) ? index : best), 0));
+    if (staffPosition === 0) {
+      const places = marks.map((mark) => bars[nearest(mark.start)]!.measure.measureNumber);
+      barOf = (measureNumber) => {
+        const index = measureNumber - targetMeasure;
+        return index < 0 ? measureNumber : places[index] ?? measureNumber + added;
+      };
+    }
+    marks.forEach((mark, index) => {
+      const at = index ? nearest(mark.start) : 0;
+      // What ends with the last bar ends with it still, also where rests fill that bar.
+      const until = index === marks.length - 1 ? bars.length - 1 : nearestEnd(mark.end, at);
+      const startBar = bars[at]!.measure;
+      Object.assign(startBar, mark.left);
+      if (mark.keyFifths != null) {
+        if (!startBar.attributes.length) startBar.attributes = [{ id: `attr:${startBar.id}:0`, clefs: [] }];
+        startBar.attributes[0]!.keyFifths = mark.keyFifths;
+      }
+      Object.assign(bars[until]!.measure, mark.right);
+      for (const jump of mark.jumps) {
+        const measure = isEndOfBarJump(jump) ? bars[until]!.measure : startBar;
+        snapshot.jumps.push({ measure, direction: jump });
+      }
+    });
+    if (marks.some((mark) => mark.transposition)) {
+      for (const bar of bars) {
+        const { transposition } = marks.findLast((mark) => mark.start <= bar.startOffset) ?? marks[0]!;
+        if (transposition) bar.measure.transposition = { ...transposition };
+        else delete bar.measure.transposition;
+      }
+    }
+    if (sectionEnd !== null) {
+      const shift = timeline[firstIndex + count]!.startOffset - sectionEnd;
+      const move = <T extends { absStart: number }>(entry: T): T => (entry.absStart >= sectionEnd ? { ...entry, absStart: entry.absStart + shift } : entry);
+      snapshot.voices = snapshot.voices.map((voice) => ({ ...voice, events: voice.events.map(move) }));
+      snapshot.directions = snapshot.directions.map(move);
+      snapshot.clefs = snapshot.clefs.map(move);
+      snapshot.minimumDurationDivisions += shift;
+    }
+    snapshot.lastMeasureNumber = targetMeasure + count - 1;
+    return snapshot;
+  });
+  document.layoutHints = document.layoutHints.map((hint) => ({ ...hint, measureNumber: barOf(hint.measureNumber) }));
+  rebarTimeSignatureSnapshots(document, snapshots);
+  for (const { jumps } of snapshots) {
+    for (const { measure, direction } of jumps) {
+      const place = isEndOfBarJump(direction) ? lastOnsetOf(measure) : { timestampNum: undefined, timestampDen: undefined };
+      measure.directions.push({ ...direction, measureNumber: measure.measureNumber, ...place });
     }
   }
+  return snapshots;
 }
 
 function rebarTimeSignatureSnapshots(
@@ -5013,10 +5153,7 @@ export function executeCoreCommands(
           const current = measure ? resolveMeasureTiming(staff, measure).timeSignature : null;
           return current?.beats !== command.beats || current?.beatType !== command.beatType;
         });
-        const snapshots = meterChangesContent
-          ? affectedStaves.map(({ part, staff }) => snapshotStaffForTimeSignatureRebar(part.id, staff))
-          : [];
-        applyToMatchingMeasures(nextDocument, targetMeasure, ({ partIndex, staffIndex, measureIndex }) => {
+        const writeMeter = () => applyToMatchingMeasures(nextDocument, targetMeasure, ({ partIndex, staffIndex, measureIndex }) => {
           const attributes = ensureMeasureAttributes(nextDocument, partIndex, staffIndex, measureIndex);
           attributes.time = {
             beats: command.beats,
@@ -5025,19 +5162,19 @@ export function executeCoreCommands(
             ...(command.symbol ? { symbol: command.symbol } : {}),
           };
         });
+        if (!meterChangesContent) writeMeter();
+        const snapshots = meterChangesContent ? rebarForMeter(nextDocument, targetMeasure, writeMeter) : [];
         if (snapshots.length > 0) {
-          rebarTimeSignatureSnapshots(nextDocument, snapshots);
-          dropBarsPastTheOldEnd(nextDocument, snapshots);
           // Re-barred notes keep their old beat grouping; spell them for the new meter
           // (a half note on beat 2 of 6/8 crosses the dotted-quarter beat).
           snapshots.forEach((snapshot) => {
             const staff = findPartStaff(nextDocument, snapshot.partId, snapshot.staffIndex)?.staff;
-            const lastMeasureNumber = staff?.measures.at(-1)?.measureNumber ?? targetMeasure;
+            const { lastMeasureNumber } = snapshot;
             snapshot.voices.forEach(({ voiceId }) => {
               if (staff) respellRestRunsForMeter(nextDocument, staff, voiceId, targetMeasure, lastMeasureNumber);
             });
             staff?.measures.forEach((measure) => {
-              if (measure.measureNumber < targetMeasure) return;
+              if (measure.measureNumber < targetMeasure || measure.measureNumber > lastMeasureNumber) return;
               measure.voices.forEach((voice) => voice.events.forEach((event) => {
                 if (event.kind !== 'note' || event.isChord || event.durationDivisions <= 0) return;
                 rebarredRhythmSpellingTargets.push({
@@ -5912,6 +6049,7 @@ export function executeCoreCommands(
         const event = index >= 0 ? found?.voice.events[index] : null;
         // In a bar under a repeat sign there is only the sign to take away.
         if (found?.measure.measureRepeat && event?.kind === 'rest') delete found.measure.measureRepeat;
+        else if (found && event?.kind === 'rest' && isSilentExtraVoice(found.measure, found.voice)) takeVoiceOut(nextDocument, found.part, found.staff, found.measure, found.voice);
         else if (found && event) deleteEventAndPairedGuitarNote(nextDocument, found, event);
         break;
       }
@@ -5923,9 +6061,12 @@ export function executeCoreCommands(
           .map(target => ({ ...target, event: target.voice.events[target.eventIndex] }));
         const taken = new Map<VoiceNode, number>();
         for (const { voice } of targets) taken.set(voice, (taken.get(voice) ?? 0) + 1);
-        const emptied = new Map(targets.filter(({ voice }) => taken.get(voice) === voice.events.length).map(({ part, staff, measure, voice }) => [voice, { part, staff, measure }]));
+        const silent = new Set(targets.filter(({ measure, voice }) => isSilentExtraVoice(measure, voice)).map(({ voice }) => voice));
+        const emptied = new Map(targets.filter(({ voice }) => !silent.has(voice)).filter(({ voice }) => taken.get(voice) === voice.events.length).map(({ part, staff, measure, voice }) => [voice, { part, staff, measure }]));
         for (const { part, staff, measure, voice, event } of targets) {
-          if (event && voice.events.includes(event)) {
+          if (silent.has(voice)) {
+            if (measure.voices.includes(voice)) takeVoiceOut(nextDocument, part, staff, measure, voice);
+          } else if (event && voice.events.includes(event)) {
             deleteEventAndPairedGuitarNote(nextDocument, { part, staff, measure, voice }, event);
           }
         }
@@ -7408,6 +7549,12 @@ export function executeCoreCommands(
           );
           if (pastedLaneEvents.length === 0) return;
           const timeline = buildStaffTimeline(laneStaff);
+          // On the beats it was copied from, the music is written as it was: tied notes stay the values somebody chose.
+          const onItsOwnBeats = clipboardData.timeline.every(({ absStart, event }) => {
+            const bar = getTimelineEntryForAbsoluteOffset(timeline, laneAbsoluteOffset + absStart);
+            const offset = bar ? laneAbsoluteOffset + absStart - bar.startOffset : -1;
+            return bar !== null && offset / bar.divisions === (event.timestampNum * 4) / Math.max(event.timestampDen, 1) && offset + event.durationDivisions <= bar.durationDivisions;
+          });
           for (const tuplet of clipboardData.tuplets ?? []) {
             const mapped = tuplet.eventIds.map(id => pastedIdentityMap.get(id)?.selectionEventId);
             if (!mapped.every((id): id is string => Boolean(id))) continue;
@@ -7493,7 +7640,7 @@ export function executeCoreCommands(
             }
           });
 
-          const collapseRemap = collapseTiedFragmentsAcrossMeasures(nextDocument, laneStaff, mapping.targetVoiceId, {}, {
+          const collapseRemap = onItsOwnBeats ? {} : collapseTiedFragmentsAcrossMeasures(nextDocument, laneStaff, mapping.targetVoiceId, {}, {
             startAbs: laneAbsoluteOffset,
             endAbs: laneAbsoluteOffset + clipboardData.durationDivisions,
           });
@@ -7628,6 +7775,17 @@ export function executeCoreCommands(
             ))
           : -1;
         const spanningRest = spanningRestIndex >= 0 ? found.voice.events[spanningRestIndex] ?? null : null;
+
+        // Voices 2 to 4 may have nothing at all in a bar or in a part of it. An entry there writes over silence:
+        // the music this voice has further on stays where it is.
+        const intoSilence = isAbsoluteInsert && command.voiceId > 1 && !splitDottedRestFragments
+          && insertionOffset + requestedDuration <= timing.durationDivisions
+          && !found.voice.events.some((event) => event.timestampNum < insertionOffset + requestedDuration && event.timestampNum + event.durationDivisions > insertionOffset);
+        if (intoSilence && !spanningRest && !(command.type === 'insertNoteAt' && command.asChord)) {
+          found.voice.events.push(buildInsertedEvent(found.measure, command, insertionOffset, timing.divisions, timing.durationDivisions));
+          fillVoiceTimelineGaps(found.staff, command.voiceId, { startMeasureNumber: found.measure.measureNumber, endMeasureNumber: found.measure.measureNumber });
+          break;
+        }
 
         if (isAbsoluteInsert && !spanningRest && !(command.type === 'insertNoteAt' && command.asChord)) {
           const staffTimeline = buildStaffTimeline(found.staff);
@@ -8063,7 +8221,9 @@ export function executeCoreCommands(
         break;
       }
       case 'setSwing': {
-        nextDocument.swingRatio = command.ratio;
+        // Even eighths are what a score has without a word about it.
+        if (Math.abs(command.ratio - 0.5) < 0.001) { delete nextDocument.swingRatio; delete nextDocument.swingUnit; }
+        else nextDocument.swingRatio = command.ratio;
         break;
       }
       case 'setInstrumentChange': {

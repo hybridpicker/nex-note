@@ -31,6 +31,12 @@ All notable changes to nex-note are documented here.
 
 ### Changed
 
+- A new time signature changes the bars up to the next time signature. The music after it stays in its bars, and repeats, endings, jumps and keys go with their music.
+- A letter typed on a selected note takes the octave nearest to that note. It was the octave nearest to the note before.
+- `/` on a grace note adds another one before the same main note.
+- `Delete` on the rests of a second voice without notes takes the voice out of the bar.
+- The play button pauses while the music plays, as `Space` does. With a note selected it started again from there.
+- A fermata can be set on a rest from the palette, the toolbar, the note input panel and the Command Center.
 - A letter typed on a selected note takes the accidental of the key and the bar. The sharp or flat of the note before went over to it.
 - A half on beat 2 of 4/4 stays one half, as in MuseScore. It was written as two tied quarters.
 - Selecting whole bars, rows or to the end of the score with the keys takes every voice.
@@ -58,6 +64,17 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A note written into an empty place of a second voice no longer moves the later music of that voice.
+- A new pitch goes to all notes tied to the selected one. The tie was lost.
+- Music pasted onto the same beats keeps its values and ties.
+- A tuplet can begin in a voice that does not exist yet in the bar.
+- The MIDI file has the swing of the score, once and the right way round, and a note tied out of an octave line sounds once.
+- After a pickup of one eighth the swing falls on the right notes, in the playback and in the MIDI file.
+- **Straight** takes the swing away. It wrote a word of its own.
+- A new score begins in voice 1, whichever voice was in use before.
+- A click that writes a note leaves the page where it was scrolled to.
+- The line of a melisma ends under its last note also when no other syllable follows.
+- The brackets in a chord symbol such as `C7(b9)` stay.
 - A range taken to other staves with the keys ends with the first staff. The copy lost the end of the others.
 - The final barline moves to the end when a new time signature needs more bars, and stays when the last bar is deleted.
 - `Cmd/Ctrl+0` resets the zoom. It also wrote a rest over the selected note.

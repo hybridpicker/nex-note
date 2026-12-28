@@ -49,9 +49,9 @@ test('chord suffixes become MusicXML kinds with their degrees', () => {
 });
 
 test('a chord suffix reads the same after writing', () => {
-  for (const suffix of ['', 'm', 'm7', 'maj7', '7b9', '7#9', '7#11', '7b9#11', 'maj7#11', '9b5', '13b9', 'add9', 'madd9', 'm7b5', '7sus4', '9sus4', '7b9sus4', 'sus4', 'sus2', '6', '6/9', 'm6/9', '7alt', 'no3', 'dim7', '7#5']) {
-    const { kind, text, degrees } = parseChordSuffix(suffix);
-    assert.equal(chordSuffixText(kind, text || null, degrees), suffix);
+  for (const suffix of ['', 'm', 'm7', 'maj7', '7b9', '7#9', '7#11', '7b9#11', 'maj7#11', '9b5', '13b9', 'add9', 'madd9', 'm7b5', '7sus4', '9sus4', '7b9sus4', 'sus4', 'sus2', '6', '6/9', 'm6/9', '7alt', 'no3', 'dim7', '7#5', '7(b9)', '7(b9,#11)', 'm(maj7)', 'maj7(#11)', 'm7(add11)']) {
+    const { kind, text, degrees, bracketed } = parseChordSuffix(suffix);
+    assert.equal(chordSuffixText(kind, text || null, degrees, bracketed), suffix);
   }
   // Without a text of its own, as MuseScore writes altered chords.
   assert.equal(chordSuffixText('dominant', null, [{ value: '9', alter: -1, type: 'add' }]), '7b9');

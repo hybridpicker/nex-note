@@ -1,6 +1,7 @@
 'use client';
 
 import { channelGainFactor, type MixerState } from '@/lib/playback-mixer';
+import { upbeatOf } from '@/lib/midi-swing';
 import { captureInputMetric, markInputFeedback } from '@/src/score-input/input-metrics';
 import { startTransition, useRef, useState, useCallback, useEffect, type RefObject } from 'react';
 import { openingFermataFactor } from '@/lib/fermata-tempo';
@@ -712,6 +713,7 @@ export function applySwingToMidiNotes(
   parsed: Pick<ParsedMidi, 'tempos'>,
   swingRatio?: number,
   swingUnit: ScoreDocumentModel['swingUnit'] = 'eighth',
+  upbeat = 0,
 ): MidiNote[] {
   if (!Number.isFinite(swingRatio) || swingRatio == null || Math.abs(swingRatio - 0.5) < 0.001) {
     return notes;
@@ -724,7 +726,7 @@ export function applySwingToMidiNotes(
 
   return notes.map((note) => {
     const onsetBeats = secondsToScoreBeatsUnclamped(note.time, parsed);
-    const positionInPair = positiveModulo(onsetBeats, pairBeats);
+    const positionInPair = positiveModulo(onsetBeats - upbeat, pairBeats);
     if (Math.abs(positionInPair - unitBeats) > toleranceBeats) return note;
 
     const pairStartBeats = onsetBeats - positionInPair;
@@ -1225,7 +1227,8 @@ export function parsePlaybackMidi(
     ? midi.header.tempos.map(t => ({ bpm: t.bpm, time: t.time ?? 0 }))
     : [{ bpm: 120, time: 0 }];
 
-  const rawNotes = applySwingToMidiNotes(straightRawNotes, { tempos }, swingRatio, swingUnit);
+  const upbeat = upbeatOf(coreDocument);
+  const rawNotes = applySwingToMidiNotes(straightRawNotes, { tempos }, swingRatio, swingUnit, upbeat);
   const duplicateSummary = summarizeSimultaneousDuplicates(rawNotes);
   const notes = normalizeMidiNotes(rawNotes);
 
@@ -1245,7 +1248,7 @@ export function parsePlaybackMidi(
   const durationSeconds = resolveFullPlaybackDurationSeconds(coreDocument, preliminaryParsed, audibleDurationSeconds);
 
   const swing = Number.isFinite(swingRatio) && swingRatio != null && Math.abs(swingRatio - 0.5) >= 0.001
-    ? { ratio: swingRatio, unit: swingUnit === '16th' ? '16th' as const : 'eighth' as const }
+    ? { ratio: swingRatio, unit: swingUnit === '16th' ? '16th' as const : 'eighth' as const, upbeat }
     : null;
   const parsed: ParsedMidi = { rawNotes, notes, tempos, openingTempoFactor: openingFermataFactor(coreDocument), durationSeconds, timeSignatureNumerator, timeSignatureDenominator, swing };
   return { parsed, duplicateSummary };

@@ -13,6 +13,12 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Solo las corcheas y las figuras más breves llevan barra.',
     '只有八分音符及更短的音符才有符杠。',
   ],
+  'The cursor stands inside a tuplet of another voice. Go to a beat first.': [
+    'Der Cursor steht in einer N-Tole einer anderen Stimme. Geh zuerst auf einen Schlag.',
+    "Le curseur se trouve dans un n-olet d'une autre voix. Allez d'abord sur un temps.",
+    'El cursor está dentro de un grupo irregular de otra voz. Vaya primero a un tiempo.',
+    '光标位于另一声部的连音之中。请先移到一个拍点。',
+  ],
   'Short grace notes in a row are joined on their own.': [
     'Kurze Vorschlagsnoten hintereinander werden von selbst verbunden.',
     'Les appoggiatures brèves qui se suivent sont reliées automatiquement.',

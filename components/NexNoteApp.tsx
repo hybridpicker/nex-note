@@ -97,6 +97,7 @@ import { serializeEditorSelection } from '@/lib/chat-selection';
 import { recordBugReportEvent, setBugReportContext } from '@/lib/bug-report-recorder';
 import { resolveClefAtMeasure } from '@/src/score-input/staff-pitch';
 import { loadPlaybackMidiBuffer, usePlayback } from '@/hooks/usePlayback';
+import { swingMidiFile } from '@/lib/midi-swing';
 import type { PlaybackSampleBank } from '@/lib/playback-sample-bank';
 import { AdvancedNoteInput } from '@/components/AdvancedNoteInput';
 import WorkspaceModeSwitch, { type WorkspaceMode } from '@/components/WorkspaceModeSwitch';
@@ -1303,7 +1304,7 @@ export default function Home({ searchParams }: HomeProps) {
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
     toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
     changePitchToLetter, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
-    transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt,
+    transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt, resetInputVoice,
   } = useNoteEditor(
     xml,
     coreDocument,
@@ -2182,6 +2183,7 @@ export default function Home({ searchParams }: HomeProps) {
     void scoreAutosave.flush();
     scoreIdentityRef.current = null;
     loadXml(newXml, { deferCoreHydration: deferred });
+    resetInputVoice();
     setImportLifecycle((current) => current.xml === newXml
       ? { ...current, phase: deferred ? 'parsedXml' : 'coreBuilt' }
       : current
@@ -2226,6 +2228,7 @@ export default function Home({ searchParams }: HomeProps) {
     setNativeProjectCacheEnabled(false);
     scoreIdentityRef.current = null;
     loadXml(newXml, { deferCoreHydration: deferred });
+    resetInputVoice();
     setImportLifecycle((current) => current.xml === newXml
       ? { ...current, phase: deferred ? 'parsedXml' : 'coreBuilt' }
       : current
@@ -3784,7 +3787,7 @@ export default function Home({ searchParams }: HomeProps) {
   async function handleDownloadMidi() {
     recordBugReportEvent('workspace', 'download-midi:start', { filename });
     await exportFile(async () => {
-      return new Blob([(await loadPlaybackMidiBuffer(xml)).buffer], { type: 'audio/midi' });
+      return new Blob([await swingMidiFile((await loadPlaybackMidiBuffer(xml)).buffer, coreDocument)], { type: 'audio/midi' });
     }, `${filename.replace(/\.[^.]+$/, '') || 'score'}.mid`, 'download-midi');
   }
 
@@ -4467,7 +4470,7 @@ export default function Home({ searchParams }: HomeProps) {
   const builtInCommands = useMemo<CommandCenterAction[]>(() => {
     const hasScore = Boolean(xml);
     const activeViewMode = session.viewMode ?? 'continuous-vertical';
-    const playbackLabel = playbackState === 'playing' && activePlaybackNote ? t('command.play') : playbackState === 'playing' ? t('command.pause') : t('command.play');
+    const playbackLabel = playbackState === 'playing' ? t('command.pause') : t('command.play');
     const scoreRequired = t('command.disabled.scoreRequired');
     const coreScoreRequired = t('command.disabled.coreScoreRequired');
     const noteRequired = t('command.disabled.noteRequired');
@@ -4819,7 +4822,7 @@ export default function Home({ searchParams }: HomeProps) {
             ? t('command.disabled.midiLoading')
             : undefined,
         onRun: () => {
-          if (playbackState === 'playing' && !activePlaybackNote) {
+          if (playbackState === 'playing') {
             pause();
             return;
           }
@@ -5318,8 +5321,9 @@ export default function Home({ searchParams }: HomeProps) {
         description: t('command.articulation.description'),
         group: t('command.group.articulations'),
         shortcut: action.shortcut,
-        disabled: Boolean(pitchedSelectionDisabledReason),
-        disabledReason: pitchedSelectionDisabledReason,
+        // A fermata stands over a rest too.
+        disabled: Boolean(action.articulation === 'fermata' ? noteSelectionDisabledReason : pitchedSelectionDisabledReason),
+        disabledReason: action.articulation === 'fermata' ? noteSelectionDisabledReason : pitchedSelectionDisabledReason,
         onRun: () => toggleArticulation(action.articulation),
       })),
       {
@@ -5422,7 +5426,7 @@ export default function Home({ searchParams }: HomeProps) {
           if (eventIds.length) handleApplyCommands([{ type: 'setNoteColor', eventIds, color }], t('inspector.color'));
         },
       })),
-      ...([['straight', 0.5], ['light', 0.6], ['triplet', 0.667], ['hard', 0.75]] as const).map(([name, ratio]) => ({
+      ...([['triplet', 0.667], ['light', 0.6], ['hard', 0.75], ['straight', 0.5]] as const).map(([name, ratio]) => ({
         id: `swing-${name}`,
         title: t(`command.swing.${name}`),
         description: t('command.swing.description'),
