@@ -141,6 +141,7 @@ import { clearAfterReading } from '@/lib/timed-status';
 import { logForE2E } from '@/lib/e2e-log';
 import { useAgentActions } from '@/hooks/useAgentActions';
 import { useLiveAgent } from '@/hooks/useLiveAgent';
+import { ASK_CLAUDE_SHORTCUT, askClaudeText } from '@/src/nex-note/agent/ask-claude';
 import type { LiveEdit, LiveEditAnswer } from '@/src/nex-note/agent/live-edit';
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import { createRandomId } from '@/lib/random-id';
@@ -4095,6 +4096,15 @@ export default function Home({ searchParams }: HomeProps) {
   const transposeTargets = !transposeOpen ? [] : (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).flatMap((note) => (note.isRest || !note.coreEntityId ? [] : [note.coreEntityId]));
   const barsForInsertion = selectedMeasureNumbers.length ? selectedMeasureNumbers : selectedNotes.length ? selectedNotes.map((note) => note.measureNumber) : [selectedBarlineMeasureNumber ?? selectedNote?.measureNumber ?? Math.max(currentMeasure, 1)];
 
+  /** A new chat in Claude Desktop that begins with the selected bars. Claude reads the notes itself. */
+  const askClaude = useCallback(async () => {
+    const bars = selectedMeasureNumbers.length ? selectedMeasureNumbers
+      : (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).map((note) => note.measureNumber);
+    recordBugReportEvent('workspace', 'ask-claude', { bars: bars.length });
+    const opened = await window.nexNoteAgentAccess?.ask(askClaudeText(t, bars, coreDocument));
+    if (!opened?.ok) showScoreStatusBriefly(t('status.askClaudeFailed'));
+  }, [coreDocument, selectedMeasureNumbers, selectedNote, selectedNotes, showScoreStatusBriefly, t]);
+
   /** Splits the bar before the selected note, or joins the bar with the one after it. */
   const reshapeBars = useCallback((how: 'split' | 'join') => {
     const first = [...(selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : [])]
@@ -4518,11 +4528,15 @@ export default function Home({ searchParams }: HomeProps) {
             setCommandCenterOpen(true);
           }
           break;
+        case 'help:askClaude':
+          void askClaude();
+          break;
         default:
           break;
       }
     });
   }, [
+    askClaude,
     copySelection,
     cutSelection,
     dispatchScoreViewCommand,
@@ -5770,6 +5784,14 @@ export default function Home({ searchParams }: HomeProps) {
           setWorkspaceTab('assistant');
         },
       },
+      ...(liveAgent && window.nexNoteAgentAccess ? [{
+        id: 'ask-claude',
+        title: t('command.askClaude.title'),
+        description: t('command.askClaude.description'),
+        group: t('command.group.workspace'),
+        shortcut: ASK_CLAUDE_SHORTCUT,
+        onRun: () => { void askClaude(); },
+      }] : []),
       {
         id: 'library-panel',
         title: t('command.library.title'),
@@ -5861,6 +5883,8 @@ export default function Home({ searchParams }: HomeProps) {
     toggleCueNotes,
     toggleHidden,
     selectionHidden,
+    askClaude,
+    liveAgent,
     addAppoggiatura,
     toggleBend,
     toggleGuitarTechnique,

@@ -7,6 +7,7 @@ Stand: 2026-12-27. English: [keyboard-shortcuts.md](./keyboard-shortcuts.md), do
 | Shortcut | Aktion | Kontext |
 | --- | --- | --- |
 | `Cmd/Ctrl+K` | Command Center öffnen | global |
+| `Cmd/Ctrl+Alt+C` | Claude fragen: neues Gespräch in Claude Desktop mit den markierten Takten | Desktop-App, Schalter für Claude an |
 | `Cmd+Q` (macOS) / `Ctrl+Q` (Windows/Linux) | Nex Note beenden | Desktop-App, global |
 | `Cmd/Ctrl+N` | New-Score-Dialog öffnen | global, außer in Texteingabefeldern (Chat, Inspector) |
 | `Cmd/Ctrl+O` | Datei öffnen | global |

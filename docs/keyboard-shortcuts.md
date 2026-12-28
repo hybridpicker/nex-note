@@ -7,6 +7,7 @@ Updated: 2026-12-27. Deutsch: [keyboard-shortcuts.de.md](./keyboard-shortcuts.de
 | Shortcut | Action | Where |
 | --- | --- | --- |
 | `Cmd/Ctrl+K` | open the Command Center | everywhere |
+| `Cmd/Ctrl+Alt+C` | Ask Claude: a new chat in Claude Desktop that names the selected bars | desktop app, while Claude may work in Nex Note |
 | `Cmd+Q` (macOS) / `Ctrl+Q` (Windows/Linux) | quit Nex Note | desktop app, everywhere |
 | `Cmd/Ctrl+N` | open the New Score dialog | everywhere but in text fields (chat, Inspector) |
 | `Cmd/Ctrl+O` | open a file | everywhere |

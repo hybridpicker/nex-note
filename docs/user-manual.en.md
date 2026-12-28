@@ -367,7 +367,9 @@ The Claude app on your computer can work in Nex Note for you, with your Claude a
 | Export PDF, MusicXML, MIDI, audio, ABC or parts | The file goes to your Downloads folder and never replaces one that is there. |
 | Save | The library has every change anyway. Claude overwrites the file you chose with Save As only when you ask for it. |
 
-What Claude reads of a score, the pictures of its pages and the names in your library go to Anthropic as part of your conversation with Claude. macOS may ask once whether Nex Note may use the Downloads folder. Nex Note has to be running; if only its window is closed, it opens again as soon as Claude needs it. Switched off, Claude gets nothing more from Nex Note. The browser and iPad versions do not have this switch.
+What Claude reads of a score, the pictures of its pages and the names in your library go to Anthropic as part of your conversation with Claude. macOS may ask once whether Nex Note may use the Downloads folder. **Help > Ask Claude…** (`Cmd/Ctrl+Alt+C`) takes you from the score to a new chat in Claude Desktop. The selected bars are named in the text already; you go on writing and send it yourself.
+
+Nex Note has to be running; if only its window is closed, it opens again as soon as Claude needs it. Switched off, Claude gets nothing more from Nex Note. The browser and iPad versions do not have this switch.
 
 ## AI Providers and Benchmarks
 

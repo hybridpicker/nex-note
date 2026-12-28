@@ -8,13 +8,17 @@ import { NextRequest } from 'next/server';
 import { POST as callTool } from '@/app/api/local-agent/route';
 import { GET as listen, POST as answerWindow } from '@/app/api/local-agent/live/route';
 import { createNexNote } from '@/integrations/claude-desktop/nex-note';
+import { translate } from '@/lib/i18n';
 import { createNewScoreXml } from '@/lib/new-score';
+import { buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
+import { askClaudeText } from '@/src/nex-note/agent/ask-claude';
 import type { LiveAction, LiveActionAnswer } from '@/src/nex-note/agent/live-action';
 import { readNewScoreDraft } from '@/src/nex-note/agent/new-score-draft';
 import { actInLiveWindow, connectLiveWindow, listLiveScores, noteLiveWindowScore, settleLiveMessage } from '@/src/nex-note/server/live-windows';
 
 const require = createRequire(import.meta.url);
 const { CHANNELS, createAgentFiles, registerAgentFilesIpc } = require('../electron/agent-files.cjs');
+const { ASK_CHANNEL, createAskClaude, registerAskClaudeIpc } = require('../electron/ask-claude.cjs');
 const { createAgentConnection, createAgentWindowOpener } = require('../electron/agent-connection.cjs');
 
 const SECRET = 'test-agent-secret';
@@ -101,6 +105,34 @@ test('the desktop app opens a window only for an allowed agent, and only when th
   there = true;
   await hear(ask);
   assert.equal(opened, 1);
+});
+
+test('a question to Claude names the selected bars as the page counts them', () => {
+  const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const pickup = buildDocumentState(createNewScoreXml(readNewScoreDraft({ title: 'x', instruments: ['flute'], measures: 8, pickup: '1/4' }))).coreDocument!;
+  assert.equal(askClaudeText(t, [], pickup), 'In Nex Note: ');
+  assert.equal(askClaudeText(t, [3, 3], null), 'In Nex Note, selected bar 3: ');
+  assert.equal(askClaudeText(t, [6, 4, 5], null), 'In Nex Note, selected bars 4–6: ');
+  assert.equal(askClaudeText(t, [3, 5], pickup), 'In Nex Note, selected bars 2–4: ', 'the upbeat has no number');
+});
+
+test('the desktop app opens a new chat only while Claude is allowed, for its own page, and never sends it', async () => {
+  const opened: string[] = [];
+  let [allowed, installed] = [false, true];
+  const ask = createAskClaude({ isAllowed: async () => allowed, hasClaude: () => installed, openExternal: async (url: string) => { opened.push(url); } });
+  let handler!: (event: unknown, payload: unknown) => Promise<{ ok: boolean }>;
+  registerAskClaudeIpc({ handle: (channel: string, given: typeof handler) => { assert.equal(channel, ASK_CHANNEL); handler = given; } }, ask);
+  const own = { senderFrame: { url: 'http://127.0.0.1:27417/nex-note-app' } };
+  assert.deepEqual(await handler(own, { text: 'In Nex Note: ' }), { ok: false });
+  allowed = true;
+  assert.deepEqual(await handler({ senderFrame: { url: 'https://example.com/' } }, { text: 'x' }), { ok: false });
+  assert.deepEqual(await handler(own, { text: 'x'.repeat(301) }), { ok: false });
+  assert.deepEqual(await handler(own, undefined), { ok: false });
+  assert.deepEqual(opened, []);
+  assert.deepEqual(await handler(own, { text: 'Bars 2–4 & more: ' }), { ok: true });
+  assert.deepEqual(opened, ['claude://claude.ai/new?q=Bars%202%E2%80%934%20%26%20more%3A%20']);
+  installed = false;
+  assert.deepEqual(await handler(own, { text: 'x' }), { ok: false });
 });
 
 test('the agent reads the reason of a refusal, and that a silent window may have acted', async () => {

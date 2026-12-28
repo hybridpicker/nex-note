@@ -27,6 +27,7 @@ const { createReleaseUpdateController } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
 const { createAgentConnection, createAgentWindowOpener, registerAgentConnectionIpc } = require('./agent-connection.cjs');
 const { createAgentFiles, registerAgentFilesIpc } = require('./agent-files.cjs');
+const { createAskClaude, registerAskClaudeIpc } = require('./ask-claude.cjs');
 const { appPort, waitForFreePort } = require('./app-origin.cjs');
 const { createCloseGuard } = require('./close-guard.cjs');
 const { createScoreFiles } = require('./score-files.cjs');
@@ -90,7 +91,11 @@ const drawWhileCovered = () => {
 };
 const agentConnection = createAgentConnection({
   userDataPath: app.getPath('userData'),
-  onChange: (on) => { agentAllowed = on; drawWhileCovered(); },
+  onChange: (on) => {
+    agentAllowed = on;
+    drawWhileCovered();
+    createApplicationMenu();
+  },
 });
 const appTexts = createAppTexts({ userDataPath: app.getPath('userData') });
 const menuState = {
@@ -433,7 +438,7 @@ async function openFilesWithNativeDialog() {
 
 // Linux hides the native menu bar, which disables menu accelerators. Commands matching this pattern also
 // get a key handler in the main process; editing keys (undo/copy/paste/delete) stay with the page.
-const LINUX_SHORTCUT_COMMANDS = /^(file:(new|open|save|saveAs|exportPdf)|view:(zoomIn|zoomOut|resetZoom)|help:commandCenter|edit:find)$/;
+const LINUX_SHORTCUT_COMMANDS = /^(file:(new|open|save|saveAs|exportPdf)|view:(zoomIn|zoomOut|resetZoom)|help:(commandCenter|askClaude)|edit:find)$/;
 let linuxShortcuts = [];
 
 function menuCommand(commandId, options = {}) {
@@ -585,6 +590,7 @@ function buildApplicationMenuTemplate() {
     label: say('help'),
     submenu: [
       menuCommand('help:commandCenter', { label: say('searchCommands'), accelerator: 'CommandOrControl+K' }),
+      ...(agentAllowed ? [menuCommand('help:askClaude', { label: say('askClaude'), accelerator: 'CommandOrControl+Alt+C' })] : []),
       ...(isMac ? [] : [{ type: 'separator' }, ...updateMenuItems, { role: 'about', label: say('about', { app: APP_NAME }) }]),
     ],
   };
@@ -1170,6 +1176,12 @@ registerAgentFilesIpc(ipcMain, createAgentFiles({
   downloadsPath: () => app.getPath('downloads'),
   isAllowed: () => agentConnection.isOn(),
   printPdf: () => (mainWindow && !mainWindow.isDestroyed() ? printPagesToPdf(mainWindow) : null),
+}));
+
+registerAskClaudeIpc(ipcMain, createAskClaude({
+  isAllowed: () => agentConnection.isOn(),
+  hasClaude: () => Boolean(app.getApplicationNameForProtocol('claude://')),
+  openExternal: (url) => shell.openExternal(url),
 }));
 
 const closeGuard = createCloseGuard({ app, dialog, ipcMain, text: appTexts.text });
