@@ -86,4 +86,15 @@ function registerAgentConnectionIpc(ipcMain, connection, isTrustedSender = isLoc
   ipcMain.handle(CHANNELS.set, guarded((payload) => connection.set(payload?.on === true)));
 }
 
-module.exports = { AGENT_CONNECTION_FILENAME, CHANNELS, createAgentConnection, registerAgentConnectionIpc };
+/**
+ * Hears the app's own server (src/nex-note/server/live-windows.ts), which asks for a window when an agent needs one
+ * and the user has closed the last. A window that is there stays as it is: it may still be loading.
+ */
+function createAgentWindowOpener({ isAllowed, hasWindow, openWindow }) {
+  return async (message) => {
+    if (message?.type !== 'nex-note:open-window' || !(await isAllowed()) || hasWindow()) return;
+    await openWindow();
+  };
+}
+
+module.exports = { AGENT_CONNECTION_FILENAME, CHANNELS, createAgentConnection, createAgentWindowOpener, registerAgentConnectionIpc };

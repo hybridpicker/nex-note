@@ -25,7 +25,7 @@ const {
 } = require('./channel.cjs');
 const { createReleaseUpdateController } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
-const { createAgentConnection, registerAgentConnectionIpc } = require('./agent-connection.cjs');
+const { createAgentConnection, createAgentWindowOpener, registerAgentConnectionIpc } = require('./agent-connection.cjs');
 const { createAgentFiles, registerAgentFilesIpc } = require('./agent-files.cjs');
 const { appPort, waitForFreePort } = require('./app-origin.cjs');
 const { createCloseGuard } = require('./close-guard.cjs');
@@ -392,6 +392,12 @@ async function ensureMainWindow() {
   }
   await createMainWindowOnce();
 }
+
+const openWindowForAgent = createAgentWindowOpener({
+  isAllowed: () => agentConnection.isOn(),
+  hasWindow: () => quitting || hasLiveMainWindow(),
+  openWindow: ensureMainWindow,
+});
 
 async function openFilesWithNativeDialog() {
   await ensureMainWindow();
@@ -949,6 +955,10 @@ async function launchPackagedServer(port) {
   packagedServerUrl = url;
   forwardPackagedServerOutput(child.stdout, 'log');
   forwardPackagedServerOutput(child.stderr, 'error');
+
+  child.on('message', (message) => {
+    void openWindowForAgent(message).catch((error) => console.error('[electron] Could not open a window for the agent:', error));
+  });
 
   child.once('exit', (code, signal) => {
     if (nextProcess === child) nextProcess = null;

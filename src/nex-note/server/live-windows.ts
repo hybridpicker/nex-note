@@ -31,6 +31,9 @@ const MAX_WINDOWS = 24;
 const ANSWER_TIMEOUT_MS = 10_000;
 /** An action can draw a long score or render its sound. */
 const ACTION_TIMEOUT_MS = 110_000;
+/** From the request for a window to the page that listens in it. */
+const WINDOW_TIMEOUT_MS = 30_000;
+const WINDOW_CHECK_MS = 100;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -130,14 +133,28 @@ export async function applyInLiveWindow(
   return { status: 'stale' };
 }
 
-/** Has the window with this score do something, or without a score the window that was opened last. */
+/**
+ * On macOS the desktop app runs on without a window. It has started this server as its utility process and opens a
+ * window on this message (`electron/agent-connection.cjs`). A server without the app has nobody to ask.
+ */
+async function openWindow(timeoutMs: number) {
+  const { parentPort } = process as typeof process & { parentPort?: { postMessage: (message: unknown) => void } };
+  if (!parentPort) return;
+  parentPort.postMessage({ type: 'nex-note:open-window' });
+  const until = Date.now() + timeoutMs;
+  while (connectedWindows().length === 0 && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, WINDOW_CHECK_MS));
+}
+
+/** Has the window with this score do something, or without a score the window that was opened last, or a new one. */
 export async function actInLiveWindow(
   request: Omit<LiveAction, 'id'>,
   timeoutMs = ACTION_TIMEOUT_MS,
 ): Promise<LiveActionAnswer | { status: 'no-window' } | { status: 'no-answer' }> {
+  const until = Date.now() + timeoutMs;
+  if (!request.scoreKey && connectedWindows().length === 0) await openWindow(Math.min(WINDOW_TIMEOUT_MS, timeoutMs));
   const [entry] = request.scoreKey ? windowsWith(request.scoreKey) : connectedWindows();
   if (!entry) return { status: 'no-window' };
-  return await askWindow(entry, 'action', { ...request, id: messageId() }, timeoutMs) ?? { status: 'no-answer' };
+  return await askWindow(entry, 'action', { ...request, id: messageId() }, until - Date.now()) ?? { status: 'no-answer' };
 }
 
 /** False when nobody waits for this answer any more, or when another window gives it. */

@@ -227,6 +227,18 @@ test('from the start page Claude writes a score, looks at it, plays, shows, expo
     expect(reopened.scoreKey).toBe(scoreKey);
     await expect(canvas.getByText('Morning Waltz')).toBeVisible({ timeout: 30_000 });
     expect((await tool('see_page', { scoreKey: copy.scoreKey })).isError, 'that score is closed').toBe(true);
+
+    // On macOS the app runs on without a window, and opens one when Claude needs it.
+    if (process.platform === 'darwin') {
+      await Promise.all([page.waitForEvent('close'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())]);
+      expect((await tool('list_open_scores')).text).toContain('no score is open');
+      expect(app.windows(), 'nothing to do in a window yet').toHaveLength(0);
+      const [first, second] = await Promise.all([tool('list_library', { query: 'waltz' }), tool('list_library')]);
+      expect([first.json().total, second.json().total]).toEqual([2, 2]);
+      expect(app.windows()).toHaveLength(1);
+      expect((await tool('open_library_score', { libraryId: library.scores[1].libraryId })).json().scoreKey).toBe(scoreKey);
+      await expect(app.windows()[0].getByTestId('score-canvas').getByText('Morning Waltz')).toBeVisible({ timeout: 30_000 });
+    }
   } finally {
     await stop();
   }

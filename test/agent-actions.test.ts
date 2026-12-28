@@ -15,7 +15,7 @@ import { actInLiveWindow, connectLiveWindow, listLiveScores, noteLiveWindowScore
 
 const require = createRequire(import.meta.url);
 const { CHANNELS, createAgentFiles, registerAgentFilesIpc } = require('../electron/agent-files.cjs');
-const { createAgentConnection } = require('../electron/agent-connection.cjs');
+const { createAgentConnection, createAgentWindowOpener } = require('../electron/agent-connection.cjs');
 
 const SECRET = 'test-agent-secret';
 const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
@@ -68,6 +68,39 @@ test('an action goes to the window with the score, and without a score to any wi
   assert.equal(start.received.at(-1)!.scoreKey, 'score-1');
   assert.equal((await tool('list_library', {}, undefined, 'wrong')).status, 401);
   assert.equal(start.received.length, 2);
+});
+
+test('without a window the desktop app is asked for one, and the action waits for it', async (t) => {
+  const asked: unknown[] = [];
+  const server = process as unknown as { parentPort?: { postMessage: (message: unknown) => void } };
+  t.after(() => { delete server.parentPort; });
+  server.parentPort = { postMessage: (message) => { asked.push(message); setTimeout(() => openWindow({ status: 'done', result: { total: 0 } }), 20); } };
+  assert.equal((await tool('see_page', {}, 'score-1')).body.code, 'score_not_open', 'a new window would not have the score');
+  assert.equal(asked.length, 0);
+  assert.deepEqual((await tool('list_library')).body.result, { total: 0 });
+  assert.equal((await tool('list_library')).status, 200);
+  assert.deepEqual(asked, [{ type: 'nex-note:open-window' }], 'once, not for a window that is there');
+
+  globalThis.__NEX_NOTE_LIVE_WINDOWS__ = undefined;
+  server.parentPort = { postMessage: () => {} };
+  assert.deepEqual(await actInLiveWindow({ action: 'list_library', args: {} }, 30), { status: 'no-window' });
+});
+
+test('the desktop app opens a window only for an allowed agent, and only when there is none', async () => {
+  let [allowed, there, opened] = [false, false, 0];
+  const hear = createAgentWindowOpener({ isAllowed: async () => allowed, hasWindow: () => there, openWindow: async () => { opened += 1; } });
+  const ask = { type: 'nex-note:open-window' };
+  await hear(ask);
+  assert.equal(opened, 0, 'the switch is off');
+  allowed = true;
+  await hear({ type: 'something else' });
+  await hear(undefined);
+  assert.equal(opened, 0);
+  await hear(ask);
+  assert.equal(opened, 1);
+  there = true;
+  await hear(ask);
+  assert.equal(opened, 1);
 });
 
 test('the agent reads the reason of a refusal, and that a silent window may have acted', async () => {
