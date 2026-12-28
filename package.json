@@ -31,6 +31,7 @@
     "ipad:dev": "node scripts/ipad-dev.mjs",
     "ipad:doctor": "node scripts/ipad-doctor.mjs",
     "ipad:open": "npx cap open ios",
+    "claude:extension": "node scripts/build-claude-extension.mjs",
     "apps:plan": "node scripts/app-surface-plan.mjs",
     "soundfonts:fetch": "node scripts/fetch-soundfonts.mjs",
     "hooks:install": "node scripts/install-git-hooks.mjs",
@@ -77,7 +78,9 @@
     "vexflow": "1.2.93"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
     "@capacitor/cli": "^8.4.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
@@ -89,7 +92,8 @@
     "react-test-renderer": "^19.2.4",
     "tailwindcss": "^4",
     "tsx": "^4.21.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "zod": "3.25.76"
   },
   "overrides": {
     "esbuild": "0.28.1",

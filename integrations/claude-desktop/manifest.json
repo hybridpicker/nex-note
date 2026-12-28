@@ -1,0 +1,40 @@
+{
+  "manifest_version": "0.3",
+  "name": "nex-note",
+  "display_name": "Nex Note",
+  "version": "0.2.0",
+  "description": "Claude works in Nex Note: it opens, writes, edits, plays, checks and exports scores.",
+  "long_description": "Ask Claude about a score in Nex Note, or let it do the work: find and open a score in your library or start a new one, transpose, add chords and lyrics, write or correct notes, look at the finished page, play a passage, and export PDF, MusicXML, MIDI, audio or parts. Each change appears at once in the open window and is one step for Undo.\n\nBefore you start, open Nex Note and switch on **Claude may work in Nex Note** under Settings > AI assistant. It works with your Claude account; no API key is needed.\n\nThe extension talks only to Nex Note on this computer. What Claude reads of a score, pictures of its pages and the names in your library become part of your conversation with Claude. Exports go to your Downloads folder and never replace a file.",
+  "author": { "name": "Nex Note", "url": "https://nex-note.com" },
+  "homepage": "https://nex-note.com",
+  "repository": { "type": "git", "url": "https://github.com/hybridpicker/nex-note" },
+  "license": "AGPL-3.0-or-later",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server.mjs"] }
+  },
+  "tools": [
+    { "name": "list_open_scores", "description": "List the scores open in Nex Note" },
+    { "name": "get_score_summary", "description": "Read parts, keys, meters and problems of a score" },
+    { "name": "get_selection", "description": "Read what is selected" },
+    { "name": "get_measures", "description": "Read the notes of a range of bars" },
+    { "name": "describe_score_commands", "description": "Look up the edit commands" },
+    { "name": "preview_score_commands", "description": "Check a change without making it" },
+    { "name": "apply_score_preview", "description": "Make a checked change in the open score" },
+    { "name": "discard_score_preview", "description": "Drop a checked change" },
+    { "name": "list_library", "description": "Search the scores of the library" },
+    { "name": "open_library_score", "description": "Open a score of the library" },
+    { "name": "create_score", "description": "Start a new score" },
+    { "name": "copy_score", "description": "Work on a copy and keep the original" },
+    { "name": "save_score", "description": "Save the score, on request also to your file" },
+    { "name": "export_file", "description": "Export PDF, MusicXML, MIDI, audio, ABC or parts to Downloads" },
+    { "name": "control_playback", "description": "Play, pause and stop, also with repeated bars" },
+    { "name": "show_in_score", "description": "Go to a bar, select it, change view and zoom" },
+    { "name": "see_page", "description": "Look at a finished page" },
+    { "name": "undo_last_change", "description": "Take back Claude's last change" }
+  ],
+  "keywords": ["music", "notation", "score", "sheet music", "musicxml"],
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=18" } }
+}

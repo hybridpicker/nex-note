@@ -590,6 +590,15 @@ html:not(.nex-git-branch-devel) #codex-browser-sidebar-comments-root {
     display: none !important;
   }
 
+  /* While an agent makes a PDF its pages are the ones to print, whatever is on the screen. */
+  .nex-app-shell:has(> [data-agent-pages]) > :not([data-agent-pages]) {
+    display: none !important;
+  }
+
+  [data-agent-pages] {
+    width: auto !important;
+  }
+
   .nex-print-preview .nex-print-page {
     width: var(--nex-page-width, 210mm);
     height: var(--nex-page-height, 297mm);

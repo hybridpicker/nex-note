@@ -408,6 +408,26 @@ Lokale Chat-Kommandos:
 | `apply`, `confirm`, `yes`, `ja`, `anwenden` | Preview anwenden. |
 | `cancel`, `no`, `nein`, `abbrechen` | Preview verwerfen. |
 
+## Claude Desktop
+
+Die Claude-App auf deinem Computer kann fuer dich in Nex Note arbeiten, mit deinem Claude-Konto und ohne API-Key: Partituren finden, oeffnen und anlegen, Noten schreiben und aendern, die fertigen Seiten ansehen, abspielen und exportieren.
+
+1. `nex-note.mcpb` mit einem Doppelklick oeffnen und die Erweiterung in Claude Desktop installieren.
+2. In der Desktop-App von Nex Note unter **Einstellungen > KI-Assistent** den Schalter **Claude darf in Nex Note arbeiten** einschalten. Am Anfang ist er aus.
+3. Claude einen Auftrag geben, zum Beispiel: "Oeffne meinen Walzer, mach eine Kopie einen Ton hoeher fuer Klarinette, pruefe die Seiten und gib mir ein PDF."
+
+| Claude kann | Gut zu wissen |
+| --- | --- |
+| In der Library suchen, eine Partitur oeffnen, eine neue anlegen, an einer Kopie arbeiten | Claude oeffnet nur Partituren der Library, keine anderen Dateien. Die offene Partitur wird vorher in der Library gespeichert. |
+| Die Partitur lesen und aendern | Jede Aenderung steht sofort im offenen Fenster, und ein **Rueckgaengig** nimmt sie zurueck. Auch Claude kann seine letzten Aenderungen zuruecknehmen, solange du danach nichts geaendert hast. |
+| Eine Seite ansehen | Claude bekommt ein Bild der Seite, wie sie gedruckt wird, und findet so gedraengte Takte oder Zeichen, die sich beruehren. |
+| Abspielen, anhalten, stoppen, Takte wiederholen, das Tempo beim Abspielen setzen | Claude selbst hoert nichts. |
+| Zu einem Takt gehen, ihn auswaehlen, Ansicht und Zoom aendern, eine Stimme zeigen | |
+| PDF, MusicXML, MIDI, Audio, ABC oder Stimmen exportieren | Die Datei liegt danach im Ordner Downloads und ersetzt nie eine vorhandene. |
+| Speichern | Jede Aenderung steht ohnehin in der Library. Die Datei, die du mit Speichern unter gewaehlt hast, ueberschreibt Claude nur, wenn du es verlangst. |
+
+Was Claude aus einer Partitur liest, die Bilder der Seiten und die Namen in deiner Library gehen als Teil deines Gespraechs mit Claude an Anthropic. macOS fragt eventuell einmal, ob Nex Note den Ordner Downloads benutzen darf. Nex Note muss laufen; ist nur sein Fenster geschlossen, oeffnet es sich wieder, sobald Claude es braucht. Ist der Schalter aus, bekommt Claude nichts mehr aus Nex Note. Im Browser und auf dem iPad gibt es den Schalter nicht.
+
 ## AI Provider und Benchmarks
 
 Provider-Auswahl:

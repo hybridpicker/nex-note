@@ -202,6 +202,16 @@ Con una clave de Ollama las peticiones van a ollama.com; sin clave, al Ollama de
 
 Si no hay proveedor configurado, si una llamada falla o si la solicitud coincide con un workflow local determinista, nex-note usa ayudas locales. Pueden analizar la partitura, sugerir versiones de practica, preparar previews de acordes o expresion, manejar arreglos simples y ejecutar limpieza de layout sin enviar la partitura a un proveedor cloud. Los fallbacks locales que cambian la partitura usan el mismo modelo preview/apply/cancel.
 
+## Claude Desktop
+
+La aplicación Claude de tu ordenador puede trabajar por ti en Nex Note, con tu cuenta de Claude y sin clave API: buscar, abrir y crear partituras, escribir y cambiar notas, mirar las páginas terminadas, reproducir y exportar.
+
+1. Abre `nex-note.mcpb` con doble clic e instala la extensión en Claude Desktop.
+2. En la aplicación de escritorio de Nex Note, abre **Ajustes > Asistente de IA** y activa **Claude puede trabajar en Nex Note**. Al principio está desactivado.
+3. Pide algo a Claude, por ejemplo: «Abre mi vals, haz una copia un tono más arriba, revisa las páginas y dame un PDF».
+
+Cada cambio aparece al instante en la ventana abierta, y un solo **Deshacer** lo revierte. Claude solo abre partituras de la biblioteca; antes guarda en ella la partitura abierta. Los archivos exportados (PDF, MusicXML, MIDI, audio, ABC, partes) van a la carpeta Descargas y nunca sustituyen a otro. Claude solo sobrescribe el archivo elegido con Guardar como si se lo pides. Lo que Claude lee de una partitura, las imágenes de sus páginas y los nombres de tu biblioteca se envían a Anthropic como parte de tu conversación. Nex Note debe estar en marcha; si solo está cerrada su ventana, se abre de nuevo cuando Claude la necesita. Con el ajuste desactivado, Claude no recibe nada más de Nex Note. Las versiones de navegador y iPad no tienen este ajuste.
+
 ## Proveedores AI y benchmarks
 
 nex-note admite Ollama, Claude, Gemini y Benchmark. Los modelos Ollama se eligen de la lista o se agregan como `model:tag`. Benchmark compara resultado, latencia, validez XML y operaciones. Benchmarks CLI: `npm run benchmark` y `npm run benchmark:quick`.

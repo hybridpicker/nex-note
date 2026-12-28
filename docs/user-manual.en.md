@@ -8,22 +8,25 @@ nex-note sends the current instruction plus compact semantic score, selection, a
 
 ## Local Codex/agent interface
 
-This release contains an opt-in localhost HTTP tool-service foundation, not a finished MCP server. Set `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET` in `.env.local`. Calls to `/api/local-agent` require `Authorization: Bearer <secret>`, a live `scoreKey`, a supported `tool`, and tool `arguments`.
+For Claude Desktop no setup in files is needed, see [Claude Desktop](#claude-desktop). Other programs on this computer can use the same opt-in localhost HTTP tool service. Set `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET` in `.env.local`. Calls to `/api/local-agent` require `Authorization: Bearer <secret>`, a live `scoreKey`, a supported `tool`, and tool `arguments`.
 
+- `list_open_scores`: the scores in open windows, with the `scoreKey` the other tools need.
 - `get_score_summary`: identity/revision, metadata, parts/measures, diagnostics, capabilities, and selection summary.
 - `get_selection`: compact semantic selection.
+- `get_measures`: the notes of a range of bars (`startMeasureNumber`, `endMeasureNumber`, optional `partId` and `withIds`).
+- `describe_score_commands`: every command for `preview_score_commands`, with an example.
 - `validate_score`: validator findings without mutation.
 - `plan_score_commands`: natural-language planning through the existing AI pipeline; never applies.
-- `preview_score_commands`: validates/repairs typed commands and returns before/after metadata; never applies.
+- `preview_score_commands`: validates/repairs typed commands and returns before/after metadata and the notes the bars would have; never applies.
 - `apply_score_preview`: applies one unexpired preview after revision and confirmation checks.
 - `discard_score_preview`: invalidates a preview.
 - `export_score`: exports MusicXML or MXL into `.nex/agent-exports` using a safe filename.
 
 There is no arbitrary filesystem, shell, URL-fetch, raw XML patch, or unrestricted export-path operation. Preview IDs expire after five minutes and cannot be replayed. Workflow: inspect score → inspect selection → plan → preview → user confirms → apply → validate → export.
 
-Current limitation: agent apply updates the server score session and server undo availability, but does not yet push the change or undo entry into an already-open browser tab. MCP transport and browser synchronization remain follow-up work.
+An applied change appears at once in the window that has the score open, with a message, and one **Undo** takes it back. If the score changed in the meantime, the change is refused.
 
-Updated: 2026-12-27. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Updated: 2026-12-28. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Languages: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -349,6 +352,26 @@ With an Ollama key, requests go to ollama.com; without one, to the Ollama on thi
 The same area shows AI readiness, also before you open a score. It reports whether local Ollama was detected, whether Claude or Gemini keys are saved, and whether local helper workflows are available. Add keys there, set an Ollama base URL, or adjust default models before starting an assistant task.
 
 When no provider is configured, a provider call fails, or the request matches a deterministic local workflow, nex-note falls back to local helpers. These can analyze the score, suggest practice versions, add chord/expression previews, handle simple arrangements, and run layout cleanup without sending the score to a cloud provider. Local fallbacks still use the same preview/apply/cancel model for score-changing batches.
+
+## Claude Desktop
+
+The Claude app on your computer can work in Nex Note for you, with your Claude account and without an API key: find, open and create scores, write and change notes, look at the finished pages, play and export.
+
+1. Open `nex-note.mcpb` with a double click and install the extension in Claude Desktop.
+2. In the desktop app of Nex Note, open **Settings > AI assistant** and switch on **Claude may work in Nex Note**. It is off at first.
+3. Ask Claude, for example: "Open my waltz, make a copy a tone higher for clarinet, check the pages and give me a PDF."
+
+| Claude can | Good to know |
+| --- | --- |
+| Search the library, open a score, start a new one, work on a copy | It opens only scores of the library, no other files. The open score is saved to the library first. |
+| Read and change the score | Each change appears at once in the open window, and one **Undo** takes it back. Claude can take back its own last changes too, as long as you have changed nothing since. |
+| Look at a page | Claude gets a picture of the page as it is printed and can find crowded or colliding signs. |
+| Play, pause, stop, repeat bars, set the playing tempo | Claude hears nothing itself. |
+| Go to a bar, select it, change view and zoom, show one part | |
+| Export PDF, MusicXML, MIDI, audio, ABC or parts | The file goes to your Downloads folder and never replaces one that is there. |
+| Save | The library has every change anyway. Claude overwrites the file you chose with Save As only when you ask for it. |
+
+What Claude reads of a score, the pictures of its pages and the names in your library go to Anthropic as part of your conversation with Claude. macOS may ask once whether Nex Note may use the Downloads folder. Nex Note has to be running; if only its window is closed, it opens again as soon as Claude needs it. Switched off, Claude gets nothing more from Nex Note. The browser and iPad versions do not have this switch.
 
 ## AI Providers and Benchmarks
 

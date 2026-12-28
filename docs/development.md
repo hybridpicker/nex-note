@@ -28,13 +28,39 @@ OpenAI uses the official JavaScript/TypeScript SDK and Responses API. The model 
 
 ## Local Codex/Agent Interface
 
-The current foundation is an authenticated localhost HTTP tool service at `/api/local-agent`; it is not yet a production-ready MCP server. Enable it locally with `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET`.
+`/api/local-agent` is an authenticated localhost HTTP tool service. The extension for Claude Desktop (below) puts MCP in front of it. There are two ways to enable it: the switch in the settings of the packaged desktop app, or, for a development server, `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET`.
 
-Calls use `Authorization: Bearer <secret>` and JSON containing `tool`, the live `scoreKey`, and tool `arguments`. Tools are `get_score_summary`, `get_selection`, `validate_score`, `plan_score_commands`, `preview_score_commands`, `apply_score_preview`, `discard_score_preview`, and `export_score`.
+Calls use `Authorization: Bearer <secret>` and JSON containing `tool`, the live `scoreKey`, and tool `arguments`. Tools are `list_open_scores`, `get_score_summary`, `get_selection`, `get_measures`, `describe_score_commands`, `validate_score`, `plan_score_commands`, `preview_score_commands`, `apply_score_preview`, `discard_score_preview`, and `export_score`.
 
 The interface is disabled unless explicitly enabled, accepts only localhost hostnames, uses five-minute one-use preview IDs, rejects stale revisions, and permits exports only to `.nex/agent-exports` with safe basenames. It exposes no shell, URL fetch, arbitrary read/write, XML patch, or unrestricted path tool. Workflow: inspect score → inspect selection → plan → preview → user confirms → apply → validate → export.
 
-Known limitation: agent apply currently updates the server-side live score session and its server undo availability, but does not push that update into an already-open browser tab's React undo stack. MCP transport and browser/desktop event synchronization remain follow-up work.
+`list_open_scores` and `describe_score_commands` need no `scoreKey`. The first names the scores in open windows. An applied preview goes to the window that has the score open. The window applies it as one undo step, shows a message and answers; only then does the agent hear `applied: true, live: true`. The key of a score that was never saved changes with its music, so use the `scoreKey` of the answer for the next call.
+
+- `live: false`: no window had the score open, and only the copy on the server changed.
+- `stale_preview`: the score changed after the preview, also when an undo brought the same revision number back.
+- `window_no_answer`: the edit was sent and may have been applied. Read the score before trying again.
+
+Besides the edits there are actions that the open window carries out: `list_library`, `open_library_score`, `create_score`, `copy_score`, `save_score`, `export_file`, `control_playback`, `show_in_score`, `see_page` and `undo_last_change` (`src/nex-note/agent/live-action.ts`). They run one after the other in `hooks/useAgentActions.tsx`, with the functions of the app. The first three need no `scoreKey`. Rules to keep: only scores of the library are opened; the open score is saved before another takes its place; a file is overwritten only with `overwriteFile`, which the agent may set only at the user's request; exports are new files in the Downloads folder (`electron/agent-files.cjs`), and the window never sees a path; `undo_last_change` works only while the score is as the agent left it. When one of these three comes and the desktop app has no window (on macOS it runs on without one), the server asks the main process for a window and waits up to 30 seconds until its page listens (`createAgentWindowOpener` in `electron/agent-connection.cjs`). Their errors are `no_window`, `score_not_open`, `window_refused` (the reason is meant for the agent) and `window_no_answer`.
+
+`see_page` and the PDF draw their pages out of sight (`data-agent-pages`), so the view of the user stays as it is. While the switch is on, the desktop app keeps drawing its window also when another one covers it.
+
+The window listens on `/api/local-agent/live` (server-sent events) only when the switch of the desktop app or the answer of `/api/score-session` says that the agent is on. That route takes only same-origin requests of a browser on this computer. The browser test needs the agent: `NEX_NOTE_ENABLE_LOCAL_AGENT=true NEX_NOTE_AGENT_SECRET=<random> npx playwright test e2e/live-agent.spec.ts --project regression`; without these variables it is skipped.
+
+### Extension for Claude Desktop
+
+`integrations/claude-desktop` is a local MCP server (stdio) that passes its tools on to `/api/local-agent`. Claude plans the edits in the user's own Claude account; no provider key is involved, and the extension offers neither `plan_score_commands` nor `export_score`, which writes beside the server and is of no use in the packaged app.
+
+```bash
+npm run claude:extension   # dist/claude-desktop/nex-note.mcpb
+```
+
+Install the package with a double click or in Claude Desktop under Settings > Extensions. Raise `version` in `manifest.json` for each package that goes to users. The commands and their examples come from the running app (`lib/score-command-reference.ts`, shared with the assistant's prompt), so the extension needs no update for a new command.
+
+The switch **Claude may work in Nex Note** (Settings > AI assistant, packaged desktop app only) writes `agent-connection.json` with mode 0600 into the user-data folder: the address of the app's server and a random secret that changes at every start (`electron/agent-connection.cjs`). Switching off deletes the file. The server gets its path as `NEX_NOTE_AGENT_FILE` and reads it for each request; the extension looks for it in the folders of Nex Note and Nex Note Dev, or where its own `NEX_NOTE_AGENT_FILE` points, and sends the secret only to `127.0.0.1`.
+
+The test of the whole way starts the desktop app and the packed extension: `npm run build && npm run claude:extension`, then `npx playwright test e2e/claude-desktop-electron.spec.ts --project regression`. It is skipped while either is missing.
+
+Not there yet: the package as part of a Release.
 
 ## Iframe Embedding
 

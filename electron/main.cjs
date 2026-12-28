@@ -25,6 +25,8 @@ const {
 } = require('./channel.cjs');
 const { createReleaseUpdateController } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
+const { createAgentConnection, createAgentWindowOpener, registerAgentConnectionIpc } = require('./agent-connection.cjs');
+const { createAgentFiles, registerAgentFilesIpc } = require('./agent-files.cjs');
 const { appPort, waitForFreePort } = require('./app-origin.cjs');
 const { createCloseGuard } = require('./close-guard.cjs');
 const { createScoreFiles } = require('./score-files.cjs');
@@ -80,6 +82,16 @@ let packagedServerUrl = null;
 let packagedServerRestartTimer = null;
 let quitting = false;
 const pendingOpenFilePaths = [];
+// While Claude works, the window is often covered by the one of Claude. Chromium stops drawing covered windows, and a
+// page or a PDF would never be ready.
+let agentAllowed = false;
+const drawWhileCovered = () => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setBackgroundThrottling(!agentAllowed);
+};
+const agentConnection = createAgentConnection({
+  userDataPath: app.getPath('userData'),
+  onChange: (on) => { agentAllowed = on; drawWhileCovered(); },
+});
 const appTexts = createAppTexts({ userDataPath: app.getPath('userData') });
 const menuState = {
   hasScore: false,
@@ -380,6 +392,12 @@ async function ensureMainWindow() {
   }
   await createMainWindowOnce();
 }
+
+const openWindowForAgent = createAgentWindowOpener({
+  isAllowed: () => agentConnection.isOn(),
+  hasWindow: () => quitting || hasLiveMainWindow(),
+  openWindow: ensureMainWindow,
+});
 
 async function openFilesWithNativeDialog() {
   await ensureMainWindow();
@@ -913,6 +931,7 @@ async function launchPackagedServer(port) {
   const serverPath = path.join(standaloneDir, 'server.js');
   const url = `http://127.0.0.1:${port}`;
 
+  await agentConnection.serverStarts(url);
   console.log(`[electron] Starting packaged Next server from ${standaloneDir}`);
   // Running process.execPath in Node mode starts another copy of the app
   // executable, which macOS can expose as a generic "exec" Dock item.
@@ -927,6 +946,7 @@ async function launchPackagedServer(port) {
       NODE_ENV: 'production',
       // Website-only behaviour (the GitHub Release check) stays off in the desktop app.
       NEX_NOTE_DESKTOP_SERVER: '1',
+      NEX_NOTE_AGENT_FILE: agentConnection.filePath,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     serviceName: 'Nex Note Server',
@@ -935,6 +955,10 @@ async function launchPackagedServer(port) {
   packagedServerUrl = url;
   forwardPackagedServerOutput(child.stdout, 'log');
   forwardPackagedServerOutput(child.stderr, 'error');
+
+  child.on('message', (message) => {
+    void openWindowForAgent(message).catch((error) => console.error('[electron] Could not open a window for the agent:', error));
+  });
 
   child.once('exit', (code, signal) => {
     if (nextProcess === child) nextProcess = null;
@@ -1076,6 +1100,7 @@ async function createWindow() {
     },
   });
   mainWindow = browserWindow;
+  drawWhileCovered();
   closeGuard.attach(browserWindow);
   browserWindow.on('closed', () => {
     // Only forget the window that closed; a newer window may already have replaced it.
@@ -1139,6 +1164,14 @@ ipcMain.on('nex-note:open-file-ready', (event) => {
 // Saved AI provider keys live in the OS keychain (safeStorage), never in localStorage.
 registerSecureKeyIpc(ipcMain, { app, safeStorage });
 
+// Whether an agent such as Claude Desktop may work in the app, and the files it exports.
+registerAgentConnectionIpc(ipcMain, agentConnection);
+registerAgentFilesIpc(ipcMain, createAgentFiles({
+  downloadsPath: () => app.getPath('downloads'),
+  isAllowed: () => agentConnection.isOn(),
+  printPdf: () => (mainWindow && !mainWindow.isDestroyed() ? printPagesToPdf(mainWindow) : null),
+}));
+
 const closeGuard = createCloseGuard({ app, dialog, ipcMain, text: appTexts.text });
 
 const scoreFiles = createScoreFiles({
@@ -1163,6 +1196,11 @@ ipcMain.handle('nex-note:open-file-dialog', async () => {
   await openFilesWithNativeDialog();
 });
 
+/** Vector output: the score is SVG, fonts are embedded by Chromium; page size comes from the print CSS. */
+function printPagesToPdf(browserWindow) {
+  return browserWindow.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, generateTaggedPDF: true });
+}
+
 ipcMain.handle('nex-note:export-pdf', async (_event, payload) => {
   if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, reason: 'no-window' };
   const rawName = typeof payload?.suggestedName === 'string' ? payload.suggestedName : 'score';
@@ -1174,13 +1212,7 @@ ipcMain.handle('nex-note:export-pdf', async (_event, payload) => {
   });
   if (result.canceled || !result.filePath) return { ok: false, reason: 'canceled' };
   try {
-    // Vector output: the score is SVG, fonts are embedded by Chromium; page size comes from the print CSS.
-    const pdf = await mainWindow.webContents.printToPDF({
-      preferCSSPageSize: true,
-      printBackground: true,
-      generateTaggedPDF: true,
-    });
-    await fs.writeFile(result.filePath, pdf);
+    await fs.writeFile(result.filePath, await printPagesToPdf(mainWindow));
     return { ok: true };
   } catch (error) {
     console.error('PDF export failed:', error);
