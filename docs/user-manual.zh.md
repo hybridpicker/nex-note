@@ -200,6 +200,16 @@ AI 标签页会打开聊天面板，用自然语言处理乐谱工作。你可�
 
 如果没有配置提供方、提供方调用失败，或者请求匹配确定性的本地工作流，nex-note 会使用本地辅助逻辑。它们可以分析乐谱、建议练习版本、准备和弦/表情预览、处理简单编曲，并在不把乐谱发送到云提供方的情况下运行布局清理。会修改乐谱的本地 fallback 仍然使用同样的 preview/apply/cancel 模型。
 
+## Claude Desktop
+
+电脑上的 Claude 应用可以读取和编辑在 Nex Note 中打开的乐谱，使用你的 Claude 账户，无需 API 密钥。
+
+1. 双击打开 `nex-note.mcpb`，在 Claude Desktop 中安装扩展。
+2. 在 Nex Note 桌面应用中打开 **设置 > AI 助手**，开启 **允许 Claude 读取和编辑已打开的乐谱**。默认关闭。
+3. 打开一份乐谱，然后向 Claude 提出要求，例如："把打开的乐谱移高一个全音。"
+
+每次更改会立即显示在打开的窗口中，一次 **撤销** 即可还原。Claude 不能保存、打开、关闭或播放乐谱。Claude 读取的乐谱内容会作为对话的一部分发送给 Anthropic。关闭此开关后，Claude 不再从 Nex Note 获得任何内容。浏览器版和 iPad 版没有此开关。
+
 ## AI 提供方和 Benchmark
 
 nex-note 支持 Ollama、Claude、Gemini 和 Benchmark 模式。Ollama 模型可从发现列表中选择，也可用 `model:tag` 添加自定义模型。Benchmark 比较输出、延迟、XML 有效性和操作列表。CLI benchmark 可使用 `npm run benchmark` 和 `npm run benchmark:quick`。

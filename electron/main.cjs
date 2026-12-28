@@ -25,6 +25,7 @@ const {
 } = require('./channel.cjs');
 const { createReleaseUpdateController } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
+const { createAgentConnection, registerAgentConnectionIpc } = require('./agent-connection.cjs');
 const { appPort, waitForFreePort } = require('./app-origin.cjs');
 const { createCloseGuard } = require('./close-guard.cjs');
 const { createScoreFiles } = require('./score-files.cjs');
@@ -80,6 +81,7 @@ let packagedServerUrl = null;
 let packagedServerRestartTimer = null;
 let quitting = false;
 const pendingOpenFilePaths = [];
+const agentConnection = createAgentConnection({ userDataPath: app.getPath('userData') });
 const appTexts = createAppTexts({ userDataPath: app.getPath('userData') });
 const menuState = {
   hasScore: false,
@@ -913,6 +915,7 @@ async function launchPackagedServer(port) {
   const serverPath = path.join(standaloneDir, 'server.js');
   const url = `http://127.0.0.1:${port}`;
 
+  await agentConnection.serverStarts(url);
   console.log(`[electron] Starting packaged Next server from ${standaloneDir}`);
   // Running process.execPath in Node mode starts another copy of the app
   // executable, which macOS can expose as a generic "exec" Dock item.
@@ -927,6 +930,7 @@ async function launchPackagedServer(port) {
       NODE_ENV: 'production',
       // Website-only behaviour (the GitHub Release check) stays off in the desktop app.
       NEX_NOTE_DESKTOP_SERVER: '1',
+      NEX_NOTE_AGENT_FILE: agentConnection.filePath,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     serviceName: 'Nex Note Server',
@@ -1138,6 +1142,9 @@ ipcMain.on('nex-note:open-file-ready', (event) => {
 
 // Saved AI provider keys live in the OS keychain (safeStorage), never in localStorage.
 registerSecureKeyIpc(ipcMain, { app, safeStorage });
+
+// Whether an agent such as Claude Desktop may read and edit the open scores.
+registerAgentConnectionIpc(ipcMain, agentConnection);
 
 const closeGuard = createCloseGuard({ app, dialog, ipcMain, text: appTexts.text });
 

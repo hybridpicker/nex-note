@@ -42,6 +42,7 @@ import { findEventReference } from '@/src/score-core/query/note-editor';
 import NotationToolbar, { type ToolbarPanel } from '@/components/NotationToolbar';
 import ScoreInspector from '@/components/ScoreInspector';
 import type { CommandCenterAction } from '@/components/CommandCenter';
+import ClaudeDesktopSettings from '@/components/ClaudeDesktopSettings';
 import SettingsDialog from '@/components/SettingsDialog';
 import MenuIcon from '@/components/MenuIcon';
 import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
@@ -6351,6 +6352,7 @@ export default function Home({ searchParams }: HomeProps) {
 
   const assistantSettings = (
     <>
+      <ClaudeDesktopSettings onChange={() => setLiveReconnects((count) => count + 1)} />
       {/* Provider selector */}
       {providerOptions.length > 0 && (
         <div data-testid="provider-selector" className="mb-7 flex items-center justify-between gap-6 text-sm text-nex-ink">

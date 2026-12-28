@@ -1,0 +1,30 @@
+{
+  "manifest_version": "0.3",
+  "name": "nex-note",
+  "display_name": "Nex Note",
+  "version": "0.1.0",
+  "description": "Claude reads and edits the scores that are open in Nex Note.",
+  "long_description": "Ask Claude about the score that is open in Nex Note, or let it change it: transpose, add chords and lyrics, write or correct notes, set up repeats. Each change appears at once in the open window and is one step for Undo.\n\nBefore you start, open Nex Note and switch on **Claude may read and edit open scores** under Settings > AI assistant. It works with your Claude account; no API key is needed.\n\nThe extension talks only to Nex Note on this computer. What Claude reads of a score becomes part of your conversation with Claude.",
+  "author": { "name": "Nex Note", "url": "https://nex-note.com" },
+  "homepage": "https://nex-note.com",
+  "repository": { "type": "git", "url": "https://github.com/hybridpicker/nex-note" },
+  "license": "AGPL-3.0-or-later",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server.mjs"] }
+  },
+  "tools": [
+    { "name": "list_open_scores", "description": "List the scores open in Nex Note" },
+    { "name": "get_score_summary", "description": "Read parts, keys, meters and problems of a score" },
+    { "name": "get_selection", "description": "Read what is selected" },
+    { "name": "get_measures", "description": "Read the notes of a range of bars" },
+    { "name": "describe_score_commands", "description": "Look up the edit commands" },
+    { "name": "preview_score_commands", "description": "Check a change without making it" },
+    { "name": "apply_score_preview", "description": "Make a checked change in the open score" },
+    { "name": "discard_score_preview", "description": "Drop a checked change" }
+  ],
+  "keywords": ["music", "notation", "score", "sheet music", "musicxml"],
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=18" } }
+}

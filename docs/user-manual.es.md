@@ -200,6 +200,16 @@ Con una clave de Ollama las peticiones van a ollama.com; sin clave, al Ollama de
 
 Si no hay proveedor configurado, si una llamada falla o si la solicitud coincide con un workflow local determinista, nex-note usa ayudas locales. Pueden analizar la partitura, sugerir versiones de practica, preparar previews de acordes o expresion, manejar arreglos simples y ejecutar limpieza de layout sin enviar la partitura a un proveedor cloud. Los fallbacks locales que cambian la partitura usan el mismo modelo preview/apply/cancel.
 
+## Claude Desktop
+
+La aplicación Claude de tu ordenador puede leer y editar las partituras abiertas en Nex Note, con tu cuenta de Claude y sin clave API.
+
+1. Abre `nex-note.mcpb` con doble clic e instala la extensión en Claude Desktop.
+2. En la aplicación de escritorio de Nex Note, abre **Ajustes > Asistente de IA** y activa **Claude puede leer y editar las partituras abiertas**. Al principio está desactivado.
+3. Abre una partitura y pide algo a Claude, por ejemplo: «Transporta la partitura abierta un tono más arriba».
+
+Cada cambio aparece al instante en la ventana abierta, y un solo **Deshacer** lo revierte. Claude no puede guardar, abrir, cerrar ni reproducir una partitura. Lo que Claude lee de una partitura se envía a Anthropic como parte de tu conversación. Con el ajuste desactivado, Claude no recibe nada más de Nex Note. Las versiones de navegador y iPad no tienen este ajuste.
+
 ## Proveedores AI y benchmarks
 
 nex-note admite Ollama, Claude, Gemini y Benchmark. Los modelos Ollama se eligen de la lista o se agregan como `model:tag`. Benchmark compara resultado, latencia, validez XML y operaciones. Benchmarks CLI: `npm run benchmark` y `npm run benchmark:quick`.

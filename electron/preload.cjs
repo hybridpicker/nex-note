@@ -58,6 +58,17 @@ contextBridge.exposeInMainWorld('nexNoteSecureKeys', {
   },
 });
 
+// Whether an agent such as Claude Desktop may read and edit the open scores (electron/agent-connection.cjs).
+const agentAccessCall = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, on: false }));
+contextBridge.exposeInMainWorld('nexNoteAgentAccess', {
+  get() {
+    return agentAccessCall('nex-note:agent-access:get');
+  },
+  set(on) {
+    return agentAccessCall('nex-note:agent-access:set', { on: on === true });
+  },
+});
+
 contextBridge.exposeInMainWorld('nexNoteElectron', {
   isElectron: true,
   onMenuCommand(callback) {

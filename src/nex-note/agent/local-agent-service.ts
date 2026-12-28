@@ -2,9 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { packXmlToMxl } from '@/lib/mxl-utils';
+import { SCORE_COMMAND_REFERENCE } from '@/lib/score-command-reference';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { applyDocumentCommands, buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
+import { readMeasures } from '@/src/nex-note/agent/read-measures';
 import { buildAiScoreContext } from '@/src/nex-note/context/build-ai-score-context';
 import { runAiCommandPipeline } from '@/src/nex-note/pipeline/run-ai-command-pipeline';
 import { repairCommandBatch } from '@/src/nex-note/repair/repair-command-batch';
@@ -14,6 +16,8 @@ import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import type { ScoreCommand } from '@/src/shared/schemas/score-command';
 
 const PREVIEW_TTL_MS = 5 * 60_000;
+/** A preview shows the notes it makes in so many bars at most; more can be read after it is applied. */
+const PREVIEWED_MEASURES = 8;
 
 type Preview = {
   id: string;
@@ -87,10 +91,17 @@ export function listOpenScores() {
   return { scores: listLiveScores() };
 }
 
+/** Every command with an example, as this version of the app knows them. */
+export function describeScoreCommands() {
+  return { reference: SCORE_COMMAND_REFERENCE };
+}
+
 export type LocalAgentToolName =
   | 'list_open_scores'
   | 'get_score_summary'
   | 'get_selection'
+  | 'get_measures'
+  | 'describe_score_commands'
   | 'validate_score'
   | 'plan_score_commands'
   | 'preview_score_commands'
@@ -122,6 +133,18 @@ export async function runLocalAgentTool(params: {
 
   if (params.tool === 'get_selection') {
     return { scoreKey: session.scoreKey, revision: session.revision, selection: session.selection ?? null };
+  }
+
+  if (params.tool === 'get_measures') {
+    const { startMeasureNumber: start, endMeasureNumber: end = start } = args;
+    if (typeof start !== 'number' || typeof end !== 'number' || !(end >= start)) {
+      throw new LocalAgentError('invalid_measures', 'startMeasureNumber is required, and endMeasureNumber must not be smaller.');
+    }
+    if (!state.coreDocument) throw new LocalAgentError('score_unreadable', 'This score cannot be read bar by bar.', 422);
+    const partId = typeof args.partId === 'string' && args.partId ? args.partId : undefined;
+    const music = readMeasures(state.coreDocument, { startMeasureNumber: start, endMeasureNumber: end, partId, withIds: args.withIds === true });
+    if (music.parts.length === 0) throw new LocalAgentError('unknown_part', 'The score has no such part. get_measures without partId names them.', 404);
+    return { scoreKey: session.scoreKey, revision: session.revision, ...music };
   }
 
   if (params.tool === 'validate_score') {
@@ -181,9 +204,16 @@ export async function runLocalAgentTool(params: {
       revision: session.revision,
       requiresConfirmation: preview.requiresConfirmation,
       affectedMeasures,
+      changesScore: scoreFingerprint(execution.xml) !== scoreFingerprint(session.xml),
       droppedCommands: repaired.droppedCommands,
       before: { revision: session.revision, bytes: Buffer.byteLength(session.xml) },
       after: { revision: execution.revision, bytes: Buffer.byteLength(execution.xml), diagnostics: execution.diagnostics },
+      music: affectedMeasures.length > 0 && execution.coreDocument
+        ? readMeasures(execution.coreDocument, {
+          startMeasureNumber: affectedMeasures[0],
+          endMeasureNumber: Math.min(affectedMeasures[affectedMeasures.length - 1], affectedMeasures[0] + PREVIEWED_MEASURES - 1),
+        }).measures
+        : [],
       expiresInMs: PREVIEW_TTL_MS,
     };
   }

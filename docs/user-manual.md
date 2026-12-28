@@ -400,6 +400,16 @@ Lokale Chat-Kommandos:
 | `apply`, `confirm`, `yes`, `ja`, `anwenden` | Preview anwenden. |
 | `cancel`, `no`, `nein`, `abbrechen` | Preview verwerfen. |
 
+## Claude Desktop
+
+Die Claude-App auf deinem Computer kann die Partituren lesen und bearbeiten, die in Nex Note offen sind, mit deinem Claude-Konto und ohne API-Key.
+
+1. `nex-note.mcpb` mit einem Doppelklick oeffnen und die Erweiterung in Claude Desktop installieren.
+2. In der Desktop-App von Nex Note unter **Einstellungen > KI-Assistent** den Schalter **Claude darf offene Partituren lesen und bearbeiten** einschalten. Am Anfang ist er aus.
+3. Eine Partitur oeffnen und Claude fragen, zum Beispiel: "Transponiere die offene Partitur einen Ton hoeher und setze alle acht Takte einen Probenbuchstaben."
+
+Jede Aenderung steht sofort im offenen Fenster, und ein **Rueckgaengig** nimmt sie zurueck. Speichern, oeffnen, schliessen oder abspielen kann Claude nicht. Was Claude aus einer Partitur liest, geht als Teil deines Gespraechs mit Claude an Anthropic. Ist der Schalter aus, bekommt Claude nichts mehr aus Nex Note. Im Browser und auf dem iPad gibt es den Schalter nicht.
+
 ## AI Provider und Benchmarks
 
 Provider-Auswahl:

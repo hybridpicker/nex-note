@@ -1,10 +1,11 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { hasAgentSecret, isLocalAgentEnabled } from '@/lib/local-agent-access';
 import { isLocalAiRequest } from '@/lib/public-ai-access';
 import { normalizeAiProviderRequestSettings } from '@/lib/ai-model-settings';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import {
   LocalAgentError,
+  describeScoreCommands,
   listOpenScores,
   runLocalAgentTool,
   type LocalAgentToolName,
@@ -14,6 +15,8 @@ const TOOL_NAMES: LocalAgentToolName[] = [
   'list_open_scores',
   'get_score_summary',
   'get_selection',
+  'get_measures',
+  'describe_score_commands',
   'validate_score',
   'plan_score_commands',
   'preview_score_commands',
@@ -22,23 +25,14 @@ const TOOL_NAMES: LocalAgentToolName[] = [
   'export_score',
 ];
 
-function isAuthorized(req: NextRequest) {
-  const expected = process.env.NEX_NOTE_AGENT_SECRET?.trim();
-  const supplied = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
-  if (!expected || !supplied) return false;
-  const expectedBytes = Buffer.from(expected);
-  const suppliedBytes = Buffer.from(supplied);
-  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
-}
-
 function accessError(req: NextRequest) {
-  if (process.env.NEX_NOTE_ENABLE_LOCAL_AGENT !== 'true') {
+  if (!isLocalAgentEnabled()) {
     return NextResponse.json({ error: 'Local agent interface is disabled.', code: 'agent_disabled' }, { status: 404 });
   }
   if (!isLocalAiRequest(req)) {
     return NextResponse.json({ error: 'Local agent interface accepts localhost requests only.', code: 'localhost_required' }, { status: 403 });
   }
-  if (!isAuthorized(req)) {
+  if (!hasAgentSecret(req)) {
     return NextResponse.json({ error: 'Local agent authorization failed.', code: 'unauthorized' }, { status: 401 });
   }
   return null;
@@ -50,7 +44,6 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     name: 'nex-note-local-agent',
     transport: 'authenticated-local-http',
-    productionReadyMcp: false,
     tools: TOOL_NAMES,
   });
 }
@@ -66,8 +59,9 @@ export async function POST(req: NextRequest) {
       provider?: ProviderName;
       aiSettings?: unknown;
     };
-    // The one tool without a score: it tells which there are.
+    // The tools without a score: which there are, and what the commands look like.
     if (body.tool === 'list_open_scores') return NextResponse.json({ ok: true, result: listOpenScores() });
+    if (body.tool === 'describe_score_commands') return NextResponse.json({ ok: true, result: describeScoreCommands() });
     if (!body.tool || !TOOL_NAMES.includes(body.tool) || !body.scoreKey) {
       return NextResponse.json({ error: 'A supported tool and scoreKey are required.', code: 'invalid_request' }, { status: 400 });
     }

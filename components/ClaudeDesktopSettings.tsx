@@ -1,0 +1,49 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useI18n } from '@/lib/i18n';
+
+interface AgentAccess { ok: boolean; on: boolean }
+
+declare global {
+  interface Window {
+    /** Only in the desktop app: `electron/agent-connection.cjs`. */
+    nexNoteAgentAccess?: { get: () => Promise<AgentAccess>; set: (on: boolean) => Promise<AgentAccess> };
+  }
+}
+
+/** Whether Claude Desktop may read and edit the open scores. Shown only where the app can offer it. */
+export default function ClaudeDesktopSettings({ onChange }: { onChange: () => void }) {
+  const { t } = useI18n();
+  const [access, setAccess] = useState<AgentAccess | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.nexNoteAgentAccess?.get().then((now) => { if (!cancelled) setAccess(now); });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!access?.ok) return null;
+
+  const toggle = async () => {
+    const wanted = !access.on;
+    const now = await window.nexNoteAgentAccess!.set(wanted);
+    setFailed(now.on !== wanted);
+    setAccess({ ok: true, on: now.on });
+    onChange();
+  };
+
+  return (
+    <section className="mb-7" data-testid="claude-desktop-settings">
+      <h3 className="mb-2 border-b border-nex-border pb-3 text-base font-semibold text-nex-ink">Claude Desktop</h3>
+      {/* Not a SettingsRow: that one keeps so much room for its control that this label pushes the switch into a second line. */}
+      <div className="flex min-h-12 items-center justify-between gap-6 py-1.5">
+        <label className="text-sm text-nex-ink" htmlFor="setting-claude-desktop">{t('settings.claudeDesktop')}</label>
+        <input id="setting-claude-desktop" type="checkbox" role="switch" className="nex-switch shrink-0" aria-describedby="setting-claude-desktop-note" checked={access.on} onChange={() => void toggle()} />
+      </div>
+      <p id="setting-claude-desktop-note" className="max-w-prose text-xs text-slate-600">{t('settings.claudeDesktop.note')}</p>
+      {failed && <p role="alert" className="mt-2 text-sm text-nex-ink">{t('settings.claudeDesktop.failed')}</p>}
+    </section>
+  );
+}

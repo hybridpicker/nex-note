@@ -202,6 +202,16 @@ Avec une cle Ollama, les demandes vont a ollama.com ; sans cle, a Ollama sur cet
 
 Si aucun fournisseur n'est configure, si l'appel echoue ou si la demande correspond a un workflow local deterministe, nex-note utilise des aides locales. Elles peuvent analyser la partition, proposer des versions de pratique, preparer des apercus d'accords ou d'expression, traiter des arrangements simples et lancer un nettoyage de mise en page sans envoyer la partition a un fournisseur cloud. Les fallbacks locaux qui modifient la partition utilisent le meme modele preview/apply/cancel.
 
+## Claude Desktop
+
+L’application Claude de votre ordinateur peut lire et modifier les partitions ouvertes dans Nex Note, avec votre compte Claude et sans clé API.
+
+1. Ouvrez `nex-note.mcpb` d’un double clic et installez l’extension dans Claude Desktop.
+2. Dans l’application de bureau Nex Note, ouvrez **Réglages > Assistant IA** et activez **Claude peut lire et modifier les partitions ouvertes**. L’option est désactivée au départ.
+3. Ouvrez une partition et demandez à Claude, par exemple : « Transpose la partition ouverte un ton plus haut. »
+
+Chaque modification apparaît aussitôt dans la fenêtre ouverte, et un seul **Annuler** la retire. Claude ne peut ni enregistrer, ni ouvrir, ni fermer, ni jouer une partition. Ce que Claude lit d’une partition est envoyé à Anthropic avec votre conversation. Option désactivée, Claude ne reçoit plus rien de Nex Note. Les versions navigateur et iPad n’ont pas cette option.
+
 ## Fournisseurs AI et benchmarks
 
 nex-note prend en charge Ollama, Claude, Gemini et Benchmark. Les modeles Ollama peuvent etre choisis ou ajoutes sous forme `model:tag`. Benchmark compare resultat, latence, validite XML et operations. Les benchmarks CLI sont `npm run benchmark` et `npm run benchmark:quick`.
