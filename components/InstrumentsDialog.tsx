@@ -186,7 +186,9 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [to, rows]);
 
-  const depth = groups.map((group, index) => groups.slice(0, index).filter((other) => other.from <= group.from && other.to >= group.to).length);
+  // As on the page: the longest bracket stands at the staves, the ones within it outside.
+  const within = groups.map((group, index) => groups.slice(0, index).filter((other) => other.from <= group.from && other.to >= group.to).length);
+  const depth = within.map((level) => Math.max(...within) - level);
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/30 px-4 py-6">

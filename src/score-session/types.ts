@@ -13,6 +13,8 @@ export interface ScoreDocumentSelectionAnchor {
   anchorEntityId: string | null;
   anchorLocator?: ScoreDocumentSelectionLocator | null;
   selectionLocators?: ScoreDocumentSelectionLocator[];
+  /** The input stood behind the last note of the score: the next entry adds a bar. */
+  beyondScore?: boolean;
 }
 
 export type ScoreViewMode = 'page' | 'continuous-vertical' | 'continuous-horizontal';

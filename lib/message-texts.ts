@@ -49,6 +49,18 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Esta nota no lleva barra.',
     '该音符没有符杠。',
   ],
+  'This sign holds from an earlier bar. Click it where it changes to take it away.': [
+    'Dieses Zeichen gilt schon seit einem früheren Takt. Klick es dort an, wo es wechselt, um es zu entfernen.',
+    "Ce signe vaut depuis une mesure antérieure. Cliquez dessus à l'endroit où il change pour le supprimer.",
+    'Este signo rige desde un compás anterior. Haga clic en él donde cambia para quitarlo.',
+    '该记号自前面的小节起生效。请在其变化处点击它再删除。',
+  ],
+  'The score needs a clef and a meter at its beginning. Choose another one instead.': [
+    'Am Anfang braucht das Stück einen Schlüssel und eine Taktart. Wähle stattdessen andere.',
+    "Au début, la partition a besoin d'une clé et d'une mesure. Choisissez-en plutôt d'autres.",
+    'Al principio, la partitura necesita una clave y un compás. Elija otros en su lugar.',
+    '乐谱开头必须有谱号和拍号。请改选其他的。',
+  ],
   'The note was not found.': [
     'Die Note wurde nicht gefunden.',
     'La note est introuvable.',

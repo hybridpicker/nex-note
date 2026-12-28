@@ -10,7 +10,7 @@ import { drumStaffAt } from '../drums';
 import { transposeByInterval } from '../transpose-interval';
 import { joinMeasures, splitMeasure, type SplitHelpers } from '../split-measure';
 import { exchangeVoices, joinStaves, spreadStaff, type SpreadHelpers } from '../spread-staves';
-import { clefInForce, setClefInsideBar } from '@/src/score-core/clefs';
+import { clefInForce, isSameClef, setClefInsideBar } from '@/src/score-core/clefs';
 import { dashesOf, isLine, isLineEnd, lineStop, moveSpanEndIn } from '@/src/score-core/span-ends';
 import { isTabStaff, notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { chordSymbol, setConcertPitch } from '@/src/score-core/concert-pitch';
@@ -18,7 +18,7 @@ import { concertKey, writtenKey } from '@/src/score-core/part-key';
 import { readPartLayout } from '@/src/layout/part-layout';
 import { barlineKind } from '@/src/score-core/barlines';
 import { settleMeasureRepeats } from '@/src/score-core/measure-repeat';
-import { arrangeParts, isSilentTempo } from '@/src/score-core/part-arrangement';
+import { arrangeParts, isForTheSystem, isSilentTempo } from '@/src/score-core/part-arrangement';
 import { tuningForPart, tuningOfPart } from '@/src/score-core/tab-tuning';
 import { ARTICULATION_MARKS, PLAYING_MARKS, type NoteMark } from '@/lib/note-marks';
 import { eventIdsOfDocument, type EventIds } from '@/src/score-core/event-ids';
@@ -3881,6 +3881,42 @@ function writeClefs(staff: PartNode['staves'][number], clefs: AbsoluteClef[]) {
   }
 }
 
+/** Marks that belong to the notes of their staff, chord symbols and texts among them; what is for all staves keeps its beat. */
+const movesWithMusic = (measure: MeasureNode, direction: DirectionNode) => isLine(direction) || direction.kind === 'dynamics' || direction.kind === 'harmony'
+  || (direction.kind === 'words' && (!isForTheSystem(direction) || dashesOf(measure, direction) !== null));
+
+/** Where a mark stands in the staff, in divisions: a command may have given its place as another fraction than the file does. */
+const absolutePlaceOf = (entry: StaffTimelineEntry, direction: DirectionNode) => entry.startOffset
+  + Math.round((direction.timestampNum ?? 0) * entry.divisions * 4 / (direction.timestampDen || entry.divisions * 4));
+
+/**
+ * Marks of deleted music go with it, as in MuseScore: dynamics, texts and chord symbols where nothing sounds any more, and
+ * lines that begin and end there. What is for all staves stays, and so does a mark over another voice that goes on.
+ */
+function takeOutMarksOfSilence(document: ScoreDocumentModel, part: PartNode, staff: PartNode['staves'][number], deleted: Array<{ measureNumber: number; event: TimedEvent }>) {
+  const timeline = buildStaffTimeline(staff);
+  const entryOf = (measureNumber: number) => getTimelineEntryForMeasure(timeline, measureNumber)!;
+  const placeOf = (entry: StaffTimelineEntry, at: { timestampNum: number; timestampDen: number }) => entry.startOffset + at.timestampNum * entry.divisions * 4 / Math.max(at.timestampDen, 1);
+  const spans = deleted.map(({ measureNumber, event }) => {
+    const start = placeOf(entryOf(measureNumber), event);
+    return { start, end: start + event.durationDivisions };
+  });
+  const [from, to] = [Math.min(...spans.map((span) => span.start)), Math.max(...spans.map((span) => span.end))];
+  const sounds = (at: number) => timeline.some((entry) => entry.startOffset <= at && at < entry.startOffset + entry.durationDivisions
+    && entry.measure.voices.some((voice) => voice.events.some((event) => event.kind === 'note' && placeOf(entry, event) <= at + 1e-6 && at < placeOf(entry, event) + event.durationDivisions - 1e-6)));
+  timeline.forEach((entry, index) => {
+    if (entry.startOffset + entry.durationDivisions <= from || entry.startOffset >= to) return;
+    for (const direction of [...entry.measure.directions]) {
+      const at = absolutePlaceOf(entry, direction);
+      if (at < from || at >= to || !movesWithMusic(entry.measure, direction) || isLineEnd(direction) || !entry.measure.directions.includes(direction) || sounds(at)) continue;
+      const line = isLine(direction) ? direction : dashesOf(entry.measure, direction);
+      const stop = line && lineStop(staff, line, index);
+      if (line && (!stop || absolutePlaceOf(entryOf(stop.measure.measureNumber), stop.direction) > to)) continue;
+      removeDirectionById(document, direction.id, entry.measure.measureNumber, part.id);
+    }
+  });
+}
+
 function rewriteTimedDirectionsAfterAbsoluteInsert(
   staff: ScoreDocumentModel['score']['parts'][number]['staves'][number],
   /** null: the whole staff moves. */
@@ -3895,7 +3931,6 @@ function rewriteTimedDirectionsAfterAbsoluteInsert(
   const absorbEnd = insertionAbsoluteOffset + absorbedRestDivisions;
   const timeline = buildStaffTimeline(staff);
   writeClefs(staff, clefTimeline(staff).map((entry) => (entry.absStart < absorbEnd ? entry : { ...entry, absStart: entry.absStart + shiftByDivisions })));
-  const timedDirectionKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dashes', 'dynamics']);
   const updates: Array<{
     sourceMeasureId: string;
     targetMeasureId: string;
@@ -3907,11 +3942,10 @@ function rewriteTimedDirectionsAfterAbsoluteInsert(
 
   for (const entry of timeline) {
     for (const direction of [...entry.measure.directions]) {
-      if (!timedDirectionKinds.has(direction.kind)) continue;
+      if (!movesWithMusic(entry.measure, direction)) continue;
       if (direction.staffIndex != null && direction.staffIndex !== staff.staffIndex) continue;
 
-      const localOffset = direction.timestampNum ?? 0;
-      const absoluteOffset = entry.startOffset + localOffset;
+      const absoluteOffset = absolutePlaceOf(entry, direction);
       if (absoluteOffset < absorbEnd) continue;
 
       const nextAbsoluteOffset = absoluteOffset + shiftByDivisions;
@@ -3952,7 +3986,6 @@ function rewriteTimedDirectionsAfterAbsoluteDelete(
   if (removedIntervals.length === 0 || !marksFollowVoice(staff, voiceId, removedIntervals[0]!.start)) return;
 
   const timeline = buildStaffTimeline(staff);
-  const timedDirectionKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dashes', 'dynamics']);
   const updates: Array<{
     sourceMeasureId: string;
     targetMeasureId: string;
@@ -3967,17 +4000,28 @@ function rewriteTimedDirectionsAfterAbsoluteDelete(
     return sum + Math.max(0, Math.min(absOffset, interval.end) - interval.start);
   }, 0);
   writeClefs(staff, clefTimeline(staff).map((entry) => ({ ...entry, absStart: entry.absStart - removedDurationBefore(entry.absStart) })));
+  // Of several chord symbols that come to one place the last one counts.
+  const chordsMovedTo = new Map(timeline.flatMap((entry) => entry.measure.directions
+    .filter((direction) => direction.kind === 'harmony' && (direction.staffIndex ?? staff.staffIndex) === staff.staffIndex)
+    .map((direction) => absolutePlaceOf(entry, direction))
+    .map((place): [number, number] => [place - removedDurationBefore(place), place])
+    .sort((left, right) => left[1] - right[1])));
 
   for (const entry of timeline) {
     for (const direction of [...entry.measure.directions]) {
-      if (!timedDirectionKinds.has(direction.kind)) continue;
+      if (!movesWithMusic(entry.measure, direction)) continue;
       if (direction.staffIndex != null && direction.staffIndex !== staff.staffIndex) continue;
 
-      const localOffset = direction.timestampNum ?? 0;
-      const absoluteOffset = entry.startOffset + localOffset;
+      const absoluteOffset = absolutePlaceOf(entry, direction);
       const nextAbsoluteOffset = absoluteOffset - removedDurationBefore(absoluteOffset);
       const nextEntry = getTimelineEntryForAbsoluteOffset(timeline, nextAbsoluteOffset);
       if (!nextEntry) continue;
+
+      // The chord of a note that goes, goes with it where the chord behind it takes its place.
+      if (direction.kind === 'harmony' && chordsMovedTo.has(nextAbsoluteOffset) && absoluteOffset !== chordsMovedTo.get(nextAbsoluteOffset)) {
+        entry.measure.directions = entry.measure.directions.filter((candidate) => candidate !== direction);
+        continue;
+      }
 
       updates.push({
         sourceMeasureId: entry.measure.id,
@@ -4230,6 +4274,57 @@ function takeBarMarks({ measure, startOffset, durationDivisions }: StaffTimeline
     measure.attributes.forEach((entry) => { delete entry.keyFifths; });
   }
   return marks;
+}
+
+/**
+ * The meter from before, typed over a change, takes the change away; and the next sign goes when it says the same as this one.
+ * Where no sign stood, the meter that holds already is written as asked: later changes before it end there.
+ */
+function leaveOutRepeatedMeter(staff: PartNode['staves'][number], measureNumber: number, hadSign: boolean) {
+  const index = staff.measures.findIndex((measure) => measure.measureNumber === measureNumber);
+  const timeOf = (measure: MeasureNode | undefined) => measure?.attributes.find((entry) => entry.time)?.time;
+  const same = (a: MeasureAttributes['time'], b: MeasureAttributes['time']) => Boolean(a && b) && a!.beats === b!.beats && a!.beatType === b!.beatType
+    && a!.symbol === b!.symbol && (a!.beatGroups ?? []).join('+') === (b!.beatGroups ?? []).join('+');
+  const written = timeOf(staff.measures[index]);
+  const before = staff.measures.slice(0, Math.max(index, 0)).map(timeOf).filter(Boolean).at(-1);
+  const next = staff.measures.slice(index + 1).find((measure) => timeOf(measure));
+  for (const measure of [hadSign && index > 0 && same(before, written) ? staff.measures[index] : null, next && same(written, timeOf(next)) ? next : null]) {
+    measure?.attributes.forEach((entry) => { delete entry.time; });
+    if (measure) dropEmptyAttributes(measure);
+  }
+}
+
+/** The same for a key: `hadSign` as above. */
+function leaveOutRepeatedKey(staff: PartNode['staves'][number], measureNumber: number, hadSign: boolean) {
+  const index = staff.measures.findIndex((measure) => measure.measureNumber === measureNumber);
+  const keyOf = (measure: MeasureNode) => measure.attributes.find((entry) => entry.keyFifths != null)?.keyFifths;
+  const written = index < 0 ? undefined : keyOf(staff.measures[index]!);
+  if (written == null) return;
+  const before = staff.measures.slice(0, index).map(keyOf).filter((key) => key != null).at(-1) ?? 0;
+  const next = staff.measures.slice(index + 1).find((measure) => keyOf(measure) != null);
+  for (const measure of [hadSign && index > 0 && before === written ? staff.measures[index] : null, next && keyOf(next) === written ? next : null]) {
+    measure?.attributes.forEach((entry) => { delete entry.keyFifths; });
+    if (measure) dropEmptyAttributes(measure);
+  }
+}
+
+/** A bar that says nothing about key, meter or clef any more has no attributes at all. */
+function dropEmptyAttributes(measure: MeasureNode) {
+  measure.attributes = measure.attributes.filter(({ id: _id, clefs, ...more }) => clefs.length > 0 || Object.values(more).some((value) => value != null));
+}
+
+/** Takes away the bracket of the ending that lies over this bar, from its start to its end. */
+function removeEndingOver(staff: PartNode['staves'][number], measureNumber: number) {
+  const { measures } = staff;
+  const at = measures.findIndex((measure) => measure.measureNumber === measureNumber);
+  let from = at;
+  while (from >= 0 && !measures[from]!.leftEnding) from -= 1;
+  if (from < 0) return;
+  let to = from;
+  while (to < measures.length && !measures[to]!.rightEnding && !(to + 1 < measures.length && measures[to + 1]!.leftEnding)) to += 1;
+  if (to < at) return;
+  delete measures[from]!.leftEnding;
+  if (measures[to]) delete measures[to]!.rightEnding;
 }
 
 /**
@@ -5085,7 +5180,9 @@ export function executeCoreCommands(
         // From the given bar on (MusicXML: attributes hold until the next change); bar 1 by default.
         applyToMatchingMeasures(nextDocument, command.measureNumber ?? 1, ({ partIndex, staffIndex, measureIndex }) => {
           const attributes = ensureMeasureAttributes(nextDocument, partIndex, staffIndex, measureIndex);
+          const hadSign = attributes.keyFifths != null;
           attributes.keyFifths = writtenKey(command.fifths, nextDocument.score.parts[partIndex]!);
+          leaveOutRepeatedKey(nextDocument.score.parts[partIndex]!.staves[staffIndex]!, command.measureNumber ?? 1, hadSign);
         });
         break;
       case 'transposeByInterval': {
@@ -5206,6 +5303,7 @@ export function executeCoreCommands(
           const current = measure ? resolveMeasureTiming(staff, measure).timeSignature : null;
           return current?.beats !== command.beats || current?.beatType !== command.beatType;
         });
+        const hadSign = affectedStaves.some(({ staff }) => staff.measures.find((entry) => entry.measureNumber === targetMeasure)?.attributes.some((entry) => entry.time));
         const writeMeter = () => applyToMatchingMeasures(nextDocument, targetMeasure, ({ partIndex, staffIndex, measureIndex }) => {
           const attributes = ensureMeasureAttributes(nextDocument, partIndex, staffIndex, measureIndex);
           attributes.time = {
@@ -5217,6 +5315,7 @@ export function executeCoreCommands(
         });
         if (!meterChangesContent) writeMeter();
         const snapshots = meterChangesContent ? rebarForMeter(nextDocument, targetMeasure, writeMeter) : [];
+        affectedStaves.forEach(({ staff }) => leaveOutRepeatedMeter(staff, targetMeasure, hadSign));
         if (snapshots.length > 0) {
           // Re-barred notes keep their old beat grouping; spell them for the new meter
           // (a half note on beat 2 of 6/8 crosses the dotted-quarter beat).
@@ -5261,8 +5360,11 @@ export function executeCoreCommands(
           }
           const attributes = ensureMeasureAttributes(nextDocument, partIndex, staffIndex, measureIndex);
           const index = attributes.clefs.findIndex((entry) => entry.staffIndex === targetStaff);
-          if (index < 0) attributes.clefs.push(clef);
-          else attributes.clefs[index] = clef;
+          if (index >= 0) attributes.clefs.splice(index, 1);
+          // The clef that holds there already needs no sign, as inside a bar.
+          const before = measureIndex > 0 ? clefInForce(staff, targetMeasure) : null;
+          if (!before || !isSameClef(before, clef)) attributes.clefs.push(clef);
+          else dropEmptyAttributes(staff.measures[measureIndex]!);
         });
         break;
       }
@@ -5270,11 +5372,19 @@ export function executeCoreCommands(
         const targetStaff = command.staffIndex ?? 1;
         applyToMatchingMeasures(nextDocument, command.measureNumber, ({ partIndex, staffIndex, measureIndex }) => {
           if (staffIndex + 1 !== targetStaff) return;
+          if (!commandTargetsPart(nextDocument.score.parts[partIndex]!, command.corePartId)) return;
           const measure = nextDocument.score.parts[partIndex].staves[staffIndex].measures[measureIndex];
+          if (command.timestampNum) {
+            const at = command.timestampNum / Math.max(command.timestampDen ?? 1, 1);
+            measure.clefChanges = measure.clefChanges?.filter((clef) => Math.abs(clef.timestampNum / clef.timestampDen - at) > 1e-6);
+            if (!measure.clefChanges?.length) delete measure.clefChanges;
+            return;
+          }
           measure.attributes.forEach((attributes) => {
             attributes.clefs = attributes.clefs.filter((clef) => clef.staffIndex !== targetStaff);
           });
-          delete measure.clefChanges;
+          dropEmptyAttributes(measure);
+          if (command.timestampNum == null) delete measure.clefChanges;
         });
         break;
       }
@@ -5600,6 +5710,7 @@ export function executeCoreCommands(
       case 'setEnding': {
         nextDocument.score.parts.forEach((part) => {
           part.staves.forEach((staff) => {
+            if (command.endingType === 'none') { removeEndingOver(staff, command.measureNumber); return; }
             const measure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber);
             if (measure) {
               if (command.endingType === 'start') {
@@ -6137,6 +6248,10 @@ export function executeCoreCommands(
             const silent = resting?.voices.find((entry) => entry.voiceId === voice.voiceId);
             if (resting && silent) restWholeBar(nextDocument, restingStaff, resting, silent);
           }
+        }
+        for (const staff of new Set(targets.map((target) => target.staff))) {
+          const own = targets.filter((target) => target.staff === staff);
+          takeOutMarksOfSilence(nextDocument, own[0]!.part, staff, own.map(({ measure, event }) => ({ measureNumber: measure.measureNumber, event: event! })));
         }
         break;
       }
@@ -6736,7 +6851,11 @@ export function executeCoreCommands(
         nextDocument.score.parts.forEach((part) => {
           part.staves.forEach((staff) => {
             const measure = staff.measures.find((entry) => entry.measureNumber === command.measureNumber);
-            if (measure) measure.rightBarline = barlineKind(command.barline);
+            if (!measure) return;
+            // A repeat begins at the start of its bar.
+            if (command.barline === 'repeat-start') measure.leftBarline = 'repeat-start';
+            else if (command.side === 'left') measure.leftBarline = barlineKind(command.barline);
+            else measure.rightBarline = barlineKind(command.barline);
           });
         });
         break;
@@ -7880,7 +7999,9 @@ export function executeCoreCommands(
           );
           const preserveOverflow = command.type === 'insertNoteAt' && command.preserveOverflow !== false;
           const currentMeasureEnd = currentMeasureTimeline.startOffset + currentMeasureTimeline.durationDivisions;
-          if (!preserveOverflow && requiredTimelineEnd > currentMeasureEnd) {
+          // Rests that take the whole value move nothing: the music of later bars has no say then.
+          const reachesTo = absorbedRestDivisions >= requestedDuration ? insertionAbsoluteOffset + requestedDuration : requiredTimelineEnd;
+          if (!preserveOverflow && reachesTo > currentMeasureEnd) {
             break;
           }
 
@@ -7931,6 +8052,8 @@ export function executeCoreCommands(
             startMeasureNumber: found.measure.measureNumber,
             endMeasureNumber: lastAffectedMeasure,
           });
+          // Rests that moved with the music stand elsewhere in the beat now.
+          if (preserveOverflow && requestedDuration > absorbedRestDivisions) respellRestRunsForMeter(nextDocument, found.staff, command.voiceId, found.measure.measureNumber, lastAffectedMeasure);
           break;
         }
 
@@ -8283,6 +8406,12 @@ export function executeCoreCommands(
             dir.kind = 'words';
             dir.value = command.text;
             dir.forSystem = true;
+            // A tempo is set in bold whatever its words are; the engraver knows only some of them.
+            const words = command.text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+            dir.source = {
+              xml: `<direction placement="above" system="only-top"><direction-type><words font-weight="bold">${words}</words></direction-type><staff>${command.staffIndex ?? 1}</staff></direction>`,
+              says: describeDirection(dir),
+            };
           }
           // "Allegro ♩ = 120" is a word and a number: the word stays with the metronome mark (F52:
           // only the number was stored).
@@ -8329,15 +8458,21 @@ export function executeCoreCommands(
           diagnostics.push({ level: 'warning', code: 'cue_command_rejected', message: 'A grace note cannot also be a cue note.' });
           break;
         }
-        // All notes of a chord are written small together.
-        for (const tone of chord) {
-          if (tone.kind !== 'note' || nextDocument.graceNotes.some((graceNote) => graceNote.eventId === tone.id)) continue;
-          const withoutCue = (tone.preservedXml?.beforePitch ?? []).filter((fragment) => !/^<cue\s*\/>$/.test(fragment.trim()));
-          tone.preservedXml = {
-            ...tone.preservedXml,
-            beforePitch: command.isCue ? ['<cue/>', ...withoutCue] : withoutCue,
-          };
-        }
+        // All notes of a chord are written small together, and the rests between them as well.
+        const isGrace = (tone: TimedEvent) => nextDocument.graceNotes.some((graceNote) => graceNote.eventId === tone.id);
+        const cueSign = (fragment: string) => /^<cue\s*\/>$/.test(fragment.trim());
+        const isCue = (tone: TimedEvent) => Boolean(tone.preservedXml?.beforePitch?.some(cueSign));
+        const setCue = (tone: TimedEvent, on: boolean) => {
+          const withoutCue = (tone.preservedXml?.beforePitch ?? []).filter((fragment) => !cueSign(fragment));
+          tone.preservedXml = { ...tone.preservedXml, beforePitch: on ? ['<cue/>', ...withoutCue] : withoutCue };
+        };
+        for (const tone of chord) if (tone.kind === 'note' && !isGrace(tone)) setCue(tone, command.isCue);
+        const { events } = found!.voice;
+        events.forEach((rest, index) => {
+          if (rest.kind !== 'rest') return;
+          const beside = [events.slice(0, index).reverse(), events.slice(index + 1)].flatMap((side) => side.find((tone) => tone.kind === 'note' && !isGrace(tone)) ?? []);
+          if (isCue(rest) !== beside.every(isCue)) setCue(rest, !isCue(rest));
+        });
         break;
       }
       case 'setMultiMeasureRest': {

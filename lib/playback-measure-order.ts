@@ -89,6 +89,8 @@ interface JumpMarks {
   toCoda?: boolean;
   fine?: boolean;
   jump?: 'capo' | 'segno';
+  /** What the jump says about its end: "al Fine", "al Coda"; neither where it says nothing. */
+  until?: 'fine' | 'coda';
 }
 
 function readJumpMarks(parts: PartNode[]): JumpMarks[] | null {
@@ -108,6 +110,8 @@ function readJumpMarks(parts: PartNode[]): JumpMarks[] | null {
             else if (/^(d\. ?c\.?|dc\b|da capo\b)/i.test(words)) at().jump = 'capo';
             else if (/^(d\. ?s\.?|ds\b|dal segno\b)/i.test(words)) at().jump = 'segno';
             else continue;
+            const until = /\bal(?:la)?\s+(fine|coda)\b/i.exec(words)?.[1]?.toLowerCase();
+            if (marks[index]?.jump && until) at().until = until as 'fine' | 'coda';
           } else continue;
           if (marks[index]?.jump) found = true;
         }
@@ -164,13 +168,14 @@ export function buildJumpOrder(parts: PartNode[] | null | undefined): number[] |
     const coda = codas.filter((index) => index > from).pop() ?? codas[codas.length - 1];
     // Two coda signs and no "To Coda": the first one says where to leave.
     const signs = codas.filter((index) => index >= target && index < from);
-    const leaves = (index: number) => coda != null && coda > index
+    const until = marks[from]?.until;
+    const leaves = (index: number) => until !== 'fine' && coda != null && coda > index
       && (marks[index]?.toCoda || (index === signs[0] && !marks.some((mark) => mark?.toCoda)));
     let next = base.length;
     for (let index = target; index < measures.length; index += 1) {
       if (skipped[index]) continue;
       order.push(index);
-      if (marks[index]?.fine) break;
+      if (marks[index]?.fine && until !== 'coda') break;
       if (leaves(index)) {
         next = base.indexOf(coda!);
         break;

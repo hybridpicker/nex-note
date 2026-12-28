@@ -45,6 +45,8 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
   const [pendingFocusIndex, setPendingFocusIndex] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  /** The score, when a click on the button took the keys away from it. */
+  const cameFromRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const firstEnabledIndex = () => {
@@ -89,16 +91,20 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
         setOpen(false);
-        triggerRef.current?.focus();
+        // A menu opened with the mouse gives the keys back to the score, one opened by key to its button.
+        const from = cameFromRef.current;
+        (from?.isConnected ? from : triggerRef.current)?.focus();
       }
     };
 
     window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
     };
   }, [open]);
 
@@ -168,8 +174,13 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `file-menu-${menuId}` : undefined}
+        onPointerDown={() => {
+          const from = document.activeElement;
+          cameFromRef.current = from instanceof HTMLElement && from.closest('[data-testid="score-viewport"]') ? from : null;
+        }}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
+          cameFromRef.current = null;
           if (event.key === 'ArrowDown') {
             event.preventDefault();
             openMenuAt(firstEnabledIndex());

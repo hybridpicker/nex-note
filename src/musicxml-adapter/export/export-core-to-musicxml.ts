@@ -2153,7 +2153,15 @@ function reconcileWrittenTiming(doc: XmlDocument, coreDocument: ScoreDocumentMod
           : String(time.beats);
         const wanted = `${time.beats}/${time.beatType}`;
         const declaredTime = blocks.map((block) => getDirectChild(block, 'time')).find((entry): entry is XmlEl => Boolean(entry)) ?? null;
-        if (declaredTime) {
+        // A meter the score no longer changes to here is no sign any more.
+        const signGone = declaredTime && readerTime === wanted && !partNode.staves.some((staff) => (
+          staff.measures.find((entry) => entry.measureNumber === measureRef.measureNumber)?.attributes.some((entry) => entry.time)
+        ));
+        if (signGone) {
+          const block = declaredTime.parentNode as XmlEl;
+          block.removeChild(declaredTime);
+          if (!Array.from(block.childNodes).some((child) => child.nodeType === 1)) xmlMeasure.removeChild(block);
+        } else if (declaredTime) {
           const beats = (getDirectChild(declaredTime, 'beats')?.textContent ?? '')
             .split('+').reduce((sum, part) => sum + (Number(part) || 0), 0);
           const beatType = Number(getDirectChild(declaredTime, 'beat-type')?.textContent ?? '');

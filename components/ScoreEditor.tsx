@@ -60,7 +60,7 @@ import {
   selectedNoteEquals as bridgeSelectedNoteEquals,
 } from '@/src/render-bridge/osmd/note-selection';
 import { typedTempo } from '@/src/score-input/inline-entry';
-import { drawnLyricAt, drawnMarkAt, drawnMarks, headingAt, scoreMarkOf, scoreMarksOf, type DrawnMark, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { drawnLyricAt, drawnMarkAt, drawnMarks, headingAt, isSameMark, scoreMarkOf, scoreMarksOf, type DrawnMark, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import {
   buildOsmdLayoutBridge,
   buildRenderedMeasureLayoutOverlays,
@@ -12813,7 +12813,9 @@ export default function ScoreEditor({
       const [first] = (measure?.voices ?? []).flatMap((voice) => voice.events.filter((event) => !event.hidden && event.durationDivisions > 0).map((event) => ({ voice, event })))
         .sort((left, right) => left.event.timestampNum / left.event.timestampDen - right.event.timestampNum / right.event.timestampDen || left.voice.voiceId - right.voice.voiceId);
       const note = part && measure && first ? selectedNoteFromTimedEvent(first.event, first.voice.id, measure.id, part.id) : null;
-      if (note) onNoteClick(note);
+      // It has scrolled there itself.
+      lastInputRef.current = 'pointer';
+      if (note) onNoteClick(note, { singleSelectionOnly: true });
     }
     return moved;
   }, [coreDocument, onNoteClick, pageCount, scrollToMeasureNumber, scrollToPageNumber, selectedNote]);
@@ -12951,7 +12953,7 @@ export default function ScoreEditor({
       takeBackPreviewRef.current = null;
       drawingsRef.current += 1;
       const outcome = splice.putInPlace();
-      if (containerRef.current) touchUpPage(containerRef.current, outcome.nodes);
+      if (containerRef.current) touchUpPage(containerRef.current, coreDocument?.pageSetup, outcome.nodes);
       if (containerRef.current && musicXmlHasTabClef(score)) postProcessTabClefs(containerRef.current, true);
       drawnScoreRef.current = { ...drawn, xml: score, bars };
       return outcome;
@@ -12981,7 +12983,7 @@ export default function ScoreEditor({
     const renderStarted = performance.now();
     osmd.render();
     containerRef.current?.style.removeProperty('min-height');
-    if (containerRef.current) touchUpPage(containerRef.current);
+    if (containerRef.current) touchUpPage(containerRef.current, coreDocument?.pageSetup);
     const glyphCacheInstalled = installOsmdGlyphBoundsCache(osmd);
     if (containerRef.current) containerRef.current.dataset.glyphBoundsCache = String(glyphCacheInstalled);
     recordInputMetric('osmd-render', performance.now() - renderStarted);
@@ -15581,7 +15583,7 @@ export default function ScoreEditor({
       const kind = (event as CustomEvent<{ kind?: InlineEntryFlowKind | 'selectedMark' }>).detail?.kind;
       if (kind !== 'selectedMark') { if (kind) openInlineEntry(kind); return; }
       for (const drawn of selectedMark ? drawnMarks(osmdRef.current) : []) {
-        const mark = scoreMarksOf(coreDocument, drawn).find((entry) => entry.directionId === selectedMark!.directionId);
+        const mark = scoreMarksOf(coreDocument, drawn).find((entry) => isSameMark(entry, selectedMark));
         if (mark) { openMarkEntry(mark, drawn); return; }
       }
     };
@@ -15614,7 +15616,7 @@ export default function ScoreEditor({
       return;
     }
     markIsShownRef.current = true;
-    const elements = drawnMarks(osmdRef.current).filter((entry) => scoreMarksOf(coreDocument, entry).some((mark) => mark.directionId === selectedMark.directionId)).flatMap((entry) => entry.elements);
+    const elements = drawnMarks(osmdRef.current).filter((entry) => scoreMarksOf(coreDocument, entry).some((mark) => isSameMark(mark, selectedMark))).flatMap((entry) => entry.elements);
     setActiveVisualTargets((current) => (current.length === elements.length && current.every((element, index) => element === elements[index]) ? current : elements));
   }, [coreDocument, measureLayoutOverlays, selectedMark]);
 
@@ -16837,6 +16839,39 @@ export default function ScoreEditor({
     else if (caretRect.top < viewRect.top) dy = caretRect.top - (viewRect.top + marginY);
     if (dx !== 0 || dy !== 0) viewport.scrollBy({ left: dx, top: dy });
   }, [noteInputCaret]);
+
+  // Outside note input the view follows a selection that a key moved; a click never moves the page under the mouse.
+  const lastInputRef = useRef<'key' | 'pointer'>('pointer');
+  const followsSelectionRef = useRef(false);
+  useEffect(() => {
+    const onKey = () => { lastInputRef.current = 'key'; };
+    const onPointer = () => { lastInputRef.current = 'pointer'; };
+    window.addEventListener('keydown', onKey, { capture: true });
+    window.addEventListener('pointerdown', onPointer, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKey, { capture: true });
+      window.removeEventListener('pointerdown', onPointer, { capture: true });
+    };
+  }, []);
+  useLayoutEffect(() => { followsSelectionRef.current = Boolean(selectedNoteKey) && lastInputRef.current === 'key'; }, [selectedNoteKey]);
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const container = containerRef.current;
+    if (!followsSelectionRef.current || noteInputMode || playbackActive || !selectedNote || !viewport || !container) return;
+    const note = renderedNotesRef.current.find((entry) => entry.coreEntityId != null && entry.coreEntityId === selectedNote.coreEntityId);
+    // Its drawing may still be on the way.
+    if (!note) return;
+    followsSelectionRef.current = false;
+    const view = viewport.getBoundingClientRect();
+    const canvas = container.getBoundingClientRect();
+    const [x, y] = [canvas.left + note.domCenter.x - view.left, canvas.top + note.domCenter.y - view.top];
+    const [marginX, marginY] = [Math.min(96, view.width / 4), Math.min(96, view.height / 4)];
+    const left = x < marginX ? x - marginX : x > view.width - marginX ? x - view.width + marginX : 0;
+    let top = y < marginY ? y - marginY : y > view.height - marginY ? y - view.height + marginY : 0;
+    // The first system shows the heading above it too.
+    if (top < 0 && viewport.scrollTop + y < view.height - marginY) top = -viewport.scrollTop;
+    if (left !== 0 || top !== 0) viewport.scrollBy({ left, top, behavior: 'instant' });
+  }, [drawingSerial, noteInputMode, playbackActive, renderedRevision, selectedNote]);
 
   const rawSemanticAnchorTarget = dragPreviewTarget
     ?? (inputByDurationMode

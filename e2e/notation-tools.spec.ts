@@ -1575,7 +1575,7 @@ test('notation palette tools update clicked notes visually, semantically, and du
     ['Regular barline', 'right', undefined],
     ['Double barline', 'right', 'double'],
     ['Final barline', 'right', 'final'],
-    ['Start repeat', 'right', 'repeat-start'],
+    ['Start repeat', 'left', 'repeat-start'],
     ['End repeat', 'right', 'repeat-end'],
   ];
   for (const [name, expectedSide, expected] of barlineCases) {

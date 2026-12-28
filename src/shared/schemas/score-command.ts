@@ -56,14 +56,14 @@ export type LegacyScoreOperation =
   | { type: 'addStartRepeat'; measureNumber?: number }
   | { type: 'addEndRepeat'; measureNumber?: number }
   | { type: 'addVolta2' }
-  | { type: 'setEnding'; measureNumber: number; number: string; endingType: 'start' | 'stop' | 'discontinue' }
+  | { type: 'setEnding'; measureNumber: number; number: string; /** `none` takes the bracket over this bar away. */ endingType: 'start' | 'stop' | 'discontinue' | 'none' }
   | { type: 'addChords'; chords: string }
   | { type: 'setHarmonyAt'; value: string; measureNumber: number; staffIndex?: number; timestampNum: number; timestampDen: number; corePartId?: string | null }
   | { type: 'fillSlashMeasure'; measureNumber: number; staffIndex?: number; voiceId?: number; stem?: 'none'; corePartId?: string | null }
   | ({ type: 'duplicateNote' } & NoteLocatorLike)
   | { type: 'setTimeSignature'; beats: number; beatType: number; beatGroups?: number[]; symbol?: 'common' | 'cut'; measureNumber?: number }
   | { type: 'setClef'; sign: 'G' | 'F' | 'C'; line: 1 | 2 | 3 | 4 | 5; /** 1 for 8va, -1 for 8vb, 2 and -2 for 15; without it the clef sounds where it stands. */ octaveChange?: number; measureNumber?: number; staffIndex?: number; corePartId?: string | null; /** Where inside the bar the clef begins; without it, at the start of the bar. */ timestampNum?: number; timestampDen?: number }
-  | { type: 'removeClefChange'; measureNumber: number; staffIndex?: number }
+  | { type: 'removeClefChange'; measureNumber: number; staffIndex?: number; corePartId?: string | null; /** Only the change at this note of the bar; without it all of the bar. */ timestampNum?: number; timestampDen?: number }
   | { type: 'insertMeasureAfter'; measureNumber: number }
   | { type: 'insertMeasureBefore'; measureNumber: number }
   | { type: 'deleteMeasure'; measureNumber: number }
@@ -657,7 +657,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
     case 'setEnding':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
       ensureString(command, 'number', issues);
-      if (!['start', 'stop', 'discontinue'].includes(String(command.endingType ?? ''))) issues.push('endingType must be start, stop, or discontinue');
+      if (!['start', 'stop', 'discontinue', 'none'].includes(String(command.endingType ?? ''))) issues.push('endingType must be start, stop, discontinue, or none');
       break;
     case 'addChords':
       ensureString(command, 'chords', issues);
@@ -839,6 +839,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
       ensureString(command, 'barline', issues);
       if (command.barline !== 'regular' && !barlineKind(String(command.barline))) issues.push('barline must be a known kind of barline');
+      if (command.side != null && command.side !== 'left') issues.push('side must be left when it is given');
       break;
     case 'setTimeSignature':
       if (command.beatGroups != null && (!Array.isArray(command.beatGroups)
@@ -863,6 +864,8 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       break;
     case 'removeClefChange':
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
+      if (command.timestampNum != null) ensureNumber(command, 'timestampNum', issues, { min: 0 });
+      if (command.timestampNum != null) ensureNumber(command, 'timestampDen', issues, { min: 1 });
       if (command.staffIndex != null) ensureNumber(command, 'staffIndex', issues, { min: 1 });
       break;
     case 'insertMeasureAfter':

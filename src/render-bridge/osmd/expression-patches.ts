@@ -13,6 +13,10 @@ const OFF_NOTES = 0.4;
 /** From the line of a melisma to the next syllable, and the shortest such line, in staff spaces. */
 const BEFORE_SYLLABLE = 0.5;
 const SHORTEST_MELISMA = 1;
+/** From the end of a syllable to its line. The engraver kept a margin there that left no room for a short line. */
+const AFTER_SYLLABLE = 0.2;
+/** The dashes behind words such as "rit." in the next system: the least room over the staff or its notes, in staff spaces. */
+const OVER_STAFF = 0.6;
 /** The line of a melisma goes on in a new system before the first note, in staff spaces. */
 const BEFORE_LINE = 1;
 
@@ -23,6 +27,7 @@ type Melisma = GraphicalLyricEntry['LyricsEntry'] & { melismaLength?: number };
 interface Calculator {
   graphicalMusicSheet: { VerticalGraphicalStaffEntryContainers: Array<{ StaffEntries: Array<GraphicalStaffEntry | null> }> };
   calculateLyricExtend(lyric: GraphicalLyricEntry): void;
+  calculateDashesOfLabel(expression: unknown, label: unknown, line: StaffLine): void;
   calculateMoodAndUnknownExpression(moment: Moment, measure: number, staff: number): void;
   calculateSingleLyricWordWithUnderscore(line: StaffLine, from: number, to: number, y: number): void;
   dynamicExpressionMap: Map<number, unknown>;
@@ -53,7 +58,7 @@ function headAt(measure: GraphicalMeasure, time: number) {
  * than the first note of a bar keeps clear of the barline. Words stood centered over their note, often over the barline;
  * they begin with it.
  */
-export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader }: Pick<typeof Engraver, 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
+export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator, TextAlignmentEnum, PlacementEnum, GraphicalContinuousDynamicExpression, LyricsReader, SkyBottomLineCalculator }: Pick<typeof Engraver, 'SkyBottomLineCalculator' | 'AlignmentManager' | 'VexFlowMusicSheetCalculator' | 'TextAlignmentEnum' | 'PlacementEnum' | 'GraphicalContinuousDynamicExpression' | 'LyricsReader'>) {
   // A hairpin gives way to the dynamic beside it. The engraver took the free room between them for a negative
   // overlap and moved the other end of the hairpin by it; now what is far enough away moves nothing.
   const manager = AlignmentManager.prototype as unknown as { rules: { DynamicExpressionSpacer: number }; getOverlap(left: BoundingBox, right: BoundingBox): PointF2D };
@@ -100,7 +105,7 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
   // verse. It ends with the head, before the next syllable, and is left out where it would be a dot, as in MuseScore.
   const underline = calculator.calculateSingleLyricWordWithUnderscore;
   calculator.calculateSingleLyricWordWithUnderscore = function underlineToTheHead(line, from, to, y) {
-    let end = to;
+    let [start, end] = [from, to];
     for (const measure of line.Measures) for (const entry of measure.staffEntries) {
       const at = measure.PositionAndShape.RelativePosition.x + entry.PositionAndShape.RelativePosition.x;
       if (Math.abs(at + entry.PositionAndShape.BorderMarginRight - to) < 1e-6) {
@@ -108,11 +113,13 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
         if (head !== null) end = Math.min(end, head + 2 * HALF_HEAD);
       }
       for (const { GraphicalLabel: label } of entry.LyricsEntries ?? []) {
-        const left = at + label.PositionAndShape.RelativePosition.x + label.PositionAndShape.BorderLeft;
-        if (left > from && Math.abs(label.PositionAndShape.RelativePosition.y - y) < 1.5) end = Math.min(end, left - BEFORE_SYLLABLE);
+        const box = label.PositionAndShape;
+        if (Math.abs(at + box.BorderMarginRight - from) < 1e-6 && Math.abs(box.RelativePosition.y - y) < 1.5) start = Math.min(from, at + box.RelativePosition.x + box.BorderRight + AFTER_SYLLABLE);
+        const left = at + box.RelativePosition.x + box.BorderLeft;
+        if (left > from && Math.abs(box.RelativePosition.y - y) < 1.5) end = Math.min(end, left - BEFORE_SYLLABLE);
       }
     }
-    if (end - from >= SHORTEST_MELISMA) underline.call(this, line, from, end, y);
+    if (end - start >= SHORTEST_MELISMA) underline.call(this, line, start, end, y);
   };
 
   // The engraver knows no end of a melisma but the next syllable, a rest or the end of the piece. The file tells it.
@@ -149,6 +156,21 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
         : Math.min((opening?.staffEntries[0]?.PositionAndShape.RelativePosition.x ?? 0) - BEFORE_LINE, opening?.beginInstructionsWidth ?? 0);
       const end = line === to ? placeOf(last) + last.PositionAndShape.BorderMarginRight : bar.RelativePosition.x + bar.Size.width;
       this.calculateSingleLyricWordWithUnderscore(line, start, end, y);
+    }
+  };
+
+  // The dashes behind "rit." lay on the staff in the next system, where no word keeps them off it.
+  const dashes = calculator.calculateDashesOfLabel;
+  const outlines = SkyBottomLineCalculator.prototype;
+  const [sky, bottom] = [outlines.getSkyLineMinForLabel, outlines.getBottomLineMaxForLabel];
+  calculator.calculateDashesOfLabel = function keepOffTheStaff(expression, label, line) {
+    outlines.getSkyLineMinForLabel = function over(from, to) { return Math.min(sky.call(this, from, to), 0) - OVER_STAFF; };
+    outlines.getBottomLineMaxForLabel = function under(from, to) { return Math.max(bottom.call(this, from, to), 4) + OVER_STAFF; };
+    try {
+      dashes.call(this, expression, label, line);
+    } finally {
+      outlines.getSkyLineMinForLabel = sky;
+      outlines.getBottomLineMaxForLabel = bottom;
     }
   };
 

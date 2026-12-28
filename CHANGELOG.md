@@ -40,6 +40,15 @@ All notable changes to nex-note are documented here.
 - Transpose begins with the key as it sounds, and replacing an instrument spells the chord names in the new key.
 - A new instrument between two that share a bracket stands inside it.
 - The zoom field works while a number is typed.
+- A note beside the beat is written over rests also when the next bars hold music, and a note value that finds no room is said in words. Both did nothing before.
+- `Cmd/Ctrl+Shift+A` … `G` inserts a note at the cursor and moves the music on, as the manual says. It added a chord tone.
+- `Shift+Delete` and an inserted note move chord symbols and staff texts with their notes.
+- After Undo behind the last note of the score the next letter adds a bar again.
+- After a tuplet from a dotted value the entry goes on with its unit. A new tuplet has a bracket only where no beam holds it together.
+- `al Fine` passes the coda sign by and `al Coda` passes Fine by, in playback and in MIDI files.
+- `Cmd/Ctrl+A` with nothing selected selects the notes of the score.
+- A new score can count dotted beats (`♩. = 66`). Words of a tempo mark without a number are bold.
+- A hairpin that leads to a dynamic ends before it, the dashes behind `rit.` keep off the staff in the next line, short melismas have their line, and the page number has the same size on any paper.
 - A click on a text, a syllable, a fingering, a rehearsal mark, a tempo mark, a segno or a coda selects that sign alone, and `Delete` takes it away. It selected the note beside it, and `Delete` took the note.
 - A value too long for the last bar of the score adds a bar and goes on with a tie. It was refused.
 - Notes pasted over the beginning of a long note leave the rest of its time empty, as in MuseScore.
@@ -81,6 +90,14 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- A click selects a clef, a key signature, a time signature, a repeat barline or an ending, and `Delete` takes it away. The music goes on in the clef, key or meter before it.
+- Deleting or cutting a range or whole bars takes their chord symbols, dynamics, texts and lines along. Tempo, rehearsal marks and jumps stay.
+- **Start repeat**, **1st ending** and **2nd ending** in the Command Center and the inspector stand at the selected bars, endings close with them, and the same menus take them away again.
+- A clef, key or time signature that holds already, set over a change, removes the change.
+- With a menu open the keys go to the menu alone, and the view follows a selection that is moved by keys.
+- **Remove all breaks** looks at the part when a part is on the page, and a click on a dynamic colours no second one in another part.
+- Chord symbols, dynamics and texts of an empty bar stand at their beats, and a rest of the second voice keeps off a note that still sounds.
+- The rests between cue notes are small as well, and the preview in **Instruments** shows nested brackets as the page does.
 - Line and page breaks of a part move with their bars when bars are added or deleted or the meter changes.
 - A pasted line that ends at a barline ends in its own bar.
 - Fingerings keep clear of the number of a tuplet, start repeats behind a key change stand in line in all staves, and a syllable that waits for its next one keeps its hyphen.

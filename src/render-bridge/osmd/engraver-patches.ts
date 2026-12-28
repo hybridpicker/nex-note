@@ -26,8 +26,15 @@ function chordsOfBar(measure: GraphicalMeasure): ChordOnPage[] {
     container,
     share: entry.relInMeasureTimestamp.RealValue / length,
     betweenNotes: entry.graphicalVoiceEntries.length === 0 && entry.relInMeasureTimestamp.RealValue > 0,
-    noteX: entry.PositionAndShape.RelativePosition.x,
+    // Over a rest of the whole bar the engraver hangs the symbol on the bar itself.
+    noteX: measure.PositionAndShape && container.PositionAndShape.Parent === measure.PositionAndShape ? 0 : entry.PositionAndShape.RelativePosition.x,
   })));
+}
+
+/** Where the time of an entry begins in its bar: a rest of the whole bar is drawn in the middle, but begins at the front. */
+function startOfEntry(entry: GraphicalStaffEntry) {
+  const shifts = entry.graphicalVoiceEntries.map((voice) => (voice as unknown as { vfStaveNote?: { getCenterXShift?(): number } }).vfStaveNote?.getCenterXShift?.() ?? 0);
+  return entry.PositionAndShape.RelativePosition.x - (shifts.length ? Math.min(...shifts) : 0) / 10;
 }
 
 const labelWidth = (container: GraphicalChordSymbolContainer) => container.GraphicalLabel.PositionAndShape.Size.width;
@@ -54,18 +61,54 @@ export function placeBetween(share: number, notes: Array<{ share: number; x: num
 export function keepChordSymbolsApart(measure: GraphicalMeasure, spacing: number) {
   const length = measure.parentSourceMeasure?.Duration?.RealValue ?? 0;
   const notes = (measure.staffEntries ?? []).filter((entry) => entry.graphicalVoiceEntries.length > 0)
-    .map((entry) => ({ share: entry.relInMeasureTimestamp.RealValue / length, x: entry.PositionAndShape.RelativePosition.x }));
+    .map((entry) => ({ share: entry.relInMeasureTimestamp.RealValue / length, x: startOfEntry(entry) }));
   const end = measure.PositionAndShape?.Size.width ?? 0;
+  // The engraver counts from the entry it draws, which a rest of the whole bar has in the middle: too far to the right.
+  const fromMiddle = (measure.staffEntries ?? []).some((entry) => entry.graphicalVoiceEntries.length > 0 && startOfEntry(entry) < entry.PositionAndShape.RelativePosition.x - 0.01);
   let free = Number.NEGATIVE_INFINITY;
   for (const { container, share, betweenNotes, noteX } of chordsOfBar(measure)) {
     const position = container.PositionAndShape.RelativePosition;
     const label = container.GraphicalLabel.PositionAndShape.RelativePosition.x;
     const start = position.x + label + (betweenNotes ? 0 : noteX);
     const place = Math.min(placeBetween(share, notes, end), end - labelWidth(container));
-    const shift = betweenNotes ? Math.max(0, free - start, place - start) : 0;
+    const shift = betweenNotes ? Math.max(fromMiddle ? place - start : 0, free - start, place - start) : 0;
     position.x += shift;
     free = start + shift + labelWidth(container) + spacing;
   }
+}
+
+interface PlaceCalculator {
+  getRelativePositionInStaffLineFromTimestamp(...args: unknown[]): { x: number; y: number };
+  getFirstLeftNotNullStaffEntryFromContainer(...args: unknown[]): GraphicalStaffEntry | null;
+  getFirstRightNotNullStaffEntryFromContainer(...args: unknown[]): GraphicalStaffEntry | null;
+}
+
+/**
+ * The engraver takes the place of a time from the entry that is drawn there. A rest of the whole bar is drawn in the middle,
+ * so a dynamic or a text at the start of an empty bar stood in its middle, and one on the third beat near its end.
+ */
+function patchPlacesInEmptyBars({ MusicSheetCalculator }: EngraverModule) {
+  const calculator = MusicSheetCalculator.prototype as unknown as PlaceCalculator;
+  let starts: Map<GraphicalStaffEntry, GraphicalStaffEntry> | null = null;
+  const atStart = (entry: GraphicalStaffEntry | null) => {
+    if (!starts || !entry) return entry;
+    const x = startOfEntry(entry);
+    const { PositionAndShape: box } = entry;
+    if (Math.abs(x - box.RelativePosition.x) < 0.01) return entry;
+    if (!starts.has(entry)) {
+      starts.set(entry, Object.create(entry, { PositionAndShape: { value: Object.create(box, { RelativePosition: { value: { x, y: box.RelativePosition.y } } }) } }) as GraphicalStaffEntry);
+    }
+    return starts.get(entry)!;
+  };
+  for (const side of ['getFirstLeftNotNullStaffEntryFromContainer', 'getFirstRightNotNullStaffEntryFromContainer'] as const) {
+    const find = calculator[side];
+    calculator[side] = function findAtStart(...args) { return atStart(find.apply(this, args)); };
+  }
+  const placeOf = calculator.getRelativePositionInStaffLineFromTimestamp;
+  calculator.getRelativePositionInStaffLineFromTimestamp = function placeOfTime(...args) {
+    starts = new Map();
+    try { return placeOf.apply(this, args); } finally { starts = null; }
+  };
 }
 
 interface SystemBuilder {
@@ -300,6 +343,35 @@ interface SlurSide {
   calculatePlacement(...args: unknown[]): void;
 }
 
+/**
+ * A rest of one of two voices keeps off the notes of the other that begin with it, but not off one that still sounds:
+ * under a quarter E4 the second eighth rest of voice 2 stood in the staff. MuseScore keeps off that note too.
+ */
+function patchRestsUnderHeldNotes({ VexFlowConverter }: typeof Engraver) {
+  interface Beside { otherVoicePresent: boolean; notesToAvoid: Engraver.GraphicalNote[]; crossStaffNoteLeftOut: boolean }
+  const converter = VexFlowConverter as unknown as {
+    otherVoicesNextToRest(rest: Engraver.GraphicalNote, entry: Engraver.GraphicalVoiceEntry, wholeMeasure: boolean): Beside;
+    restMovesTowardsStaffOfVoice(own: number, other: number, isUpper: boolean, staves: number): boolean;
+  };
+  const beside = converter.otherVoicesNextToRest;
+  converter.otherVoicesNextToRest = function besideHeldNotes(rest, entry, wholeMeasure) {
+    const found = beside.call(this, rest, entry, wholeMeasure);
+    if (wholeMeasure) return found;
+    const own = entry.parentVoiceEntry.ParentVoice.VoiceId;
+    const from = entry.parentVoiceEntry.Timestamp.RealValue;
+    const staves = rest.sourceNote.ParentStaff.ParentInstrument.Staves.length;
+    for (const other of entry.parentStaffEntry.parentMeasure.staffEntries.flatMap((staffEntry) => staffEntry.graphicalVoiceEntries)) {
+      const voice = other.parentVoiceEntry.ParentVoice.VoiceId;
+      const start = other.parentVoiceEntry.Timestamp.RealValue;
+      if (voice === own || start > from - 1e-6 || this.restMovesTowardsStaffOfVoice(own, voice, own === 1 || own === 5, staves)) continue;
+      found.notesToAvoid.push(...other.notes.filter(({ sourceNote }) => (
+        !sourceNote.isRest() && sourceNote.isVisible() && !sourceNote.IsGraceNote && start + sourceNote.Length.RealValue > from + 1e-6
+      )));
+    }
+    return found;
+  };
+}
+
 /** Over words the engraver sets every slur above, through the brackets of triplets. MuseScore sets it at the heads, also there. */
 function patchSlurSides({ GraphicalSlur, PlacementEnum, StemDirectionType }: EngraverModule) {
   const curve = GraphicalSlur.prototype as unknown as SlurSide;
@@ -360,6 +432,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchExpressions(engraver);
   patchDrawnLines(engraver);
   patchLoneTupletNotes(engraver);
+  patchRestsUnderHeldNotes(engraver);
   patchLoneCoda(engraver);
   patchLoneRepeats(engraver);
   patchLoneJumps(engraver);
@@ -367,6 +440,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchHiddenSigns(engraver);
   patchLineNumbers(engraver);
   patchPrintedBarNumbers(engraver);
+  patchPlacesInEmptyBars(engraver);
   patchKeyChanges(engraver);
   patchSlurContinuations(engraver);
   patchSlurSides(engraver);

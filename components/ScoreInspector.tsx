@@ -409,6 +409,14 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
   const toggleSection = (id: InspectorSectionId) => setOpenSections((state) => ({ ...state, [id]: !isOpen(id) }));
 
   const targetMeasure = selectedNote?.measureNumber ?? Math.max(currentMeasure, 1);
+  /** A bracket over the selected bars, closed at its end. */
+  const writeEnding = (number: string) => {
+    const bars = [targetMeasure, ...(selectedNote ? selectedNotes.map((note) => note.measureNumber) : [])];
+    onApplyCommands([
+      { type: 'setEnding', measureNumber: Math.min(...bars), number, endingType: 'start' },
+      { type: 'setEnding', measureNumber: Math.max(...bars), number, endingType: 'stop' },
+    ], `Ending ${number}`);
+  };
   const noteRequiredReason = t('command.disabled.noteRequired');
   const dynamicMarkingLabel = selectedNote ? t('insp.dynamicMarking') : `${t('insp.dynamicMarking')} - ${noteRequiredReason}`;
   const addDynamicLabel = selectedNote ? t('insp.addDynamic') : `${t('insp.addDynamic')} - ${noteRequiredReason}`;
@@ -1123,7 +1131,7 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
         <div className="grid grid-cols-2 gap-2">
           <button
             ref={repeatActionRef}
-            onClick={() => onApplyCommands([{ type: 'addStartRepeat' }], 'Start repeat')}
+            onClick={() => onApplyCommands([{ type: 'addStartRepeat', measureNumber: targetMeasure }], 'Start repeat')}
             className="nex-panel-button"
           >
             {t('insp.startRepeat')}
@@ -1135,13 +1143,13 @@ export default function ScoreInspector({ xml, coreDocument, selection, selectedN
             {t('insp.endRepeatOn')}{shownBar(coreDocument, targetMeasure)}
           </button>
           <button
-            onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '1', endingType: 'start' }], 'Ending 1')}
+            onClick={() => writeEnding('1')}
             className="nex-panel-button"
           >
             {t('insp.ending1')}
           </button>
           <button
-            onClick={() => onApplyCommands([{ type: 'setEnding', measureNumber: targetMeasure, number: '2', endingType: 'start' }], 'Ending 2')}
+            onClick={() => writeEnding('2')}
             className="nex-panel-button"
           >
             {t('insp.ending2')}

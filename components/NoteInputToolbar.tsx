@@ -156,6 +156,8 @@ interface Props {
   editSections?: (only: readonly EditPaletteSectionId[], openFirst: readonly EditPaletteSectionId[]) => React.ReactNode;
   /** Commits a clef, key or time signature at the selection. */
   onApplyEntry?: (commands: ScoreCommand[]) => unknown;
+  /** A sign or mark that was clicked: it stands for its bar where a clef, a key or a meter is chosen. */
+  selectedMark?: { corePartId: string; measureNumber: number; staffIndex: number } | null;
   pencilFocus?: boolean;
   coreDocument: ScoreDocumentModel | null;
   noteInputMode: boolean;
@@ -334,6 +336,7 @@ export default function NoteInputToolbar({
   placement = 'toolbar',
   editSections,
   onApplyEntry,
+  selectedMark = null,
   pencilFocus = false,
   coreDocument,
   noteInputMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel, midiInputEnabled, midiInputStatus, midiInputDevices, inputAuditionEnabled, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
@@ -1071,13 +1074,14 @@ export default function NoteInputToolbar({
     );
     /** The same parser as the text field at the note, so both write the same signs. */
     const enter = (kind: InlineEntryKind, text: string) => {
-      if (!selectedNote) return;
-      const { corePartId, measureNumber, staffIndex, voiceId, timestampNum, timestampDen } = selectedNote;
+      const place = selectedNote ?? (selectedMark && { ...selectedMark, voiceId: 1, timestampNum: 0, timestampDen: 1 });
+      if (!place) return;
+      const { corePartId, measureNumber, staffIndex, voiceId, timestampNum, timestampDen } = place;
       const entry = parseInlineEntry(kind, text, { anchor: { corePartId: corePartId ?? undefined, measureNumber, staffIndex, voiceId, timestampNum, timestampDen } });
       if (entry.ok) onApplyEntry?.(entry.commands);
     };
     const entryButton = (kind: InlineEntryKind, text: string, title: string, label: React.ReactNode, wide = false) => (
-      <TBtn key={text} onClick={() => enter(kind, text)} disabled={!selectedNote} title={title} disabledReason={noteRequiredReason} wide={wide}>{label}</TBtn>
+      <TBtn key={text} onClick={() => enter(kind, text)} disabled={!selectedNote && !selectedMark} title={title} disabledReason={noteRequiredReason} wide={wide}>{label}</TBtn>
     );
     return (
       <PaletteQuery.Provider value={query}>

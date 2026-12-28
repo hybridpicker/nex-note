@@ -103,11 +103,11 @@ La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para co
 | Silencios | `R` o `0` inserta un silencio. |
 | Repetir | `R` repite la ultima nota si ya hubo entrada previa. |
 | Voces | Barra o `Cmd/Ctrl+Alt/Option+1...4`. |
-| Insert/overwrite | `I` cambia el comportamiento de entrada. |
+| Estándar o Reemplazar | `I` o el botón de la barra cambia el modo de entrada; `Cmd/Ctrl+I` elige Estándar, `Cmd/Ctrl+Shift+I` Reemplazar. |
 | Acordes | Chord Input o `Shift+A...G` agrega notas al acorde. |
 | Alteraciones | Bemol, natural, sostenido, doble bemol y doble sostenido se aplican una sola vez a la siguiente entrada de altura valida. |
 | Enarmonia | `J` recorre las escrituras enarmonicas usuales sin cambiar el sonido. |
-| Insertar en cursor | `Cmd/Ctrl+Shift+A...G`. |
+| Insertar en cursor | `Cmd/Ctrl+Shift+A...G` inserta una nota en el cursor; la música que sigue avanza con sus acordes y signos. |
 | Octavas | `Shift+Flecha arriba/abajo` o `Cmd/Ctrl+Flecha arriba/abajo`. |
 
 La nota fantasma muestra donde caera la siguiente nota. Un clic en una cabeza de nota da a la nota, o a todo el acorde, el valor elegido; la altura se mantiene. `Shift` prefiere insertar; `Alt/Option` prefiere acorde.
@@ -225,7 +225,7 @@ La Biblioteca guarda partituras en el almacenamiento local del navegador. Puedes
 
 Una blanca en el tiempo 2 de 4/4 queda como una blanca, como en MuseScore. `Cmd/Ctrl+Shift+Flecha izquierda/derecha` amplia la seleccion por compases, con todas las voces de esos compases. En la letra cada silaba es un paso propio de Deshacer; un campo vaciado la quita. El texto de sistema esta una vez, sobre el primer pentagrama, y en todas las partes. Si una copia de dos pentagramas se pega en el pentagrama inferior de un piano, el inferior de la copia no tiene sitio: se omite y la barra de estado lo dice. Una silaba que ya existe se muestra en el campo y se queda si pasas con `Space`, `-` o `_`. El reloj y el tempo mostrados siguen las indicaciones de tempo; el control las cambia todas en la misma proporcion. Los nombres alemanes de acordes (`H7`, `Es7`) se escriben `B7` y `Eb7`. Un compas borrado deja su casilla y su repeticion al compas vecino.
 
-Una letra sobre una nota seleccionada toma la octava mas cercana a esa nota. Una altura nueva vale para todas las notas ligadas a la seleccionada. `Delete` sobre los silencios de la voz 2, 3 o 4 quita esa voz del compas si no tiene notas en el. `/` sobre una nota de adorno anade otra delante de la misma nota principal. Un cambio de compas llega hasta la siguiente indicacion de compas; la musica posterior queda en sus compases. Un valor demasiado largo para el ultimo compas anade un compas y sigue con una ligadura. El swing vale tambien para el archivo MIDI; **Straight** lo quita.
+Una letra sobre una nota seleccionada toma la octava mas cercana a esa nota. Una altura nueva vale para todas las notas ligadas a la seleccionada. `Delete` sobre los silencios de la voz 2, 3 o 4 quita esa voz del compas si no tiene notas en el. `/` sobre una nota de adorno anade otra delante de la misma nota principal. Un cambio de compas llega hasta la siguiente indicacion de compas; la musica posterior queda en sus compases. Un valor demasiado largo para el ultimo compas anade un compas y sigue con una ligadura. El swing vale tambien para el archivo MIDI; **Straight** lo quita. Un clic en una clave, una armadura, un compas, una barra de repeticion o una casilla selecciona solo ese signo y `Delete` lo quita; la musica sigue con la clave, la armadura o el compas anterior. `Delete` y `Cmd/Ctrl+X` sobre un rango o compases enteros se llevan los cifrados, los matices y los textos del pentagrama; el tempo, las letras de ensayo y los saltos quedan. Los silencios entre notas guia tambien son pequenos.
 
 MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.
 

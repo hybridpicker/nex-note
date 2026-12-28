@@ -1,3 +1,4 @@
+import { inputVoiceOf } from '@/src/score-input/voice-mapping';
 import type { ReactElement } from 'react';
 import type { NoteDuration } from '@/hooks/useNoteEditor';
 import {
@@ -141,14 +142,14 @@ function transposePreviewPalette(mode: DragTransposeMode | undefined, voiceId: n
   }
   if (mode === 'diatonic') {
     return {
-      ...voicePreviewPalette(voiceId),
+      ...voicePreviewPalette(inputVoiceOf(voiceId)),
       badgeBg: 'rgba(15, 23, 42, 0.86)',
       badgeText: 'rgba(241, 245, 249, 1)',
       glow: 'drop-shadow(0 0 8px rgba(37, 99, 235, 0.12))',
     };
   }
   return {
-    ...voicePreviewPalette(voiceId),
+    ...voicePreviewPalette(inputVoiceOf(voiceId)),
     badgeBg: 'rgba(15, 23, 42, 0.86)',
     badgeText: 'rgba(241, 245, 249, 1)',
     glow: 'none',
@@ -429,7 +430,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
       {!target.cursorOnly && (
         <div
           data-testid="pitch-chip"
-          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: target.voiceId, staff: target.staffIndex, measure: bar ?? target.measureNumber })}
+          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: inputVoiceOf(target.voiceId), staff: target.staffIndex, measure: bar ?? target.measureNumber })}
           className="absolute whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-[13px] font-bold tracking-[0.02em] text-slate-900 shadow-md"
           style={{
             left: chipOnLeft
@@ -518,7 +519,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
             ? t('note.placementGrace', { mode: placementLabel(target.placementMode, placementLabels) })
             : placementLabel(target.placementMode, placementLabels)}
           <span aria-hidden>·</span>
-          <span>{t('note.voice')} {target.voiceId}</span>
+          <span>{t('note.voice')} {inputVoiceOf(target.voiceId)}</span>
           <span aria-hidden>·</span>
           <span>{durationLabel}{isDotted ? ` · ${dottedLabel}` : ''}</span>
         </div>
@@ -526,7 +527,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
       {showLoupe && (
         <div
           data-testid="pitch-loupe"
-          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: target.voiceId, staff: target.staffIndex, measure: bar ?? target.measureNumber })}
+          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: inputVoiceOf(target.voiceId), staff: target.staffIndex, measure: bar ?? target.measureNumber })}
           data-loupe-placement={`${loupeBelow ? 'below' : 'above'}-${loupeOnLeft ? 'left' : 'right'}`}
           className="absolute overflow-hidden rounded-2xl border border-slate-300/90 bg-white/97 shadow-[0_16px_44px_-14px_rgba(15,23,42,0.45)]"
           style={{
@@ -565,7 +566,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
           </div>
           <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[10px] font-semibold text-slate-500">
             <span>{placementLabel(target.placementMode, placementLabels)}</span>
-            <span>{t('note.voice')} {target.voiceId}</span>
+            <span>{t('note.voice')} {inputVoiceOf(target.voiceId)}</span>
           </div>
         </div>
       )}

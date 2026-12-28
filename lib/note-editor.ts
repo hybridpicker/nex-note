@@ -74,7 +74,7 @@ export type NoteEditOperation =
   | ({ type: 'toggleSlur'; stopLocator?: NoteLocator } & NoteLocator)
   | ({ type: 'setSlurPlacement'; placement: 'above' | 'below'; stopLocator: NoteLocator } & NoteLocator)
   | ({ type: 'transposeChromatic'; semitones: number } & NoteLocator)
-  | { type: 'setBarline'; measureNumber: number; barline: BarlineKind };
+  | { type: 'setBarline'; measureNumber: number; barline: BarlineKind; /** The barline in front of the bar, where a repeat begins. */ side?: 'left' };
 
 /** Maps MusicXML note type names to their relative duration in quarter-note units */
 const NOTE_TYPE_QUARTERS: Record<string, number> = {

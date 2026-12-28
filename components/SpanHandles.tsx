@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
-import { drawnMarks, outlineOf, scoreMarkOf, type DrawnMark, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { drawnMarks, isSameMark, outlineOf, scoreMarkOf, type DrawnMark, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import { nextSpanPlace, spanPlaces, type SpanEnd, type SpanPlace } from '@/src/score-core/span-ends';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { useI18n } from '@/lib/i18n';
@@ -58,7 +58,7 @@ export default function SpanHandles({ mark, coreDocument, osmdRef, containerRef,
     const box = containerRef.current?.getBoundingClientRect();
     if (!box) { setEnds(null); return; }
     const pieces = drawnMarks(osmdRef.current)
-      .filter((drawn) => drawn.kind === mark.kind && scoreMarkOf(coreDocument, drawn)?.directionId === mark.directionId)
+      .filter((drawn) => drawn.kind === mark.kind && isSameMark(scoreMarkOf(coreDocument, drawn), mark))
       .map((drawn) => endsOf(drawn)).filter((points) => points.length > 0);
     const outer = (points: Point[], side: -1 | 1): Point => {
       const x = side < 0 ? Math.min(...points.map((point) => point.x)) : Math.max(...points.map((point) => point.x));

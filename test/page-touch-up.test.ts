@@ -13,6 +13,8 @@ test('marks above the staff go to the lowest place where they touch nothing', ()
   // A note that reaches up to 150 under the number holds both.
   assert.equal(lowestFree([word, mark], [box(200, 210, 150, 220)], 190, 10), 85);
   assert.equal(lowestFree([word, mark], [box(0, 500, -400, 300)], 190, 10), null);
+  // What just touches is free, whatever the last digit of the browser says.
+  for (const noise of [-1e-4, 0, 1e-4]) assert.equal(lowestFree([box(0, 10, 0, 10)], [box(0, 10, 13 + noise, 30)], 10, 10), 0);
 });
 
 /** A bar of 4/4 as the engraver holds it: chord symbols at a time, over a note at `noteX` or between the notes. */

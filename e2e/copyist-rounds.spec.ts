@@ -5,6 +5,7 @@ import { Midi } from '@tonejs/midi';
 import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands';
 import { EntrySession } from './support/entry-session';
+import { Pointer } from './support/pointer';
 
 /* WF55 to WF67 and PG73 of docs/first-class-editor-ledger.md: what two copyists found around the score in rounds 2 and 3. */
 const blank = (more = {}) => createNewScoreXml({ ...createDefaultNewScoreDraft(), title: 'Harbour', instrumentIds: ['flute', 'clarinet-bb', 'cello'], measureCount: 24, ...more });
@@ -916,4 +917,233 @@ test('PG95: a bar with syllables is as wide as another one with the same rhythm'
   const [first, second, last] = [heads[2]!, heads[6]!, heads[10]!];
   expect((second.left - first.left) / (last.left - second.left)).toBeLessThan(1.3);
   expect((second.left - first.left) / (last.left - second.left)).toBeGreaterThan(0.75);
+});
+
+/* WF135 to WF143 and PG97 to PG100: rounds 13 and 14. */
+test('WF141: Cmd+A selects the music when nothing is selected, not the words of the window', async ({ page }, testInfo) => {
+  const bar = [...'CDEF'].map((step) => noteXml(`${step}4`, 12, 'quarter')).join('');
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([bar, bar]) });
+  await session.keys('Escape Cmd+a');
+  expect(await page.evaluate(() => String(window.getSelection() ?? ''))).toBe('');
+  await session.keys('Delete');
+  await expect.poll(async () => ((await session.xml()) ?? '').split('<step>').length - 1).toBe(0);
+});
+
+test('WF142: Go to selects one note where two voices begin together', async ({ page }, testInfo) => {
+  const [upper, lower] = [noteXml('G5', 48, 'whole'), noteXml('C4', 48, 'whole').replace('<voice>1', '<voice>2')];
+  const bar = `${upper}<backup><duration>48</duration></backup>${lower}`;
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([bar, bar, bar]) });
+  await session.keys('Cmd+f');
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(status(page)).toContainText('G5');
+  await session.keys('ArrowUp');
+  await expect.poll(async () => [...((await session.xml()) ?? '').matchAll(/<pitch>[\s\S]*?<\/pitch>/g)].map(([pitch]) => pitch.replace(/<[^>]*>|\s/g, '')).join(' ')).toBe('G5 C4 G15 C4 G5 C4');
+});
+
+test('WF143: the preview names the voice as the toolbar does, also where the file counts on over the staves', async ({ page }, testInfo) => {
+  const rest = (staff: number, number: number) => `<note><rest measure="yes"/><duration>48</duration><voice>${number}</voice><staff>${staff}</staff></note>`;
+  const xml = voice([1, 2].map(() => `${rest(1, 1)}<backup><duration>48</duration></backup>${rest(2, 5)}`))
+    .replace('<clef><sign>G</sign><line>2</line></clef>', '<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
+  const session = await EntrySession.boot(page, testInfo, { xml });
+  await session.keys('N');
+  const lower = (await boxesOf(page, '.vf-stave')).sort((left, right) => right.top - left.top)[0];
+  const [x, y] = [lower!.left + (lower!.right - lower!.left) * 0.6, (lower!.top + lower!.bottom) / 2];
+  await page.mouse.move(x - 3, y);
+  await page.mouse.move(x, y);
+  await expect(page.locator('[aria-label^="Pitch preview"]').first()).toHaveAttribute('aria-label', /voice 1, staff 2/i);
+});
+
+test('WF140: words of a tempo without a number are bold on the page', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(flute()), [{ type: 'addTempoText', text: 'Slow Swing', measureNumber: 1 }] as never);
+  await EntrySession.boot(page, testInfo, { xml });
+  const look = await page.getByTestId('score-canvas').locator('text', { hasText: 'Slow Swing' }).evaluate((entry) => getComputedStyle(entry).fontWeight);
+  expect(look).toBe('700');
+});
+
+test('PG97: the page number has one size on any paper and stands at the margin', async ({ page }, testInfo) => {
+  const score = flute({ instrumentIds: ['flute', 'oboe', 'clarinet-bb', 'horn-f', 'bassoon', 'violin', 'viola', 'cello'], measureCount: 90 });
+  const { xml } = applyDocumentCommands(buildDocumentState(score), [{ type: 'setPageSetup', setup: { width: 297, height: 420, margins: { top: 15, right: 15, bottom: 15, left: 20 }, staffSize: 7 } }] as never);
+  await EntrySession.boot(page, testInfo, { xml });
+  await page.getByLabel('Score view mode').selectOption('page');
+  const number = page.locator('.nex-page-number').first();
+  await expect(number).toBeAttached();
+  // In millimetres of the paper, which is 297 wide.
+  const seen = await number.evaluate((text) => {
+    const millimetre = (text as SVGTextElement).ownerSVGElement!.viewBox.baseVal.width / 297;
+    return { size: Number(text.getAttribute('font-size')) / millimetre, margin: Number(text.getAttribute('x')) / millimetre };
+  });
+  expect(seen.size).toBeCloseTo(3.4, 1);
+  expect(seen.margin).toBeCloseTo(20, 1);
+});
+
+const direct = (type: string, place: string) => `<direction placement="${place}"><direction-type>${type}</direction-type></direction>`;
+
+test('PG98: a hairpin that leads to a dynamic ends before it', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    `${direct('<wedge type="crescendo" number="1"/>', 'below')}${noteXml('F4', 48, 'whole')}`,
+    `${direct('<dynamics><f/></dynamics>', 'below')}${noteXml('E4', 18, 'quarter').replace('</type>', '</type><dot/>')}${direct('<wedge type="stop" number="1"/>', 'below')}${noteXml('F4', 6, 'eighth')}${noteXml('G4', 12, 'quarter')}${noteXml('B4', 12, 'quarter')}`,
+    noteXml('C5', 48, 'whole'),
+  ]) });
+  const [wedges, [dynamic], space] = [await boxesOf(page, '.osmd-wedge'), await boxesOf(page, '.osmd-dynamic'), await spaceOf(page)];
+  expect(wedges.length).toBeGreaterThan(0);
+  expect((dynamic!.left - Math.max(...wedges.map((box) => box.right))) / space).toBeGreaterThan(0);
+  const middle = (Math.min(...wedges.map((box) => box.top)) + Math.max(...wedges.map((box) => box.bottom))) / 2;
+  expect(Math.abs(middle - (dynamic!.top + dynamic!.bottom) / 2) / space).toBeLessThan(1);
+});
+
+test('PG99: the dashes behind "rit." keep off the staff in the next system', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    `${direct('<words font-weight="bold">rit.</words>', 'above')}${direct('<dashes type="start" number="1"/>', 'above')}${noteXml('A4', 48, 'whole')}`,
+    `<print new-system="yes"/>${noteXml('E4', 48, 'whole')}${direct('<dashes type="stop" number="1"/>', 'above')}`,
+  ]) });
+  const lower = (await boxesOf(page, '.vf-stave')).sort((left, right) => right.top - left.top)[0]!;
+  const dashes = (await boxesOf(page, '.osmd-expression-dashes')).filter((box) => box.top > lower.top - 60);
+  expect(dashes.length).toBeGreaterThan(0);
+  expect((lower.top - Math.max(...dashes.map((box) => box.bottom))) / await spaceOf(page)).toBeGreaterThan(0.55);
+});
+
+test('PG100: the line of a melisma begins at its word, so that a short one has room too', async ({ page }, testInfo) => {
+  const sung = (text: string, held = false) => `<syllabic>single</syllabic><text>${text}</text>${held ? '<extend/>' : ''}`;
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    noteXml('B4', 18, 'quarter', { lyric: sung('home', true) }).replace('</type>', '</type><dot/>') + noteXml('A4', 6, 'eighth') + noteXml('G4', 12, 'quarter', { lyric: sung('to') }) + noteXml('F4', 12, 'quarter', { lyric: sung('the') }),
+    noteXml('A4', 36, 'half', { lyric: sung('bay') }).replace('</type>', '</type><dot/>') + noteXml('C5', 6, 'eighth', { lyric: sung('I') }) + noteXml('D5', 6, 'eighth', { lyric: sung('will') }),
+    noteXml('A4', 48, 'whole', { lyric: sung('stay') }), noteXml('A4', 48, 'whole', { lyric: sung('here') }),
+  ]) });
+  const line = await page.getByTestId('score-canvas').evaluate((canvas) => {
+    const space = canvas.querySelector('.vf-stave')!.getBoundingClientRect().height / 4;
+    const row = [...canvas.querySelectorAll('text')].find((entry) => entry.textContent === 'home')!.getBoundingClientRect();
+    const held = [...canvas.querySelectorAll('path, line, rect')].map((path) => path.getBoundingClientRect()).find((box) => box.height < 3 && box.width > space * 0.9 && box.width < space * 20 && box.left > row.left + space && box.top > row.top && box.bottom < row.bottom + space);
+    return held ? { width: held.width / space, from: (held.left - row.right) / space } : null;
+  });
+  expect(line).not.toBeNull();
+  expect(line!.from).toBeLessThan(0.35);
+});
+
+/* WF144 to WF153 and PG101 to PG103: rounds 15 and 16. */
+const names = async (session: EntrySession) => [...((await session.xml()) ?? '').matchAll(/<note\b[\s\S]*?<\/note>/g)].map(([note]) => (/<step>(\w)/.exec(note)?.[1] ?? 'r')).join('');
+const four = (steps: string, octave = 5) => [...steps].map((step) => noteXml(`${step}${octave}`, 12, 'quarter')).join('');
+
+test('WF144: keys in an open menu do not reach the score, and Escape gives them back to it', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([four('CDEF'), four('GABC')]) });
+  await session.keys('Cmd+Home');
+  const at = await status(page).textContent();
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await expect(page.getByRole('menuitem').first()).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Delete');
+  expect(await names(session)).toBe('CDEFGABC');
+  expect(await status(page).textContent()).toBe(at);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(status(page)).toContainText('D5');
+});
+
+test('WF145: the view follows a selection that is moved by keys', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: voice(Array.from({ length: 80 }, () => four('CDEF'))) });
+  await page.getByLabel('Score view mode').selectOption('page');
+  await session.keys('Cmd+Home');
+  for (let bar = 0; bar < 60; bar += 1) await page.keyboard.press('Meta+ArrowRight');
+  await expect(status(page)).toContainText(/Bar [5-8]\d/);
+  const seen = async () => {
+    const [frame, marked] = [await viewport(page).boundingBox(), (await boxesOf(page, '.vf-stavenote [style*="fill"]'))[0]];
+    return marked ? marked.top >= frame!.y && marked.bottom <= frame!.y + frame!.height : 'nothing marked';
+  };
+  await expect.poll(seen).toBe(true);
+});
+
+/** The signs at the bars, as the file has them. */
+const signsIn = async (session: EntrySession) => [...((await session.xml()) ?? '').matchAll(/<measure number="(\d+)"[\s\S]*?<\/measure>/g)].flatMap(([bar, number]) => [
+  ...(/<time[ >]/.test(bar) ? ['time'] : []), ...(/<clef/.test(bar) ? ['clef'] : []), ...(/<fifths>/.test(bar) ? ['key'] : []),
+  ...(/direction="forward"/.test(bar) ? ['|:'] : []), ...(/direction="backward"/.test(bar) ? [':|'] : []), ...(/<ending/.test(bar) ? ['ending'] : []),
+].map((sign) => `${number}:${sign}`)).join(' ');
+
+test('WF151: a click selects a clef, a key, a meter, a repeat and an ending, and Delete takes it away', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(voice(Array.from({ length: 10 }, () => four('CDEF')))), [
+    { type: 'setClef', sign: 'F', line: 4, measureNumber: 3, staffIndex: 1 }, { type: 'setKey', fifths: -3, measureNumber: 4 }, { type: 'setTimeSignature', beats: 2, beatType: 4, measureNumber: 5 },
+    { type: 'setBarline', measureNumber: 7, barline: 'repeat-start' }, { type: 'setBarline', measureNumber: 9, barline: 'repeat-end' },
+    { type: 'setEnding', measureNumber: 9, number: '1', endingType: 'start' }, { type: 'setEnding', measureNumber: 9, number: '1', endingType: 'stop' },
+  ] as never);
+  const session = await EntrySession.boot(page, testInfo, { xml });
+  const before = await signsIn(session);
+  expect(before).toContain('3:clef');
+  const music = await names(session);
+  const canvas = page.getByTestId('score-canvas');
+  const signs = { clef: '.vf-clef', key: '.vf-keysignature', time: '.vf-timesignature', '|:': '.vf-stavebarline:has(path)', ':|': '.vf-stavebarline:has(path)', ending: '.vf-volta' };
+  for (const [sign, selector] of Object.entries(signs)) {
+    const found = canvas.locator(selector);
+    // The clef, key and meter within the line, not those at its beginning.
+    const inLine = await found.evaluateAll((all) => { const line = document.querySelector('.vf-stave')!.getBoundingClientRect().left + 100; return all.findIndex((entry) => entry.getBoundingClientRect().left > line); });
+    const target = sign === ':|' ? found.last() : found.nth(inLine);
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, sign === 'ending' ? box.y + 1 : box.y + box.height / 2);
+    // The sign is coloured, and nothing else.
+    await expect.poll(() => target.evaluate((element) => element.matches('[style*="fill"]') || element.querySelector('[style*="fill"]') !== null), sign).toBe(true);
+    expect(await canvas.locator('.vf-stavenote [style*="fill"]').count(), sign).toBe(0);
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => (await signsIn(session)).split(' ').filter((entry) => entry.endsWith(`:${sign}`)).length, sign).toBe(['clef', 'key', 'time'].includes(sign) ? 1 : 0);
+    expect(await names(session), sign).toBe(music);
+    await session.keys('Cmd+z');
+    await expect.poll(() => signsIn(session), sign).toBe(before);
+  }
+});
+
+test('WF151: with a sign selected, the palette sets a clef, a key, a meter and a barline in its bar', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(voice(Array.from({ length: 4 }, () => four('CDEF')))), [{ type: 'setKey', fifths: -3, measureNumber: 3 }] as never);
+  const session = await EntrySession.boot(page, testInfo, { xml });
+  const found = page.getByTestId('score-canvas').locator('.vf-keysignature');
+  const box = (await found.last().boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const mouse = new Pointer(session);
+  await mouse.palette('Time signatures', /^Time 3\/4/);
+  await expect.poll(async () => (await signsIn(session)).split(' ').sort()).toEqual(expect.arrayContaining(['3:key', '3:time']));
+  await mouse.palette('Barlines', /^Double barline/);
+  await expect.poll(async () => /<measure[^>]*number="3"[\s\S]*?<bar-style>light-light<\/bar-style>/.test((await session.xml()).split('<measure').slice(3, 4).map((part) => `<measure${part}`).join(''))).toBe(true);
+});
+
+test('WF153: the preview of the brackets shows them as the page does, the longest at the staves', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(blank({ instrumentIds: ['flute', 'clarinet-bb', 'horn-f', 'bassoon'], measureCount: 4 })), [] as never);
+  const grouped = xml.replace('<part-list>', '<part-list><part-group type="start" number="2"><group-symbol>bracket</group-symbol></part-group>').replace('</part-list>', '<part-group type="stop" number="2"/></part-list>');
+  await EntrySession.boot(page, testInfo, { xml: grouped });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Instruments/ }).click();
+  const rows = page.getByRole('dialog').locator('[data-row]');
+  const [first, last] = await Promise.all([rows.first(), rows.nth(3)].map((row) => row.locator('span[aria-hidden]').evaluateAll((all) => all.map((entry) => entry.getBoundingClientRect().left))));
+  expect(first).toHaveLength(2);
+  expect(last).toHaveLength(1);
+  expect(last![0]).toBe(Math.max(...first!));
+});
+
+test('PG101: a rest of the second voice keeps off a note of the first one that still sounds', async ({ page }, testInfo) => {
+  const upper = noteXml('F4', 48, 'whole');
+  const lower = `${noteXml('C4', 24, 'half')}<note><rest/><duration>12</duration><voice>1</voice><type>quarter</type></note>${noteXml('C4', 12, 'quarter')}`.replaceAll('<voice>1', '<voice>2');
+  await EntrySession.boot(page, testInfo, { xml: voice([`${upper}<backup><duration>48</duration></backup>${lower}`]) });
+  const [heads, staves, space] = [await boxesOf(page, '.vf-notehead'), await boxesOf(page, '.vf-stave'), await spaceOf(page)];
+  const rest = heads.sort((a, b) => b.bottom - b.top - (a.bottom - a.top))[0]!;
+  const head = heads.reduce((high, box) => (box.top < high.top && box !== rest ? box : high), heads.at(-1)!);
+  expect((rest.top - head.bottom) / space).toBeGreaterThan(-0.05);
+  expect(staves.length).toBeGreaterThan(0);
+});
+
+test('PG102 and PG103: chord symbols, texts and dynamics of an empty bar stand at their beats', async ({ page }, testInfo) => {
+  const state = applyDocumentCommands(buildDocumentState(flute({ measureCount: 8 })), [
+    ...[[1, 0, 'C'], [2, 0, 'Am7'], [2, 2, 'Dm7'], [3, 0, 'G7'], [3, 2, 'Cmaj7'], [4, 1, 'F']].map(([measureNumber, timestampNum, value]) => ({ type: 'setHarmonyAt', value, measureNumber, staffIndex: 1, timestampNum, timestampDen: 4 })),
+    { type: 'addWords', text: 'solo', measureNumber: 5, staffIndex: 1, timestampNum: 0, timestampDen: 4 }, { type: 'addDynamic', dynamic: 'mf', placement: 'below', measureNumber: 5, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4 },
+  ] as never);
+  await EntrySession.boot(page, testInfo, { xml: state.xml });
+  const lines = await page.getByTestId('score-canvas').evaluate((canvas) => {
+    const box = (element: Element) => element.getBoundingClientRect();
+    const bars = [...canvas.querySelectorAll('.vf-stave')].map(box).sort((a, b) => a.top - b.top || a.left - b.left);
+    const text = (words: string) => box([...canvas.querySelectorAll('text')].find((entry) => entry.textContent === words)!);
+    const share = (words: string, bar: number) => { const at = text(words); return { share: (at.left - bars[bar]!.left) / bars[bar]!.width, top: Math.round(at.top) }; };
+    const dynamic = box(canvas.querySelector('.osmd-dynamic')!);
+    return { a: share('Am7', 1), d: share('Dm7', 1), g: share('G7', 2), c: share('Cmaj7', 2), f: share('F', 3), solo: share('solo', 4), mf: (dynamic.left - bars[4]!.left) / bars[4]!.width };
+  });
+  for (const first of [lines.a.share, lines.g.share, lines.solo.share, lines.mf]) { expect(first, JSON.stringify(lines)).toBeLessThan(0.25); expect(first).toBeGreaterThan(-0.05); }
+  for (const third of [lines.d.share, lines.c.share]) { expect(third, JSON.stringify(lines)).toBeGreaterThan(0.4); expect(third).toBeLessThan(0.75); }
+  expect(lines.f.share).toBeGreaterThan(0.15); expect(lines.f.share).toBeLessThan(0.45);
+  // One line of symbols, none pushed up over another.
+  expect(new Set([lines.a, lines.d, lines.g, lines.c].map(({ top }) => top)).size, JSON.stringify(lines)).toBe(1);
 });

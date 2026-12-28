@@ -215,6 +215,11 @@ function applyAction(app: AppHarness, action: FuzzAction) {
  * Run one sequence. Returns the first failure, or null. Console noise from the editor's rejection
  * warnings is silenced; a rejection is allowed, only a wrong result is a failure.
  */
+const placeOfCursor = (app: ReturnType<typeof mountApp>) => {
+  const at = app.editor.selectedNote;
+  return at ? `bar ${at.measureNumber}, ${at.timestampNum}/${at.timestampDen}, staff ${at.staffIndex}, voice ${at.voiceId}` : 'no cursor';
+};
+
 export function runSequence(fixture: string, seed: number, actions: FuzzAction[]): FuzzFailure | null {
   const startXml = buildDocumentState(FUZZ_FIXTURES[fixture]!()).xml;
   const startIssues = new Set(errorIssues(startXml));
@@ -225,16 +230,24 @@ export function runSequence(fixture: string, seed: number, actions: FuzzAction[]
   console.error = () => {};
   const fail = (step: number, reason: string): FuzzFailure => ({ fixture, seed, step, actions: actions.slice(0, step + 1), reason });
   try {
+    let stood = false;
     for (let step = 0; step < actions.length; step += 1) {
       const action = actions[step]!;
       const isHistory = action === 'Cmd+z' || action === 'Cmd+Shift+z';
       const before = laneContents(app.xml);
       const allowed = addressedLanes(app, action);
+      const typed = app.editor.noteInputMode && /^[a-g]$/.test(action);
+      const [xmlBefore, cursorBefore] = [app.xml, placeOfCursor(app)];
       try {
         applyAction(app, action);
       } catch (thrown) {
         return fail(step, `threw: ${thrown instanceof Error ? thrown.message : String(thrown)}`);
       }
+      // A note that cannot be written says so (WF135): the input never stands still without a word. Only the last
+      // note of the score written once more changes nothing to see, and the next letter goes on behind it.
+      const stands = typed && app.xml === xmlBefore && placeOfCursor(app) === cursorBefore && !app.editor.editorError;
+      if (stands && (stood || app.editor.selectedNote?.step?.toLowerCase() !== action)) return fail(step, `a note was swallowed at ${cursorBefore}`);
+      stood = stands;
       const newIssues = errorIssues(app.xml).filter((code) => !startIssues.has(code));
       const ids = (app.doc.coreDocument?.score.parts ?? []).flatMap((part) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events.map((event) => event.id)))));
       const twice = ids.find((id, index) => ids.indexOf(id) !== index);

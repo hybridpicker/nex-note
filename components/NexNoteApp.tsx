@@ -183,6 +183,7 @@ const CommandCenter = dynamic(() => import('@/components/CommandCenter'), { ssr:
 const WelcomeScreen = dynamic(() => import('@/components/WelcomeScreen'), { ssr: false });
 
 /** The command search is no such dialog: its keys, Cmd+K for a chord symbol among them, work from its field too. */
+const isMenuOpen = () => Boolean(document.querySelector('[role="menu"]'));
 const isDialogOpen = () => Boolean(document.querySelector('[role="dialog"][aria-modal="true"]:not([data-command-center])'));
 
 const DEFERRED_IMPORT_XML_BYTES = 96 * 1024;
@@ -308,13 +309,18 @@ const COMMAND_CENTER_VOICE_ACTIONS = ([1, 2, 3, 4] as const).map((voice) => ({
   shortcut: `Cmd Alt ${voice}`,
 }));
 
+const endingOver = (number: string, first: number, last: number): ScoreCommand[] => [
+  { type: 'setEnding', measureNumber: first, number, endingType: 'start' },
+  { type: 'setEnding', measureNumber: last, number, endingType: 'stop' },
+];
+
 const COMMAND_CENTER_STRUCTURE_ACTIONS = [
   {
     id: 'structure-add-start-repeat',
     titleKey: 'command.structure.startRepeat.title',
     descriptionKey: 'command.structure.startRepeat.description',
     keywords: ['repeat start', 'forward repeat', 'volta'],
-    buildCommands: (_measureNumber: number): ScoreCommand[] => [{ type: 'addStartRepeat' }],
+    buildCommands: (measureNumber: number): ScoreCommand[] => [{ type: 'addStartRepeat', measureNumber }],
     label: 'Start repeat',
   },
   {
@@ -330,7 +336,7 @@ const COMMAND_CENTER_STRUCTURE_ACTIONS = [
     titleKey: 'command.structure.firstEnding.title',
     descriptionKey: 'command.structure.firstEnding.description',
     keywords: ['ending 1', 'volta 1', 'first ending'],
-    buildCommands: (measureNumber: number): ScoreCommand[] => [{ type: 'setEnding', measureNumber, number: '1', endingType: 'start' }],
+    buildCommands: (measureNumber: number, lastMeasure: number): ScoreCommand[] => endingOver('1', measureNumber, lastMeasure),
     label: 'Ending 1',
   },
   {
@@ -338,8 +344,24 @@ const COMMAND_CENTER_STRUCTURE_ACTIONS = [
     titleKey: 'command.structure.secondEnding.title',
     descriptionKey: 'command.structure.secondEnding.description',
     keywords: ['ending 2', 'volta 2', 'second ending'],
-    buildCommands: (measureNumber: number): ScoreCommand[] => [{ type: 'setEnding', measureNumber, number: '2', endingType: 'start' }],
+    buildCommands: (measureNumber: number, lastMeasure: number): ScoreCommand[] => endingOver('2', measureNumber, lastMeasure),
     label: 'Ending 2',
+  },
+  {
+    id: 'structure-remove-start-repeat',
+    titleKey: 'command.structure.removeStartRepeat.title',
+    descriptionKey: 'command.structure.removeStartRepeat.description',
+    keywords: ['delete repeat start', 'forward repeat'],
+    buildCommands: (measureNumber: number): ScoreCommand[] => [{ type: 'setBarline', measureNumber, barline: 'regular', side: 'left' }],
+    label: 'Remove start repeat',
+  },
+  {
+    id: 'structure-remove-ending',
+    titleKey: 'command.structure.removeEnding.title',
+    descriptionKey: 'command.structure.removeEnding.description',
+    keywords: ['delete ending', 'volta', 'bracket'],
+    buildCommands: (measureNumber: number): ScoreCommand[] => [{ type: 'setEnding', measureNumber, number: '1', endingType: 'none' }],
+    label: 'Remove ending',
   },
   {
     id: 'structure-insert-measure-after',
@@ -1555,20 +1577,22 @@ export default function Home({ searchParams }: HomeProps) {
     if (!coreDocument || shownMeasureNumbersRef.current.length === 0) return false;
 
     const targetMeasures = new Set(shownMeasureIdsRef.current);
-    const commands = coreDocument.score.parts.flatMap((part) => part.staves.flatMap((staff) => (
-      staff.measures
-        .filter((measure) => targetMeasures.has(measure.id))
-        .flatMap((measure) => measure.voices.flatMap((voice) => voice.events.map((event) => ({
-          type: 'deleteNote' as const,
-          corePartId: part.id,
-          coreEntityId: event.id,
-          measureNumber: event.measureNumber,
-          staffIndex: event.staffIndex,
-          voiceId: event.voiceId,
-          timestampNum: event.timestampNum,
-          timestampDen: event.timestampDen,
-        }))))
-    )));
+    // One range for each voice of the bars that follow each other, so that lines over several of them go too.
+    const commands = coreDocument.score.parts.flatMap((part) => part.staves.flatMap((staff) => {
+      const runs: (typeof staff.measures)[] = [];
+      staff.measures.forEach((measure, index) => {
+        if (!targetMeasures.has(measure.id)) return;
+        if (index && targetMeasures.has(staff.measures[index - 1]!.id)) runs.at(-1)!.push(measure);
+        else runs.push([measure]);
+      });
+      return runs.flatMap((run) => [...new Set(run.flatMap((measure) => measure.voices.map((voice) => voice.voiceId)))].flatMap((voiceId): ScoreCommand[] => {
+        const events = run.flatMap((measure) => measure.voices.filter((voice) => voice.voiceId === voiceId).flatMap((voice) => voice.events));
+        const [start, end] = [events[0], events.at(-1)].map((event) => event && {
+          corePartId: part.id, coreEntityId: event.id, measureNumber: event.measureNumber, staffIndex: event.staffIndex, voiceId, timestampNum: event.timestampNum, timestampDen: event.timestampDen,
+        });
+        return start && end ? [{ type: 'deleteRange', corePartId: part.id, range: { start, end } }] : [];
+      }));
+    }));
 
     if (commands.length === 0) return false;
 
@@ -1589,7 +1613,7 @@ export default function Home({ searchParams }: HomeProps) {
   const canDelete = Boolean(selectedNote) || canDeleteMark || selectedMeasureNumbers.length > 0;
   const deleteTitle = canDeleteMark ? t('command.delete.mark') : selectedMeasureNumbers.length ? t('command.delete.measures') : t('command.delete.note');
 
-  const selectedBarlineMeasureNumber = selectedMeasureNumbers[selectedMeasureNumbers.length - 1] ?? null;
+  const selectedBarlineMeasureNumber = selectedMeasureNumbers[selectedMeasureNumbers.length - 1] ?? selectedMark?.measureNumber ?? null;
   const setBarlineAtSelection = useCallback((barline: BarlineKind) => {
     setBarline(barline, selectedBarlineMeasureNumber);
   }, [selectedBarlineMeasureNumber, setBarline]);
@@ -1737,8 +1761,8 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => {
     const onKeyDown = (nativeEvent: KeyboardEvent) => {
       if (isCapturingKey()) return;
-      // An open dialog has the keys, also with the focus on one of its buttons.
-      if (!keyCommandRef.current && isDialogOpen()) return;
+      // An open dialog or menu has the keys, also with the focus on one of its buttons.
+      if (!keyCommandRef.current && (isDialogOpen() || isMenuOpen())) return;
       // A key somebody chose, or one the preset has for a command, goes before everything else, except where text is typed or a dialog is open.
       const fromCommand = keyCommandRef.current;
       const typing = isTextEntryTarget(nativeEvent.target as HTMLElement | null);
@@ -4466,7 +4490,7 @@ export default function Home({ searchParams }: HomeProps) {
     return true;
   }, [selectedNote, setHarmonyAtSelection]);
 
-  const writtenBreaks = useMemo(() => writtenBreaksOf(coreDocument), [coreDocument]);
+  const writtenBreaks = useMemo(() => writtenBreaksOf(coreDocument, viewedPartId), [coreDocument, viewedPartId]);
   const handleRemoveBreaks = useCallback(() => {
     handleApplyCommands(removeBreaks(writtenBreaks), t('layout.removeBreaks'));
   }, [handleApplyCommands, t, writtenBreaks]);
@@ -5476,7 +5500,11 @@ export default function Home({ searchParams }: HomeProps) {
         keywords: ['measure structure', 'repeat ending', 'inspector measure', ...action.keywords],
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
-        onRun: () => handleApplyCommands(action.buildCommands(targetMeasure), action.label),
+        onRun: () => {
+          const bars = [targetMeasure, ...(selectedNote ? selectedNotes.map((note) => note.measureNumber) : [])];
+          // A bracket lies over all selected bars; everything else goes to the bar of the selection.
+          handleApplyCommands(action.id.startsWith('structure-set-ending') ? action.buildCommands(Math.min(...bars), Math.max(...bars)) : action.buildCommands(targetMeasure, targetMeasure), action.label);
+        },
       })),
       {
         id: 'open-inspector-repeats-endings',
@@ -6931,6 +6959,7 @@ export default function Home({ searchParams }: HomeProps) {
                           />
                         )}
                         onApplyEntry={applyInlineEntryCommands}
+                        selectedMark={selectedMark}
                         pencilFocus={pencilFocusActive}
                         coreDocument={deferredCoreDocument}
                         noteInputMode={noteInputMode}

@@ -1,5 +1,6 @@
 import { newDrumInstruments } from '@/src/score-core/drums';
 import { familyGroups } from '@/src/score-core/family-groups';
+import { quarterTempo } from '@/src/score-core/model/direction-source';
 import { writtenKey } from '@/src/score-core/part-key';
 import type { Locale } from './locales';
 import { instrumentAbbreviation, instrumentName } from './instrument-names';
@@ -44,7 +45,8 @@ export interface KeySignatureOption {
 
 export interface TempoSettings {
   bpm: number;
-  beatUnit: 'whole' | 'half' | 'quarter' | 'eighth';
+  /** The note the number counts, with a dot behind it for a dotted one. */
+  beatUnit: 'whole' | 'half.' | 'half' | 'quarter.' | 'quarter' | 'eighth';
   showMarking: boolean;
 }
 
@@ -384,6 +386,7 @@ function buildMeasureXml(params: {
     ].filter(Boolean).join('')
     : '';
 
+  const [unit, dotted] = [tempo?.beatUnit.replace('.', ''), tempo?.beatUnit.endsWith('.')];
   const tempoDirection = tempo
     ? [
       '<direction placement="above">',
@@ -391,14 +394,14 @@ function buildMeasureXml(params: {
         ? [
           '<direction-type>',
           '<metronome parentheses="no">',
-          `<beat-unit>${tempo.beatUnit}</beat-unit>`,
+          `<beat-unit>${unit}</beat-unit>${dotted ? '<beat-unit-dot/>' : ''}`,
           `<per-minute>${tempo.bpm}</per-minute>`,
           '</metronome>',
           '</direction-type>',
         ].join('')
         : '<direction-type><other-direction print-object="no"/></direction-type>',
       '<staff>1</staff>',
-      `<sound tempo="${tempo.bpm}"/>`,
+      `<sound tempo="${quarterTempo({ value: String(tempo.bpm), beatUnit: unit, beatUnitDots: dotted ? 1 : 0 }) ?? tempo.bpm}"/>`,
       '</direction>',
     ].join('')
     : '';

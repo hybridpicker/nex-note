@@ -234,8 +234,15 @@ function putLineEndsBehindTheirNotes({ events, directions }: MeasureContent, bef
     if (childOf(element, 'offset')) continue;
     if (!shownBy(element).every((shown) => (shown.tagName === 'wedge' || shown.tagName === 'octave-shift') && shown.getAttribute('type') === 'stop')) continue;
     const staff = numberIn(element, 'staff', 1);
-    const candidates = time > 0 ? events : before?.events ?? [];
-    const end = time > 0 ? time : Math.max(0, ...candidates.map((event) => event.end));
+    // A hairpin over a last note with a dynamic of its own leads to that dynamic and ends before it, as in MuseScore.
+    // The engraver drew it on over the dynamic, which gave way downwards.
+    const over = events.find((event) => event.staff === staff && Math.abs(event.end - time) < 1e-6);
+    const at = (tag: string, onset: number) => directions.some((other) => numberIn(other.element, 'staff', 1) === staff && Math.abs(other.time - onset) < 1e-6
+      && shownBy(other.element).some((shown) => shown.tagName === tag && shown.getAttribute('type') !== 'stop'));
+    const leadsTo = shownBy(element).some((shown) => shown.tagName === 'wedge') && over && at('dynamics', over.start) && !at('wedge', over.start);
+    const goal = leadsTo ? over.start : time;
+    const candidates = goal > 0 ? events : before?.events ?? [];
+    const end = goal > 0 ? goal : Math.max(0, ...candidates.map((event) => event.end));
     const last = candidates.find((event) => event.staff === staff && Math.abs(event.end - end) < 1e-6)?.notes.at(-1);
     if (last) last.parentNode!.insertBefore(element, last.nextSibling);
   }

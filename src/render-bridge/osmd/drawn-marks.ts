@@ -6,6 +6,7 @@ import type {
 
 import { isLineEnd } from '@/src/score-core/span-ends';
 import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/types';
+import { signAt } from '@/src/score-core/signs';
 
 /*
  * What a click on a mark or a text of the page means (FB11, FB14, FB17 of
@@ -14,7 +15,9 @@ import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/t
  * comparing what is written there: the page shows `B♭7` where the document holds `Bb7`.
  */
 
-export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony' | 'slur' | 'rehearsal' | 'tempo' | 'segno' | 'coda' | 'lyric' | 'fingering' | 'pedal' | 'octave-shift';
+export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony' | 'slur' | 'rehearsal' | 'tempo' | 'segno' | 'coda' | 'lyric' | 'fingering' | 'pedal' | 'octave-shift' | DrawnSignKind;
+/** Signs of the bar, which are no directions: see `signs.ts`. */
+type DrawnSignKind = 'time' | 'key' | 'clef' | 'barline' | 'ending';
 /** The lines of the heading that the document holds and the page draws. */
 export type HeadingField = 'title' | 'subtitle' | 'composer';
 
@@ -46,6 +49,8 @@ export interface DrawnMark {
   verse?: number;
   /** How far along the text the pointer is, from 0 to 1. */
   along?: number;
+  /** Of a sign: whether it stands at the end of its bar, where the next one is prepared. */
+  atEnd?: boolean;
   /** Of a slur: the voice of its first note, and where its last note stands. */
   slur?: { voiceId: number; stopMeasureNumber: number; stopOnset: number };
 }
@@ -133,13 +138,25 @@ export function patchDrawnLines({ VexFlowMusicSheetDrawer }: Pick<typeof Engrave
   };
 }
 
+const SIGNS: Record<string, DrawnSignKind> = { '.vf-clef': 'clef', '.vf-keysignature': 'key', '.vf-timesignature': 'time', '.vf-stavebarline': 'barline', '.vf-volta': 'ending' };
+
 /** What hangs on the bar itself: rehearsal marks, metronome marks, segno, coda and the words of a jump. */
 function ofBar(measure: GraphicalMeasure, staff: Staff): DrawnMark[] {
   const group = (measure as GraphicalMeasure & { svgGElement?: SVGElement }).svgGElement;
   if (!group) return [];
   let tempi = 0;
+  let bar: DOMRect | undefined;
   return Array.from(group.children).flatMap((element): DrawnMark[] => {
     if (!(element instanceof SVGElement)) return [];
+    const sign = Object.entries(SIGNS).find(([name]) => element.matches(name))?.[1];
+    if (sign) {
+      // Only a barline with dots is a sign, not the plain one.
+      if (sign === 'barline' && !element.querySelector('path')) return [];
+      const box = element.getBoundingClientRect();
+      bar ??= group.querySelector('.vf-stave')?.getBoundingClientRect();
+      if (!bar || !box.width) return [];
+      return [{ kind: sign, ...staffOf(staff), measureNumber: barNumber(measure.parentSourceMeasure), onset: 0, text: sign, elements: [element], atEnd: box.left + box.width / 2 > bar.left + bar.width / 2 }];
+    }
     const text = element.textContent?.trim() ?? '';
     const kind: DrawnMarkKind | null = element.matches('.vf-stavesection') ? 'rehearsal'
       : element.matches('.vf-stavetempo') ? 'tempo'
@@ -274,7 +291,10 @@ export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: 
     const dy = Math.max(box.top - point.clientY, 0, point.clientY - box.bottom);
     const near = Math.hypot(dx, dy);
     // The box of a slur or a line is mostly empty, and may be full of notes: only what is drawn counts.
-    const distance = OUTLINED.has(mark.kind) && near <= tolerance
+    const distance = mark.kind === 'ending' && near <= tolerance ? Math.min(...mark.elements.flatMap((element) => Array.from(element.children)).map((line) => {
+      const own = line.getBoundingClientRect();
+      return Math.hypot(Math.max(own.left - point.clientX, 0, point.clientX - own.right), Math.max(own.top - point.clientY, 0, point.clientY - own.bottom));
+    })) : OUTLINED.has(mark.kind) && near <= tolerance
       ? Math.min(...outlineOf(mark.elements).map((entry) => Math.hypot(entry.x - point.clientX, entry.y - point.clientY)))
       : near;
     if (distance <= tolerance && (!best || distance < best.distance)) best = { mark, distance };
@@ -284,7 +304,7 @@ export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: 
 
 const bare = (id: string | null | undefined) => (id ?? '').replace(/^part:/, '');
 const onsetOf = (direction: DirectionNode) => (direction.timestampNum ?? 0) / Math.max(direction.timestampDen ?? 1, 1);
-const KINDS: Record<Exclude<DrawnMarkKind, 'slur' | 'lyric' | 'fingering' | 'pedal' | 'octave-shift'>, (direction: DirectionNode) => boolean> = {
+const KINDS: Record<Exclude<DrawnMarkKind, 'slur' | 'lyric' | 'fingering' | 'pedal' | 'octave-shift' | DrawnSignKind>, (direction: DirectionNode) => boolean> = {
   dynamics: (direction) => direction.kind === 'dynamics',
   wedge: (direction) => direction.kind === 'wedge' && direction.value !== 'stop',
   words: (direction) => !['dynamics', 'wedge', 'harmony', 'pedal', 'dashes', 'octave-shift'].includes(direction.kind),
@@ -294,6 +314,7 @@ const KINDS: Record<Exclude<DrawnMarkKind, 'slur' | 'lyric' | 'fingering' | 'ped
   segno: (direction) => direction.kind === 'segno',
   coda: (direction) => direction.kind === 'coda',
 };
+const isDrawnSign = (kind: DrawnMarkKind): kind is DrawnSignKind => Object.values(SIGNS).includes(kind as DrawnSignKind);
 /** The engraver gets an invisible sign (U+2060) before words it would otherwise take for something else. */
 const letters = (text: string | undefined) => (text ?? '').replace(/\u2060-$/, '').replace(/[\s\u2060]+/g, '').toLowerCase();
 
@@ -363,6 +384,14 @@ export function scoreMarksOf(document: ScoreDocumentModel | null, drawn: DrawnMa
     return mark ? [mark] : [];
   }
   if (drawn.kind === 'pedal' || drawn.kind === 'octave-shift') return [lineMarkOf(document!, part, drawn) ?? []].flat();
+  if (isDrawnSign(drawn.kind)) {
+    const sign = signAt(part, drawn.staffIndex, { kind: drawn.kind, measureNumber: drawn.measureNumber, atEnd: Boolean(drawn.atEnd) });
+    const measure = sign && part.staves[0]?.measures.find((entry) => entry.measureNumber === sign.measureNumber);
+    return measure ? [{
+      kind: sign.kind, directionId: `${sign.kind}:${sign.measureNumber}:${drawn.staffIndex}`, text: sign.text, corePartId: part.id, measureId: measure.id,
+      measureNumber: sign.measureNumber, staffIndex: drawn.staffIndex,
+    }] : [];
+  }
   const says = KINDS[drawn.kind];
   const wanted = letters(drawn.text);
   const found = part.staves.flatMap((staff) => {
@@ -394,6 +423,9 @@ export function scoreMarksOf(document: ScoreDocumentModel | null, drawn: DrawnMa
 const isAt = (entry: { word?: string; from: number }, along: number | undefined, length: number) => (
   along != null && along >= entry.from && along <= entry.from + entry.word!.length / length
 );
+
+/** Marks are numbered in each part anew, so the number alone also finds the mark of another part. */
+export const isSameMark = (a: ScoreMark | null | undefined, b: ScoreMark | null | undefined) => Boolean(a && b && a.directionId === b.directionId && a.corePartId === b.corePartId);
 
 /** The direction of the document behind a drawn mark. */
 export const scoreMarkOf = (document: ScoreDocumentModel | null, drawn: DrawnMark): ScoreMark | null => scoreMarksOf(document, drawn)[0] ?? null;
