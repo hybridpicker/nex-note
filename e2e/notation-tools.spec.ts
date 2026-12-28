@@ -1698,12 +1698,39 @@ test('play starts from the note input anchor instead of the advanced selection',
   });
   await expectNoDoctorIssues(page, 'after note-input playback anchor edit');
 
+  // The written B sounds once by itself; on a busy machine only now.
+  await expect.poll(async () => (await playbackStarts(page)).map((start) => start.note)).toEqual([59]);
   await resetPlaybackStarts(page);
   await clickPlay(page);
 
   await expect.poll(async () => (await playbackStarts(page))[0]?.note).toBe(60);
   await expect.poll(async () => (await readE2EState(page))?.playbackState).toBe('playing');
 });
+
+for (const press of ['button', 'Space']) {
+  test(`a written note whose sound still loads is not heard after Play (${press})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __NEX_NOTE_E2E_INSTRUMENT_LOADER__: (ac: AudioContext) => Promise<unknown>; soundIsLoaded: () => void };
+      const load = w.__NEX_NOTE_E2E_INSTRUMENT_LOADER__;
+      const loaded = new Promise<void>((resolve) => { w.soundIsLoaded = resolve; });
+      w.__NEX_NOTE_E2E_INSTRUMENT_LOADER__ = async (ac) => { await loaded; return load(ac); };
+    });
+    await bootWithScore(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('N');
+    await page.keyboard.press('B');
+    await expect.poll(async () => (await readE2EState(page))?.noteInputAnchor?.step).toBe('B');
+
+    const midi = page.waitForResponse('**/api/midi');
+    if (press === 'Space') await page.keyboard.press('Space');
+    else await clickPlay(page);
+    await midi;
+    expect(await playbackStarts(page)).toEqual([]);
+    await page.evaluate(() => (window as unknown as { soundIsLoaded: () => void }).soundIsLoaded());
+
+    await expect.poll(async () => (await playbackStarts(page))[0]?.note).toBe(60);
+  });
+}
 
 test('clicking a note moves the playback progress bar to that note', async ({ page }) => {
   await bootWithScore(page, buildNotationToolsFixtureXml(), { strictDoctor: false });

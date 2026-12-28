@@ -92,6 +92,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- Play pressed while the sound of a note just written is still loading: that note is no longer heard ahead of the music.
 - A note sent to the empty left hand keeps a voice of its own there; the next note typed in the left hand replaced it.
 - A tie ends when the note it leads to is deleted with its bar or by `Shift+Delete`, and `Shift+Delete` leaves the notes before the place as they are written.
 - Every tempo and every text stands by itself: two texts on a note have a line each with the tempo above, words without a number take none from another tempo, and "Meno mosso" is bold.

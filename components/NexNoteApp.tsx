@@ -1332,7 +1332,7 @@ export default function Home({ searchParams }: HomeProps) {
   }, [activeSampleTemplate]);
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, secondsAtBeat, midiLoading,
-    ensureMidiLoaded, preloadMidi, prewarm, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
+    ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
     metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: agentLoopBars ?? (selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers), sampleBank: playbackSampleBank });
 
@@ -1975,12 +1975,7 @@ export default function Home({ searchParams }: HomeProps) {
           const fromNote = startNote && (playbackState === 'stopped' || noteKey !== startKey) ? startNote : null;
           probeMark('press');
           void (async () => {
-            const [ready] = await Promise.all([
-              ensureMidiLoaded(xml),
-              // `play` meets the same fault again and shows it.
-              prewarm().catch(() => {}),
-            ]);
-            if (!ready) return;
+            if (!await prepareToPlay(xml)) return;
             markMidiReady(xml);
             playbackStartNoteKeyRef.current = noteKey;
             if (fromNote) await startFromNote(fromNote);
@@ -2015,7 +2010,6 @@ export default function Home({ searchParams }: HomeProps) {
     stepInputKeyboardMode,
     clearSelectedMeasures,
     selectedNotes,
-    ensureMidiLoaded,
     focusInspectorTarget,
     handleKeyDown,
     moveLineEnd,
@@ -2029,7 +2023,7 @@ export default function Home({ searchParams }: HomeProps) {
     pause,
     play,
     playbackState,
-    prewarm,
+    prepareToPlay,
     redo,
     selectMicrophoneDetectionMode,
     startFromNote,
@@ -3974,8 +3968,7 @@ export default function Home({ searchParams }: HomeProps) {
     saveWithFile: saveScore,
     undo: () => handleUndo(),
     playFrom: async (measureNumber) => {
-      const [ready] = await Promise.all([ensureMidiLoaded(xml), prewarm()]);
-      if (!ready) return;
+      if (!await prepareToPlay(xml)) return;
       markMidiReady(xml);
       if (measureNumber === null) await play();
       else await startFromNote({ measureNumber, timestampNum: 0, timestampDen: 1 } as SelectedNote);
@@ -4239,10 +4232,7 @@ export default function Home({ searchParams }: HomeProps) {
       } : null,
     });
     probeMark('play-handler');
-    const [ready] = await Promise.all([
-      ensureMidiLoaded(xml),
-      prewarm(),
-    ]);
+    const ready = await prepareToPlay(xml);
     probeMark('play-ready');
     if (!ready) return;
     markMidiReady(xml);
@@ -4252,7 +4242,7 @@ export default function Home({ searchParams }: HomeProps) {
       return;
     }
     await play();
-  }, [activePlaybackNote, ensureMidiLoaded, markMidiReady, play, playbackState, prewarm, startFromNote, xml]);
+  }, [activePlaybackNote, markMidiReady, play, playbackState, prepareToPlay, startFromNote, xml]);
 
   const chordClickRef = useRef<string | null>(null);
   useEffect(() => {
