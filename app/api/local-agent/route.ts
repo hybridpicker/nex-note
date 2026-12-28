@@ -1,14 +1,17 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { isLocalAiRequest } from '@/lib/public-ai-access';
 import { normalizeAiProviderRequestSettings } from '@/lib/ai-model-settings';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import {
   LocalAgentError,
+  listOpenScores,
   runLocalAgentTool,
   type LocalAgentToolName,
 } from '@/src/nex-note/agent/local-agent-service';
 
 const TOOL_NAMES: LocalAgentToolName[] = [
+  'list_open_scores',
   'get_score_summary',
   'get_selection',
   'validate_score',
@@ -18,11 +21,6 @@ const TOOL_NAMES: LocalAgentToolName[] = [
   'discard_score_preview',
   'export_score',
 ];
-
-function isLoopbackRequest(req: NextRequest) {
-  const host = (req.headers.get('host') ?? req.nextUrl.host).split(':')[0].replace(/^\[|\]$/g, '').toLowerCase();
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-}
 
 function isAuthorized(req: NextRequest) {
   const expected = process.env.NEX_NOTE_AGENT_SECRET?.trim();
@@ -37,7 +35,7 @@ function accessError(req: NextRequest) {
   if (process.env.NEX_NOTE_ENABLE_LOCAL_AGENT !== 'true') {
     return NextResponse.json({ error: 'Local agent interface is disabled.', code: 'agent_disabled' }, { status: 404 });
   }
-  if (!isLoopbackRequest(req)) {
+  if (!isLocalAiRequest(req)) {
     return NextResponse.json({ error: 'Local agent interface accepts localhost requests only.', code: 'localhost_required' }, { status: 403 });
   }
   if (!isAuthorized(req)) {
@@ -68,6 +66,8 @@ export async function POST(req: NextRequest) {
       provider?: ProviderName;
       aiSettings?: unknown;
     };
+    // The one tool without a score: it tells which there are.
+    if (body.tool === 'list_open_scores') return NextResponse.json({ ok: true, result: listOpenScores() });
     if (!body.tool || !TOOL_NAMES.includes(body.tool) || !body.scoreKey) {
       return NextResponse.json({ error: 'A supported tool and scoreKey are required.', code: 'invalid_request' }, { status: 400 });
     }

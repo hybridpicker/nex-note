@@ -6,6 +6,7 @@ All notable changes to nex-note are documented here.
 
 ### Added
 
+- The local agent interface edits the score in the open window: the change is on the page at once, and one Undo takes it back. `list_open_scores` names the open scores.
 - Chord diagrams of an opened MusicXML file are drawn below the names of their chords, on screen, in print and in the PDF. A small circle above the tablature marks a natural harmonic.
 - The rest of the app speaks German, French, Spanish and Chinese: the messages of the editor, the names of instruments and templates, the fields for frets, MIDI and microphone, the bug report, and the previews while typing at a note.
 - A **Note Input** panel at the top of the inspector while note input is on: voice, pitch, value, articulation and trill of the note at the cursor, and whether a MIDI keyboard is connected.

@@ -137,6 +137,9 @@ import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
 import { clearAfterReading } from '@/lib/timed-status';
 import { logForE2E } from '@/lib/e2e-log';
+import { useLiveAgent } from '@/hooks/useLiveAgent';
+import type { LiveEdit, LiveEditAnswer } from '@/src/nex-note/agent/live-edit';
+import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 import { createRandomId } from '@/lib/random-id';
 import { addRecentFile } from '@/lib/recent-files';
 import { getImportSourceFormat, type ImportSourceFormat } from '@/lib/import-source-format';
@@ -920,6 +923,12 @@ export default function Home({ searchParams }: HomeProps) {
   const [bugReportDirectoryLabel, setBugReportDirectoryLabel] = useState('Browser download fallback');
   /** The score as the server has it. Not its revision: that number comes again after an undo, with other notes. */
   const [scoreSessionXml, setScoreSessionXml] = useState<string | null>(null);
+  /** The server lets an agent on this computer edit the open score. */
+  const [liveAgent, setLiveAgent] = useState(false);
+  const [liveWindowId] = useState(createRandomId);
+  const [liveReconnects, setLiveReconnects] = useState(0);
+  /** The score as it is now, also between an edit and the drawing of it. */
+  const currentXmlRef = useRef('');
   const [chatTranscript, setChatTranscript] = useState<BugReportChatMessage[]>([]);
   const [importLifecycle, setImportLifecycle] = useState<ImportLifecycleState>({
     phase: 'idle',
@@ -937,7 +946,12 @@ export default function Home({ searchParams }: HomeProps) {
   const {
     xml, openedCount, sourceMusicXml, coreDocument, diagnostics, session, updateSession, loadXml, hydrateCurrentXml, loadFromNxn, replaceXml, applyCommands, undo, redo, reset,
     canUndo, canRedo, lastCommands, historyMeta,
-  } = useScoreDocument('', { onDocumentChange: (state) => offerToLibraryRef.current(state.xml) });
+  } = useScoreDocument('', {
+    onDocumentChange: (state) => {
+      currentXmlRef.current = state.xml;
+      offerToLibraryRef.current(state.xml);
+    },
+  });
 
   // Single benchmark
   const [benchmarkResults, setBenchmarkResults] = useState<BenchmarkResult[]>([]);
@@ -3579,11 +3593,14 @@ export default function Home({ searchParams }: HomeProps) {
           revision: scoreRevision,
           xml,
           selection: serializeEditorSelection(selection),
+          windowId: liveWindowId,
+          name: filename,
         }),
       })
         .then((res) => res.ok ? res.json() : null)
         .then((data) => {
           if (cancelled || !data?.session) return;
+          setLiveAgent(data.liveAgent === true);
           setScoreSessionXml(xml);
         })
         .catch(() => {});
@@ -3593,7 +3610,7 @@ export default function Home({ searchParams }: HomeProps) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [chatScoreKey, scoreRevision, selection, xml]);
+  }, [chatScoreKey, filename, liveReconnects, liveWindowId, scoreRevision, selection, xml]);
 
   useEffect(() => {
     if (!supportsBugReportDirectoryExport()) return;
@@ -3887,6 +3904,33 @@ export default function Home({ searchParams }: HomeProps) {
     });
     return result;
   }, [applyCommands, coreDocument, currentSelectionAnchor, viewedPartId]);
+  const handleLiveEdit = useCallback((edit: LiveEdit): LiveEditAnswer => {
+    if (scoreFingerprint(currentXmlRef.current) !== edit.baseFingerprint) return { status: 'stale' };
+    const what = edit.explanation.trim().slice(0, 120).replace(/[.!。…\s]+$/, '');
+    // Not by `handleApplyCommands`: an agent works on the score, whatever part is on the page.
+    const result = applyCommands(edit.commands, { label: what, selectionAnchor: currentSelectionAnchor });
+    recordBugReportEvent('commands', 'apply-agent', {
+      commandTypes: edit.commands.map((command) => command.type),
+      commandCount: edit.commands.length,
+      result,
+    });
+    if (!result.applied) return { status: 'rejected', reason: result.reason };
+    setLastOperations(edit.commands);
+    showScoreStatusBriefly(t('status.agentEdited', { what }));
+    const nextXml = currentXmlRef.current;
+    return {
+      status: 'applied',
+      scoreKey: buildChatScoreKey(filename, nextXml, currentScoreId),
+      revision: 'afterRevision' in result ? result.afterRevision ?? 0 : 0,
+      xml: nextXml,
+    };
+  }, [applyCommands, currentScoreId, currentSelectionAnchor, filename, showScoreStatusBriefly, t]);
+  useLiveAgent({
+    enabled: liveAgent && Boolean(xml),
+    windowId: liveWindowId,
+    onEdit: handleLiveEdit,
+    onReconnect: useCallback(() => setLiveReconnects((count) => count + 1), []),
+  });
   // MuseScore's keys: Enter begins a new system after the selected bar, Cmd/Ctrl+Enter a new page, and again
   // the same key takes the break away.
   useEffect(() => {

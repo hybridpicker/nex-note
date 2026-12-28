@@ -41,7 +41,7 @@ That gives us a strong starting point, because there is already a command vocabu
 
 OpenAI is a peer provider, not a second editing pipeline. Schema-constrained Responses output enters `runAiCommandPipeline`, then passes through intent parsing, `ScoreCommand` normalization/repair, affected-measure assessment, validation, preview/confirmation, semantic execution, and history like other providers. The server-side adapter owns the API key, reports the actual returned model, and gives the model no XML-patching authority.
 
-The local agent foundation is also command-oriented. Read tools inspect shared score-session state; preview tools create short-lived opaque previews without mutation; apply checks authorization, score revision, confirmation, validation, and replay state before semantic execution. Export is format- and destination-constrained. The adapter is intentionally documented as an authenticated local HTTP foundation, not a finished MCP server, until desktop/browser state synchronization and MCP transport exist.
+The local agent foundation is also command-oriented. Read tools inspect shared score-session state; preview tools create short-lived opaque previews without mutation; apply checks authorization, score revision, confirmation, validation, and replay state before semantic execution. Export is format- and destination-constrained. The adapter is intentionally documented as an authenticated local HTTP foundation, not a finished MCP server, until the MCP transport exists. The open window owns the score and its undo history: an apply is sent there (`src/nex-note/server/live-windows.ts`, `hooks/useLiveAgent.ts`) and counts only when the window confirms it.
 
 The repository has already crossed several important seams toward the target state:
 

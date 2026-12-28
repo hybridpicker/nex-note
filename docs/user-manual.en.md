@@ -10,6 +10,7 @@ nex-note sends the current instruction plus compact semantic score, selection, a
 
 This release contains an opt-in localhost HTTP tool-service foundation, not a finished MCP server. Set `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET` in `.env.local`. Calls to `/api/local-agent` require `Authorization: Bearer <secret>`, a live `scoreKey`, a supported `tool`, and tool `arguments`.
 
+- `list_open_scores`: the scores in open windows, with the `scoreKey` the other tools need.
 - `get_score_summary`: identity/revision, metadata, parts/measures, diagnostics, capabilities, and selection summary.
 - `get_selection`: compact semantic selection.
 - `validate_score`: validator findings without mutation.
@@ -21,7 +22,7 @@ This release contains an opt-in localhost HTTP tool-service foundation, not a fi
 
 There is no arbitrary filesystem, shell, URL-fetch, raw XML patch, or unrestricted export-path operation. Preview IDs expire after five minutes and cannot be replayed. Workflow: inspect score → inspect selection → plan → preview → user confirms → apply → validate → export.
 
-Current limitation: agent apply updates the server score session and server undo availability, but does not yet push the change or undo entry into an already-open browser tab. MCP transport and browser synchronization remain follow-up work.
+An applied change appears at once in the window that has the score open, with a message, and one **Undo** takes it back. If the score changed in the meantime, the change is refused. An MCP server for clients such as Claude Desktop is not included yet.
 
 Updated: 2026-12-27. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 

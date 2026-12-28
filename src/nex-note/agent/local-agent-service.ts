@@ -8,7 +8,10 @@ import { applyDocumentCommands, buildDocumentState } from '@/src/score-core/comm
 import { buildAiScoreContext } from '@/src/nex-note/context/build-ai-score-context';
 import { runAiCommandPipeline } from '@/src/nex-note/pipeline/run-ai-command-pipeline';
 import { repairCommandBatch } from '@/src/nex-note/repair/repair-command-batch';
-import { applyScoreSessionMutation, getScoreSession } from '@/src/nex-note/server/score-session-cache';
+import { applyInLiveWindow, listLiveScores } from '@/src/nex-note/server/live-windows';
+import { applyScoreSessionMutation, getScoreSession, storeScoreSession } from '@/src/nex-note/server/score-session-cache';
+import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
+import type { ScoreCommand } from '@/src/shared/schemas/score-command';
 
 const PREVIEW_TTL_MS = 5 * 60_000;
 
@@ -16,6 +19,8 @@ type Preview = {
   id: string;
   scoreKey: string;
   revision: number;
+  /** The revision alone does not tell: its number comes again after an undo, with other notes. */
+  fingerprint: string;
   commands: unknown[];
   requiresConfirmation: boolean;
   affectedMeasures: number[];
@@ -77,7 +82,13 @@ export class LocalAgentError extends Error {
   }
 }
 
+/** The scores in open windows that take edits. */
+export function listOpenScores() {
+  return { scores: listLiveScores() };
+}
+
 export type LocalAgentToolName =
+  | 'list_open_scores'
   | 'get_score_summary'
   | 'get_selection'
   | 'validate_score'
@@ -134,6 +145,7 @@ export async function runLocalAgentTool(params: {
     const preview = createPreview({
       scoreKey: session.scoreKey,
       revision: session.revision,
+      fingerprint: scoreFingerprint(session.xml),
       commands: result.commands,
       requiresConfirmation: result.requiresConfirmation,
       affectedMeasures: result.affectedMeasures,
@@ -157,6 +169,7 @@ export async function runLocalAgentTool(params: {
     const preview = createPreview({
       scoreKey: session.scoreKey,
       revision: session.revision,
+      fingerprint: scoreFingerprint(session.xml),
       commands: execution.appliedCommands,
       requiresConfirmation: execution.appliedCommands.length > 0,
       affectedMeasures,
@@ -179,13 +192,30 @@ export async function runLocalAgentTool(params: {
     const previewId = typeof args.previewId === 'string' ? args.previewId : '';
     const preview = previews().get(previewId);
     if (!preview || preview.scoreKey !== session.scoreKey) throw new LocalAgentError('preview_unavailable', 'Preview is invalid, expired, discarded, or already applied.', 404);
-    if (preview.revision !== session.revision) throw new LocalAgentError('stale_preview', 'The score revision changed after this preview was created.', 409);
+    if (preview.revision !== session.revision || preview.fingerprint !== scoreFingerprint(session.xml)) throw new LocalAgentError('stale_preview', 'The score revision changed after this preview was created.', 409);
     if (preview.requiresConfirmation && args.confirm !== true) {
       throw new LocalAgentError('confirmation_required', 'Explicit confirmation is required for this score preview.', 409);
     }
     const execution = applyDocumentCommands(state, preview.commands);
     const blocking = execution.diagnostics.filter((finding) => finding.level === 'error');
     if (blocking.length > 0) throw new LocalAgentError('validator_rejected', 'Score validation rejected the preview; the score was not changed.', 422);
+    // From here on the preview is used up: an edit that was sent must never go out twice.
+    previews().delete(preview.id);
+    const live = await applyInLiveWindow(session.scoreKey, {
+      commands: preview.commands as ScoreCommand[],
+      explanation: preview.explanation,
+      baseFingerprint: preview.fingerprint,
+    });
+    if (live.status === 'applied') {
+      storeScoreSession({ scoreKey: live.scoreKey, revision: live.revision, xml: live.xml, selection: session.selection });
+      return { applied: true, live: true, scoreKey: live.scoreKey, revision: live.revision, canUndo: true, affectedMeasures: preview.affectedMeasures };
+    }
+    if (live.status === 'stale') throw new LocalAgentError('stale_preview', 'The score in the open window changed after this preview was created.', 409);
+    if (live.status === 'rejected') throw new LocalAgentError('window_rejected', `The open window did not apply the edit: ${live.reason}`, 422);
+    if (live.status === 'no-answer') {
+      throw new LocalAgentError('window_no_answer', 'The open window did not answer. The edit may have been applied: read the score before trying again.', 504);
+    }
+
     const applied = applyScoreSessionMutation({
       scoreKey: session.scoreKey,
       expectedRevision: session.revision,
@@ -193,8 +223,7 @@ export async function runLocalAgentTool(params: {
       revision: execution.revision,
     });
     if (!applied) throw new LocalAgentError('stale_preview', 'The score changed while the preview was being applied.', 409);
-    previews().delete(preview.id);
-    return { applied: true, ...applied, affectedMeasures: preview.affectedMeasures };
+    return { applied: true, live: false, ...applied, affectedMeasures: preview.affectedMeasures };
   }
 
   if (params.tool === 'discard_score_preview') {
