@@ -23,6 +23,8 @@ import {
   structureFixture,
   type SyncFixture,
 } from './support/playback-sync-fixtures';
+import { EntrySession } from './support/entry-session';
+import { createDefaultNewScoreDraft, createNewScoreXml } from '../lib/new-score';
 
 const REPORT_ONLY = process.env.NEX_SYNC_PROBE_REPORT_ONLY === '1';
 // NEX_SYNC_PROBE_ELECTRON=1 also runs the probe inside the Electron shell (dev runtime, own
@@ -303,4 +305,16 @@ test.describe('playback sync probe in Electron', () => {
       }
     });
   }
+});
+
+test('WF163: with playback paused the status line follows a new selection', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: createNewScoreXml({ ...createDefaultNewScoreDraft(), instrumentIds: ['flute'], measureCount: 4 }) });
+  await session.keys('N 5 c d e f g a b c Escape Cmd+Home Space');
+  const status = page.locator('.nex-bottom-bar').getByTestId('selection-status');
+  await expect(page.getByRole('button', { name: /^Pause/ }).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Space');
+  await expect(status).toHaveText(/^Bar \d+$/);
+  await session.keys('ArrowRight ArrowRight');
+  await expect(status).toContainText('beat 3');
 });

@@ -40,7 +40,7 @@ test('the tempo follows from the one before it, also after another modulation', 
 
 test('the page shows both note values, after the words', () => {
   const page = engravedXml(type(type(SONG, 'q=e.', 2), 'Doppio q=h', 3));
-  assert.match(page, />♩ = ♪\.<\/words>/);
-  assert.match(page, />Doppio ♩ = 𝅗𝅥<\/words>/);
+  assert.match(page, />\u2060?♩ = ♪\.\u2060*<\/words>/);
+  assert.match(page, />\u2060?Doppio ♩ = 𝅗𝅥\u2060*<\/words>/);
   assert.doesNotMatch(page, /<metronome/);
 });

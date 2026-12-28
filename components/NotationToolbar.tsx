@@ -4,7 +4,7 @@ import { drumName } from '@/components/DrumPads';
 import { drumKeyOfNote } from '@/src/score-core/drums';
 import { pitchRanges } from '@/lib/pitch-range';
 import { openingTempo, tempoBefore } from '@/src/score-core/model/direction-source';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import PlaybackMixer from '@/components/PlaybackMixer';
@@ -464,7 +464,10 @@ export default function NotationToolbar({
   const selectionStatus = selectionDescription?.text ?? (selectedText
     ? [selectedText.measureNumber == null ? null : `${t('toolbar.measure')} ${shownBar(coreDocument, selectedText.measureNumber)}`, selectedText.text].filter(Boolean).join(' · ')
     : null);
-  const toolbarStatus = (isPlaying || isPaused)
+  // A pause leaves the place where the music stopped, until something else is selected.
+  const [statusAtPause, setStatusAtPause] = useState(selectionStatus);
+  if (!isPaused && statusAtPause !== selectionStatus) setStatusAtPause(selectionStatus);
+  const toolbarStatus = (isPlaying || (isPaused && (selectionStatus === null || selectionStatus === statusAtPause)))
     ? `${t('toolbar.measure')} ${shownBar(coreDocument, currentMeasure)}`
     : selectionStatus ?? t('toolbar.ready');
   const undoDisabledReason = !canUndo ? t('command.disabled.undoEmpty') : undefined;

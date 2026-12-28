@@ -5,6 +5,7 @@ import { getInstrumentDefinition, type InstrumentDefinition } from '@/lib/new-sc
 import type { ArrangedGroup } from './family-groups';
 import { buildEffectiveMeasureTimingsFromStaff, type EffectiveTimeSignature } from './measure-timing';
 import { newDrumInstruments } from './drums';
+import { chordSymbol } from './concert-pitch';
 import { concertKey, writtenKey } from './part-key';
 import { partTransposition, transpositionIn, transposePitchByInterval } from './query/clipboard';
 import type { DirectionNode, MeasureNode, PartGroup, PartNode, ScoreDocumentModel, StaffNode, TimedEvent } from './model/types';
@@ -25,7 +26,6 @@ export interface ArrangedPart {
 
 export interface ArrangementHelpers {
   rests: (measure: MeasureNode, divisions: number, staffIndex: number, voiceId: number, start: number, duration: number, chunk: number, meter: EffectiveTimeSignature | null) => TimedEvent[];
-  chordSymbol: (value: string | undefined, semitones: number, preferFlats: boolean) => string | undefined;
 }
 
 const openString = (name: string) => pitchToMidi({ step: name[0]!, octave: Number(name.slice(1)) });
@@ -124,7 +124,6 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
   const to = partTransposition(part);
   part.staves = part.staves.slice(0, instrument.staves);
   for (const staff of part.staves) {
-    let key = 0;
     staff.measures.forEach((measure, index) => {
       const from = transpositionIn(before, measure);
       const semitones = from.chromatic - to.chromatic;
@@ -134,7 +133,6 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
       for (const attribute of measure.attributes) {
         if (attribute.keyFifths == null) continue;
         attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, own ? { chromaticTranspose: own.chromatic, diatonicTranspose: own.diatonic, transposeOctaveChange: own.octaveChange } : before), part);
-        key = attribute.keyFifths;
       }
       // Later changes of clef were made for the range of the old instrument.
       for (const attribute of measure.attributes) attribute.clefs = [];
@@ -145,7 +143,7 @@ function handOver(part: PartNode, instrument: InstrumentDefinition, helpers: Arr
       }
       if (!semitones && !steps) return;
       for (const direction of measure.directions) {
-        if (direction.kind === 'harmony') direction.value = helpers.chordSymbol(direction.value, semitones, key < 0);
+        if (direction.kind === 'harmony') direction.value = chordSymbol(direction.value, steps, semitones);
       }
       for (const voice of measure.voices) {
         for (const event of voice.events) {
@@ -280,14 +278,15 @@ export function arrangeParts(document: ScoreDocumentModel, wanted: ArrangedPart[
   return null;
 }
 
-/** A bracket stays around those of its parts that are left, as long as they stand together. */
+/** A bracket stays around those of its parts that are left, as long as they stand together; a new part between them joins. */
 function groupsThatStillHold(groups: PartGroup[], before: PartNode[], after: PartNode[]): PartGroup[] {
   const index = new Map(after.map((part, position) => [part.sourcePartId, position]));
   return groups.flatMap((group) => {
     const from = before.findIndex((part) => part.sourcePartId === group.startPartId);
     const to = before.findIndex((part) => part.sourcePartId === group.endPartId);
     const places = before.slice(from, to + 1).flatMap((part) => index.get(part.sourcePartId) ?? []).sort((left, right) => left - right);
-    if (from < 0 || places.length === 0 || places.at(-1)! - places[0]! !== places.length - 1) return [];
+    if (from < 0 || places.length === 0) return [];
+    if (after.slice(places[0], places.at(-1)! + 1).some((part, offset) => !places.includes(places[0]! + offset) && before.includes(part))) return [];
     return [{ ...group, startPartId: after[places[0]!]!.sourcePartId, endPartId: after[places.at(-1)!]!.sourcePartId }];
   });
 }

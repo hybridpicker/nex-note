@@ -177,6 +177,8 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       const matches = findMeasures(document, targetMeasure);
       // A new key change cannot be taken back by naming another key: that would leave one behind.
       if (targetMeasure > 1 && matches.some(({ measure }) => !measure.attributes.some((attribute) => attribute.keyFifths != null))) return null;
+      if (document.score.parts.some((part) => part.staves.some((staff) => staff.measures.some((measure) => measure.measureNumber > targetMeasure
+        && measure.attributes.some(({ keyFifths }) => keyFifths != null && concertKey(keyFifths, part) === command.fifths))))) return null;
       const values = matches.map(({ part, staffIndex, measure }) => concertKey(getEffectiveAttributes(part, staffIndex, measure.measureNumber)?.keyFifths ?? 0, part));
       if (!hasUniformValue(values)) return null;
       return stripEnvelopeMeta({ type: 'setKey', fifths: values[0] ?? 0, ...(command.measureNumber != null ? { measureNumber: command.measureNumber } : {}) });
@@ -184,6 +186,10 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
     case 'setTimeSignature': {
       const targetMeasure = command.measureNumber ?? 1;
       const matches = findMeasures(document, targetMeasure);
+      // A new sign, or one that makes the next one needless, cannot be taken back by naming another meter.
+      if (targetMeasure > 1 && matches.some(({ measure }) => !measure.attributes.some((attribute) => attribute.time))) return null;
+      if (document.score.parts.some((part) => part.staves.some((staff) => staff.measures.some((measure) => measure.measureNumber > targetMeasure
+        && measure.attributes.some(({ time }) => time?.beats === command.beats && time.beatType === command.beatType))))) return null;
       const values = matches.map(({ part, staffIndex }) => getEffectiveAttributes(part, staffIndex, targetMeasure)?.time ?? null);
       if (!hasUniformValue(values) || !values[0]) return null;
       return stripEnvelopeMeta({
@@ -199,6 +205,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       const targetMeasure = command.measureNumber ?? 1;
       const targetStaffIndex = command.staffIndex ?? 1;
       const matches = findMeasures(document, targetMeasure, undefined, targetStaffIndex);
+      if (targetMeasure > 1 && matches.some(({ measure }) => !measure.attributes.some((attribute) => attribute.clefs.some((clef) => clef.staffIndex === targetStaffIndex)))) return null;
       const values = matches.map(({ part }) => {
         const effective = getEffectiveAttributes(part, targetStaffIndex, targetMeasure);
         return effective?.clefs.find((entry) => entry.staffIndex === targetStaffIndex) ?? null;
@@ -214,6 +221,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       });
     }
     case 'removeClefChange': {
+      if (command.corePartId || command.timestampNum) return null;
       const targetStaffIndex = command.staffIndex ?? 1;
       const matches = findMeasures(document, command.measureNumber, undefined, targetStaffIndex);
       if (matches.some(({ measure }) => measure.clefChanges)) return null;
@@ -253,6 +261,7 @@ function deriveInverseCommand(document: ScoreDocumentModel, command: ScoreComman
       return stripEnvelopeMeta({ type: 'setTempo', bpm });
     }
     case 'setBarline': {
+      if (command.side || command.barline === 'repeat-start') return null;
       const matches = findMeasures(document, command.measureNumber);
       const values = matches.map(({ measure }) => normalizeBarlineKind(measure.rightBarline));
       if (!hasUniformValue(values)) return null;

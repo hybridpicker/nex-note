@@ -3,6 +3,7 @@ import { isTabStaff, notationToTabPitch, tabToNotationPitch } from '@/src/score-
 import type { MeasureNode, DirectionNode, PartNode, ScoreDocumentModel, StaffNode } from '@/src/score-core/model/types';
 import { chordSymbol } from '@/src/score-core/concert-pitch';
 import { isForTheSystem } from '@/src/score-core/part-arrangement';
+import { isLine, isLineEnd } from '@/src/score-core/span-ends';
 import { findEventReference, type ScoreEventLocator } from '@/src/score-core/query/note-editor';
 import { pitchToMidi } from '@/src/shared/music/accidentals';
 import type { ScoreClipboardPayload } from '@/src/shared/schemas/clipboard';
@@ -84,9 +85,8 @@ function buildDirectionEntries(
   originIndex: number,
   clip: { start: number; end: number; isRange: boolean },
 ) {
-  const pairedSpanKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dashes']);
   // Chord symbols and playing directions belong to a stretch of music, not to one note taken out of it.
-  const isCopied = (direction: DirectionNode) => pairedSpanKinds.has(direction.kind) || direction.kind === 'dynamics'
+  const isCopied = (direction: DirectionNode) => isLine(direction) || direction.kind === 'dynamics'
     || (clip.isRange && (direction.kind === 'harmony' || (direction.kind === 'words' && !isForTheSystem(direction))));
   // A direction that names no staff stands in every staff of its part, under one id.
   const seen = new Set<string>();
@@ -111,7 +111,7 @@ function buildDirectionEntries(
           );
           // What stands at the end of the copy belongs to the next note, but for the end of a line.
           if (absStart < clip.start || absStart > clip.end) return;
-          if (absStart === clip.end && !(pairedSpanKinds.has(direction.kind) && direction.value === 'stop')) return;
+          if (absStart === clip.end && !(isLineEnd(direction))) return;
           seen.add(direction.id);
           directionEntries.push({
             sourceStaffIndex: staff.staffIndex,
@@ -126,12 +126,12 @@ function buildDirectionEntries(
   // A line is copied when it begins and ends inside.
   const pairedIds = new Set<string>();
   const open = new Map<string, string>();
-  for (const entry of directionEntries.filter(({ direction }) => pairedSpanKinds.has(direction.kind)).sort((left, right) => (
-    left.absStart - right.absStart || Number(right.direction.value === 'stop') - Number(left.direction.value === 'stop')
+  for (const entry of directionEntries.filter(({ direction }) => isLine(direction)).sort((left, right) => (
+    left.absStart - right.absStart || Number(isLineEnd(right.direction)) - Number(isLineEnd(left.direction))
   ))) {
     const { direction } = entry;
     const key = `${entry.sourceStaffIndex}:${direction.kind}:${direction.number ?? 1}`;
-    if (direction.value !== 'stop') {
+    if (!isLineEnd(direction)) {
       open.set(key, direction.id);
     } else if (open.has(key)) {
       pairedIds.add(open.get(key)!).add(direction.id);
@@ -140,7 +140,7 @@ function buildDirectionEntries(
   }
 
   return directionEntries.filter((entry) => {
-    if (!pairedSpanKinds.has(entry.direction.kind)) return true;
+    if (!isLine(entry.direction)) return true;
     return pairedIds.has(entry.direction.id);
   });
 }

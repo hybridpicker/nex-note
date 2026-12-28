@@ -48,7 +48,7 @@ La línea **Copyright** del diálogo aparece al pie de la primera página, en la
 | Barra de entrada | Duraciones, alteraciones, articulaciones, voces, insertar/sobrescribir, acordes, silencios, copiar/pegar/borrar. |
 | Paleta de edicion | Seleccion, transposicion, articulaciones, dinamicas, ligaduras y barras. |
 | Panel lateral | AI, Biblioteca e Inspector; se puede plegar. |
-| Controles inferiores | Navigator, Find/Go to, zoom y modo de vista. Dos dedos en el panel táctil, o `Cmd/Ctrl` y la rueda, amplían en el puntero. |
+| Controles inferiores | Navigator, Find/Go to, zoom y modo de vista. Dos dedos en el panel táctil, o `Cmd/Ctrl` y la rueda, amplían en el puntero. `Cmd/Ctrl` con `+`, `-` y `0` funciona donde no se escribe texto. |
 
 ## Modos, paneles y ajustes
 
@@ -103,11 +103,11 @@ La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para co
 | Silencios | `R` o `0` inserta un silencio. |
 | Repetir | `R` repite la ultima nota si ya hubo entrada previa. |
 | Voces | Barra o `Cmd/Ctrl+Alt/Option+1...4`. |
-| Insert/overwrite | `I` cambia el comportamiento de entrada. |
+| Estándar o Reemplazar | `I` o el botón de la barra cambia el modo de entrada; `Cmd/Ctrl+I` elige Estándar, `Cmd/Ctrl+Shift+I` Reemplazar. |
 | Acordes | Chord Input o `Shift+A...G` agrega notas al acorde. |
 | Alteraciones | Bemol, natural, sostenido, doble bemol y doble sostenido se aplican una sola vez a la siguiente entrada de altura valida. |
 | Enarmonia | `J` recorre las escrituras enarmonicas usuales sin cambiar el sonido. |
-| Insertar en cursor | `Cmd/Ctrl+Shift+A...G`. |
+| Insertar en cursor | `Cmd/Ctrl+Shift+A...G` inserta una nota en el cursor; la música que sigue avanza con sus acordes y signos. |
 | Octavas | `Shift+Flecha arriba/abajo` o `Cmd/Ctrl+Flecha arriba/abajo`. |
 
 La nota fantasma muestra donde caera la siguiente nota. Un clic en una cabeza de nota da a la nota, o a todo el acorde, el valor elegido; la altura se mantiene. `Shift` prefiere insertar; `Alt/Option` prefiere acorde.
@@ -145,6 +145,8 @@ Algunos signos pueden ser solo visuales segun el motor de reproduccion.
 Una dinámica para un rango seleccionado se pone una vez en cada pentagrama, en su primera nota, ya sea escrita, de la paleta o con una tecla; un regulador se dibuja una vez en cada pentagrama. Una articulación va en cada nota seleccionada y deja libres los silencios; solo el calderón va también en silencios.
 
 Una línea de octava no cambia el sonido. Bajo `8va` las notas se escriben una octava más abajo de como suenan: bajan en el pentagrama al poner la línea y vuelven a subir al borrarla. `8vb` y las líneas de dos octavas (`15ma`, `15mb`) funcionan igual.
+
+Un clic selecciona una línea de octava, de pedal o de texto. Sus extremos se arrastran a otra nota o se mueven con `Shift+Izquierda/Derecha`; `Supr` quita la línea entera y deja las notas. Una línea nueva en el mismo tiempo sustituye a la anterior.
 
 ## Barras, repeticiones y slashes
 
@@ -233,7 +235,7 @@ La Biblioteca guarda partituras en el almacenamiento local del navegador. Puedes
 
 Una blanca en el tiempo 2 de 4/4 queda como una blanca, como en MuseScore. `Cmd/Ctrl+Shift+Flecha izquierda/derecha` amplia la seleccion por compases, con todas las voces de esos compases. En la letra cada silaba es un paso propio de Deshacer; un campo vaciado la quita. El texto de sistema esta una vez, sobre el primer pentagrama, y en todas las partes. Si una copia de dos pentagramas se pega en el pentagrama inferior de un piano, el inferior de la copia no tiene sitio: se omite y la barra de estado lo dice. Una silaba que ya existe se muestra en el campo y se queda si pasas con `Space`, `-` o `_`. El reloj y el tempo mostrados siguen las indicaciones de tempo; el control las cambia todas en la misma proporcion. Los nombres alemanes de acordes (`H7`, `Es7`) se escriben `B7` y `Eb7`. Un compas borrado deja su casilla y su repeticion al compas vecino.
 
-Una letra sobre una nota seleccionada toma la octava mas cercana a esa nota. Una altura nueva vale para todas las notas ligadas a la seleccionada. `Delete` sobre los silencios de la voz 2, 3 o 4 quita esa voz del compas si no tiene notas en el. `/` sobre una nota de adorno anade otra delante de la misma nota principal. Un cambio de compas llega hasta la siguiente indicacion de compas; la musica posterior queda en sus compases. Un valor demasiado largo para el ultimo compas anade un compas y sigue con una ligadura. El swing vale tambien para el archivo MIDI; **Straight** lo quita.
+Una letra sobre una nota seleccionada toma la octava mas cercana a esa nota. Una altura nueva vale para todas las notas ligadas a la seleccionada. `Delete` sobre los silencios de la voz 2, 3 o 4 quita esa voz del compas si no tiene notas en el. `/` sobre una nota de adorno anade otra delante de la misma nota principal. Un cambio de compas llega hasta la siguiente indicacion de compas; la musica posterior queda en sus compases. Un valor demasiado largo para el ultimo compas anade un compas y sigue con una ligadura. El swing vale tambien para el archivo MIDI; **Straight** lo quita. Un clic en una clave, una armadura, un compas, una barra de repeticion o una casilla selecciona solo ese signo y `Delete` lo quita; la musica sigue con la clave, la armadura o el compas anterior. `Delete` y `Cmd/Ctrl+X` sobre un rango o compases enteros se llevan los cifrados, los matices y los textos del pentagrama; el tempo, las letras de ensayo y los saltos quedan. Los silencios entre notas guia tambien son pequenos. `_` en el campo de la letra, tambien bajo una nota posterior sin silaba, prolonga la ultima silaba hasta alli.
 
 MXL es el formato principal para MuseScore, Finale, Dorico y Sibelius.
 
@@ -247,7 +249,7 @@ Una parte tiene el tamaño de pentagrama habitual de 7 mm, aunque la partitura t
 
 ## Undo, Redo e historial
 
-Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` o `Cmd/Ctrl+Y`. El historial se basa en comandos y tiene limite de tamano.
+Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` o `Cmd/Ctrl+Y`. El historial guarda hasta 1000 pasos, y al menos 100 en una partitura muy larga.
 
 ## Debug y reportes
 

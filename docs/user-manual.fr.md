@@ -50,7 +50,7 @@ La ligne **Copyright** du dialogue figure au pied de la première page, en affic
 | Barre de saisie | Durees, alterations, articulations, voix, insertion/remplacement, symboles d'accord, silences, copier/coller/supprimer. |
 | Palette d'edition | Selection, transposition, articulations, nuances, liaisons et barres de mesure. |
 | Panneau lateral | AI, Bibliotheque et Inspector; repliable. |
-| Pied de page | Navigateur, Find/Go to, zoom et mode d'affichage. Deux doigts sur le pavé tactile, ou `Cmd/Ctrl` et la molette, zooment à l'endroit du pointeur. |
+| Pied de page | Navigateur, Find/Go to, zoom et mode d'affichage. Deux doigts sur le pavé tactile, ou `Cmd/Ctrl` et la molette, zooment à l'endroit du pointeur. `Cmd/Ctrl` avec `+`, `-` et `0` fonctionne partout ou rien n'est tape. |
 
 ## Modes, panneaux et reglages
 
@@ -105,11 +105,11 @@ L'application iPad fonctionne sans l'ordinateur. Chaque export ouvre le menu de 
 | Silences | `R` ou `0` insere un silence. |
 | Repetition | `R` repete la derniere note si une note vient d'etre saisie. |
 | Voix | Barre d'outils ou `Cmd/Ctrl+Alt/Option+1...4`. |
-| Insert/overwrite | `I` change le comportement de saisie. |
+| Standard ou Remplacer | `I` ou le bouton de la barre change le mode de saisie ; `Cmd/Ctrl+I` choisit Standard, `Cmd/Ctrl+Shift+I` Remplacer. |
 | Accords | Mode Chord Input ou `Shift+A...G`. |
 | Alterations | Bemol, becarre, diese, double bemol et double diese ne s'appliquent qu'a la prochaine hauteur saisie avec succes. |
 | Enharmonie | `J` parcourt les graphies enharmoniques usuelles sans changer le son. |
-| Insertion au curseur | `Cmd/Ctrl+Shift+A...G`. |
+| Insertion au curseur | `Cmd/Ctrl+Shift+A...G` insère une note au curseur ; la musique qui suit avance avec ses accords et ses signes. |
 | Octaves | `Shift+Fleche haut/bas` ou `Cmd/Ctrl+Fleche haut/bas`. |
 
 La note fantome montre la position de la prochaine saisie. Un clic sur une tete de note donne a la note, ou a tout l'accord, la valeur choisie; la hauteur reste. `Shift` favorise l'insertion; `Alt/Option` favorise l'ajout dans un accord.
@@ -147,6 +147,8 @@ Certains signes peuvent etre seulement visuels selon le moteur de lecture.
 Une nuance posée sur une sélection apparaît une fois par portée, à la première note, qu'elle soit tapée, prise dans la palette ou posée par une touche ; un soufflet est dessiné une fois par portée. Une articulation va sur chaque note sélectionnée et laisse les silences ; seul le point d'orgue va aussi sur les silences.
 
 Une ligne d'octave ne change pas le son. Sous `8va`, les notes sont écrites une octave plus bas qu'elles ne sonnent : elles descendent sur la portée quand la ligne est posée et remontent quand elle est supprimée. `8vb` et les lignes de deux octaves (`15ma`, `15mb`) font de même.
+
+Un clic sélectionne une ligne d'octave, de pédale ou de texte. Ses extrémités se tirent vers une autre note ou se déplacent avec `Shift+Gauche/Droite` ; `Suppr` enlève la ligne entière et laisse les notes. Une nouvelle ligne au même temps remplace l'ancienne.
 
 ## Barres, reprises et slashs
 
@@ -233,7 +235,7 @@ La bibliotheque stocke les partitions dans le stockage local du navigateur. Vous
 
 `Cmd/Ctrl+P` imprime les pages; `Echap` ou **Retour à l’édition** quitte la vue d'impression. La vue continue remplit la fenetre et coupe donc les lignes a d'autres mesures que la page; la vue de page et le mode Layout montrent les lignes de l'impression.
 
-Une blanche sur le temps 2 d'un 4/4 reste une blanche, comme dans MuseScore. `Cmd/Ctrl+Shift+Fleche gauche/droite` etend la selection par mesures, avec toutes les voix de ces mesures. Dans les paroles, chaque syllabe est une etape d'annulation; un champ vide la supprime. Le texte de systeme figure une fois, au-dessus de la premiere portee, et dans chaque partie. Si une copie de deux portees est collee sur la portee inferieure d'un piano, la portee inferieure de la copie n'a pas de place : elle est laissee de cote et la barre d'etat le dit. Une syllabe deja presente s'affiche dans le champ et reste si vous passez avec `Space`, `-` ou `_`. L'horloge et le tempo affiches suivent les indications de tempo; le curseur les change toutes dans la meme proportion. Les noms allemands d'accords (`H7`, `Es7`) sont ecrits `B7` et `Eb7`. Une mesure supprimee laisse sa volta et sa reprise a la mesure voisine.
+Une blanche sur le temps 2 d'un 4/4 reste une blanche, comme dans MuseScore. `Cmd/Ctrl+Shift+Fleche gauche/droite` etend la selection par mesures, avec toutes les voix de ces mesures. Dans les paroles, chaque syllabe est une etape d'annulation; un champ vide la supprime. Le texte de systeme figure une fois, au-dessus de la premiere portee, et dans chaque partie. Si une copie de deux portees est collee sur la portee inferieure d'un piano, la portee inferieure de la copie n'a pas de place : elle est laissee de cote et la barre d'etat le dit. Une syllabe deja presente s'affiche dans le champ et reste si vous passez avec `Space`, `-` ou `_`. L'horloge et le tempo affiches suivent les indications de tempo; le curseur les change toutes dans la meme proportion. Les noms allemands d'accords (`H7`, `Es7`) sont ecrits `B7` et `Eb7`. Une mesure supprimee laisse sa volta et sa reprise a la mesure voisine. Un clic sur une cle, une armure, une indication de mesure, une barre de reprise ou une volta selectionne ce signe seul et `Delete` l'enleve; la musique continue avec la cle, l'armure ou la mesure precedente. `Delete` et `Cmd/Ctrl+X` sur une plage ou des mesures entieres emportent les accords chiffres, les nuances et les textes de la portee; le tempo, les reperes et les renvois restent. Les silences entre les notes de replique sont petits eux aussi. `_` dans le champ des paroles, meme sous une note plus loin sans syllabe, prolonge la derniere syllabe jusque-la.
 
 Une lettre tapee sur une note selectionnee prend l'octave la plus proche de cette note. Une nouvelle hauteur vaut pour toutes les notes liees a la note selectionnee. `Delete` sur les silences de la voix 2, 3 ou 4 retire cette voix de la mesure si elle n'y a pas de notes. `/` sur une appoggiature en ajoute une autre devant la meme note principale. Un changement de mesure va jusqu'au prochain chiffrage; la musique qui suit reste dans ses mesures. Une valeur trop longue pour la derniere mesure ajoute une mesure et continue avec une liaison. Le swing vaut aussi pour le fichier MIDI; **Straight** le retire.
 
@@ -249,7 +251,7 @@ Une partie séparée a la taille de portée habituelle de 7 mm, même si la part
 
 ## Undo, Redo et historique
 
-Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` ou `Cmd/Ctrl+Y`. L'historique est base sur des commandes et a une taille limitee.
+Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` ou `Cmd/Ctrl+Y`. L'historique garde jusqu'à 1000 étapes, et au moins 100 dans une très longue partition.
 
 ## Debug et rapports
 

@@ -217,10 +217,10 @@ export class Pointer {
     await this.session.settle();
   }
 
-  /** Clicks an empty place of a bar, which selects the bar, and returns it. */
+  /** Clicks an empty place of a bar, which selects the bar, and returns it. A clef, a key or a meter is no empty place: a click selects it. */
   private async paper(bar: number, staff: number) {
     const box = await this.staff(bar, staff);
-    const heads = await this.page.locator('[data-testid="score-canvas"] :is(.vf-notehead, .vf-stem, .vf-flag, .vf-beam)').evaluateAll((elements) => elements.map((element) => { const rect = element.getBoundingClientRect(); return [rect.left, rect.top, rect.right, rect.bottom] as const; }));
+    const heads = await this.page.locator('[data-testid="score-canvas"] :is(.vf-notehead, .vf-stem, .vf-flag, .vf-beam, .vf-clef, .vf-keysignature, .vf-timesignature)').evaluateAll((elements) => elements.map((element) => { const rect = element.getBoundingClientRect(); return [rect.left, rect.top, rect.right, rect.bottom] as const; }));
     const room = (x: number, y: number) => Math.min(...heads.map(([left, top, right, bottom]) => Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom))));
     const places = [0.28, 0.5, 0.72].flatMap((down) => Array.from({ length: 24 }, (_, index) => ({ x: box.x + 5 + ((box.width - 10) * index) / 23, y: box.y + box.height * down })));
     const at = places.sort((left, right) => room(right.x, right.y) - room(left.x, left.y))[0]!;

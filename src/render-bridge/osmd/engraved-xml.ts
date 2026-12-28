@@ -113,6 +113,9 @@ function writeModulationsAsText(doc: Document) {
   }
 }
 
+/** Ends the word of a tempo without a number, so that the page does not give it the number of another tempo in its bar. */
+export const WITHOUT_NUMBER = '\u2060\u2060';
+
 /** The engraver takes these for a tempo by itself, and leaves less room above them than above other words. */
 const OTHER_TEMPO = /^più mosso\b/i;
 
@@ -142,8 +145,10 @@ function leaveTextsPlain(measure: Element) {
     if (direction.tagName !== 'direction' || direction.getAttribute('placement') !== 'above' || !shownBy(direction).every((shown) => shown.tagName === 'words')) continue;
     for (const words of shownBy(direction)) {
       const text = words.textContent?.trim() ?? '';
-      if (!text || text.startsWith('\u2060') || words.getAttribute('font-weight') === 'bold' || TEMPO_CHANGE.test(text) || TEMPO_NAME.test(text) || JUMP.test(text)) continue;
-      words.textContent = `\u2060${text}`;
+      if (!text || text.startsWith('\u2060') || JUMP.test(text)) continue;
+      // A tempo of its own is bold in the file. One without a number was in italics ("Meno mosso") or in the middle of the note.
+      if (words.getAttribute('font-weight') !== 'bold' && (TEMPO_CHANGE.test(text) || TEMPO_NAME.test(text))) continue;
+      words.textContent = `\u2060${text}${words.getAttribute('font-weight') === 'bold' ? WITHOUT_NUMBER : ''}`;
     }
   }
 }
@@ -186,7 +191,7 @@ function putDynamicsBeforeWords(measure: Element) {
     if (
       !words.every((shown) => shown.tagName === 'words') || !dynamics.every((shown) => shown.tagName === 'dynamics')
       || WORD_BEFORE_DYNAMIC.test(words[0]!.textContent?.trim() ?? '')
-      || childOf(first, 'offset') || childOf(second, 'offset')
+      || numberIn(first, 'offset', 0) !== 0 || numberIn(second, 'offset', 0) !== 0
       || numberIn(first, 'staff', 1) !== numberIn(second, 'staff', 1)
       || first.getAttribute('placement') !== second.getAttribute('placement')
     ) continue;
@@ -234,8 +239,15 @@ function putLineEndsBehindTheirNotes({ events, directions }: MeasureContent, bef
     if (childOf(element, 'offset')) continue;
     if (!shownBy(element).every((shown) => (shown.tagName === 'wedge' || shown.tagName === 'octave-shift') && shown.getAttribute('type') === 'stop')) continue;
     const staff = numberIn(element, 'staff', 1);
-    const candidates = time > 0 ? events : before?.events ?? [];
-    const end = time > 0 ? time : Math.max(0, ...candidates.map((event) => event.end));
+    // A hairpin over a last note with a dynamic of its own leads to that dynamic and ends before it, as in MuseScore.
+    // The engraver drew it on over the dynamic, which gave way downwards.
+    const over = events.find((event) => event.staff === staff && Math.abs(event.end - time) < 1e-6);
+    const at = (tag: string, onset: number) => directions.some((other) => numberIn(other.element, 'staff', 1) === staff && Math.abs(other.time - onset) < 1e-6
+      && shownBy(other.element).some((shown) => shown.tagName === tag && shown.getAttribute('type') !== 'stop'));
+    const leadsTo = shownBy(element).some((shown) => shown.tagName === 'wedge') && over && at('dynamics', over.start) && !at('wedge', over.start);
+    const goal = leadsTo ? over.start : time;
+    const candidates = goal > 0 ? events : before?.events ?? [];
+    const end = goal > 0 ? goal : Math.max(0, ...candidates.map((event) => event.end));
     const last = candidates.find((event) => event.staff === staff && Math.abs(event.end - end) < 1e-6)?.notes.at(-1);
     if (last) last.parentNode!.insertBefore(element, last.nextSibling);
   }
@@ -360,6 +372,27 @@ function writeInstrumentNamesOut(doc: Document) {
   }
 }
 
+/**
+ * A word that is not finished, as before a repeat where each verse goes on with another word, keeps its hyphen. The
+ * engraver draws one between two syllables only.
+ */
+function writeOpenHyphens(doc: Document) {
+  for (const part of Array.from(doc.getElementsByTagName('part'))) {
+    const open = new Map<string, Element>();
+    const close = (text: Element | undefined) => { if (text) text.textContent = `${text.textContent ?? ''}\u2060-`; };
+    for (const lyric of Array.from(part.getElementsByTagName('lyric'))) {
+      const text = childrenOf(lyric).findLast((child) => child.tagName === 'text');
+      if (!text) continue;
+      const key = `${childOf(lyric.parentNode as Element, 'voice')?.textContent ?? 1}:${lyric.getAttribute('number') ?? 1}`;
+      const syllabic = childrenOf(lyric).filter((child) => child.tagName === 'syllabic').map((child) => child.textContent);
+      if (syllabic[0] !== 'middle' && syllabic[0] !== 'end') close(open.get(key));
+      if (syllabic.at(-1) === 'begin' || syllabic.at(-1) === 'middle') open.set(key, text);
+      else open.delete(key);
+    }
+    open.forEach(close);
+  }
+}
+
 /** The engraver leaves out the white space between elements when it reads a file as text; a document has to come without it. */
 export function withoutIndents(xml: string) {
   if (xml.includes('<![CDATA[') || xml.includes('<!ENTITY')) return xml;
@@ -372,6 +405,7 @@ export function engravedDocument(xml: string) {
   dropWhatCannotBeDrawn(doc);
   markGaps(doc);
   measureMelismas(doc);
+  writeOpenHyphens(doc);
   writeModulationsAsText(doc);
   writeChordsOut(doc);
   writeInstrumentNamesOut(doc);

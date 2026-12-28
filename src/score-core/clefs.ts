@@ -27,13 +27,15 @@ export function clefInForce(staff: StaffNode, measureNumber: number, onset?: Ons
   return found;
 }
 
+export const isSameClef = (a: ClefState, b: ClefState) => a.sign === b.sign && a.line === b.line && (a.octaveChange ?? 0) === (b.octaveChange ?? 0);
+
 /** Sets the clef from a note inside a bar on. The clef that holds there already leaves no change behind. */
 export function setClefInsideBar(staff: StaffNode, measure: MeasureNode, clef: ClefState, onset: Onset) {
   const place = placeOf(onset);
   const others = (measure.clefChanges ?? []).filter((change) => Math.abs(placeOf(change) - place) > 1e-9);
   measure.clefChanges = others;
   const before = clefInForce(staff, measure.measureNumber, onset);
-  const same = before && before.sign === clef.sign && before.line === clef.line && (before.octaveChange ?? 0) === (clef.octaveChange ?? 0);
+  const same = before && isSameClef(before, clef);
   measure.clefChanges = same ? others : [...others, { ...clef, timestampNum: onset.timestampNum ?? 0, timestampDen: onset.timestampDen ?? 1 }]
     .sort((left, right) => placeOf(left) - placeOf(right));
   if (measure.clefChanges.length === 0) delete measure.clefChanges;

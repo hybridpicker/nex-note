@@ -69,8 +69,8 @@ export function shareOutWithTexts(least: number[], weights: number[], room: numb
 /**
  * What an eighth asks for from its head to the next one where the line is not stretched, in staff spaces.
  * MuseScore 4.3 (`MeasureLayout::computeWidth`): a head and 1.2 times the least distance of notes
- * (1.18 + 1.2 * 0.5), times 1.25 where an eighth is the shortest note, which is 2.22. With 2.2 J2, J4, J5
- * and J3 on two staves break at the same bars as MuseScore's pages; J1 breaks at the ends of its phrases.
+ * (1.18 + 1.2 * 0.5), times 1.25 where an eighth is the shortest note, which is 2.22. With 2.2 all five jobs
+ * break at the same bars as MuseScore's pages.
  */
 const EIGHTH = 2.2;
 
@@ -187,6 +187,8 @@ export function squeezableWidth(bar: object, width: number) {
   return known ? Math.max(0, Math.min(width, known.width) - known.least) : 0;
 }
 const widths = new WeakMap<object, { width: number; least: number }>();
+/** A bar whose width already counts what its syllables and chord symbols need. */
+export const hasRoomForTexts = (bar: object | undefined) => bar !== undefined && widths.has(bar);
 
 /** Puts the notes at their distances, in a bar that has `width` pixels for them. */
 function placeNotes({ contexts, start, least, weights, pairs }: Needs, width: number) {

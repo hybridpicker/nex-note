@@ -33,7 +33,9 @@ interface Props {
 
 const BEAT_UNIT_OPTIONS = [
   { value: 'whole', labelKey: 'newScore.wholeNote' },
+  { value: 'half.', labelKey: 'newScore.dottedHalfNote' },
   { value: 'half', labelKey: 'newScore.halfNote' },
+  { value: 'quarter.', labelKey: 'newScore.dottedQuarterNote' },
   { value: 'quarter', labelKey: 'newScore.quarterNote' },
   { value: 'eighth', labelKey: 'newScore.eighthNote' },
 ] as const;

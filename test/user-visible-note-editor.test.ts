@@ -6857,14 +6857,13 @@ test('Cmd/Ctrl+Shift+A-G reaches explicit cursor pitch entry instead of clipboar
   });
   hook.rerender();
 
-  const onsetNotes = flattenVoiceEvents(hook.xml).filter((event) => (
-    event.measureNumber === 1 && event.voiceId === 1 && event.timestampNum === 0 && event.kind === 'note'
-  ));
-  assert.deepEqual(onsetNotes.map((event) => event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : null), [
-    'C4',
-    'C5',
+  // As the shortcut list says: the note goes in at the cursor and the music behind it moves on.
+  const notes = flattenVoiceEvents(hook.xml).filter((event) => event.measureNumber === 1 && event.voiceId === 1 && event.kind === 'note');
+  assert.deepEqual(notes.slice(0, 2).map((event) => [event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : null, event.timestampNum === 0]), [
+    ['C4', true],
+    ['C4', false],
   ]);
-  assert.equal(hook.current.selectedNote?.octave, 5);
+  assert.equal(hook.current.selectedNote?.octave, 4);
   assert.equal(hook.appliedCommands.at(-1)?.some((command) => command.type === 'insertNoteAt'), true);
   hook.unmount();
 });

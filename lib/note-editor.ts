@@ -54,7 +54,7 @@ export type NoteEditOperation =
   | ({ type: 'changeNotePitch'; step: string; octave: number; alter: number; drumKey?: number; writtenAccidental?: WrittenAccidental; accidentalCautionary?: boolean; accidentalEnclosure?: AccidentalEnclosure } & NoteLocator)
   | ({ type: 'setAccidentalDisplay'; cautionary: boolean; enclosure: AccidentalEnclosure } & NoteLocator)
   | ({ type: 'changeNoteDuration'; durationType: string; isDotted?: boolean; /** 2 for a double dot. */ dotCount?: 2 } & NoteLocator)
-  | ({ type: 'replaceWithRest'; durationType: string; isDotted?: boolean } & NoteLocator)
+  | ({ type: 'replaceWithRest'; durationType: string; isDotted?: boolean; /** A tuplet of just this length goes as a whole. */ replacesTuplet?: boolean } & NoteLocator)
   | ({ type: 'deleteNote' } & NoteLocator)
   | ({ type: 'rippleDelete' } & NoteLocator)
   | { type: 'rippleDeleteRange'; range: { start: NoteLocator; end: NoteLocator } }
@@ -74,7 +74,7 @@ export type NoteEditOperation =
   | ({ type: 'toggleSlur'; stopLocator?: NoteLocator } & NoteLocator)
   | ({ type: 'setSlurPlacement'; placement: 'above' | 'below'; stopLocator: NoteLocator } & NoteLocator)
   | ({ type: 'transposeChromatic'; semitones: number } & NoteLocator)
-  | { type: 'setBarline'; measureNumber: number; barline: BarlineKind };
+  | { type: 'setBarline'; measureNumber: number; barline: BarlineKind; /** The barline in front of the bar, where a repeat begins. */ side?: 'left' };
 
 /** Maps MusicXML note type names to their relative duration in quarter-note units */
 const NOTE_TYPE_QUARTERS: Record<string, number> = {

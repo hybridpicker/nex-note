@@ -30,7 +30,7 @@ const SAME_EVERYWHERE = new Set([
 /** Written for the code or a bug report, and not shown. */
 const NOT_SHOWN = new Set([
   // Names of steps in the history.
-  'Start repeat', 'End repeat', 'Ending 1', 'Ending 2', 'Insert measure', 'Delete measure', 'System break', 'Page break',
+  'Start repeat', 'End repeat', 'Ending 1', 'Ending 2', 'Remove start repeat', 'Remove ending', 'Insert measure', 'Delete measure', 'System break', 'Page break',
   'Clear selected measures', 'Layout cleanup', 'Benchmark apply',
   // Orders to the assistant.
   '/midi-reconstruct rebuild readable notation and layout after MIDI import', '/layout-cleanup tidy up the score layout',

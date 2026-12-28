@@ -41,14 +41,23 @@ function groupsOf(document: ScoreDocumentModel): ArrangedGroup[] {
   return (document.score.partGroups ?? []).map((group) => ({ from: place(group.startPartId), to: place(group.endPartId), symbol: group.symbol ?? 'line', barlines: group.barlines ?? false }));
 }
 
-/** Groups follow their rows to new places and go when the rows no longer stand together. */
-function moveGroups(groups: ArrangedGroup[], before: Row[], after: Row[]) {
-  return groups.flatMap((group) => {
-    const places = before.slice(group.from, group.to + 1).flatMap((row) => {
-      const index = after.findIndex((entry) => entry.key === row.key);
-      return index < 0 ? [] : [index];
-    }).sort((left, right) => left - right);
-    return places.length > 1 && places.at(-1)! - places[0]! === places.length - 1 ? [{ ...group, from: places[0]!, to: places.at(-1)! }] : [];
+/** A bracket and the rows it holds. */
+interface Bond { keys: string[]; group: ArrangedGroup }
+
+const bondsOf = (groups: ArrangedGroup[], rows: Row[]): Bond[] => groups.map((group) => ({ keys: rows.slice(group.from, group.to + 1).map((row) => row.key), group }));
+
+/** A bracket stands around its rows while they stand together. Apart it is not shown, and comes back when they meet again. */
+function shownGroup({ keys, group }: Bond, rows: Row[]): ArrangedGroup | null {
+  const places = rows.flatMap((row, index) => (keys.includes(row.key) ? [index] : []));
+  return places.length > 1 && places.at(-1)! - places[0]! === places.length - 1 ? { ...group, from: places[0]!, to: places.at(-1)! } : null;
+}
+
+/** A new row within a bracket joins it. */
+function joinNewRows(bonds: Bond[], before: Row[], after: Row[]): Bond[] {
+  return bonds.map((bond) => {
+    const places = after.flatMap((row, index) => (bond.keys.includes(row.key) ? [index] : []));
+    const joined = after.slice(places[0], (places.at(-1) ?? 0) + 1).filter((row) => !before.some((entry) => entry.key === row.key));
+    return joined.length && shownGroup(bond, before) ? { ...bond, keys: [...bond.keys, ...joined.map((row) => row.key)] } : bond;
   });
 }
 
@@ -58,7 +67,8 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState(() => rowsOf(score));
-  const [groups, setGroups] = useState(() => groupsOf(score));
+  const [bonds, setBonds] = useState<Bond[]>(() => bondsOf(groupsOf(score), rows));
+  const groups = useMemo(() => bonds.flatMap((bond) => shownGroup(bond, rows) ?? []), [bonds, rows]);
   const [from, setFrom] = useState(0);
   const [to, setTo] = useState(0);
   const [query, setQuery] = useState('');
@@ -75,7 +85,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
   }, [query, say]);
 
   const change = useCallback((next: Row[], select: number, until = select) => {
-    setGroups((current) => moveGroups(current, rows, next));
+    setBonds((current) => joinNewRows(current, rows, next));
     setRows(next);
     setFrom(select);
     setTo(until);
@@ -109,9 +119,10 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
     if (last - first + 1 >= rows.length) return;
     change([...rows.slice(0, first), ...rows.slice(last + 1)], Math.max(0, Math.min(first, rows.length - (last - first) - 2)));
   };
+  const bindGroups = (next: ArrangedGroup[]) => setBonds(bondsOf(next, rows));
   const bracket = (symbol: ArrangedGroup['symbol'] | null) => {
     const others = groups.filter((group) => group.from !== first || group.to !== last);
-    setGroups(symbol && last > first ? [...others, { from: first, to: last, symbol, barlines: true }].sort((a, b) => a.from - b.from || b.to - a.to) : groups.filter((group) => group.to < first || group.from > last));
+    bindGroups(symbol && last > first ? [...others, { from: first, to: last, symbol, barlines: true }].sort((a, b) => a.from - b.from || b.to - a.to) : groups.filter((group) => group.to < first || group.from > last));
   };
   const focusRow = () => panelRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
   const startReplacing = () => {
@@ -185,7 +196,9 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [to, rows]);
 
-  const depth = groups.map((group, index) => groups.slice(0, index).filter((other) => other.from <= group.from && other.to >= group.to).length);
+  // As on the page: the longest bracket stands at the staves, the ones within it outside.
+  const within = groups.map((group, index) => groups.slice(0, index).filter((other) => other.from <= group.from && other.to >= group.to).length);
+  const depth = within.map((level) => Math.max(...within) - level);
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/30 px-4 py-6">
@@ -247,7 +260,7 @@ export default function InstrumentsDialog({ document: score, onClose, onApply }:
               <button type="button" className={BUTTON} disabled={first === last} onClick={() => bracket('bracket')}>{t('instruments.bracket')}</button>
               <button type="button" className={BUTTON} disabled={first === last} onClick={() => bracket('brace')}>{t('instruments.brace')}</button>
               <button type="button" className={BUTTON} onClick={() => bracket(null)}>{t('instruments.noBracket')}</button>
-              <button type="button" className={BUTTON} onClick={() => setGroups(familyGroups(rows.map((row) => row.family)))}>{t('instruments.byFamily')}</button>
+              <button type="button" className={BUTTON} onClick={() => bindGroups(familyGroups(rows.map((row) => row.family)))}>{t('instruments.byFamily')}</button>
             </div>
           </section>
           <section className="flex min-h-0 flex-col p-5" aria-label={t('instruments.add')}>

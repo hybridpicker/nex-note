@@ -2206,7 +2206,12 @@ test('right-side forward repeats survive export and reimport on the core path', 
   assert.match(result.xml, /<repeat direction="forward"\/>/);
 
   const roundtripped = importMusicXmlToCore(result.xml);
-  assert.equal(roundtripped.score.parts[0].staves[0].measures[0].rightBarline, 'repeat-start');
+  // A repeat begins at the start of its bar, where MuseScore writes it too (WF147).
+  assert.equal(roundtripped.score.parts[0].staves[0].measures[0].leftBarline, 'repeat-start');
+  // A file that has it at the end of the bar before keeps it there.
+  const [left] = /<barline location="left">[\s\S]*?<\/barline>/.exec(result.xml)!;
+  const other = importMusicXmlToCore(result.xml.replace(left, '').replace('</measure>', `${left.replace('"left"', '"right"')}</measure>`));
+  assert.equal(other.score.parts[0].staves[0].measures[0].rightBarline, 'repeat-start');
 });
 
 test('clearArticulations removes notation data through the core path', () => {

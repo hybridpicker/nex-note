@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
-import { drawnMarks, outlineOf, scoreMarkOf, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { drawnMarks, isSameMark, outlineOf, scoreMarkOf, type DrawnMark, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import { nextSpanPlace, spanPlaces, type SpanEnd, type SpanPlace } from '@/src/score-core/span-ends';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { useI18n } from '@/lib/i18n';
@@ -30,6 +30,10 @@ interface Props {
 const bare = (id: string | null | undefined) => (id ?? '').replace(/^part:/, '');
 const onset = (place: SpanPlace) => place.timestampNum / Math.max(place.timestampDen, 1);
 
+/** The points whose outermost ones are the ends of a drawn piece: its outline, or its box where letters are a part of it. */
+const endsOf = (drawn: DrawnMark): Point[] => (drawn.kind === 'wedge' || drawn.kind === 'slur' ? outlineOf(drawn.elements)
+  : drawn.elements.map((element) => element.getBoundingClientRect()).flatMap(({ left, right, top, bottom }) => [left, right].flatMap((x) => [{ x, y: top }, { x, y: bottom }])));
+
 /** Where the places of an end stand on the page, relative to the canvas. */
 function pointsOf(places: SpanPlace[], mark: ScoreMark, { notes, bars }: SpanGeometry) {
   return places.flatMap((place) => {
@@ -42,7 +46,7 @@ function pointsOf(places: SpanPlace[], mark: ScoreMark, { notes, bars }: SpanGeo
   });
 }
 
-/** The two ends of the selected hairpin or slur, to be dragged to another note or moved with the arrow keys. */
+/** The two ends of the selected line or slur, to be dragged to another note or moved with the arrow keys. */
 export default function SpanHandles({ mark, coreDocument, osmdRef, containerRef, geometry, drawing, offset, onMove }: Props) {
   const { t } = useI18n();
   const [ends, setEnds] = useState<Record<SpanEnd, Point> | null>(null);
@@ -54,8 +58,8 @@ export default function SpanHandles({ mark, coreDocument, osmdRef, containerRef,
     const box = containerRef.current?.getBoundingClientRect();
     if (!box) { setEnds(null); return; }
     const pieces = drawnMarks(osmdRef.current)
-      .filter((drawn) => drawn.kind === mark.kind && scoreMarkOf(coreDocument, drawn)?.directionId === mark.directionId)
-      .map((drawn) => outlineOf(drawn.elements)).filter((points) => points.length > 0);
+      .filter((drawn) => drawn.kind === mark.kind && isSameMark(scoreMarkOf(coreDocument, drawn), mark))
+      .map((drawn) => endsOf(drawn)).filter((points) => points.length > 0);
     const outer = (points: Point[], side: -1 | 1): Point => {
       const x = side < 0 ? Math.min(...points.map((point) => point.x)) : Math.max(...points.map((point) => point.x));
       const there = points.filter((point) => Math.abs(point.x - x) < 1.5);

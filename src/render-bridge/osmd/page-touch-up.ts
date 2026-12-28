@@ -1,3 +1,5 @@
+import { DEFAULT_PAGE_SETUP, type PageSetup } from '@/src/layout/page-setup';
+
 /*
  * What is put in its place after the engraver has drawn: a pass of our own over the drawing. It moves
  * marks only, never notes, because the pointer maps are read from the drawn notes.
@@ -5,7 +7,8 @@
 
 interface Box { left: number; right: number; top: number; bottom: number }
 
-const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+/** By more than the noise of the browser's boxes: what just touches is free, however the page is scrolled. */
+const overlaps = (a: Box, b: Box, noise: number) => a.left < b.right - noise && a.right > b.left + noise && a.top < b.bottom - noise && a.bottom > b.top + noise;
 
 /**
  * The lowest place above the staff where the boxes touch nothing: how far they move down, or up when they
@@ -18,7 +21,7 @@ export function lowestFree(boxes: Box[], others: Box[], floor: number, space: nu
     const dy = floor - bottom - step * space / 4;
     const free = boxes.every((box) => {
       const moved = { left: box.left - room, right: box.right + room, top: box.top + dy - room, bottom: box.bottom + dy + below * space };
-      return !others.some((other) => overlaps(moved, other));
+      return !others.some((other) => overlaps(moved, other, space / 100));
     });
     if (free) return dy;
     if (dy < -10 * space) return null;
@@ -48,6 +51,9 @@ function barRest(bar: Element | null, space: number) {
 
 /** In spaces. A staccato dot as near to the note of a metronome mark as to its own reads as a part of the mark. */
 const CLEAR_BELOW_TEMPO = 1.25;
+
+/** On the word of a tempo that has no number. */
+export const TEMPO_WITHOUT_NUMBER = 'data-tempo-without-number';
 
 const boxOf = (element: Element): Box => element.getBoundingClientRect();
 
@@ -82,11 +88,12 @@ function placeTempo(mark: SVGGElement, staff: Element, movable: Element[], matri
     .map((element) => ({ element, box: boxOf(element) }))
     .filter(({ element, box: { left, bottom } }) => (
       element.getAttribute('font-weight') === 'bold' && !element.hasAttribute('transform')
+      && !element.hasAttribute(TEMPO_WITHOUT_NUMBER)
       && Math.abs(left - box.left) < reach
       && Math.abs(bottom - numberBox.bottom) < 5 * space
     ))
-    // A fingering under the word lifts it well above the number; of two words the nearer one is meant.
-    .sort((a, b) => Math.abs(a.box.bottom - numberBox.bottom) - Math.abs(b.box.bottom - numberBox.bottom))[0];
+    // Of two in one bar the one over the same note.
+    .sort((a, b) => Math.abs(a.box.left - box.left) - Math.abs(b.box.left - box.left))[0];
   const first = Array.from(bar.children).find((part) => part.matches('.vf-stavenote'));
   const meter = Array.from(bar.children).find((part) => part.matches('.vf-timesignature'));
   const left = word ? Math.min(word.box.left, box.left) : box.left;
@@ -126,7 +133,9 @@ function placeSign(sign: SVGGraphicsElement, staff: Element, waiting: Element[],
     const clef = Array.from(bar.children).find((part) => part.matches('.vf-clef'));
     const beginning = boxOf(stave).left;
     const opensLine = clef && boxOf(clef).left < beginning + 2 * space;
-    dx = Math.min(0, (opensLine ? boxOf(clef).right + 0.3 * space : beginning) - box.left);
+    const first = Array.from(bar.children).find((part) => part.matches('.vf-stavenote'));
+    // One on a later beat stays there.
+    if (!first || box.left < boxOf(first).right + 1.5 * space) dx = Math.min(0, (opensLine ? boxOf(clef).right + 0.3 * space : beginning) - box.left);
   }
   const moved = { ...box, left: box.left + dx, right: box.right + dx };
   const dy = lowestFree([moved], drawnAround(staff, [sign, ...waiting]), boxOf(stave).top - space, space, 0.5);
@@ -155,16 +164,16 @@ function placeMarksAbove(svg: SVGSVGElement, drawn?: ReadonlySet<Element>) {
 const PAGE_NUMBER = 'nex-page-number';
 
 /** The number at the foot of the second page and of those behind it, on the outer side, as in MuseScore. */
-function numberPages(pages: SVGSVGElement[]) {
+function numberPages(pages: SVGSVGElement[], setup: PageSetup) {
   pages.forEach((page, index) => {
     page.querySelector(`.${PAGE_NUMBER}`)?.remove();
     const { width, height } = page.viewBox.baseVal;
     if (index === 0 || !width) return;
-    const millimetre = width / 210;
+    const millimetre = width / setup.width;
     const text = page.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'text');
     const right = index % 2 === 0;
     text.setAttribute('class', PAGE_NUMBER);
-    text.setAttribute('x', String(right ? width - 15 * millimetre : 15 * millimetre));
+    text.setAttribute('x', String(right ? width - setup.margins.right * millimetre : setup.margins.left * millimetre));
     text.setAttribute('y', String(height - 7 * millimetre));
     text.setAttribute('text-anchor', right ? 'end' : 'start');
     text.setAttribute('font-family', 'Times New Roman, STIX Two Text, serif');
@@ -175,8 +184,8 @@ function numberPages(pages: SVGSVGElement[]) {
 }
 
 /** `drawn`: the nodes that are new on the page; without it everything on it is looked at. */
-export function touchUpPage(container: HTMLElement, drawn?: ReadonlySet<Element>) {
+export function touchUpPage(container: HTMLElement, setup: PageSetup = DEFAULT_PAGE_SETUP, drawn?: ReadonlySet<Element>) {
   const pages = Array.from(container.querySelectorAll('svg'));
   pages.forEach((svg) => placeMarksAbove(svg, drawn));
-  numberPages(pages);
+  numberPages(pages, setup);
 }

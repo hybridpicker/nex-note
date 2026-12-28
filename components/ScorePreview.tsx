@@ -87,7 +87,7 @@ export default function ScorePreview({ xml, className = '', onRendered, onFailed
         }
         installOsmdGlyphBoundsCache(osmd);
         osmd.render();
-        touchUpPage(container);
+        touchUpPage(container, setup);
         if (hasNestedTuplets(core)) drawNestedTupletBrackets(container, core, collectRenderedNotes(osmd, container, core));
         // One drawing is one sheet of paper. It keeps the coordinates of the engraver and takes the
         // width of the preview or of the printed page.

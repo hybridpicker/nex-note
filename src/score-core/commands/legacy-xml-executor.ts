@@ -92,7 +92,7 @@ export function applyLegacyXmlScoreCommands(xml: string, commands: ScoreCommand[
       case 'addStartRepeat': addStartRepeat(doc, command.measureNumber ?? 1); break;
       case 'addEndRepeat': addEndRepeat(doc, command.measureNumber); break;
       case 'addVolta2': addVolta2(doc); break;
-      case 'setEnding': setEnding(doc, command.measureNumber, command.number, command.endingType); break;
+      case 'setEnding': if (command.endingType !== 'none') setEnding(doc, command.measureNumber, command.number, command.endingType); break;
       case 'addChords': addChords(doc, command.chords); break;
       case 'setHarmonyAt': setHarmonyAt(doc, command); break;
       case 'setTimeSignature': setTimeSignature(doc, command.beats, command.beatType, command.measureNumber); break;

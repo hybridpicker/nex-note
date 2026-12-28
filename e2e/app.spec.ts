@@ -2182,7 +2182,8 @@ test('note input covers replace, insert-between, and chord tone keyboard flows',
     return voice.events
       .filter((event) => event.kind === 'note')
       .map((event) => `${event.timestampNum}/${event.timestampDen}:${event.pitch.step}${event.pitch.octave}`);
-  }).toContainEqual(expect.stringContaining(':F4'));
+  // A note of its own, nearest to the A3 before it (WF136); it was a chord tone.
+  }).toContainEqual(expect.stringContaining(':F3'));
 
 });
 

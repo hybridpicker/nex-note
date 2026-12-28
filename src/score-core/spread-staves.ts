@@ -1,6 +1,7 @@
 import { getEffectiveMeasureTimingFromStaff } from './measure-timing';
 import { partTransposition, transposePitchByInterval } from './query/clipboard';
 import { isForTheSystem } from './part-arrangement';
+import { isLine, isLineEnd } from '@/src/score-core/span-ends';
 import type { DirectionNode, MeasureNode, NoteEvent, PartNode, ScoreDocumentModel, StaffNode, TimedEvent, VoiceNode } from './model/types';
 
 /*
@@ -132,7 +133,6 @@ function copyLayer(measure: MeasureNode, layer: Layer, source: Place, target: Pl
   });
 }
 
-const PAIRED = new Set(['wedge', 'octave-shift', 'pedal', 'dashes']);
 /** What a direction says to one staff alone, so that each staff needs its own. */
 const isForTheStaff = (direction: DirectionNode) => !isForTheSystem(direction) && direction.kind !== 'harmony';
 
@@ -142,9 +142,9 @@ function copyDirections(source: Place, target: Place, from: number, to: number, 
   const open = new Map<string, DirectionNode>();
   const whole = new Set<DirectionNode>();
   for (const direction of all) {
-    if (!PAIRED.has(direction.kind)) { whole.add(direction); continue; }
+    if (!isLine(direction)) { whole.add(direction); continue; }
     const key = `${direction.kind}:${direction.number ?? 1}`;
-    if (direction.value !== 'stop') { open.set(key, direction); continue; }
+    if (!isLineEnd(direction)) { open.set(key, direction); continue; }
     const start = open.get(key);
     if (start) { whole.add(start).add(direction); open.delete(key); }
   }
