@@ -20,6 +20,15 @@ function buildLongFixtureXml(measures = 36) {
         <time><beats>4</beats><beat-type>4</beat-type></time>
         <clef><sign>G</sign><line>2</line></clef>
       </attributes>` : '';
+    // The tempo of `buildMidiBody`: Play waits 150 ms for `/api/midi` and then starts the app's own
+    // rendering, so on a busy machine the score itself decides how fast the bars go by.
+    const tempo = measureNumber === 1 ? `
+      <direction placement="above">
+        <direction-type>
+          <metronome><beat-unit>quarter</beat-unit><per-minute>480</per-minute></metronome>
+        </direction-type>
+        <sound tempo="480"/>
+      </direction>` : '';
     const rehearsal = measureNumber % 8 === 1 ? `
       <direction placement="above">
         <direction-type>
@@ -29,6 +38,7 @@ function buildLongFixtureXml(measures = 36) {
     return `
       <measure number="${measureNumber}">
         ${attributes}
+        ${tempo}
         ${rehearsal}
         <note>
           <pitch><step>C</step><octave>4</octave></pitch>
