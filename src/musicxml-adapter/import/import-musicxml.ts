@@ -498,12 +498,17 @@ function readSwingFromSound(sound: XmlElement): Pick<ScoreDocumentModel, 'swingR
   };
 }
 
-function readSwingPlayback(doc: XmlDocument): Pick<ScoreDocumentModel, 'swingRatio' | 'swingUnit'> {
+/** The swing of the score, taken out of the music: the document holds it once, and a word beside it stays a text. */
+function takeSwingPlayback(doc: XmlDocument): Pick<ScoreDocumentModel, 'swingRatio' | 'swingUnit'> {
+  let found: ReturnType<typeof readSwingFromSound> = null;
   for (const sound of Array.from(doc.getElementsByTagName('sound'))) {
-    const swing = readSwingFromSound(sound as XmlElement);
-    if (swing) return swing;
+    const swings = Array.from(sound.getElementsByTagName('swing'));
+    if (!swings.length) continue;
+    found ??= readSwingFromSound(sound as XmlElement);
+    swings.forEach((swing) => swing.parentNode?.removeChild(swing));
+    if (!sound.attributes.length && !sound.getElementsByTagName('*').length) sound.parentNode?.removeChild(sound);
   }
-  return {};
+  return found ?? {};
 }
 
 /**
@@ -585,10 +590,6 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
     const firstChild = firstElementChild(directionType);
     const tempo = readTempoText(direction);
     const kind = tempo ? 'metronome' : firstChild?.tagName ?? 'direction';
-    const hasSwingPlayback = direction.getElementsByTagName('swing').length > 0;
-    if (hasSwingPlayback && kind === 'words' && /\bswing\b/i.test(firstChild?.textContent ?? '')) {
-      return null;
-    }
     let value: string | undefined;
     let spanNumber: number | undefined;
     if (kind === 'dynamics') {
@@ -1596,8 +1597,8 @@ export function importMusicXmlToCore(xml: string): ScoreDocumentModel {
     arpeggios: [],
     fermataEventIds: new Set(),
   };
+  const swingPlayback = takeSwingPlayback(doc);
   const parts = buildParts(doc, collectors);
-  const swingPlayback = readSwingPlayback(doc);
 
   const measureIds: Record<number, string[]> = {};
   const voiceIds: Record<string, string> = {};

@@ -10,6 +10,8 @@ import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { findEventReference } from '@/src/score-core/query/note-editor';
 import { pitchToMidi } from '@/src/shared/music/accidentals';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
+import type { ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { capoFret } from '@/src/score-core/capo';
 import { lyricSyllabic, parseInlineEntry, type InlineEntryKind } from '@/src/score-input/inline-entry';
 import {
   chordNeighbour, endOfEvent, firstFreeVerse, lyricAt, lyricNeighbour, type EntryPosition,
@@ -30,7 +32,7 @@ export interface InlineEntryRequest {
   /** A new number for every request, also for the same kind. */
   serial: number;
   /** Open at this position instead of the selection (a click on an existing chord symbol). */
-  at?: { note: SelectedNote; left: number; top: number; value: string; verse?: number };
+  at?: { note: SelectedNote; left: number; top: number; value: string; verse?: number; mark?: ScoreMark };
 }
 
 interface InlineEntryHostProps {
@@ -52,6 +54,8 @@ interface OpenEntry {
   top: number;
   value: string;
   rangeEnd: EntryPosition | null;
+  /** The text of the score that is changed; without it a new one is written. */
+  mark?: ScoreMark;
   /** The first selected event of every other staff. */
   otherStaves?: EntryPosition[];
   verse: number;
@@ -221,7 +225,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     if (request.at) {
       setEntry({
         kind: request.kind, position: toPosition(request.at.note), left: request.at.left, top: request.at.top,
-        value: request.at.value, rangeEnd: null, verse: request.at.verse ?? 1, lyricContinues: goesOnFromBefore(coreDocument, toPosition(request.at.note), request.at.verse ?? 1), melisma: null, step: 0,
+        value: request.at.value, rangeEnd: null, verse: request.at.verse ?? 1, lyricContinues: goesOnFromBefore(coreDocument, toPosition(request.at.note), request.at.verse ?? 1), melisma: null, step: 0, mark: request.at.mark,
       });
       return;
     }
@@ -278,7 +282,20 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
       onSetChordSymbol?.(value, toSelectedNote(at.position));
     }
   };
-  const parse = (at: OpenEntry, text: string) => parseInlineEntry(at.kind as InlineEntryKind, text, {
+  /** A text that stands there gets other words, or goes when nothing is left of it. */
+  const parseMark = (mark: ScoreMark, value: string): ReturnType<typeof parseInlineEntry> => {
+    const { directionId, corePartId, measureNumber, kind, text } = mark;
+    if (!value) return { ok: true, summary: '', commands: [{ type: 'removeDirection', directionId, text: text || kind, kind, corePartId, measureNumber }] };
+    const [before, after] = [capoFret(text), capoFret(value)];
+    return {
+      ok: true, summary: `"${value}"`,
+      commands: value === text ? [] : [
+        { type: 'setDirectionText', directionId, text: value, corePartId, measureNumber },
+        ...(after != null || before != null ? [{ type: 'setCapo' as const, partId: corePartId, fret: after ?? 0 }] : []),
+      ],
+    };
+  };
+  const parse = (at: OpenEntry, text: string) => at.mark && (at.mark.kind !== 'metronome' || !text.trim()) ? parseMark(at.mark, text.trim()) : parseInlineEntry(at.kind as InlineEntryKind, text, {
     anchor: toLocator(at.position),
     rangeEnd: at.rangeEnd ? toLocator(at.rangeEnd) : null,
     rangeStop: endOfEvent(coreDocument, at.rangeEnd ?? at.position),
@@ -362,7 +379,7 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
 
     const result = parse(entry, text);
     if (!result.ok) return false;
-    const applied = onApplyInlineEntry?.(result.commands) ?? { ok: false };
+    const applied = result.commands.length ? onApplyInlineEntry?.(result.commands) ?? { ok: false } : { ok: true };
     if (!applied.ok) return false;
     close();
     return true;

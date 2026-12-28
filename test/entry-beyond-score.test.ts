@@ -49,8 +49,8 @@ test('a value that fills the last bar through tied eighths still appends after i
   const harness = start();
   harness.press('N 5 c d e 4 f 5 g');
   harness.rerender();
-  assert.deepEqual(voiceSummary(harness.xml, {}).slice(0, 5), [
-    'm1@0 C5 quarter', 'm1@1 D5 quarter', 'm1@2 E5 quarter', 'm1@3 F5 eighth', 'm1@3.5 r eighth',
+  assert.deepEqual(voiceSummary(harness.xml, {}).slice(0, 6), [
+    'm1@0 C5 quarter', 'm1@1 D5 quarter', 'm1@2 E5 quarter', 'm1@3 F5 eighth', 'm1@3.5 G5 eighth~', 'm2@0 G5 eighth',
   ]);
   harness.unmount();
 });

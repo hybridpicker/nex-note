@@ -24,7 +24,7 @@ import { ARTICULATION_MARKS, PLAYING_MARKS, type NoteMark } from '@/lib/note-mar
 import { eventIdsOfDocument, type EventIds } from '@/src/score-core/event-ids';
 import { editBeam, rebuildBeams } from '@/src/score-core/beaming';
 import { midiNoteToPitch } from '@/src/score-input/midi-input';
-import { metricModulation, tempoBefore } from '@/src/score-core/model/direction-source';
+import { describeDirection, metricModulation, tempoBefore } from '@/src/score-core/model/direction-source';
 import { resolvePartInstrumentId, soundChoiceOf } from '@/lib/midi-instruments';
 import { noteTypeToDivisions } from '@/lib/note-editor';
 import { buildEffectiveMeasureTimingsFromStaff, getEffectiveMeasureTimingFromStaff, type EffectiveTimeSignature } from '@/src/score-core/measure-timing';
@@ -153,6 +153,7 @@ const CORE_SUPPORTED_COMMANDS = new Set([
   'addOrnament',
   'addWedge',
   'moveSpanEnd',
+  'setDirectionText',
   'addPedalSpan',
   'addTextLine',
   'addOttava',
@@ -1662,6 +1663,31 @@ function removeDirectionById(document: ScoreDocumentModel, directionId: string, 
   }
 }
 
+/** Other words in the same mark: where it stands, its font and its box stay as they are. */
+function setDirectionText(document: ScoreDocumentModel, directionId: string, text: string, measureNumber: number, corePartId?: string | null): boolean {
+  const top = document.score.parts[0]!;
+  const id = corePartId && corePartId !== top.id && directionId.endsWith(`:${top.sourcePartId}`) ? directionId.slice(0, -top.sourcePartId.length - 1) : null;
+  for (const [wanted, partId] of [[directionId, corePartId], [id, top.id]] as const) {
+    for (const part of document.score.parts) {
+      if (!wanted || (partId && part.id !== partId)) continue;
+      const direction = part.staves.flatMap((staff) => staff.measures.filter((measure) => measure.measureNumber === measureNumber))
+        .flatMap((measure) => measure.directions).find((entry) => entry.id === wanted);
+      if (!direction || !text || !['words', 'rehearsal'].includes(direction.kind)) continue;
+      const kept = direction.source?.says === describeDirection(direction) ? direction.source!.xml : null;
+      forgetCapoOf(part, direction.value);
+      direction.value = text;
+      delete direction.source;
+      const texts = kept?.match(/<(words|rehearsal)\b[^>]*>[^<]*<\/\1>/g) ?? [];
+      if (texts.length === 1 && !/<sound\b/.test(kept!)) {
+        const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        direction.source = { xml: kept!.replace(texts[0]!, texts[0]!.replace(/>[^<]*</, () => `>${escaped}<`)), says: describeDirection(direction) };
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 function addVisibleTextDirection(input: {
   document: ScoreDocumentModel;
   measureNumber: number;
@@ -2035,6 +2061,8 @@ function buildRestEventsForSpan(
   preferredChunkDivisions: number,
   /** Meter of the bar; rests follow its beat grid (compound x/8 meters beat in dotted quarters). */
   timeSignature?: EffectiveTimeSignature | null,
+  /** False for one rest that is there already, or where one note was: a dotted value stays dotted. */
+  joined = true,
 ) {
   const rests: TimedEvent[] = [];
   let offset = startOffset;
@@ -2044,6 +2072,7 @@ function buildRestEventsForSpan(
     Math.max(1, preferredChunkDivisions),
     startOffset,
     timeSignature,
+    joined,
   );
 
   for (const nextDuration of chunks) {
@@ -2153,7 +2182,7 @@ function deleteTimedEvent(document: ScoreDocumentModel, context: EventVoiceConte
     context.voice.events.splice(index, 1, ...buildRestEventsForSpan(
       context.measure, timing.divisions, event.staffIndex, event.voiceId,
       event.timestampNum, event.durationDivisions, event.durationDivisions,
-      timing.timeSignature,
+      timing.timeSignature, false,
     ));
   }
   removeDeletedEventReferences(document, new Set([event.id]));
@@ -2607,8 +2636,10 @@ function overwriteAbsoluteTimelineEvents(
 
     const leadingDuration = Math.max(0, overwriteStart - entry.absStart);
     const trailingDuration = Math.max(0, eventEnd - overwriteEnd);
-    const keepLeading = leadingDuration > 0 && !entry.event.isChord;
-    const keepTrailing = trailingDuration > 0 && !entry.event.isChord;
+    // What sounds before the paste is shortened, a chord with all its tones; what would sound on after it is cut
+    // and leaves rests, as in MuseScore: a note there would begin where nobody wrote one.
+    const keepLeading = leadingDuration > 0;
+    const keepTrailing = trailingDuration > 0 && entry.event.kind === 'rest';
 
     if (keepLeading) {
       nextEvents.push({
@@ -2624,9 +2655,6 @@ function overwriteAbsoluteTimelineEvents(
       nextEvents.push({
         event: cloneTimedEventWithDuration(entry.event, trailingDuration, entry.divisions, {
           id: `${entry.event.id}:overwrite-tail:${newIdPart()}`,
-          articulations: [],
-          lyrics: [],
-          preservedXml: continuedXml(entry.event.preservedXml),
           tieStart: false,
         }),
         absStart: overwriteEnd,
@@ -4637,6 +4665,7 @@ function coalesceAdjacentRestsInMeasure(
   const rebuilt: TimedEvent[] = [];
   let restSpanStart: number | null = null;
   let restSpanEnd = 0;
+  let restsInSpan: TimedEvent[] = [];
 
   const flushRestSpan = () => {
     if (restSpanStart == null) return;
@@ -4651,6 +4680,7 @@ function coalesceAdjacentRestsInMeasure(
         duration,
         duration,
         timeSignature,
+        restsInSpan.length > 1 && !restsInSpan.some((rest) => rest.isDotted),
       ));
     }
     restSpanStart = null;
@@ -4665,11 +4695,13 @@ function coalesceAdjacentRestsInMeasure(
       && event.timestampNum === restSpanEnd
     ) {
       restSpanEnd = Math.max(restSpanEnd, event.timestampNum + event.durationDivisions);
+      restsInSpan.push(event);
       continue;
     }
     flushRestSpan();
     if (isMergeableRest) {
       restSpanStart = event.timestampNum;
+      restsInSpan = [event];
       restSpanEnd = event.timestampNum + event.durationDivisions;
       continue;
     }
@@ -7337,6 +7369,12 @@ export function executeCoreCommands(
         }
         break;
       }
+      case 'setDirectionText': {
+        if (!setDirectionText(nextDocument, command.directionId, command.text.trim(), command.measureNumber, command.corePartId)) {
+          diagnostics.push({ level: 'warning', code: 'set_direction_text_rejected', message: 'There is no such text in this bar.' });
+        }
+        break;
+      }
       case 'moveSpanEnd': {
         if (!moveSpanEndIn(nextDocument, command.kind, command.spanId, command.end, command)) {
           diagnostics.push({ level: 'warning', code: 'move_span_end_rejected', message: 'The line cannot end there.' });
@@ -7546,6 +7584,9 @@ export function executeCoreCommands(
 
         const pastedIdentityMap = new Map<string, ClipboardEventIdentity>();
         const deletedEventIds = new Set<string>();
+        // Grace notes alone take no time: they go before the note that stands there.
+        const graceIds = new Set((clipboardData.graceNotes ?? []).map((grace) => grace.eventId));
+        const onlyGraces = clipboardData.timeline.every(({ event }) => graceIds.has(event.id));
 
         laneMappings.forEach((mapping) => {
           const laneStaff = staffForLane(mapping);
@@ -7595,16 +7636,18 @@ export function executeCoreCommands(
               ),
               deletedEventIds: new Set<string>(),
             }
-            : overwriteAbsoluteTimelineEvents(
-              currentEvents,
-              laneAbsoluteOffset,
-              laneAbsoluteOffset + clipboardData.durationDivisions,
-            );
+            : onlyGraces
+              ? { events: currentEvents, deletedEventIds: new Set<string>() }
+              : overwriteAbsoluteTimelineEvents(
+                currentEvents,
+                laneAbsoluteOffset,
+                laneAbsoluteOffset + clipboardData.durationDivisions,
+              );
 
           rewriteVoiceFromAbsoluteTimeline(
             laneStaff,
             mapping.targetVoiceId,
-            sortAbsoluteVoiceEvents([
+            sortAbsoluteVoiceEvents(onlyGraces ? [...pastedLaneEvents, ...transformed.events] : [
               ...transformed.events,
               ...pastedLaneEvents,
             ]),

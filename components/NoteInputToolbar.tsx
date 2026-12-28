@@ -15,6 +15,7 @@ import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { keySignatureName } from '@/lib/key-names';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import { GUITAR_TUNINGS, resolveGuitarFretPitch, resolveGuitarTuning, type GuitarTuningId, type GuitarTuningPreset } from '@/src/score-input/guitar-fretboard';
+import { shownBar } from '@/src/score-core/bar-numbers';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { QWERTY_PIANO_KEYS } from '@/src/score-input/repitch-mode';
 import type { MidiInputStatus } from '@/hooks/useMidiInput';
@@ -1137,7 +1138,7 @@ export default function NoteInputToolbar({
           {editSections?.(['ties', 'beams', 'accidentals', 'transpose'], [])}
           {group('entry', t('note.section.entry'), entryTools, activeModes)}
           {editSections?.(['selection'], [])}
-          {group('active', t('note.section.active'), activeTools, selectedNote ? `${selectedNoteLabel} m.${selectedNote.measureNumber}` : selectedNoteLabel)}
+          {group('active', t('note.section.active'), activeTools, selectedNote ? `${selectedNoteLabel} m.${shownBar(coreDocument, selectedNote.measureNumber)}` : selectedNoteLabel)}
         </div>
       </PaletteQuery.Provider>
     );

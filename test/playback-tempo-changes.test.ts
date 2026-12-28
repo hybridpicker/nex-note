@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Midi } from '@tonejs/midi';
 
+import { loadPlaybackMidiBuffer } from '../hooks/usePlayback.ts';
 import { buildFallbackMidiFromMusicXml, sanitizeXmlForMidiExport } from '../lib/midi-export.ts';
 import { gradualTempoFactor } from '../lib/playback-tempo-changes.ts';
 
@@ -55,4 +56,14 @@ test('only places where a note begins get a tempo, and nothing is written withou
   const xml = score({ 1: tempo(120), 2: words('rit.') }, 5, { 3: `${note(2, 'half')}${words('a tempo')}${note(2, 'half')}`, 4: note(4, 'whole') });
   assert.deepEqual(tempi(xml).slice(-2), ['8:96', '10:120']);
   assert.equal(sanitizeXmlForMidiExport(score({ 1: tempo(120), 3: words('a tempo') })).tempoSteps, 0);
+});
+
+// WF117: right after an edit the sound comes from the app itself, until MuseScore's rendering is there.
+test('the first Play after an edit slows down as the later ones do', async () => {
+  const xml = score({ 1: tempo(120), 2: words('rit.'), 4: words('a tempo') });
+  const noServer = async () => { throw new Error('offline'); };
+  const { buffer, renderer } = await loadPlaybackMidiBuffer(xml, noServer);
+  assert.equal(renderer, 'client-fallback');
+  const { header } = new Midi(buffer);
+  assert.deepEqual(header.tempos.map((entry) => `${entry.ticks / header.ppq}:${Math.round(entry.bpm)}`), tempi(xml));
 });

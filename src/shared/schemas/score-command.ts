@@ -132,6 +132,8 @@ export type LegacyScoreOperation =
   | { type: 'setNotesSilent'; silent: boolean; notehead?: 'slash'; startMeasureNumber?: number; endMeasureNumber?: number; staffIndex?: number; corePartId?: string | null }
   /** `directionId` names one of several equal marks in a bar; without it the first with this text goes. */
   | { type: 'removeDirection'; text: string; measureNumber: number; staffIndex?: number; kind?: string; corePartId?: string | null; directionId?: string }
+  /** New words for a text, rehearsal mark or expression that stands there; its place and its look stay. */
+  | { type: 'setDirectionText'; directionId: string; text: string; measureNumber: number; corePartId?: string | null }
   | { type: 'setSystemBreak'; measureNumber: number; value?: boolean }
   | { type: 'setPageBreak'; measureNumber: number; value?: boolean }
   | { type: 'setMeasureLayoutHint'; measureNumber: number; hint: 'newSystem' | 'newPage' | 'staffSpacing' | 'collisionPolicy'; value: boolean | number | string; staffIndex?: number; partId?: string }
@@ -490,7 +492,7 @@ function getCategory(type: string): ScoreCommandCategory {
   if (['setSwing'].includes(type)) return 'layoutHints';
   if (['setInstrumentChange', 'setMultiMeasureRest', 'setCapo', 'setPartSound', 'spreadStaff', 'joinStaves', 'exchangeVoices', 'moveToStaff'].includes(type)) return 'structure';
   if (['addGuitarBend', 'addGuitarTap'].includes(type)) return 'notation';
-  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'removeDirections', 'setHarmonyAt', 'setNoteStyle', 'setNotesSilent', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'moveSpanEnd', 'addPedalSpan', 'addTextLine', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
+  if (['removeArticulations', 'toggleArticulation', 'setArticulationPlacement', 'clearArticulations', 'clearRangeArticulations', 'addDynamic', 'toggleTie', 'setTiePlacement', 'toggleSlur', 'setSlurPlacement', 'addWords', 'addExpressionText', 'addAnalysisAnnotation', 'addTechniqueInstruction', 'addSyncPoint', 'addOrchestrationNote', 'addRehearsalMark', 'addRehearsalMarksEvery', 'removeDirection', 'removeDirections', 'setDirectionText', 'setHarmonyAt', 'setNoteStyle', 'setNotesSilent', 'setAccidentalDisplay', 'toggleStemDirection', 'setGuitarFret', 'toggleGuitarTechnique', 'fillSlashMeasure', 'setLyricLine', 'removeLyricLine', 'addTuplet', 'addGraceNote', 'removeGraceNote', 'addFingering', 'addOrnament', 'addWedge', 'moveSpanEnd', 'addPedalSpan', 'addTextLine', 'addOttava', 'addFermata', 'removeFermata', 'addTremolo', 'addGlissando', 'addArpeggio', 'toggleNoteMark', 'setBeam'].includes(type)) return 'notation';
   return 'content';
 }
 
@@ -938,6 +940,11 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       if (command.staffIndex != null) ensureNumber(command, 'staffIndex', issues, { min: 1 });
       if (command.kind != null) ensureString(command, 'kind', issues);
       if (command.directionId != null) ensureString(command, 'directionId', issues);
+      break;
+    case 'setDirectionText':
+      ensureString(command, 'directionId', issues);
+      ensureString(command, 'text', issues);
+      ensureNumber(command, 'measureNumber', issues, { min: 1 });
       break;
     case 'moveSpanEnd':
       ensureString(command, 'spanId', issues);

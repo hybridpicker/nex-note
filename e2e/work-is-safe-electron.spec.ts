@@ -53,6 +53,8 @@ async function launch(userData: string, port: number): Promise<Desktop> {
   if (packagedProgram) expect(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged)).toBe(true);
   const page = await app.firstWindow();
   await expect(page.locator('input[type="file"]').first()).toBeAttached({ timeout: 60_000 });
+  // The field stands in the page of the server before the app listens to it; a file given to it then is lost.
+  await page.waitForFunction(() => Object.keys(document.querySelector('input[type="file"]') ?? {}).some((key) => key.startsWith('__reactProps')));
   return { app, page };
 }
 

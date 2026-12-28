@@ -279,13 +279,13 @@ const SCENARIOS: Scenario[] = [
     batches: 2,
   },
   {
-    name: 'the middle of three instruments receives the notes; an overlong last value is rejected',
+    name: 'the middle of three instruments receives the notes; an overlong last value goes on in a new bar',
     xml: FLUTE_CLARINET_CELLO,
     click: { partIndex: 1 },
     script: 'N 3 c d e f 4 g a 5 b 6 c',
-    expect: [{ where: { partIndex: 1 }, events: ['m1@0 C5 16th', 'm1@0.25 D5 16th', 'm1@0.5 E5 16th', 'm1@0.75 F5 16th', 'm1@1 G5 eighth', 'm1@1.5 A5 eighth', 'm1@2 B5 quarter', 'm1@3 r quarter'] }],
-    untouched: [{ partIndex: 0 }, { partIndex: 2 }],
-    batches: 7,
+    expect: [{ where: { partIndex: 1 }, events: ['m1@0 C5 16th', 'm1@0.25 D5 16th', 'm1@0.5 E5 16th', 'm1@0.75 F5 16th', 'm1@1 G5 eighth', 'm1@1.5 A5 eighth', 'm1@2 B5 quarter', 'm1@3 C6 quarter~', 'm2@0 C6 quarter', 'm2@1 r quarter', 'm2@2 r half'] },
+      ...[0, 2].map((partIndex) => ({ where: { partIndex }, events: [...voiceSummary(normalizedXml(FLUTE_CLARINET_CELLO), { partIndex }), 'm2@0 r whole'] }))],
+    batches: 8,
   },
   {
     name: 'voice 2 eighths continue into the next bar',

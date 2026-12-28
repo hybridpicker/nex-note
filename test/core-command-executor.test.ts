@@ -636,7 +636,8 @@ test('insertNoteAt commits inside an app-created all-rest piano score without dr
       pitch: event.kind === 'note' ? `${event.pitch.step}${event.pitch.octave}` : 'rest',
     })),
     [
-      { kind: 'rest', start: '0/32', durationDivisions: 24, pitch: 'rest' },
+      { kind: 'rest', start: '0/32', durationDivisions: 16, pitch: 'rest' },
+      { kind: 'rest', start: '16/32', durationDivisions: 8, pitch: 'rest' },
       { kind: 'note', start: '24/32', durationDivisions: 8, pitch: 'C5' },
     ],
   );

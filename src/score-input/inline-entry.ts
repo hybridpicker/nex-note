@@ -152,6 +152,12 @@ export function parseTempoText(text: string): TempoText | null {
   };
 }
 
+/** A tempo mark of the score as it is typed: "Lively q=100". */
+export function typedTempo({ value, text, beatUnit, beatUnitDots }: { value?: string; text?: string; beatUnit?: string; beatUnitDots?: number }) {
+  const letter = Object.keys(BEAT_UNITS).find((key) => key.length === 1 && BEAT_UNITS[key]!.unit === (beatUnit ?? 'quarter')) ?? 'q';
+  return `${text ?? ''} ${letter}${'.'.repeat(beatUnitDots ?? 0)}=${value ?? ''}`.trim();
+}
+
 /** Signs and jumps of a repeat structure; what a player obeys at the end of a bar goes there. */
 function jumpFromText(text: string): { name: string; atEnd: boolean; command: { type: string; al?: 'fine' | 'coda' } } | null {
   const plain = text.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();

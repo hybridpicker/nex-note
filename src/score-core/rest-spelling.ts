@@ -53,14 +53,19 @@ export function decomposeRestSpanDivisions(
   preferredChunkDivisions: number,
   startOffset: number,
   timeSignature?: EffectiveTimeSignature | null,
+  /** Several rests are spelled as one span: no dotted rest over beats of a simple meter comes out of them. */
+  joined = false,
 ) {
   const chunks: number[] = [];
-  const candidates = buildDurationCandidates(divisions);
+  const grid = resolveRestSpellingGrid(divisions, timeSignature);
+  const { beatDivisions, strongGroupDivisions, pulseDivisions } = grid;
+  const wholeBar = timeSignature?.beats ? durationDivisions === timeSignature.beats * beatDivisions : false;
+  const candidates = buildDurationCandidates(divisions).filter((candidate) => (
+    !joined || grid.compound || wholeBar || !candidate.dotted || candidate.value < beatDivisions
+  ));
   const preferred = preferredChunkDivisions > 0
     ? candidates.find((candidate) => candidate.value === preferredChunkDivisions) ?? null
     : null;
-  const grid = resolveRestSpellingGrid(divisions, timeSignature);
-  const { beatDivisions, strongGroupDivisions, pulseDivisions } = grid;
   let remaining = Math.max(0, durationDivisions);
   let offset = Math.max(0, startOffset);
 

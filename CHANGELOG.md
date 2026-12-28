@@ -27,10 +27,16 @@ All notable changes to nex-note are documented here.
 - With a part on the page the export offers the part as a MusicXML file of its own, beside the full score.
 - A double click on a syllable opens it for correction. An emptied field takes it away.
 - The print view has a button back to the edit view, and `Escape` leaves it. `Cmd/Ctrl+P` prints the pages in the browser too.
+- A double click on a text, an expression, a rehearsal mark or a tempo mark opens it for other words, as does `Enter` while it is selected. An emptied field takes it away.
 - New scores have the brackets of their instrument families, and two of a kind are numbered ("Vln. 1", "Vln. 2").
 
 ### Changed
 
+- A click on a text, a syllable, a fingering, a rehearsal mark, a tempo mark, a segno or a coda selects that sign alone, and `Delete` takes it away. It selected the note beside it, and `Delete` took the note.
+- A value too long for the last bar of the score adds a bar and goes on with a tie. It was refused.
+- Notes pasted over the beginning of a long note leave the rest of its time empty, as in MuseScore.
+- Swing writes no word into the score. It is a way of playing; type **Swing** as a text where it should be read.
+- Rests in plain meters are written on the beats, a half rest and a quarter rest instead of a dotted one.
 - Playback shows its time and its tempo by the tempo marks of the score. The slider changes all of them in the same proportion.
 - Chord symbols typed with German names (`H7`, `Es7`, `Fis/Cis`) are written with English ones.
 - The lyrics field shows the syllable that stands under the next note.

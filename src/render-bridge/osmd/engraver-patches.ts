@@ -11,7 +11,7 @@ import { patchTies } from './tie-patches';
 import { patchPrintedBarNumbers } from './printed-bar-numbers';
 import { patchStems } from './stem-patches';
 import { patchSystemDistance } from './system-distance';
-import type { GraphicalChordSymbolContainer, GraphicalMeasure, MusicSystem, StaffLine } from 'opensheetmusicdisplay';
+import type { GraphicalChordSymbolContainer, GraphicalMeasure, GraphicalStaffEntry, MusicSystem, StaffLine } from 'opensheetmusicdisplay';
 
 type EngraverModule = typeof Engraver;
 
@@ -194,21 +194,52 @@ const ENDING_NUMBER = 13;
 
 /** How much further below its bracket the number of an ending stands, in tenths of a space. */
 const ENDING_NUMBER_DOWN = 3;
+/** Free space between the number of an ending and what stands under it, such as a chord symbol, in spaces. */
+const UNDER_ENDING_NUMBER = 0.6;
 
 interface Volta {
   getCategory(): string;
   font?: { size: number };
   number?: string;
+  y_shift: number;
   draw(stave: { checkContext(): { fillText(text: string, x: number, y: number): void } }, x: number): unknown;
 }
 
-/** "1." under its bracket was half as large as the chord symbols beside it, touched the line, and "1" had no full stop. */
+interface EndingMeasure {
+  stave: { getModifiers(): Volta[] };
+  ParentStaffLine: { Measures: EndingMeasure[]; SkyBottomLineCalculator: { getSkyLineMinInRange(from: number, to: number): number } };
+}
+const voltaOf = (measure: EndingMeasure | undefined) => measure?.stave?.getModifiers().find((entry) => entry.getCategory() === 'voltas');
+
+/**
+ * "1." under its bracket was half as large as the chord symbols beside it, touched the line and the symbol under it, and "1"
+ * had no full stop. Where a sign stood high over the first bar of an ending, the bracket of the next bar went up without it.
+ */
 function patchEndingNumbers({ VexFlowMeasure }: EngraverModule) {
   const measure = VexFlowMeasure.prototype as unknown as { addVolta: (ending: unknown) => void };
   const add = measure.addVolta;
-  measure.addVolta = function addLargeVolta(this: { stave: { getModifiers(): Volta[] } }, ending) {
+  measure.addVolta = function addLargeVolta(this: EndingMeasure, ending) {
     const before = this.stave.getModifiers().length;
-    add.call(this, ending);
+    const { SkyBottomLineCalculator: sky, Measures: line } = this.ParentStaffLine;
+    const own = Object.hasOwn(sky, 'getSkyLineMinInRange') ? sky.getSkyLineMinInRange : null;
+    const least = sky.getSkyLineMinInRange;
+    // The engraver asks for its own bar first, then for the bar before.
+    sky.getSkyLineMinInRange = function leaveRoom(from, to) {
+      sky.getSkyLineMinInRange = least;
+      return least.call(this, from, to) - UNDER_ENDING_NUMBER;
+    };
+    try {
+      add.call(this, ending);
+    } finally {
+      if (own) sky.getSkyLineMinInRange = own;
+      else delete (sky as Partial<typeof sky>).getSkyLineMinInRange;
+    }
+    const here = voltaOf(this);
+    for (let index = line.indexOf(this) - 1; here && index >= 0; index -= 1) {
+      const earlier = voltaOf(line[index]);
+      if (!earlier) break;
+      earlier.y_shift = Math.min(earlier.y_shift, here.y_shift);
+    }
     const last = this.stave.getModifiers().at(-1);
     if (!last?.font || last.getCategory() !== 'voltas' || this.stave.getModifiers().length === before) return;
     last.font.size = ENDING_NUMBER;
@@ -258,6 +289,25 @@ function patchSlurContinuations({ GraphicalSlur }: EngraverModule) {
     const ends = calculate.call(this, start, end, line, ...rest);
     const music = (line.Measures[0]?.beginInstructionsWidth ?? 0) - 0.5;
     return start ? ends : { ...ends, startX: Math.max(ends.startX, Math.min(music, ends.endX - 2)) };
+  };
+}
+
+interface SlurSide {
+  slur: { PlacementXml: unknown };
+  placement: unknown;
+  staffEntries: GraphicalStaffEntry[];
+  calculatePlacement(...args: unknown[]): void;
+}
+
+/** Over words the engraver sets every slur above, through the brackets of triplets. MuseScore sets it at the heads, also there. */
+function patchSlurSides({ GraphicalSlur, PlacementEnum, StemDirectionType }: EngraverModule) {
+  const curve = GraphicalSlur.prototype as unknown as SlurSide;
+  const calculate = curve.calculatePlacement;
+  curve.calculatePlacement = function atTheHeads(...args) {
+    calculate.apply(this, args);
+    if (this.placement !== PlacementEnum.Above || this.slur.PlacementXml !== PlacementEnum.NotYetDefined) return;
+    if (this.staffEntries.some((entry) => entry.parentMeasure.hasMultipleVoices()) || !this.staffEntries.some((entry) => entry.LyricsEntries.length > 0)) return;
+    if (this.staffEntries.every((entry) => entry.graphicalVoiceEntries[0]?.parentVoiceEntry.StemDirection === StemDirectionType.Up)) this.placement = PlacementEnum.Below;
   };
 }
 
@@ -317,6 +367,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchPrintedBarNumbers(engraver);
   patchKeyChanges(engraver);
   patchSlurContinuations(engraver);
+  patchSlurSides(engraver);
   patchEndingNumbers(engraver);
 
   const builder = MusicSystemBuilder.prototype as unknown as { stretchMusicSystem: (this: SystemBuilder, endsPart: boolean) => void };

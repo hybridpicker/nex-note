@@ -47,7 +47,7 @@ import MenuIcon from '@/components/MenuIcon';
 import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
 import type { AiConnectionState } from '@/components/AiStatus';
-import { IMPORT_FILE_ACCEPT } from '@/lib/score-import-formats';
+import { IMPORT_FILE_ACCEPT, isScoreXml } from '@/lib/score-import-formats';
 import { getKeySheet, pressOnSheet, setKeySheet } from '@/src/score-input/key-sheets';
 import { applyKeyboardPreset, getActiveKeyboardPreset, isFormControl, KEYBOARD_PRESET_EVENT, NO_KEY } from '@/src/score-input/keyboard-preset';
 import { drumKeyOfNote, drumStaffAt } from '@/src/score-core/drums';
@@ -2505,6 +2505,8 @@ export default function Home({ searchParams }: HomeProps) {
 
       if (!isMultiImageImport && isLegacyXmlFilename(file.name)) {
         const xmlText = await file.text();
+        // An empty or damaged file is turned away before the open score is given up for it.
+        if (!isScoreXml(xmlText)) throw new Error(t('import.damaged', { name: file.name }));
         const saved = handleXmlFileLoaded(xmlText, file.name, { cacheNativeProject: Boolean(projectDirectory) });
         if (projectDirectory) {
           setScoreOpenStatus(t('status.savingIn', { name: buildNxnFilename(file.name), folder: projectDirectoryLabel }));
@@ -2535,6 +2537,7 @@ export default function Home({ searchParams }: HomeProps) {
       if (!res) {
         if (isMultiImageImport || !/\.mxl$/i.test(file.name)) throw new Error(t('import.needsComputer', { name: originalFilename }));
         const { xml: unpackedXml } = await extractXmlFromMxl(await file.arrayBuffer());
+        if (!isScoreXml(unpackedXml)) throw new Error(t('import.damaged', { name: file.name }));
         const saved = handleXmlFileLoaded(unpackedXml, file.name, { cacheNativeProject: Boolean(projectDirectory) });
         addRecentFile(file.name, file.size, { libraryScoreId: saved.id, importedName: saved.name });
         recordBugReportEvent('workspace', 'import-file:success', { originalFilename: file.name, importedFilename: file.name, format: 'mxl' });
@@ -5467,7 +5470,7 @@ export default function Home({ searchParams }: HomeProps) {
       ...COMMAND_CENTER_STRUCTURE_ACTIONS.map((action) => ({
         id: action.id,
         title: t(action.titleKey),
-        description: t(action.descriptionKey, { measure: targetMeasure }),
+        description: t(action.descriptionKey, { measure: shownBar(coreDocument, targetMeasure) }),
         group: t('command.group.structure'),
         keywords: ['measure structure', 'repeat ending', 'inspector measure', ...action.keywords],
         disabled: !hasScore,

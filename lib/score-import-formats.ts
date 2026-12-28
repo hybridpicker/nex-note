@@ -97,3 +97,14 @@ export function describeUnsupportedScoreImport(filename: string): string {
   if (advice) return `${filename}: ${advice}`;
   return `Unsupported import format for ${filename}. Nex Note opens: ${SCORE_IMPORT_EXTENSIONS.join(', ')}.`;
 }
+
+/** Whether a text is a whole MusicXML score: not empty, not cut off and no other kind of XML. */
+export function isScoreXml(xml: string): boolean {
+  if (!xml.trim()) return false;
+  try {
+    const doc = new DOMParser().parseFromString(xml.trim(), 'application/xml');
+    return /^score-(?:partwise|timewise)$/.test(doc.documentElement?.localName ?? '') && doc.getElementsByTagName('parsererror').length === 0;
+  } catch {
+    return false;
+  }
+}

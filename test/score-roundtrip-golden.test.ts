@@ -276,10 +276,12 @@ test('imports and exports MusicXML swing playback as document swing', () => {
   const core = importMusicXmlToCore(SWING_PLAYBACK_XML);
   assert.equal(core.swingRatio, 2 / 3);
   assert.equal(core.swingUnit, 'eighth');
-  assert.ok(!core.score.parts[0]?.staves[0]?.measures[0]?.directions.some((direction) => direction.kind === 'words' && direction.value === 'Swing'));
+  // The word beside it is a text of the page; the exporter writes none of its own.
+  assert.equal(core.score.parts[0]?.staves[0]?.measures[0]?.directions.filter((direction) => direction.kind === 'words' && direction.value === 'Swing').length, 1);
 
   const exported = exportCoreToMusicXml(SWING_PLAYBACK_XML, core);
-  assert.match(exported, /<swing>/);
+  assert.equal(exported.match(/<swing>/g)?.length, 1);
+  assert.equal(exported.match(/<words[^>]*>Swing<\/words>/g)?.length, 1);
   assert.match(exported, /<first>2<\/first>/);
   assert.match(exported, /<second>1<\/second>/);
   assert.match(exported, /<swing-type>eighth<\/swing-type>/);

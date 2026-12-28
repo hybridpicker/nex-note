@@ -227,8 +227,8 @@ export const PLAY_WAIT_FOR_SERVER_MS = 150;
 type PlaybackMidiResponse = Pick<Response, 'arrayBuffer' | 'json' | 'ok'>;
 
 async function renderMidiInApp(xml: string) {
-  const { buildFallbackMidiFromMusicXml } = await import('@/lib/midi-export');
-  return Uint8Array.from(buildFallbackMidiFromMusicXml(xml).data).buffer;
+  const { buildFallbackMidiFromMusicXml, withTempoChanges } = await import('@/lib/midi-export');
+  return Uint8Array.from(buildFallbackMidiFromMusicXml(withTempoChanges(xml)).data).buffer;
 }
 
 export async function loadPlaybackMidiBuffer(

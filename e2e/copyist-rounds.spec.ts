@@ -361,7 +361,7 @@ test('WF96: the exported MIDI has the swing of the score, once and the right way
   })) as unknown as Parameters<typeof applyDocumentCommands>[1]);
   for (const [ratio, place] of [[0.5, 0.5], [0.6, 0.6], [0.667, 0.667], [0.75, 0.75]] as const) {
     const { xml } = applyDocumentCommands(start, [{ type: 'setSwing', ratio }] as Parameters<typeof applyDocumentCommands>[1]);
-    expect(xml.includes('Swing'), `${ratio}`).toBe(ratio !== 0.5);
+    expect(xml.includes('<swing>'), `${ratio}`).toBe(ratio !== 0.5);
     const tab = await page.context().newPage();
     await EntrySession.boot(tab, testInfo, { xml });
     const midi = await midiOf(tab);
@@ -588,4 +588,194 @@ test('PG86: a collected rest is no narrower than a bar with one note', async ({ 
   const { bars } = await barsInSpaces(page);
   expect(bars).toHaveLength(5);
   expect(bars[3]!.right - bars[3]!.left).toBeGreaterThanOrEqual(bars[1]!.right - bars[1]!.left - 0.5);
+});
+
+const TEXTS = () => {
+  const { xml } = applyDocumentCommands(buildDocumentState(flute({ measureCount: 8 })), [
+    { type: 'addWords', text: 'pizz.', measureNumber: 2, staffIndex: 1 }, { type: 'addWords', text: 'Swing', measureNumber: 1, staffIndex: 1 },
+    { type: 'addTempoText', text: 'Lively', bpm: 100, measureNumber: 1 }, { type: 'addRehearsalMark', measureNumber: 3, text: 'B' },
+    { type: 'addSegno', measureNumber: 2 }, { type: 'addToCoda', measureNumber: 4 }, { type: 'addDalsegno', measureNumber: 6, al: 'coda' }, { type: 'addCoda', measureNumber: 7 },
+  ] as unknown as Parameters<typeof applyDocumentCommands>[1]);
+  const quarter = /<divisions>(\d+)/.exec(xml)![1];
+  const notes = [['C', '3', 'la'], ['D', '1', 'lu'], ['E', '4', 'li'], ['F', '2', 'lo']].map(([step, finger, syllable]) => (
+    `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>${quarter}</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations><technical><fingering>${finger}</fingering></technical></notations><lyric number="1"><syllabic>single</syllabic><text>${syllable}</text></lyric></note>`
+  )).join('');
+  return xml.replace(/(<measure number="2"[\s\S]*?)<note>[\s\S]*?<\/note>(\s*<\/measure>)/, (_, before, after) => before + notes + after);
+};
+const NAMES = /<(words|rehearsal|text|fingering|segno|coda|per-minute)\b[^>]*?(?:\/>|>([^<]*)<)/g;
+const written = async (session: EntrySession) => [...(await session.xml()).matchAll(NAMES)].map((match) => match[2] ?? match[1]!).sort();
+const drawn = (page: Page, selector: string, text?: string) => page.getByTestId('score-canvas').locator(selector).filter(text ? { hasText: text } : {}).first();
+/** The middle of what is drawn; `share` goes along it. */
+async function pressOn(page: Page, session: EntrySession, selector: string, text?: string, share = 0.5, count = 1) {
+  await drawn(page, selector, text).scrollIntoViewIfNeeded();
+  const box = (await drawn(page, selector, text).boundingBox())!;
+  await page.mouse.click(box.x + box.width * share, box.y + box.height / 2, { clickCount: count });
+  await session.settle();
+}
+
+test('WF113: a click on a text, a sign, a syllable or a finger selects it alone, and Delete takes it and no note', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: TEXTS() });
+  const notes = async () => (await session.xml()).match(/<step>/g)!.length;
+  const before = await notes();
+  let left = await written(session);
+  for (const [gone, selector, text, share] of [
+    ['pizz.', '.osmd-words', 'pizz.'], ['Lively', '.osmd-words', 'Lively', 0.9], ['Swing', '.osmd-words', 'Swing'], ['B', '.vf-stavesection', 'B'], ['segno', 'path.vf-repetition'],
+    ['To Coda', '.vf-repetition', 'To'], ['D.S. al Coda', '.vf-repetition', 'D.S.'], ['coda', '.vf-repetition', 'Coda'], ['lu', '.osmd-lyrics', 'lu'], ['4', '.osmd-fingering', '4'],
+  ] as Array<[string, string, string?, number?]>) {
+    await pressOn(page, session, selector, text, share);
+    expect((await session.state()).selectedNote, gone).toBeNull();
+    await page.keyboard.press('Delete');
+    await session.settle();
+    const now = await written(session);
+    // The tempo is a word and a number and goes as one.
+    const wanted = gone === 'Lively' ? ['Lively', '100'] : [gone];
+    expect(now, gone).toEqual(left.filter((entry) => !wanted.includes(entry)));
+    expect(now.length, gone).toBe(left.length - wanted.length);
+    left = now;
+    expect(await notes(), gone).toBe(before);
+  }
+  await session.keys('Cmd+z');
+  await session.settle();
+  expect(await written(session)).toContain('4');
+});
+
+test('WF114: a double click or Enter opens a text that stands there, and an emptied field takes it away', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: TEXTS() });
+  const input = page.getByTestId('inline-entry-popover').locator('input');
+  const before = await session.xml();
+  await pressOn(page, session, '.osmd-words', 'pizz.', 0.5, 2);
+  await expect(input).toHaveValue('pizz.');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveCount(0);
+  expect(await session.xml()).toBe(before);
+
+  await pressOn(page, session, '.osmd-words', 'pizz.', 0.5, 2);
+  await input.fill('arco');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await session.xml()).toBe(before.replace('>pizz.<', '>arco<'));
+
+  await pressOn(page, session, '.vf-stavesection', 'B');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('B');
+  await input.fill('Coda 2');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await written(session)).toContain('Coda 2');
+
+  await pressOn(page, session, '.osmd-words', 'Lively', 0.9, 2);
+  await expect(input).toHaveValue('Lively q=100');
+  await input.fill('Lively q=88');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await written(session)).toEqual(expect.arrayContaining(['Lively', '88']));
+  expect(await written(session)).not.toContain('100');
+
+  await pressOn(page, session, '.osmd-words', 'arco', 0.5, 2);
+  await input.fill('');
+  await page.keyboard.press('Enter');
+  await session.settle();
+  expect(await written(session)).not.toContain('arco');
+});
+
+/** One voice in D major, twelve divisions to the quarter; each bar is what stands in it. */
+const voice = (bars: string[]) => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><work><work-title>Harbour</work-title></work><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1">${bars.map((bar, index) => (
+  `<measure number="${index + 1}">${index ? '' : '<attributes><divisions>12</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${bar}</measure>`
+)).join('')}</part></score-partwise>`;
+const noteXml = (pitch: string, duration: number, type: string, { tie = '', notations = '', time = '', lyric = '' } = {}) => (
+  `<note><pitch><step>${pitch[0]}</step><octave>${pitch[1]}</octave></pitch><duration>${duration}</duration>${tie ? `<tie type="${tie}"/>` : ''}<voice>1</voice><type>${type}</type>${time}${tie || notations ? `<notations>${tie ? `<tied type="${tie}"/>` : ''}${notations}</notations>` : ''}${lyric ? `<lyric number="1">${lyric}</lyric>` : ''}</note>`
+);
+const chord = (step: string, kind = 'minor-seventh', text = 'm7') => `<harmony><root><root-step>${step}</root-step></root><kind text="${text}">${kind}</kind></harmony>`;
+const boxesOf = (page: Page, selector: string) => page.getByTestId('score-canvas').locator(selector).evaluateAll((all) => all.map((entry) => entry.getBoundingClientRect()).map(({ left, right, top, bottom, width }) => ({ left, right, top, bottom, width })));
+const spaceOf = async (page: Page) => { const [bar] = await boxesOf(page, '.vf-stavebarline'); return (bar!.bottom - bar!.top) / 4; };
+
+test('PG90 and PG92: a tie and the line of a melisma from the system before are seen in the new one', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    noteXml('E4', 48, 'whole', { tie: 'start', lyric: '<syllabic>single</syllabic><text>breath</text><extend type="start"/>' }),
+    `<print new-system="yes"/>${noteXml('E4', 48, 'whole', { tie: 'stop', lyric: '<extend type="stop"/>' })}`,
+    noteXml('G4', 48, 'whole'),
+  ]) });
+  const space = await spaceOf(page);
+  const ties = await boxesOf(page, '.vf-stavetie');
+  expect(ties).toHaveLength(2);
+  expect(ties[1]!.width).toBeGreaterThan(2 * space);
+  const head = (await boxesOf(page, '.vf-notehead'))[1]!;
+  expect(ties[1]!.right).toBeLessThan(head.left + 1);
+  const lines = await page.getByTestId('score-canvas').evaluate((canvas) => [...canvas.querySelectorAll('path, line, rect')].filter((mark) => !mark.closest('.vf-stave, .vf-measure')).map((mark) => mark.getBoundingClientRect())
+    .filter((box) => box.height < 4 && box.width > 6).map(({ left, right, top }) => ({ left, right, top })));
+  const under = lines.filter((line) => line.top > head.bottom && line.left < head.left && line.right > head.left);
+  expect(under).toHaveLength(1);
+});
+
+test('PG91: the number of an ending stands clear of the chord symbol, and its bracket is one line over all its bars', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    noteXml('G4', 48, 'whole'),
+    `<direction placement="above"><direction-type><segno/></direction-type></direction><barline location="left"><ending number="1" type="start"/></barline>${chord('G')}${noteXml('G4', 48, 'whole')}`,
+    `${chord('C')}${noteXml('G4', 48, 'whole')}<barline location="right"><bar-style>light-heavy</bar-style><ending number="1" type="stop"/><repeat direction="backward"/></barline>`,
+    `<barline location="left"><ending number="2" type="start"/></barline>${chord('F')}${noteXml('A5', 48, 'whole')}<barline location="right"><ending number="2" type="stop"/></barline>`,
+  ]) });
+  const space = await spaceOf(page);
+  const brackets = await boxesOf(page, '.vf-volta');
+  expect(brackets).toHaveLength(3);
+  for (const bracket of brackets) expect(Math.abs(bracket.top - brackets[0]!.top)).toBeLessThan(1);
+  const [number] = await page.getByTestId('score-canvas').locator('.vf-volta text').evaluateAll((all) => all.map((entry) => entry.getBoundingClientRect().bottom));
+  const symbol = (await page.getByTestId('score-canvas').locator('text', { hasText: 'Gm7' }).boundingBox())!;
+  // The boxes of the letters are higher than what is drawn of them.
+  expect(symbol.y - number!).toBeGreaterThan(-0.2 * space);
+});
+
+test('PG89: a slur over sung triplets with stems up runs at the heads and not through the brackets', async ({ page }, testInfo) => {
+  const time = '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
+  const notes = ['E4', 'F4', 'G4', 'G4', 'F4', 'E4'].map((pitch, index) => noteXml(pitch, 8, 'quarter', {
+    time, lyric: '<syllabic>single</syllabic><text>la</text>',
+    notations: `${index % 3 === 0 ? '<tuplet type="start" number="1" bracket="yes"/>' : index % 3 === 2 ? '<tuplet type="stop" number="1"/>' : ''}${index === 0 ? '<slur type="start" number="1"/>' : index === 5 ? '<slur type="stop" number="1"/>' : ''}`,
+  }));
+  await EntrySession.boot(page, testInfo, { xml: voice([notes.join('')]) });
+  const [slur] = await boxesOf(page, '.osmd-slur');
+  const heads = await boxesOf(page, '.vf-notehead');
+  expect(slur!.top).toBeGreaterThan(Math.max(...heads.map((head) => (head.top + head.bottom) / 2)));
+  const syllable = (await boxesOf(page, '.osmd-lyrics'))[0]!;
+  expect(slur!.bottom).toBeLessThan(syllable.bottom);
+});
+
+test('WF121: any words of a tempo mark stand bold on one line with the number', async ({ page }, testInfo) => {
+  const marks = ['Lively', 'Piu mosso', 'Meno mosso', 'Più mosso', 'Tempo I', 'A tempo', 'Allegro'];
+  const { xml } = applyDocumentCommands(buildDocumentState(flute({ measureCount: 16 })), marks.map((text, index) => (
+    { type: 'addTempoText', text, bpm: 80 + index, measureNumber: 1 + index * 2 }
+  )) as unknown as Parameters<typeof applyDocumentCommands>[1]);
+  await EntrySession.boot(page, testInfo, { xml });
+  const canvas = page.getByTestId('score-canvas');
+  await expect(canvas.locator('.vf-stavetempo')).toHaveCount(marks.length);
+  for (const [index, words] of marks.entries()) {
+    const text = canvas.locator('text', { hasText: words });
+    const box = (await text.boundingBox())!;
+    const number = (await canvas.locator('.vf-stavetempo text', { hasText: `= ${80 + index}` }).boundingBox())!;
+    expect.soft(Math.abs(box.y + box.height / 2 - (number.y + number.height / 2)), words).toBeLessThan(8);
+    const look = await text.evaluate((entry) => { const style = getComputedStyle(entry); return [style.fontWeight, style.fontStyle]; });
+    expect.soft(look, words).toEqual(['700', 'normal']);
+  }
+});
+
+test('WF123: an empty or damaged file is turned away in words, and the open score stays', async ({ page }, testInfo) => {
+  const xml = flute();
+  const session = await EntrySession.boot(page, testInfo, { xml });
+  const before = await session.xml();
+  for (const damaged of ['', 'hello', xml.slice(0, xml.length / 2), '<html><body>score</body></html>']) {
+    await page.locator('input[type="file"]').first().setInputFiles({ name: 'march.musicxml', mimeType: 'application/xml', buffer: Buffer.from(damaged) });
+    await expect(page.getByText('‘march.musicxml’ is empty, damaged').or(page.getByText("'march.musicxml' is empty, damaged"))).toBeVisible();
+    await expect(page.getByText('Drawing the score…')).toHaveCount(0);
+    expect(await session.xml()).toBe(before);
+  }
+  await expect(page.getByTestId('export-menu')).toBeVisible();
+});
+
+test('WF118: the preview of a note names the bar by its number on the page, also after a pickup', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: flute({ ...PICKUP, measureCount: 4 }) });
+  await session.keys('N');
+  const bars = await page.getByTestId('score-canvas').locator('.vf-stave').evaluateAll((staves) => staves.map((stave) => stave.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ x: (left + right) / 2, y: (top + bottom) / 2 })));
+  for (const [index, bar] of bars.slice(0, 3).entries()) {
+    await page.mouse.move(bar.x - 3, bar.y);
+    await page.mouse.move(bar.x, bar.y);
+    await expect(page.locator('[aria-label^="Pitch preview"]').first()).toHaveAttribute('aria-label', new RegExp(`measure ${index}$`));
+  }
 });

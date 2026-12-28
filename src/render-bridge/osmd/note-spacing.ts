@@ -154,6 +154,16 @@ function textPairs(measure: Measure, contexts: TickContext[]): TextPair[] {
   }));
 }
 
+/** Room for a tie from the system before, in pixels: before the first note there was hardly any. */
+const TIE_FROM_BEFORE = 12;
+
+/** A bar at the beginning of a system whose first note goes on from the system before. */
+const opensWithTie = (measure: Measure) => measure.parentSourceMeasure.VerticalMeasureList.some((staff) => (
+  staff?.ParentStaffLine?.Measures[0] === staff && staff?.staffEntries[0]?.graphicalVoiceEntries.some((voice) => (
+    voice.notes.some(({ sourceNote: note }) => note.NoteTie && note.NoteTie.StartNote !== note))
+  )
+));
+
 /** What the notes of a bar ask for: how much each needs at least, its share, and the texts at them. */
 function needsOfBar(measure: Measure) {
   const { end, inOrder } = onsetsOfBar(measure);
@@ -166,7 +176,7 @@ function needsOfBar(measure: Measure) {
   const contexts = inOrder.map(({ context }) => context);
   const before = contexts.map((context) => context.getMetrics().extraLeftPx);
   const least = contexts.map((context, index) => context.getWidth() - before[index]! + (before[index + 1] ?? 0));
-  return { contexts, start: before[0]!, least, weights: weightsOfOnsets(onsets), pairs: textPairs(measure, contexts) };
+  return { contexts, start: before[0]! + (opensWithTie(measure) ? TIE_FROM_BEFORE : 0), least, weights: weightsOfOnsets(onsets), pairs: textPairs(measure, contexts) };
 }
 type Needs = NonNullable<ReturnType<typeof needsOfBar>>;
 

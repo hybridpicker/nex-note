@@ -103,7 +103,8 @@ Du kannst Noten direkt im Score anklicken. Die aktive Note wird markiert und in 
 | Click auf Note | Note auswaehlen und kurz vorhoeren. |
 | Click auf leere Flaeche | Auswahl loeschen. |
 | Klick auf einen Ton | Waehlt alle Toene, die dort im System beginnen, auch die der anderen Stimme, und spielt sie zusammen. Ein weiterer Klick auf einen Ton waehlt nur diesen. |
-| Doppelklick | Auf ein Akkordsymbol, eine Silbe, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. |
+| Doppelklick | Auf ein Akkordsymbol, eine Silbe, den Titel, den Untertitel oder den Komponisten: oeffnet dort ein Textfeld. Ebenso auf einen Text, einen Ausdruck, ein Studierzeichen oder eine Tempoangabe; `Enter` tut dasselbe, solange das Zeichen gewaehlt ist. Ein geleertes Feld nimmt es weg. |
+| Klick auf ein Zeichen | Ein Text, eine Silbe, ein Fingersatz, ein Studierzeichen, eine Tempoangabe, ein Segno oder eine Coda wird allein gewaehlt; `Entf` nimmt es weg. |
 | Shift+Click | Markiert alles vom letzten Ton bis zu diesem, beide eingeschlossen. |
 | Klick zwischen die Noten | Waehlt den Takt, auch auf einer Notenlinie. |
 | Note ziehen | Nach oben oder unten auf eine andere Linie; es gilt das Vorzeichen, das dort im Takt gilt. |
@@ -451,7 +452,7 @@ Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im ge
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
 | Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. `Cmd/Ctrl+P` druckt die Seiten; `Escape` oder **Zurück zur Bearbeitung** verlaesst die Druckansicht. |
 
-Eine Halbe auf Schlag 2 im 4/4-Takt bleibt eine Halbe, wie in MuseScore. Im Liedtext ist jede Silbe ein eigener Undo-Schritt; ein geleertes Feld entfernt die Silbe. Systemtext steht einmal ueber der obersten Zeile und in jeder Stimme. Steht unter der naechsten Note schon eine Silbe, zeigt das Feld sie an: `Space`, `-` und `_` gehen weiter und lassen sie stehen, Tippen ersetzt sie.
+Eine Halbe auf Schlag 2 im 4/4-Takt bleibt eine Halbe, wie in MuseScore. Im Liedtext ist jede Silbe ein eigener Undo-Schritt; ein geleertes Feld entfernt die Silbe. Systemtext steht einmal ueber der obersten Zeile und in jeder Stimme. Passt ein Wert am Ende der Partitur nicht mehr in den letzten Takt, kommt ein Takt dazu, und die Note geht mit einem Haltebogen weiter. Steht unter der naechsten Note schon eine Silbe, zeigt das Feld sie an: `Space`, `-` und `_` gehen weiter und lassen sie stehen, Tippen ersetzt sie.
 
 Wird ein Takt geloescht, mit dem eine Klammer oder eine Wiederholung beginnt oder endet, uebernimmt der Nachbartakt Klammer und Zeichen. Akkordsymbole nehmen auch deutsche Namen an (`H7`, `Es7`, `Fis/Cis`) und stehen mit englischen auf der Seite (`B7`, `Eb7`, `F#/C#`). Uhr und Tempofeld der Wiedergabe folgen den Tempoangaben; der Regler macht alle im selben Verhaeltnis schneller oder langsamer.
 

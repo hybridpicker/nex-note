@@ -59,7 +59,8 @@ import {
   resolveSemanticMeasureClickTarget as bridgeResolveSemanticMeasureClickTarget,
   selectedNoteEquals as bridgeSelectedNoteEquals,
 } from '@/src/render-bridge/osmd/note-selection';
-import { drawnLyricAt, drawnMarkAt, drawnMarks, headingAt, scoreMarkOf, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
+import { typedTempo } from '@/src/score-input/inline-entry';
+import { drawnLyricAt, drawnMarkAt, drawnMarks, headingAt, scoreMarkOf, scoreMarksOf, type DrawnMark, type HeadingField, type ScoreMark } from '@/src/render-bridge/osmd/drawn-marks';
 import {
   buildOsmdLayoutBridge,
   buildRenderedMeasureLayoutOverlays,
@@ -13566,6 +13567,29 @@ export default function ScoreEditor({
     return true;
   }, [coreDocument, overlayLayerOffset]);
 
+  /** Opens the field of a mark that is written: chord symbol, syllable, text, rehearsal mark or tempo. */
+  const openMarkEntry = useCallback((mark: ScoreMark, drawn: DrawnMark) => {
+    const element = drawn.elements[0]!;
+    if (mark.kind === 'harmony') { openHarmonyEntry(mark, element); return true; }
+    if (mark.kind === 'lyric') return openLyricEntry({ ...drawn, element, verse: drawn.verse ?? 1 });
+    const kind = ({ words: 'staffText', rehearsal: 'rehearsal', metronome: 'tempo' } as const)[mark.kind];
+    const container = containerRef.current;
+    const note = harmonyEditPosition(coreDocument, mark);
+    if (!kind || !container || !note || !onApplyInlineEntry) return false;
+    const direction = coreDocument!.score.parts.find((part) => part.id === mark.corePartId)!.staves.flatMap((staff) => staff.measures).flatMap((measure) => measure.directions).find((entry) => entry.id === mark.directionId)!;
+    const rect = clientRectToContainer(container, element.getBoundingClientRect());
+    inlineEntrySerialRef.current += 1;
+    const serial = inlineEntrySerialRef.current;
+    flushSync(() => setInlineEntryRequest({
+      kind, serial,
+      at: {
+        note, mark, value: kind === 'tempo' ? typedTempo(direction) : direction.value ?? '',
+        left: clamp(rect.x - 2, 4, Math.max(4, container.getBoundingClientRect().width - 260)) + overlayLayerOffset.x, top: Math.max(4, rect.y - 6) + overlayLayerOffset.y,
+      },
+    }));
+    return true;
+  }, [coreDocument, onApplyInlineEntry, openHarmonyEntry, openLyricEntry, overlayLayerOffset]);
+
   /** Opens the field over a line of the heading (FB17). */
   const openHeadingEditor = useCallback((field: HeadingField, element: SVGElement) => {
     const container = containerRef.current;
@@ -14872,10 +14896,9 @@ export default function ScoreEditor({
       return;
     }
     const markHit = noteInputMode ? null : drawnMarkAt(drawnMarks(osmdRef.current), nodes, event, 4);
-    const mark = markHit?.mark.kind === 'harmony' ? scoreMarkOf(coreDocument, markHit.mark) : null;
-    if (markHit && mark) {
+    const mark = markHit && scoreMarkOf(coreDocument, markHit.mark);
+    if (markHit && mark && openMarkEntry(mark, markHit.mark)) {
       event.preventDefault();
-      openHarmonyEntry(mark, markHit.mark.elements[0]!);
       return;
     }
     const syllable = noteInputMode || !onApplyInlineEntry ? null : drawnLyricAt(osmdRef.current, nodes);
@@ -14924,7 +14947,7 @@ export default function ScoreEditor({
       targetKey: selectedNoteKeyFor(guitarFretTextHit) ?? 'guitar-fret',
       targetNote: guitarFretTextHit,
     });
-  }, [applyMeasureSelection, coreDocument, noteInputMode, onApplyInlineEntry, onNoteClick, onSetGuitarFret, openHarmonyEntry, openLyricEntry, openHeadingEditor]);
+  }, [applyMeasureSelection, coreDocument, noteInputMode, onApplyInlineEntry, onNoteClick, onSetGuitarFret, openMarkEntry, openLyricEntry, openHeadingEditor]);
   handlePointerDownRef.current = handlePointerDown;
   handleDoubleClickRef.current = handleDoubleClick;
 
@@ -15525,8 +15548,12 @@ export default function ScoreEditor({
     if (typeof window === 'undefined') return undefined;
     const handleFocusInlineChord = () => openInlineEntry('chord');
     const handleOpenInlineEntry = (event: Event) => {
-      const kind = (event as CustomEvent<{ kind?: InlineEntryFlowKind }>).detail?.kind;
-      if (kind) openInlineEntry(kind);
+      const kind = (event as CustomEvent<{ kind?: InlineEntryFlowKind | 'selectedMark' }>).detail?.kind;
+      if (kind !== 'selectedMark') { if (kind) openInlineEntry(kind); return; }
+      for (const drawn of selectedMark ? drawnMarks(osmdRef.current) : []) {
+        const mark = scoreMarksOf(coreDocument, drawn).find((entry) => entry.directionId === selectedMark!.directionId);
+        if (mark) { openMarkEntry(mark, drawn); return; }
+      }
     };
     window.addEventListener('nex-note:focus-inline-chord-symbol', handleFocusInlineChord);
     window.addEventListener('nex-note:open-inline-entry', handleOpenInlineEntry);
@@ -15534,7 +15561,7 @@ export default function ScoreEditor({
       window.removeEventListener('nex-note:focus-inline-chord-symbol', handleFocusInlineChord);
       window.removeEventListener('nex-note:open-inline-entry', handleOpenInlineEntry);
     };
-  }, [openInlineEntry]);
+  }, [coreDocument, openInlineEntry, openMarkEntry, selectedMark]);
 
   const closeInlineEntry = useCallback((reason: 'key' | 'outside' = 'key') => {
     setInlineEntryRequest(null);
@@ -15557,7 +15584,7 @@ export default function ScoreEditor({
       return;
     }
     markIsShownRef.current = true;
-    const elements = drawnMarks(osmdRef.current).filter((entry) => scoreMarkOf(coreDocument, entry)?.directionId === selectedMark.directionId).flatMap((entry) => entry.elements);
+    const elements = drawnMarks(osmdRef.current).filter((entry) => scoreMarksOf(coreDocument, entry).some((mark) => mark.directionId === selectedMark.directionId)).flatMap((entry) => entry.elements);
     setActiveVisualTargets((current) => (current.length === elements.length && current.every((element, index) => element === elements[index]) ? current : elements));
   }, [coreDocument, measureLayoutOverlays, selectedMark]);
 
@@ -18641,6 +18668,7 @@ export default function ScoreEditor({
                 )}
                 <ScoreInputOverlay
                   target={visibleScoreInputTarget}
+                  bar={visibleScoreInputTarget ? shownBar(coreDocument, visibleScoreInputTarget.measureNumber) : undefined}
                   drum={drumUnderPointer}
                   enabled={noteInputMode || Boolean(dragPreviewTarget)}
                   duration={noteUnderPreview ? selectedDuration : joinedChord?.duration ?? selectedDuration}

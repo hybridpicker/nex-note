@@ -1598,26 +1598,17 @@ function swingRatioToMusicXmlPair(ratio: number) {
   };
 }
 
-function buildSwingDirectionElement(doc: XmlDocument, coreDocument: ScoreDocumentModel, staffIndex: number) {
+/** How eighths are played, for the playback alone: a word about it on the page is a text somebody wrote. */
+function buildSwingSoundElement(doc: XmlDocument, coreDocument: ScoreDocumentModel) {
   if (coreDocument.swingRatio == null) return null;
   const pair = swingRatioToMusicXmlPair(coreDocument.swingRatio);
-  const direction = doc.createElement('direction');
-  direction.setAttribute('directive', 'yes');
-  direction.setAttribute('placement', 'above');
-  const directionType = doc.createElement('direction-type');
-  const words = doc.createElement('words');
-  words.textContent = coreDocument.swingUnit === '16th' ? 'Swing 16ths' : 'Swing';
-  directionType.appendChild(words);
-  direction.appendChild(directionType);
   const sound = doc.createElement('sound');
   const swing = doc.createElement('swing');
   setOrCreateTextElement(doc, swing, 'first', String(pair.first));
   setOrCreateTextElement(doc, swing, 'second', String(pair.second));
   setOrCreateTextElement(doc, swing, 'swing-type', coreDocument.swingUnit ?? 'eighth');
   sound.appendChild(swing);
-  direction.appendChild(sound);
-  setOrCreateTextElement(doc, direction, 'staff', String(staffIndex));
-  return direction;
+  return sound;
 }
 
 function groupEventsByTimestamp(voice: VoiceNode) {
@@ -1721,6 +1712,10 @@ function writeMeasureContent(
   for (let i = 0; i < xmlMeasure.childNodes.length; i++) {
     const child = xmlMeasure.childNodes[i] as XmlEl;
     if (child.nodeType === 1 && !['note', 'backup', 'forward'].includes(child.tagName)) {
+      // The document says how eighths swing, not the file it came from.
+      const swings = child.tagName === 'sound' ? Array.from(child.getElementsByTagName('swing')) : [];
+      swings.forEach((swing) => child.removeChild(swing));
+      if (swings.length && !child.attributes.length && !child.getElementsByTagName('*').length) continue;
       nonContentChildren.push(child);
     }
   }
@@ -1775,8 +1770,8 @@ function writeMeasureContent(
   const firstDocumentMeasure = partIndex === 0 && canonicalMeasures[0]?.measureNumber === measureRef.measureNumber;
 
   if (firstDocumentMeasure) {
-    const swingDirection = buildSwingDirectionElement(doc, coreDocument, 1);
-    if (swingDirection) xmlMeasure.appendChild(swingDirection);
+    const swingSound = buildSwingSoundElement(doc, coreDocument);
+    if (swingSound) xmlMeasure.appendChild(swingSound);
   }
 
   // Directions live on the measure of the staff they belong to. A staff-less direction is

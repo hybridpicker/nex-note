@@ -32,7 +32,7 @@ import { atOneOnset } from '@/src/score-input/selection-onset';
 import { publishPendingEntry } from '@/src/score-input/pending-entry';
 import { nextSpanPlace, spanPlaces, type SpanEnd, type SpanPlace } from '@/src/score-core/span-ends';
 import { notesTiedTo } from '@/src/score-core/query/tied-notes';
-import { buildBarlineSplit, buildTupletValue, OVERWRITES_FOLLOWING, SPLITS_AT_BARLINE } from '@/src/score-input/long-values';
+import { buildBarlineSplit, buildTupletValue, OVERWRITES_FOLLOWING, SPLITS_AT_BARLINE, writesOverMusic } from '@/src/score-input/long-values';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
 import type { MidiPitch } from '@/src/score-input/midi-input';
 import type { Locale } from '@/lib/locales';
@@ -274,7 +274,7 @@ const DYNAMIC_SCALE: DynamicKind[] = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'];
 
 type VisualDeleteCommand =
   | Extract<ScoreCommand, { type: 'removeLyricLine' }>
-  | Extract<ScoreCommand, { type: 'removeDirection' }>
+  | Extract<ScoreCommand, { type: 'removeDirection' | 'addFingering' }>
   | Extract<ScoreCommand, { type: 'setTitle' | 'setSubtitle' | 'setComposer' | 'setArranger' | 'setLyricist' | 'setCopyright' }>;
 
 function toSelectedNote(
@@ -2038,7 +2038,11 @@ export function useNoteEditor(
     // The key may come before the click before it has been rendered.
     const selectedVisual = selectedVisualRef.current;
     if (selectedVisual?.mark) {
-      const { directionId, text, kind, corePartId, measureNumber, staffIndex } = selectedVisual.mark;
+      const { directionId, text, kind, corePartId, measureNumber, staffIndex, note } = selectedVisual.mark;
+      if (note) {
+        const at = { coreEntityId: note.eventId, corePartId, measureNumber, staffIndex, voiceId: note.voiceId, timestampNum: note.timestampNum, timestampDen: note.timestampDen };
+        return note.verse ? { type: 'removeLyricLine', ...at, verseNumber: note.verse } : { type: 'addFingering', fingering: '', ...at };
+      }
       return { type: 'removeDirection', directionId, text: text || kind, kind, corePartId, measureNumber, staffIndex };
     }
     if (!selectedVisual?.visualOnly || !selectedVisual.text) return null;
@@ -3565,7 +3569,7 @@ export function useNoteEditor(
       let overwriteMessage: string | null = null;
       if (
         noteInputModeRef.current
-        && String(inspected.rejectionReason ?? '').startsWith('blocking-event:')
+        && writesOverMusic(inspected.rejectionReason)
         && target.mode === 'replace'
         && (target.source === 'keyboard' || target.diagnostics.includes(OVERWRITES_FOLLOWING))
         && !input.guitar
@@ -3613,6 +3617,28 @@ export function useNoteEditor(
       stem: input.stem,
       guitar: input.guitar,
     });
+    // A value that was written in tied pieces is one note: a tone that joins it goes into each piece and is tied too.
+    if (validatedTarget.mode === 'chord' && !input.guitar && commands.length === 1 && commands[0]!.type === 'insertNoteAt') {
+      const joined = findEventReference(coreDocument, locator);
+      const pieces = joined?.event.kind === 'note' ? notesTiedTo(coreDocument, joined.event.id, { ...locator, voiceId: joined.event.voiceId }) : [];
+      const lengthOf = (event: TimedEvent | undefined) => (event ? event.durationDivisions / Math.max(event.timestampDen, 1) : 0);
+      const written = lengthOf(joined?.event) + pieces.reduce((sum, piece) => sum + lengthOf(findEventReference(coreDocument, piece)?.event), 0);
+      if (joined && pieces.length && Math.abs(written - (WHOLE_NOTE_FRACTION[DURATION_TYPE_MAP[duration]] ?? 0) * (input.dotted ? 1.5 : 1)) < 1e-9) {
+        const tone = commands[0]!;
+        const placeOf = ({ coreMeasureId, corePartId, measureNumber, staffIndex, voiceId, timestampNum, timestampDen }: (typeof pieces)[number]) => (
+          { coreMeasureId, corePartId, measureNumber, staffIndex, voiceId, timestampNum, timestampDen }
+        );
+        commands.push(...pieces.map((piece): ScoreCommand => {
+          const event = findEventReference(coreDocument, piece)!.event;
+          return { ...tone, ...placeOf(piece), durationType: event.durationType ?? durationType, isDotted: Boolean(event.isDotted), writtenAccidental: undefined };
+        }));
+        const inOrder = [...pieces.map(placeOf), { ...locator, voiceId: joined.event.voiceId, timestampNum: joined.event.timestampNum, timestampDen: joined.event.timestampDen }]
+          .sort((left, right) => left.measureNumber - right.measureNumber || left.timestampNum / left.timestampDen - right.timestampNum / right.timestampDen);
+        for (const place of inOrder.slice(0, -1)) {
+          commands.push({ type: 'toggleTie', ...place, coreEntityId: null, step: validatedTarget.step, octave: validatedTarget.octave, alter: validatedTarget.alter });
+        }
+      }
+    }
     const next = applyEditorCommands(commands);
     if (next.xml === xml) {
       const enteredNote = resolveRecentInputFromDocument(coreDocument, locator, {
@@ -4066,7 +4092,7 @@ export function useNoteEditor(
       if (reason === 'overflow-rejected' && (firstTarget.mode === 'replace' || firstTarget.diagnostics.includes('keyboard-cross-voice-cursor'))) {
         return buildBarlineSplit(coreDocument, firstTarget, durationType, dotted, enteredPitches);
       }
-      if (!reason.startsWith('blocking-event:') || firstTarget.mode !== 'replace' || !existingAtTarget
+      if (!writesOverMusic(reason) || firstTarget.mode !== 'replace' || !existingAtTarget
         || existingAtTarget.voiceId !== firstTarget.voiceId
         || !timestampsEqual(existingAtTarget.timestampNum, existingAtTarget.timestampDen, firstTarget.timestampNum, firstTarget.timestampDen)) return null;
       const lastSlot = {
@@ -6310,6 +6336,12 @@ export function useNoteEditor(
     if (line && (line.kind === 'wedge' || line.kind === 'slur') && e.shiftKey && !metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       moveLineEnd(line.kind, e.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    // Enter opens the field of a text that is selected, as a double click does.
+    if (line && e.key === 'Enter' && !metaKey && !e.shiftKey && !e.altKey && !noteInputModeRef.current && (e.target as Element | null)?.closest?.('a, button, input, select, textarea') == null) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('nex-note:open-inline-entry', { detail: { kind: 'selectedMark' } }));
       return;
     }
     // Selection commands in note input act on the note just entered; the cursor stays put.

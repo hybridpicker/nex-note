@@ -13,6 +13,8 @@ const OFF_NOTES = 0.4;
 /** From the line of a melisma to the next syllable, and the shortest such line, in staff spaces. */
 const BEFORE_SYLLABLE = 0.5;
 const SHORTEST_MELISMA = 1;
+/** The line of a melisma goes on in a new system before the first note, in staff spaces. */
+const BEFORE_LINE = 1;
 
 interface TimedWords { expression: { Placement: number } }
 interface Moment { EntriesList: TimedWords[]; UnknownList: unknown[] }
@@ -141,7 +143,10 @@ export function patchExpressions({ AlignmentManager, VexFlowMusicSheetCalculator
     const lines = new Set(entries.slice(entries.indexOf(first), entries.indexOf(last) + 1).flatMap((entry) => entry.parentMeasure.ParentStaffLine ?? []));
     for (const line of lines) {
       const bar = line.Measures.at(-1)!.PositionAndShape;
-      const start = line === from ? placeOf(first) + label.PositionAndShape.BorderMarginRight : line.Measures[0]?.staffEntries[0]?.PositionAndShape.RelativePosition.x ?? 0;
+      const opening = line.Measures[0] as (GraphicalMeasure & { beginInstructionsWidth: number }) | undefined;
+      const start = line === from
+        ? placeOf(first) + label.PositionAndShape.BorderMarginRight
+        : Math.min((opening?.staffEntries[0]?.PositionAndShape.RelativePosition.x ?? 0) - BEFORE_LINE, opening?.beginInstructionsWidth ?? 0);
       const end = line === to ? placeOf(last) + last.PositionAndShape.BorderMarginRight : bar.RelativePosition.x + bar.Size.width;
       this.calculateSingleLyricWordWithUnderscore(line, start, end, y);
     }

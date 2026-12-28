@@ -522,3 +522,77 @@ test('WF111: cue notes are not judged by the range of the instrument they stand 
 function mountedNote() {
   return run(blank(['tuba']), { type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 1, step: 'C', octave: 7, alter: 0, durationType: 'quarter', isDotted: false });
 }
+
+/* WF112 to WF122: what the copyists of rounds 9 and 10 found. */
+const written = (xml: string) => [...xml.matchAll(/<note\b[\s\S]*?<\/note>/g)].map(([entry]) => [
+  /<grace/.test(entry) ? 'g' : '', /<chord/.test(entry) ? '+' : '', /<step>(.)/.exec(entry)?.[1] ?? 'r', /<octave>(.)/.exec(entry)?.[1] ?? '', ' ', /<type>(.*?)</.exec(entry)?.[1] ?? '', '.'.repeat((entry.match(/<dot/g) ?? []).length), /<tie type="start"/.test(entry) ? '~' : '',
+].join(''));
+const type = (xml: string, keys: string) => { const editor = mountEditor(xml); editor.press(keys); const result = written(editor.xml); editor.unmount(); return result; };
+
+test('WF112: a note is written over a chord and over a note with a grace note', () => {
+  const overChord = type(blank(['piano']), 'N 5 c Shift+e Shift+g d Escape Cmd+Home N 5 a');
+  assert.deepEqual(overChord.slice(0, 3), ['A4 quarter', 'D5 quarter', 'r half']);
+  const longer = type(blank(['flute']), 'N 5 c Shift+e d e f Escape Cmd+Home N 6 a');
+  assert.deepEqual(longer.slice(0, 3), ['A4 half', 'E5 quarter', 'F5 quarter']);
+});
+
+test('WF112: a grace note that is repeated goes before the same note and takes no time', () => {
+  const xml = run(blank(['flute']), { type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 1, step: 'D', octave: 5, alter: 0, durationType: 'quarter', isDotted: false }).xml;
+  const editor = mountEditor(xml);
+  editor.press('Cmd+Home / ArrowLeft r');
+  const notes = written(editor.xml);
+  assert.equal(notes.filter((entry) => entry.startsWith('g')).length, 2, notes.join(' '));
+  assert.ok(notes.includes('D5 quarter'), notes.join(' '));
+  editor.unmount();
+});
+
+test('WF115: pasting over the first part of a long note leaves a rest behind it, and a chord cut short keeps its notes', () => {
+  const pasted = type(blank(['flute']), 'N 5 c d 7 g Escape Cmd+Home Cmd+c ArrowRight ArrowRight Cmd+v');
+  assert.deepEqual(pasted.slice(0, 4), ['C5 quarter', 'D5 quarter', 'C5 quarter', 'r quarter']);
+  const chord = type(blank(['flute']), 'N 5 c c 6 e Shift+g Escape Cmd+Home Cmd+c ArrowRight ArrowRight Cmd+v');
+  assert.deepEqual(chord.slice(0, 4), ['C5 quarter', 'C5 quarter', 'C5 quarter', 'r quarter']);
+});
+
+test('WF116: a note added to a value written in tied pieces goes into every piece, a tie of your own stays', () => {
+  const split = type(blank(['flute']), 'N 5 c c c 6 c Shift+e');
+  assert.deepEqual(split.slice(3, 7), ['C5 quarter~', '+E5 quarter~', 'C5 quarter', '+E5 quarter']);
+  const own = type(blank(['flute']), 'N 5 c t Shift+g');
+  assert.deepEqual(own.slice(0, 3), ['C5 quarter~', 'C5 quarter', '+G5 quarter']);
+});
+
+test('WF119: swing is a way of playing and no text, and a text "Swing" stays one', () => {
+  const swung = run(blank(['flute']), { type: 'setSwing', ratio: 0.667 }).xml;
+  assert.match(swung, /<swing>/);
+  assert.doesNotMatch(swung, /<words[^>]*>Swing</);
+  const text = run(swung, { type: 'addWords', text: 'Swing', measureNumber: 1, staffIndex: 1 }).xml;
+  assert.equal(text.match(/<words[^>]*>Swing</g)?.length, 1);
+  assert.equal(buildDocumentState(text).xml.match(/<words[^>]*>Swing</g)?.length, 1);
+  assert.equal(text.match(/<swing>/g)?.length, 1);
+});
+
+test('WF120: rests of plain meters are not spelled with a dot of a beat or more', () => {
+  const lateNote = { type: 'insertNoteAt', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 3, timestampDen: 4, step: 'C', octave: 5, alter: 0, durationType: 'quarter', isDotted: false };
+  assert.deepEqual(written(run(blank(['flute']), lateNote).xml).slice(0, 3), ['r half', 'r quarter', 'C5 quarter']);
+});
+
+test('WF122: at the end of the score a value longer than the bar goes on in a new one, in one step', () => {
+  const editor = mountEditor(blank(['flute'], { measureCount: 1 }));
+  const bars = () => editor.xml.match(/<measure /g)!.length;
+  const before = bars();
+  editor.press('N 5 c c c 6 g');
+  assert.deepEqual(written(editor.xml).slice(0, 5), ['C5 quarter', 'C5 quarter', 'C5 quarter', 'G4 quarter~', 'G4 quarter']);
+  assert.equal(bars(), before + 1);
+  assert.equal(editor.batches.length, 4);
+  editor.unmount();
+});
+
+test('WF114: a text gets other words and keeps its place, its font and its number line', () => {
+  const xml = run(blank(['flute', 'cello']), { type: 'addWords', text: 'pizz.', measureNumber: 2, staffIndex: 1 }).xml.replace('<words>pizz.</words>', '<words font-weight="bold" font-size="14">pizz.</words>');
+  const state = buildDocumentState(xml);
+  const mark = state.coreDocument!.score.parts[0]!.staves[0]!.measures[1]!.directions.find((entry) => entry.value === 'pizz.')!;
+  const changed = applyDocumentCommands(state, [{ type: 'setDirectionText', directionId: mark.id, text: 'arco & <sul tasto>', measureNumber: 2 }] as ScoreCommand[]);
+  assert.equal(changed.xml, xml.replace('>pizz.<', '>arco &amp; &lt;sul tasto&gt;<').replace('&gt;<', changed.xml.includes('&gt;<') ? '&gt;<' : '><'));
+  const refused = applyDocumentCommands(state, [{ type: 'setDirectionText', directionId: 'nothing', text: 'x', measureNumber: 2 }] as ScoreCommand[]);
+  assert.equal(refused.xml, state.xml);
+  assert.ok(refused.diagnostics.some((entry) => entry.code === 'set_direction_text_rejected'));
+});

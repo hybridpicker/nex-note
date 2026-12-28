@@ -93,7 +93,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Shift+Delete` / `Shift+Backspace` | delete and close the gap | note editor or note input |
 | `Cmd/Ctrl+Backspace` | delete and close the gap | note editor or note input |
 | `Insert` | insert an empty bar before the bar of the selection; the selection then stands in the new bar (as MuseScore's `Ins`). Before bar 1 the new bar takes over clef, key and time signature; nothing is inserted before a pickup | note editor or note input |
-| `Enter` / `Cmd/Ctrl+Enter` | begin a new line or a new page after the bar of the selection; once more takes the break away (as in MuseScore) | note editor, not in note input |
+| `Enter` / `Cmd/Ctrl+Enter` | begin a new line or a new page after the bar of the selection; once more takes the break away (as in MuseScore). While a text, an expression, a rehearsal mark or a tempo mark is selected, `Enter` opens it for other words | note editor, not in note input |
 | `Cmd/Ctrl+B` | add a bar at the end (as in MuseScore) | note editor or note input |
 | `Cmd/Ctrl+Delete` (Mac laptop: `Fn+Cmd+Backspace`) | delete the bars of the selection, the music behind moves up (as MuseScore's `Ctrl+Del`). Clef, key and time signature of a deleted bar stay with the music behind it; the last bar of a score cannot be deleted | note editor or note input |
 | `Cmd/Ctrl+Alt/Option+1` … `4` | in note input, and with no note selected: voice for the next entry. Otherwise: move the selected notes to that voice (as in MuseScore), rests stay in the old one. If there is other music in that voice, nothing moves and a message says where | note editor |

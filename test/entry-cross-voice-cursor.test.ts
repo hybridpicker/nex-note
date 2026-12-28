@@ -36,14 +36,14 @@ test('a note goes into a longer rest of the voice switched back to', () => {
 
 test('a note goes into a whole-bar rest of the voice switched to, with rests kept around it', () => {
   const result = run('N Cmd+Alt+2 5 c d e Cmd+Alt+1 4 f g');
-  assert.deepEqual(result.voice1, ['m1@0 r half.', 'm1@3 F4 eighth', 'm1@3.5 G4 eighth', 'm2@0 r whole']);
+  assert.deepEqual(result.voice1, ['m1@0 r half', 'm1@2 r quarter', 'm1@3 F4 eighth', 'm1@3.5 G4 eighth', 'm2@0 r whole']);
   assert.deepEqual(result.voice2, ['m1@0 C5 quarter', 'm1@1 D5 quarter', 'm1@2 E5 quarter', 'm1@3 r quarter']);
   assert.deepEqual(result.issues, []);
 });
 
 test('a value longer than the bar ties into the next bar from a rest of the voice switched to', () => {
   const result = run('N Cmd+Alt+2 5 c d e Cmd+Alt+1 6 f g');
-  assert.deepEqual(result.voice1, ['m1@0 r half.', 'm1@3 F4 quarter~', 'm2@0 F4 quarter', 'm2@1 G4 half', 'm2@3 r quarter']);
+  assert.deepEqual(result.voice1, ['m1@0 r half', 'm1@2 r quarter', 'm1@3 F4 quarter~', 'm2@0 F4 quarter', 'm2@1 G4 half', 'm2@3 r quarter']);
   assert.deepEqual(result.issues, []);
 });
 
@@ -65,7 +65,7 @@ test('a rest over silence in the voice switched to moves the cursor to the next 
 
 test('a rest over silence moves the cursor to an onset where no event starts yet', () => {
   const result = run('N 7 c Cmd+Alt+2 5 d e Cmd+Alt+1 0 f');
-  assert.deepEqual(result.voice1, ['m1@0 C5 whole', 'm2@0 r half.', 'm2@3 F5 quarter']);
+  assert.deepEqual(result.voice1, ['m1@0 C5 whole', 'm2@0 r half', 'm2@2 r quarter', 'm2@3 F5 quarter']);
   assert.deepEqual(result.voice2, ['m2@0 D5 quarter', 'm2@1 E5 quarter', 'm2@2 r half']);
   assert.deepEqual(result.issues, []);
 });

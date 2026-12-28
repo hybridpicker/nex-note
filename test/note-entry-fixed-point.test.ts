@@ -223,8 +223,8 @@ test('F28: a paste over the tied-to note takes the tie off the note before it', 
     app.press('Cmd+c');
     app.click(find('D', 0.25, 'quarter'));
     app.press('Cmd+v');
-    // The pasted half ends on beat 4; what is left of the old G4 half stays a note there.
-    assert.deepEqual(voice2(), ['m1@0 D4 quarter', 'm1@1 G4 half', 'm1@3 G4 quarter'], 'no tie is left on the first D4, and no grace note');
+    // The pasted half ends on beat 4; the old G4 half is cut there and leaves a rest.
+    assert.deepEqual(voice2(), ['m1@0 D4 quarter', 'm1@1 G4 half', 'm1@3 r quarter'], 'no tie is left on the first D4, and no grace note');
     assert.equal(importMusicXmlToCore(app.xml).graceNotes.length, 0);
   } finally {
     app.unmount();

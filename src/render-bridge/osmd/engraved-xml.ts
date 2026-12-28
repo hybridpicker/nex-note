@@ -113,10 +113,23 @@ function writeModulationsAsText(doc: Document) {
   }
 }
 
-/** The engraver knows some tempo words and puts others, such as "Più mosso", below unless it is told. */
+/** The engraver takes these for a tempo by itself, and leaves less room above them than above other words. */
+const OTHER_TEMPO = /^più mosso\b/i;
+
+/**
+ * The engraver knows some tempo words and puts others below unless it is told. "Più mosso" and "Lively" it takes for
+ * a change of tempo, in italics on a line of their own; beside a metronome mark they are its words, as any other.
+ */
 function putTempoMarksAbove(measure: Element) {
   for (const direction of Array.from(measure.getElementsByTagName('direction'))) {
-    if (!direction.getAttribute('placement') && direction.getElementsByTagName('metronome').length > 0) direction.setAttribute('placement', 'above');
+    if (direction.getElementsByTagName('metronome').length === 0) continue;
+    if (!direction.getAttribute('placement')) direction.setAttribute('placement', 'above');
+    for (const words of Array.from(direction.getElementsByTagName('words'))) {
+      const text = words.textContent?.trim() ?? '';
+      if (text && !text.startsWith('\u2060') && !TEMPO_NAME.test(text) && !TEMPO_CHANGE.test(text) && !OTHER_TEMPO.test(text)) words.textContent = `\u2060${text}`;
+      if (!words.getAttribute('font-weight')) words.setAttribute('font-weight', 'bold');
+      if (!words.getAttribute('font-style')) words.setAttribute('font-style', 'normal');
+    }
   }
 }
 

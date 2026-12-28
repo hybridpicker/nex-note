@@ -568,6 +568,8 @@ const transformSteps: TransformStep[] = [
         octave: 4,
       });
       await page.keyboard.press('G');
+      // A letter on a selected note goes to the nearest octave, here down from C4.
+      await page.keyboard.press('Control+ArrowUp');
     },
     expected: [{ measure: 1, staff: 1, voice: 1, offset: '0/32', pitch: 'G4' }],
   },
@@ -576,6 +578,7 @@ const transformSteps: TransformStep[] = [
     async run(page) {
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('B');
+      await page.keyboard.press('Control+ArrowUp');
     },
     expected: [{ measure: 1, staff: 1, voice: 1, offset: '8/32', pitch: 'B4' }],
   },

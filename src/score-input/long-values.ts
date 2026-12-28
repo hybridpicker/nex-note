@@ -12,6 +12,11 @@ export const SPLITS_AT_BARLINE = 'validation:splits-at-barline';
 /** A click whose value reaches into the music after it: that music is written over, as by a letter. */
 export const OVERWRITES_FOLLOWING = 'validation:overwrites-following';
 
+/** A chord, or music in the way of the value, stands where a note is to be written: it is written over. */
+export const writesOverMusic = (rejectionReason: string | null) => (
+  rejectionReason === 'replace-ambiguous-chord' || String(rejectionReason ?? '').startsWith('blocking-event:')
+);
+
 export interface EnteredPitch {
   step: string;
   octave: number;
@@ -23,7 +28,7 @@ export interface EnteredPitch {
 /**
  * A value longer than the rest of the bar, as MuseScore writes it: notes that fill this bar, tied to
  * the remainder in the next one. Letters, the touch piano and MIDI keys share it. `lastSlot` is the
- * last note written. Null when there is no next bar or the target is a tuplet unit.
+ * last note written. After the last bar of the score a new one is added. Null when the target is a tuplet unit.
  */
 export function buildBarlineSplit(
   coreDocument: ScoreDocumentModel | null,
@@ -55,10 +60,11 @@ export function buildBarlineSplit(
   if (!reference) return null;
   const timing = getEffectiveMeasureTimingFromStaff(reference.staff, { measureId: reference.measure.id, measureNumber: reference.measure.measureNumber });
   const nextMeasure = reference.staff.measures.find((entry) => entry.measureNumber === reference.measure.measureNumber + 1) ?? null;
+  const newMeasure = nextMeasure ? null : { id: null, measureNumber: reference.measure.measureNumber + 1 };
   const slotInTuplet = Boolean(exactSlot && coreDocument?.tuplets.some((tuplet) => tuplet.eventIds.includes(exactSlot.id)));
   // A voice with no event in the next bar yet (voice 2 started in this bar) is created by the
   // insert. A replace-mode slot keeps requiring the event it overwrites.
-  if (!timing || !nextMeasure || slotInTuplet || (!exactSlot && target.mode === 'replace')) return null;
+  if (!timing || slotInTuplet || (!exactSlot && target.mode === 'replace')) return null;
 
   const { divisions } = timing;
   const requested = buildDurationCandidates(divisions).find((candidate) => candidate.type === durationType && candidate.dotted === dotted)?.value ?? 0;
@@ -67,13 +73,13 @@ export function buildBarlineSplit(
   const secondPart = requested - firstPart;
   if (firstPart <= 0 || secondPart <= 0) return null;
 
-  const nextVoiceStart = nextMeasure.voices
+  const nextVoiceStart = nextMeasure?.voices
     .find((voice) => voice.voiceId === target.voiceId)
     ?.events.find((event) => event.timestampNum === 0 && !event.isChord) ?? null;
   const lane = { corePartId: reference.part.id, staffIndex: reference.staff.staffIndex, voiceId: target.voiceId };
   // One note where a single value fills the part of the bar, else several on the beats: a whole note
   // from beat 2.25 is a dotted eighth and a half before the barline.
-  const slotsOf = (span: number, start: number, measure: { id: string; measureNumber: number }, first: { timestampNum: number; timestampDen: number; event: TimedEvent | null }) => {
+  const slotsOf = (span: number, start: number, measure: { id: string | null; measureNumber: number }, first: { timestampNum: number; timestampDen: number; event: TimedEvent | null }) => {
     let offset = start;
     return (isRepresentableDuration(span, divisions) ? [span] : decomposeDurationDivisions(span, divisions, 0, start)).map((value, index) => {
       const place = {
@@ -89,7 +95,7 @@ export function buildBarlineSplit(
   };
   const slots = [
     ...slotsOf(firstPart, slotStart, reference.measure, { timestampNum: target.timestampNum, timestampDen: target.timestampDen, event: exactSlot }),
-    ...slotsOf(secondPart, 0, nextMeasure, { timestampNum: 0, timestampDen: nextVoiceStart?.timestampDen ?? Math.max(divisions * 4, 1), event: nextVoiceStart }),
+    ...slotsOf(secondPart, 0, nextMeasure ?? newMeasure!, { timestampNum: 0, timestampDen: nextVoiceStart?.timestampDen ?? Math.max(divisions * 4, 1), event: nextVoiceStart }),
   ];
   if (slots.some((slot) => !isRepresentableDuration(slot.value, divisions))) return null;
 
@@ -102,6 +108,7 @@ export function buildBarlineSplit(
       })),
     ];
   });
+  if (newMeasure) commands.unshift({ type: 'insertMeasureAfter', measureNumber: reference.measure.measureNumber });
   for (const { place } of slots.slice(0, -1)) {
     for (const { step, octave, alter } of pitches) commands.push({ type: 'toggleTie', coreEntityId: null, ...place, step, octave, alter });
   }
@@ -228,7 +235,7 @@ export function acceptLongPointerValue(
     const pitch = { step: target.step, octave: target.octave, alter: target.alter };
     return buildBarlineSplit(coreDocument, target, durationType, dotted, [pitch]) ? accept(SPLITS_AT_BARLINE) : null;
   }
-  if (exact && target.mode === 'replace' && String(rejectionReason ?? '').startsWith('blocking-event:')) {
+  if (exact && target.mode === 'replace' && writesOverMusic(rejectionReason)) {
     const inTuplet = coreDocument?.tuplets.some((tuplet) => tuplet.eventIds.includes(exact.id));
     if (!inTuplet || buildTupletValue(coreDocument, target, durationType, dotted, [])) return accept(OVERWRITES_FOLLOWING);
   }

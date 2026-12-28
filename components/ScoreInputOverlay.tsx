@@ -78,6 +78,8 @@ export interface ScoreInputOverlayProps {
   enabled: boolean;
   duration: string | number;
   isDotted: boolean;
+  /** The number of the bar as it stands on the page. */
+  bar?: number;
   /** On a drum staff: the drum of the place, in words, and its head. */
   drum?: { name: string; notehead?: string } | null;
   /** What the click does, in words, when it does not enter a note. */
@@ -200,6 +202,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
     enabled,
     duration,
     isDotted,
+    bar,
     drum = null,
     action,
     showNaturalAccidental = false,
@@ -426,7 +429,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
       {!target.cursorOnly && (
         <div
           data-testid="pitch-chip"
-          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: target.voiceId, staff: target.staffIndex, measure: target.measureNumber })}
+          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: target.voiceId, staff: target.staffIndex, measure: bar ?? target.measureNumber })}
           className="absolute whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-[13px] font-bold tracking-[0.02em] text-slate-900 shadow-md"
           style={{
             left: chipOnLeft
@@ -523,7 +526,7 @@ export function ScoreInputOverlay(props: ScoreInputOverlayProps): ReactElement |
       {showLoupe && (
         <div
           data-testid="pitch-loupe"
-          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: target.voiceId, staff: target.staffIndex, measure: target.measureNumber })}
+          aria-label={t('note.pitchPreviewDetail', { pitch, midi, voice: target.voiceId, staff: target.staffIndex, measure: bar ?? target.measureNumber })}
           data-loupe-placement={`${loupeBelow ? 'below' : 'above'}-${loupeOnLeft ? 'left' : 'right'}`}
           className="absolute overflow-hidden rounded-2xl border border-slate-300/90 bg-white/97 shadow-[0_16px_44px_-14px_rgba(15,23,42,0.45)]"
           style={{

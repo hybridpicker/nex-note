@@ -433,6 +433,12 @@ export const MESSAGE_TEXTS: Readonly<Record<string, readonly [string, string, st
     'Las notas de adorno del pentagrama y de la tablatura no coinciden; ordénalas antes de moverlas.',
     '五线谱与吉他谱的倚音顺序不一致；移动前请先修正顺序。',
   ],
+  'There is no such text in this bar.': [
+    'In diesem Takt steht kein solcher Text.',
+    'Il n’y a pas de tel texte dans cette mesure.',
+    'No hay tal texto en este compás.',
+    '此小节中没有这段文字。',
+  ],
   'The line cannot end there.': [
     'Die Linie kann dort nicht enden.',
     'La ligne ne peut pas finir là.',

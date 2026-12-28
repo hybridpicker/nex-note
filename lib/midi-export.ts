@@ -1272,6 +1272,12 @@ function writeCapoAsTransposition(doc: XmlDocument) {
   }
 }
 
+/** The score with every "rit." and "accel." written out as tempi, for the renderer of the app. */
+export function withTempoChanges(xml: string) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  return writeOutTempoChanges(doc, xml) ? new XMLSerializer().serializeToString(doc) : xml;
+}
+
 export function sanitizeXmlForMidiExport(xml: string) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'application/xml');

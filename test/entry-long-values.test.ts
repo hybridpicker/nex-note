@@ -125,10 +125,14 @@ test('a longer value overwrites the notes that follow the cursor, as a letter do
   assert.equal(result.batches, 1);
 });
 
-test('in the last bar the rejection is a sentence', () => {
-  const result = touch(bar(`${event('C', 8, 'half')}${event('r', 8, 'half')}`, 1), 'N ArrowRight 7');
-  assert.equal(result.batches, 0);
-  assert.equal(result.error, 'This note value is longer than the rest of the bar.');
+test('in the last bar a longer value goes on in a new bar, in one step; one too long for both is refused with a sentence', () => {
+  const last = bar(`${event('C', 8, 'half')}${event('r', 8, 'half')}`, 1);
+  const result = touch(last, 'N ArrowRight 7');
+  assert.deepEqual(result.voice, ['m1@0 C5 half', 'm1@2 D5 half~', 'm2@0 D5 half', 'm2@2 r half']);
+  assert.equal(result.batches, 1);
+  const refused = touch(last, 'N ArrowRight 8');
+  assert.equal(refused.batches, 0);
+  assert.equal(refused.error, 'This note value is longer than the rest of the bar.');
 });
 
 test('a click with a longer value writes over the notes that follow, exactly as a letter does', () => {
