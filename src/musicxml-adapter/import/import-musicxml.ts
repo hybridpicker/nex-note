@@ -589,7 +589,8 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
     const directionType = tempoWords ? directionTypes[1] : directionTypes[0];
     const firstChild = firstElementChild(directionType);
     const tempo = readTempoText(direction);
-    const kind = tempo ? 'metronome' : firstChild?.tagName ?? 'direction';
+    const unseen = firstChild?.tagName === 'other-direction' && firstChild.getAttribute('print-object') === 'no';
+    const kind = tempo ? 'metronome' : unseen ? 'direction' : firstChild?.tagName ?? 'direction';
     let value: string | undefined;
     let spanNumber: number | undefined;
     if (kind === 'dynamics') {
@@ -615,7 +616,7 @@ function buildDirections(measure: XmlElement, measureNumber: number, divisions: 
       // value carries the MusicXML pedal type: start, stop, change, continue, ...
       value = firstChild?.getAttribute('type') ?? 'start';
       spanNumber = parseIntSafe(firstChild?.getAttribute('number'), 0) || undefined;
-    } else {
+    } else if (!unseen) {
       value = firstChild?.textContent ?? undefined;
     }
     const staffIndex = parseIntSafe(direction.getElementsByTagName('staff')[0]?.textContent, 0) || undefined;

@@ -92,7 +92,7 @@ import type { ScoreViewMode } from '@/src/score-session/types';
 import { buildInteractiveEditMap, createEmptyInteractiveEditMap } from '@/src/score-input/edit-map';
 import { keepClick, MAX_WAITING_CLICKS, pointOfWaitingClick, type WaitingClick } from '@/src/score-input/waiting-click';
 import SpanHandles, { type SpanGeometry } from '@/components/SpanHandles';
-import type { SpanEnd, SpanPlace } from '@/src/score-core/span-ends';
+import { spanPlaces, type SpanEnd, type SpanPlace } from '@/src/score-core/span-ends';
 import { acceptLongPointerValue } from '@/src/score-input/long-values';
 import { inspectResolvedEditTarget } from '@/src/score-input/note-entry-validator';
 import { resolvePointerEditTarget } from '@/src/score-input/pointer-resolver';
@@ -1672,6 +1672,35 @@ interface ScoreViewCommandDetail {
 const ZOOM_PRESETS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
 const MIN_ZOOM = 25;
 const MAX_ZOOM = 500;
+
+/** Takes a number while it is typed, as soon as it is one the view can have; `Enter` and `Escape` give the keys back to the score. */
+function ZoomField({ percent, onZoom, label }: { percent: number; onZoom: (percent: number) => void; label: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const take = (value: string) => { if (value) onZoom(clamp(Number.parseInt(value, 10), MIN_ZOOM, MAX_ZOOM)); };
+  return (
+    <input
+      type="number"
+      min={MIN_ZOOM}
+      max={MAX_ZOOM}
+      value={typed ?? percent}
+      onChange={(event) => {
+        const { value } = event.target;
+        setTyped(value);
+        if (Number(value) >= MIN_ZOOM && Number(value) <= MAX_ZOOM) take(value);
+      }}
+      onFocus={(event) => event.target.select()}
+      onBlur={(event) => { take(typed === null ? '' : event.target.value); setTyped(null); }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.blur();
+      }}
+      className="nex-zoom-input"
+      aria-label={label}
+    />
+  );
+}
 const ZOOM_STEP = 10;
 /** Fingers that rest this long on the touchpad have finished their zoom. */
 const PINCH_REST_MS = 140;
@@ -5007,7 +5036,8 @@ function tintSvgElement(svgElement: SVGElement | null, color: string | null) {
   targets.forEach((element) => {
     if (color) {
       element.style.stroke = color;
-      element.style.fill = color;
+      // The line of a pedal bracket goes around nothing: filled, it would be a wedge.
+      if (element.getAttribute('fill') !== 'none') element.style.fill = color;
     } else {
       element.style.stroke = '';
       element.style.fill = '';
@@ -18051,15 +18081,7 @@ export default function ScoreEditor({
             <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomOut')} title={text('statusBar.zoomOut')} onClick={() => adjustZoom(-ZOOM_STEP)}>{'\u2212'}</button>
             <button type="button" className="nex-zoom-segment nex-zoom-reset" aria-label={text('statusBar.zoomReset')} title={text('statusBar.zoomReset')} onClick={() => setZoom(100)}>{'\u21BA'}</button>
             <span className="nex-zoom-value">
-              <input
-                type="number"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
-                value={zoomPercent}
-                onChange={(event) => setZoom(Number.parseInt(event.target.value || '100', 10))}
-                className="nex-zoom-input"
-                aria-label={text('zoom.percent')}
-              />
+              <ZoomField percent={zoomPercent} onZoom={setZoom} label={text('zoom.percent')} />
               <span aria-hidden className="nex-zoom-unit">%</span>
             </span>
             <button type="button" className="nex-zoom-segment" aria-label={text('statusBar.zoomIn')} title={text('statusBar.zoomIn')} onClick={() => adjustZoom(ZOOM_STEP)}>+</button>
@@ -18197,7 +18219,7 @@ export default function ScoreEditor({
                   />
                 )}
                 {pageGuides}
-                {onMoveSpanEnd && !noteInputMode && !playbackActive && (selectedMark?.kind === 'wedge' || selectedMark?.kind === 'slur') && (
+                {onMoveSpanEnd && !noteInputMode && !playbackActive && selectedMark && spanPlaces(coreDocument, selectedMark.kind, selectedMark.directionId, 'stop') && (
                   <SpanHandles
                     mark={selectedMark}
                     coreDocument={coreDocument}

@@ -779,3 +779,141 @@ test('WF118: the preview of a note names the bar by its number on the page, also
     await expect(page.locator('[aria-label^="Pitch preview"]').first()).toHaveAttribute('aria-label', new RegExp(`measure ${index}$`));
   }
 });
+
+/* WF124 to WF133, PG93 to PG96 and MU32: rounds 11 and 12. */
+test('WF124: the lyrics and the fingering field stay open behind the last note, and letters typed there change no note', async ({ page }, testInfo) => {
+  const four = [...'CDEF'].map((step) => noteXml(`${step}4`, 12, 'quarter')).join('');
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([four]) });
+  const pitches = async () => [...((await session.xml()) ?? '').matchAll(/<step>(\w)<\/step>/g)].map((match) => match[1]).join('');
+  await session.keys('Cmd+Home Cmd+l');
+  await page.keyboard.type('one two three four ');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('gab');
+  await page.keyboard.press('Escape');
+  expect(await pitches()).toBe('CDEF');
+  expect((await syllables(session)).slice(0, 3)).toEqual(['one', 'two', 'three']);
+});
+
+test('WF128: octave, pedal and text lines are selected by a click, lengthened with the keys and deleted alone', async ({ page }, testInfo) => {
+  const bar = [...'CDEF'].map((step) => noteXml(`${step}4`, 12, 'quarter')).join('');
+  const direction = (type: string, place: string) => `<direction placement="${place}"><direction-type>${type}</direction-type></direction>`;
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([
+    `${direction('<octave-shift type="down" size="8" number="1"/>', 'above')}${bar}${direction('<octave-shift type="stop" size="8" number="1"/>', 'above')}`,
+    `${direction('<pedal type="start" line="yes" number="1"/>', 'below')}${bar}${direction('<pedal type="stop" line="yes" number="1"/>', 'below')}`,
+    `${direction('<words>dolce</words>', 'above')}${direction('<dashes type="start" number="1"/>', 'above')}${bar}${direction('<dashes type="stop" number="1"/>', 'above')}`,
+    bar,
+  ]) });
+  const canvas = page.getByTestId('score-canvas');
+  const count = async (tag: string) => ((await session.xml()) ?? '').split(`<${tag} `).length - 1;
+  const notes = async () => ((await session.xml()) ?? '').split('<step>').length - 1;
+  const before = await notes();
+  const pick = async (line: string, share: number) => {
+    const box = (await canvas.locator(line).first().boundingBox())!;
+    await page.mouse.click(box.x + box.width * share, box.y + (line === '.vf-nex-octave' ? box.height * 0.3 : box.height - 1));
+    await expect(page.getByTestId('span-handle-stop')).toBeVisible();
+  };
+  for (const [line, tag, share] of [['.vf-nex-octave', 'octave-shift', 0.02], ['.vf-nex-pedal', 'pedal', 0.5], ['.osmd-expression-dashes', 'dashes', 0.5]] as const) {
+    await expect(canvas.locator(line)).not.toHaveCount(0);
+    expect(await count(tag)).toBe(2);
+    await pick(line, share);
+    // A selected line takes the colour and stays a line.
+    expect(await canvas.locator(line).first().evaluate((element) => [element, ...element.querySelectorAll('*')].filter((part) => part.getAttribute('fill') === 'none' && getComputedStyle(part).fill !== 'none').length)).toBe(0);
+    const long = (await canvas.locator(line).first().boundingBox())!.width;
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect.poll(async () => (await canvas.locator(line).first().boundingBox())!.width, line).toBeLessThan(long - 5);
+    await page.keyboard.press('Delete');
+    await expect.poll(() => count(tag), line).toBe(0);
+    expect(await notes()).toBe(before);
+  }
+  expect(await session.xml()).not.toContain('dolce');
+});
+
+test('WF129: Transpose begins with the key as it sounds', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: blank({ instrumentIds: ['clarinet-bb', 'flute'], keyFifths: 0 }) });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Transpose/ }).click();
+  await expect(page.getByTestId('transpose-dialog').locator('select')).toHaveValue('0');
+});
+
+test('WF130: the zoom field takes a number while it is typed, and Enter gives the keys back', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: blank() });
+  const zoom = page.getByLabel('Zoom percent');
+  await zoom.click();
+  await page.keyboard.type('170');
+  await expect(zoom).toHaveValue('170');
+  await page.keyboard.press('Enter');
+  await expect(zoom).not.toBeFocused();
+  await expect(zoom).toHaveValue('170');
+});
+
+test('WF131: a triplet typed over a triplet takes its place', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: voice(['<note><rest measure="yes"/><duration>48</duration><voice>1</voice></note>']) });
+  const steps = async () => [...((await session.xml()) ?? '').matchAll(/<step>(\w)<\/step>/g)].map((match) => match[1]).join('');
+  await session.keys('Cmd+Home n 5 Cmd+3 d e f 5 Cmd+3 g f e 6 d Escape');
+  await expect.poll(steps).toBe('DEFGFED');
+  await session.keys('Cmd+Home n 5 Cmd+3 c c c 5 Cmd+3 a a a 6 g Escape');
+  await expect.poll(steps).toBe('CCCAAAG');
+  expect(((await session.xml()) ?? '').match(/<tuplet\b[^>]*type="start"/g)).toHaveLength(2);
+});
+
+test('WF132: an interval is added to each selected note', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: voice([[...'CDEF'].map((step) => noteXml(`${step}4`, 12, 'quarter')).join('')]) });
+  await session.keys('Cmd+Home Cmd+Shift+ArrowRight Alt+3');
+  await expect.poll(async () => [...((await session.xml()) ?? '').matchAll(/<step>(\w)<\/step>/g)].map((match) => match[1]).join('')).toBe('CEDFEGFA');
+});
+
+test('PG93: a syllable that waits for its next one keeps its hyphen', async ({ page }, testInfo) => {
+  const sung = (text: string, syllabic: string) => `<lyric number="1"><syllabic>${syllabic}</syllabic><text>${text}</text></lyric>`;
+  await EntrySession.boot(page, testInfo, { xml: voice([
+    noteXml('C4', 24, 'half', { lyric: sung('The', 'single') }) + noteXml('D4', 24, 'half', { lyric: sung('win', 'begin') }),
+    noteXml('E4', 24, 'half', { lyric: sung('New', 'single') }) + noteXml('F4', 24, 'half', { lyric: sung('day', 'single') }),
+  ]) });
+  await expect.poll(async () => (await page.getByTestId('score-canvas').locator('text').allTextContents()).map((entry) => entry.replace(/\u2060/g, ''))).toContain('win-');
+});
+
+test('PG96: a start repeat behind a new key stands at one place in all staves, also with a transposing part', async ({ page }, testInfo) => {
+  const { xml } = applyDocumentCommands(buildDocumentState(blank({ measureCount: 6 })), [{ type: 'addStartRepeat', measureNumber: 3 }, { type: 'setKey', fifths: 2, measureNumber: 3 }] as never) as { xml: string };
+  await EntrySession.boot(page, testInfo, { xml });
+  // The dots of the sign, and the heavy line of each staff and of the line through the system.
+  const heavy = await page.getByTestId('score-canvas').locator('rect').evaluateAll((all) => all.filter((entry) => Math.abs(Number(entry.getAttribute('width')) - 3.5) < 0.01 || Math.abs(Number(entry.getAttribute('width')) - 3) < 0.01)
+    .map((entry) => entry.getBoundingClientRect()).map(({ left }) => Math.round(left * 10) / 10));
+  const places = [...new Set(heavy)].sort((a, b) => a - b);
+  // One for the repeat and one for the end of the piece.
+  expect(places, places.join(' ')).toHaveLength(2);
+});
+
+test('PG94: a finger keeps clear of the number of the tuplet under it', async ({ page }, testInfo) => {
+  const time = '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
+  const finger = (number: number, more = '') => `${more}<technical><fingering placement="above">${number}</fingering></technical>`;
+  const upper = [...'DEF'].map((step, index) => noteXml(`${step}5`, 4, 'eighth', { time, notations: finger(index + 1, index === 0 ? '<tuplet type="start" bracket="yes"/>' : index === 2 ? '<tuplet type="stop"/>' : '') }).replace('<notations>', '<stem>up</stem><notations>')).join('');
+  const lower = noteXml('G4', 48, 'whole').replace('<voice>1', '<voice>2');
+  await EntrySession.boot(page, testInfo, { xml: voice([`${upper}${noteXml('G5', 12, 'quarter')}${noteXml('A5', 24, 'half')}<backup><duration>48</duration></backup>${lower}`]) });
+  // The foot of the digits: the box of a text reaches below them, to where a "g" would end.
+  const feet = await page.evaluate(() => [...document.querySelectorAll<SVGTextElement>('.osmd-fingering text, text.osmd-fingering')].map((text) => {
+    const box = text.getBBox();
+    const matrix = text.getScreenCTM()!;
+    return matrix.f + matrix.d * (Number(text.getAttribute('y')) || box.y + box.height * 0.8);
+  }));
+  const [numbers, space] = [await boxesOf(page, '.vf-tuplet'), await spaceOf(page)];
+  expect(feet.length).toBe(3);
+  // The middle finger stands over the number, which is higher than the bracket.
+  const gap = (Math.min(...numbers.map((box) => box.top)) - feet[1]!) / space;
+  expect(gap).toBeGreaterThan(0.5);
+});
+
+test('PG95: a bar with syllables is as wide as another one with the same rhythm', async ({ page }, testInfo) => {
+  const RHYTHM = [['F4', 18, 'quarter'], ['G4', 6, 'eighth'], ['A4', 12, 'quarter'], ['C5', 12, 'quarter']] as const;
+  const sung = (words: string, second: string) => {
+    const [first, below] = [words.split(' '), second.split(' ')];
+    return RHYTHM.map(([pitch, duration, type], index) => noteXml(pitch, duration, type, {
+      lyric: `<syllabic>single</syllabic><text>${first[index]}</text></lyric><lyric number="2"><syllabic>single</syllabic><text>${below[index]}</text>`,
+    }).replace('</type>', duration === 18 ? '</type><dot/>' : '</type>')).join('');
+  };
+  const upbeat = noteXml('C4', 6, 'eighth', { lyric: '<syllabic>single</syllabic><text>The</text>' }) + noteXml('D4', 6, 'eighth', { lyric: '<syllabic>begin</syllabic><text>cop</text>' });
+  await EntrySession.boot(page, testInfo, { xml: voice([upbeat, sung('per lan terns glow', 'dow keeps a small'), sung('soft ly they fade', 'those who wan der'), noteXml('A4', 48, 'whole')]).replace('<measure number="1">', '<measure number="0" implicit="yes">') });
+  const heads = (await boxesOf(page, '.vf-notehead')).sort((a, b) => a.left - b.left);
+  expect(heads.length).toBe(11);
+  const [first, second, last] = [heads[2]!, heads[6]!, heads[10]!];
+  expect((second.left - first.left) / (last.left - second.left)).toBeLessThan(1.3);
+  expect((second.left - first.left) / (last.left - second.left)).toBeGreaterThan(0.75);
+});

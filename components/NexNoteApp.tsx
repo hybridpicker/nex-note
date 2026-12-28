@@ -1,6 +1,7 @@
 'use client';
 
 import OpeningProgress from '@/components/OpeningProgress';
+import { documentConcertKey } from '@/src/score-core/part-key';
 import { useOpeningProgress } from '@/hooks/useOpeningProgress';
 import { openingKind } from '@/lib/opening-estimate';
 import { shownBar, withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
@@ -6430,7 +6431,7 @@ export default function Home({ searchParams }: HomeProps) {
       )}
       {transposeOpen && coreDocument && (
         <TransposeDialog
-          fifths={coreDocument.score.parts[0]?.staves[0]?.measures.flatMap((measure) => measure.attributes).find((attribute) => attribute.keyFifths != null)?.keyFifths ?? 0}
+          fifths={documentConcertKey(coreDocument)}
           eventIds={transposeTargets}
           onClose={() => setTransposeOpen(false)}
           onTranspose={(command) => {

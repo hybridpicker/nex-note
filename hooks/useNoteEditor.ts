@@ -3922,6 +3922,28 @@ export function useNoteEditor(
       ? (lastNoteInputRef.current ?? selectedNoteRef.current ?? selectedNote)
       : (selectedNoteRef.current ?? selectedNote);
     if (!targetNote || targetNote.isRest) return;
+    const chosen = noteInputModeRef.current ? [] : selectedNotesRef.current.filter((note) => !note.isRest);
+    if (chosen.length > 1) {
+      // As in MuseScore each selected note gets its own; of a chord the outer one of that side.
+      const outer = new Map<string, SelectedNote>();
+      const heightOf = (note: SelectedNote) => note.octave * 7 + 'CDEFGAB'.indexOf(note.step);
+      for (const note of chosen) {
+        const at = [note.corePartId, note.staffIndex, note.measureNumber, note.voiceId, note.timestampNum / note.timestampDen].join(':');
+        const other = outer.get(at);
+        if (!other || (below ? heightOf(note) < heightOf(other) : heightOf(note) > heightOf(other))) outer.set(at, note);
+      }
+      const commands = [...outer.values()].map((note): ScoreCommand => {
+        const keyFifths = resolveKeyFifthsAtMeasure(coreDocument, { measureNumber: note.measureNumber, staffIndex: note.staffIndex, partId: note.corePartId });
+        const pitch = resolveDiatonicIntervalAbove(note, interval, keyFifths, below);
+        return {
+          type: 'insertNoteAt', coreMeasureId: note.coreMeasureId, corePartId: note.corePartId, measureNumber: note.measureNumber, staffIndex: note.staffIndex, voiceId: note.voiceId,
+          timestampNum: note.timestampNum, timestampDen: note.timestampDen, step: pitch.step, octave: pitch.octave, alter: pitch.alter,
+          durationType: note.durationType ?? 'quarter', isDotted: note.isDotted, asChord: true,
+        };
+      });
+      if (applyEditorCommands(commands).xml !== xml) onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNoteRef.current, selectedNotesRef.current) });
+      return;
+    }
     const keyFifths = resolveKeyFifthsAtMeasure(coreDocument, {
       measureNumber: targetNote.measureNumber,
       staffIndex: targetNote.staffIndex,
@@ -3934,7 +3956,7 @@ export function useNoteEditor(
     if (noteInputModeRef.current && cursor && !selectedNotesPositionallyEqual(cursor, targetNote)) {
       selectSingleNote(cursor, { visualOnly: false, text: null, measureNumber: cursor.measureNumber, staffIndex: cursor.staffIndex });
     }
-  }, [coreDocument, insertNote, selectSingleNote, selectedNote]);
+  }, [applyEditorCommands, coreDocument, insertNote, onApplyCommands, selectSingleNote, selectedNote, xml]);
 
   /**
    * One more tone for the note or chord entered last, as Shift and a letter add it: the input goes on
@@ -5116,11 +5138,10 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, xml]);
 
-  /** Moves one end of a hairpin or slur; it stays the selected mark. */
+  /** Moves one end of a line or slur; it stays the selected mark. */
   const moveSpanEnd = useCallback((mark: ScoreMark, end: SpanEnd, place: SpanPlace) => {
-    if (mark.kind !== 'wedge' && mark.kind !== 'slur') return;
     const commands: ScoreCommand[] = [{
-      type: 'moveSpanEnd', kind: mark.kind, spanId: mark.directionId, end,
+      type: 'moveSpanEnd', kind: mark.kind as Extract<ScoreCommand, { type: 'moveSpanEnd' }>['kind'], spanId: mark.directionId, end,
       measureNumber: place.measureNumber, timestampNum: place.timestampNum, timestampDen: place.timestampDen,
     }];
     const next = applyEditorCommands(commands);
@@ -5133,8 +5154,8 @@ export function useNoteEditor(
     if (visual?.mark) setSelectedVisualLive({ ...visual, mark: bar ? { ...mark, measureId: bar.id, measureNumber: bar.measureNumber } : mark });
   }, [applyEditorCommands, onApplyCommands, setSelectedVisualLive, xml]);
 
-  /** Moves the end of the selected slur or hairpin, or of the last one of a kind that begins at the selected note, by a note. */
-  const moveLineEnd = useCallback((kind: 'slur' | 'wedge', direction: 1 | -1) => {
+  /** Moves the end of the selected slur or line, or of the last one of a kind that begins at the selected note, by a note. */
+  const moveLineEnd = useCallback((kind: string, direction: 1 | -1) => {
     const selected = selectedNoteRef.current ? null : selectedVisualRef.current?.mark;
     const note = selectedNoteRef.current;
     const staff = note && coreDocument?.score.parts.find((part) => part.id === note.corePartId)?.staves.find((entry) => entry.staffIndex === note.staffIndex);
@@ -5554,7 +5575,7 @@ export function useNoteEditor(
       };
       const tupletAtCursor: ScoreCommand[] = [
         ...(ownVoice ? [] : [{ type: 'insertNoteAt' as const, ...place, step: 'B', octave: 4, alter: 0, asChord: false, preserveOverflow: false }]),
-        { type: 'replaceWithRest', coreEntityId: ownVoice ? first.coreEntityId ?? null : null, ...place }, {
+        { type: 'replaceWithRest', coreEntityId: ownVoice ? first.coreEntityId ?? null : null, ...place, replacesTuplet: true }, {
         type: 'addTuplet',
         coreMeasureId: first.coreMeasureId ?? undefined,
         corePartId: first.corePartId ?? undefined,
@@ -6331,9 +6352,9 @@ export function useNoteEditor(
     const typedKey = e.key.toUpperCase();
     const key = typedKey === 'H' && !metaKey && !e.altKey ? 'B' : typedKey;
     const keyboardLayout = getActiveKeyboardLayoutContext();
-    // MuseScore: Shift and an arrow move the end of the selected hairpin or slur.
+    // MuseScore: Shift and an arrow move the end of the selected line or slur.
     const line = selectedNoteRef.current ? null : selectedVisualRef.current?.mark;
-    if (line && (line.kind === 'wedge' || line.kind === 'slur') && e.shiftKey && !metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (line && e.shiftKey && !metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && spanPlaces(coreDocument, line.kind, line.directionId, 'stop')) {
       e.preventDefault();
       moveLineEnd(line.kind, e.key === 'ArrowRight' ? 1 : -1);
       return;

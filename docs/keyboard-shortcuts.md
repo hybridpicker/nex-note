@@ -119,7 +119,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Cmd/Ctrl+Shift+H` | chord input on or off | note input |
 | `P` | show or hide the QWERTY piano; switches note input on when needed | note editor |
 | `Shift+A` … `Shift+G` | add a note above the highest one of the chord just entered (as in MuseScore); the cursor stays at the next position. Without an earlier entry the selected note counts | note input |
-| `Alt/Option+1` … `9`, `0` | add an interval above the active note (unison to ninth, `0` tenth), in the key | note editor or note input, note selected |
+| `Alt/Option+1` … `9`, `0` | add an interval above the active note, or above every selected note (unison to ninth, `0` tenth), in the key | note editor or note input, note selected |
 | `Alt/Option+Shift+1` … `9`, `0` | the same interval below the active note | as above |
 | `Cmd/Ctrl+Shift+A` … `G` | insert a note at the cursor; the music behind it moves on | note input |
 | `Z` `S` `X` `D` `C` `V` `G` `B` `H` `N` `J` `M` | QWERTY piano: `C4` to `B4` | note input, QWERTY piano on |

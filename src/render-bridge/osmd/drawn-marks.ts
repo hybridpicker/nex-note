@@ -1,8 +1,10 @@
+import type * as Engraver from 'opensheetmusicdisplay';
 import type {
-  AbstractGraphicalExpression, GraphicalContinuousDynamicExpression, GraphicalInstantaneousDynamicExpression, GraphicalMeasure, GraphicalStaffEntry,
+  AbstractGraphicalExpression, GraphicalContinuousDynamicExpression, GraphicalInstantaneousDynamicExpression, GraphicalInstantaneousTempoExpression, GraphicalMeasure, GraphicalStaffEntry,
   GraphicalUnknownExpression, Note, OpenSheetMusicDisplay, Staff,
 } from 'opensheetmusicdisplay';
 
+import { isLineEnd } from '@/src/score-core/span-ends';
 import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/types';
 
 /*
@@ -12,7 +14,7 @@ import type { DirectionNode, ScoreDocumentModel } from '@/src/score-core/model/t
  * comparing what is written there: the page shows `B♭7` where the document holds `Bb7`.
  */
 
-export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony' | 'slur' | 'rehearsal' | 'tempo' | 'segno' | 'coda' | 'lyric' | 'fingering';
+export type DrawnMarkKind = 'dynamics' | 'wedge' | 'words' | 'harmony' | 'slur' | 'rehearsal' | 'tempo' | 'segno' | 'coda' | 'lyric' | 'fingering' | 'pedal' | 'octave-shift';
 /** The lines of the heading that the document holds and the page draws. */
 export type HeadingField = 'title' | 'subtitle' | 'composer';
 
@@ -76,8 +78,8 @@ function ofExpression(expression: AbstractGraphicalExpression, staff: Staff): Dr
       ? { kind: 'words', ...place, text: continuous.Label, elements: elementOf(expression.Label?.SVGNode) }
       : { kind: 'wedge', ...place, text: '', elements: (expression as GraphicalContinuousDynamicExpression).Lines.flatMap((line) => elementOf(line.SVGElement)) };
   }
-  const words = (expression as GraphicalUnknownExpression).sourceMultiExpression;
-  const place = at(words);
+  const tempo = (expression as GraphicalInstantaneousTempoExpression).SourceExpression as { ParentMultiTempoExpression?: { Timestamp: { RealValue: number }; SourceMeasureParent: { MeasureNumberXML?: number } } } | undefined;
+  const place = at(tempo?.ParentMultiTempoExpression ?? (expression as GraphicalUnknownExpression).sourceMultiExpression);
   return place && { kind: 'words', ...place, text: expression.Label?.Label?.text ?? '', elements: elementOf(expression.Label?.SVGNode) };
 }
 
@@ -88,6 +90,46 @@ function ofSlur(start: Note | undefined, stop: Note | undefined, elements: SVGEl
   return {
     kind: 'slur', ...staffOf(start.ParentStaff), measureNumber: barNumber(start.SourceMeasure), onset: onset(start), text: 'slur', elements,
     slur: { voiceId: start.ParentVoiceEntry.ParentVoice.VoiceId, stopMeasureNumber: barNumber(stop.SourceMeasure), stopOnset: onset(stop) },
+  };
+}
+
+type DrawnLine = { svgNode?: Element };
+/** An octave line or a pedal line. Over a line break each piece stands for the whole. */
+function ofLine(kind: 'octave-shift' | 'pedal', start: { Timestamp: { RealValue: number }; SourceMeasureParent: { MeasureNumberXML?: number } } | undefined, staff: Staff, { svgNode }: DrawnLine): DrawnMark[] {
+  return start && svgNode instanceof SVGElement
+    ? [{ kind, ...staffOf(staff), measureNumber: barNumber(start.SourceMeasureParent), onset: start.Timestamp.RealValue, text: '', elements: [svgNode] }] : [];
+}
+
+/** The engraver draws octave and pedal lines without a name of their own; each gets a group in the drawing that is kept with it. */
+export function patchDrawnLines({ VexFlowMusicSheetDrawer }: Pick<typeof Engraver, 'VexFlowMusicSheetDrawer'>) {
+  interface Context { openGroup?(name: string): Element | undefined; closeGroup?(): void }
+  type Shape = { draw(): void };
+  type Line = DrawnLine & { getTextBracket?(): Shape; getPedalMarking?(): Shape };
+  type Row = { OctaveShifts: Line[]; Pedals: Line[] };
+  const drawer = VexFlowMusicSheetDrawer.prototype as unknown as { backend: { getContext(): Context }; drawOctaveShifts(row: Row): void; drawPedals(row: Row): void };
+  const inGroup = (lines: Line[], shape: 'getTextBracket' | 'getPedalMarking', name: string, context: Context) => {
+    for (const line of lines) {
+      if (!line) continue;
+      const make = Object.getPrototypeOf(line)[shape] as () => Shape;
+      line[shape] = () => {
+        const made = make.call(line);
+        const draw = made.draw.bind(made);
+        made.draw = () => {
+          line.svgNode = context.openGroup?.(name);
+          try { draw(); } finally { context.closeGroup?.(); }
+        };
+        return made;
+      };
+    }
+  };
+  const { drawOctaveShifts, drawPedals } = drawer;
+  drawer.drawOctaveShifts = function drawNamedOctaveShifts(row) {
+    inGroup(row.OctaveShifts, 'getTextBracket', 'nex-octave', this.backend.getContext());
+    drawOctaveShifts.call(this, row);
+  };
+  drawer.drawPedals = function drawNamedPedals(row) {
+    inGroup(row.Pedals, 'getPedalMarking', 'nex-pedal', this.backend.getContext());
+    drawPedals.call(this, row);
   };
 }
 
@@ -134,13 +176,21 @@ export function drawnMarks(osmd: OpenSheetMusicDisplay | null | undefined): Draw
   const sheet = osmd?.GraphicSheet;
   if (!sheet) return [];
   const marks: DrawnMark[] = [];
+  const dashes = (sheet.MusicPages ?? []).flatMap((page) => page.MusicSystems).flatMap((system) => system.StaffLines).flatMap((line) => line.ExpressionDashes ?? []);
   for (const page of sheet.MusicPages ?? []) {
     for (const system of page.MusicSystems) {
       for (const line of system.StaffLines) {
         for (const expression of line.AbstractExpressions ?? []) {
           const mark = ofExpression(expression, line.ParentStaff);
-          if (mark?.elements.length) marks.push(mark);
+          if (!mark?.elements.length) continue;
+          marks.push(mark);
+          // The dashes behind words are drawn apart from them, in the next system too.
+          for (const { TextLabel, Line, ContinuationLabel } of dashes) {
+            if (TextLabel === expression.Label) marks.push({ ...mark, elements: [...elementOf(Line.SVGElement), ...elementOf(ContinuationLabel?.SVGNode)] });
+          }
         }
+        for (const drawn of line.OctaveShifts ?? []) marks.push(...ofLine('octave-shift', drawn.getOctaveShift?.ParentStartMultiExpression, line.ParentStaff, drawn as DrawnLine));
+        for (const drawn of line.Pedals ?? []) marks.push(...ofLine('pedal', drawn.getPedal?.ParentStartMultiExpression, line.ParentStaff, drawn as DrawnLine));
         for (const drawn of line.GraphicalSlurs ?? []) {
           const mark = ofSlur(drawn.slur?.StartNote, drawn.slur?.EndNote, elementOf(drawn.SVGElement));
           if (mark) marks.push(mark);
@@ -182,11 +232,13 @@ export function drawnLyricAt(osmd: OpenSheetMusicDisplay | null | undefined, pat
 }
 
 /** Points along what is drawn, in the coordinates of the window. */
-export function outlineOf(elements: SVGElement[], steps = 40): Array<{ x: number; y: number }> {
+export function outlineOf(elements: SVGElement[]): Array<{ x: number; y: number }> {
   return elements.flatMap((element) => (element instanceof SVGGeometryElement ? [element] : [...element.querySelectorAll<SVGGeometryElement>('path, line')])).flatMap((shape) => {
     const matrix = shape.getScreenCTM();
     const length = shape.getTotalLength();
     if (!matrix || !(length > 0)) return [];
+    // Close enough together that no point of a long line is further than a few pixels from one of them.
+    const steps = Math.max(40, Math.ceil((length * Math.abs(matrix.a || 1)) / 5));
     return Array.from({ length: steps + 1 }, (_, index) => {
       const { x, y } = shape.getPointAtLength((length * index) / steps).matrixTransform(matrix);
       return { x, y };
@@ -202,6 +254,8 @@ function boxOf(elements: SVGElement[]): Box | null {
     right: Math.max(...rects.map((rect) => rect.right)), bottom: Math.max(...rects.map((rect) => rect.bottom)),
   };
 }
+
+const OUTLINED = new Set<DrawnMarkKind>(['slur', 'octave-shift', 'pedal']);
 
 /** The mark under the pointer; `exact` when the pointer is on what is drawn and not only close to it. */
 export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: number; clientY: number }, tolerance: number): { mark: DrawnMark; exact: boolean } | null {
@@ -219,8 +273,8 @@ export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: 
     const dx = Math.max(box.left - point.clientX, 0, point.clientX - box.right);
     const dy = Math.max(box.top - point.clientY, 0, point.clientY - box.bottom);
     const near = Math.hypot(dx, dy);
-    // The box of a slur is mostly empty, and full of notes: only its line counts.
-    const distance = mark.kind === 'slur' && near <= tolerance
+    // The box of a slur or a line is mostly empty, and may be full of notes: only what is drawn counts.
+    const distance = OUTLINED.has(mark.kind) && near <= tolerance
       ? Math.min(...outlineOf(mark.elements).map((entry) => Math.hypot(entry.x - point.clientX, entry.y - point.clientY)))
       : near;
     if (distance <= tolerance && (!best || distance < best.distance)) best = { mark, distance };
@@ -230,7 +284,7 @@ export function drawnMarkAt(marks: DrawnMark[], path: Node[], point: { clientX: 
 
 const bare = (id: string | null | undefined) => (id ?? '').replace(/^part:/, '');
 const onsetOf = (direction: DirectionNode) => (direction.timestampNum ?? 0) / Math.max(direction.timestampDen ?? 1, 1);
-const KINDS: Record<Exclude<DrawnMarkKind, 'slur' | 'lyric' | 'fingering'>, (direction: DirectionNode) => boolean> = {
+const KINDS: Record<Exclude<DrawnMarkKind, 'slur' | 'lyric' | 'fingering' | 'pedal' | 'octave-shift'>, (direction: DirectionNode) => boolean> = {
   dynamics: (direction) => direction.kind === 'dynamics',
   wedge: (direction) => direction.kind === 'wedge' && direction.value !== 'stop',
   words: (direction) => !['dynamics', 'wedge', 'harmony', 'pedal', 'dashes', 'octave-shift'].includes(direction.kind),
@@ -241,7 +295,7 @@ const KINDS: Record<Exclude<DrawnMarkKind, 'slur' | 'lyric' | 'fingering'>, (dir
   coda: (direction) => direction.kind === 'coda',
 };
 /** The engraver gets an invisible sign (U+2060) before words it would otherwise take for something else. */
-const letters = (text: string | undefined) => (text ?? '').replace(/[\s\u2060]+/g, '').toLowerCase();
+const letters = (text: string | undefined) => (text ?? '').replace(/\u2060-$/, '').replace(/[\s\u2060]+/g, '').toLowerCase();
 
 function slurMarkOf(document: ScoreDocumentModel, part: ScoreDocumentModel['score']['parts'][number], drawn: DrawnMark): ScoreMark | null {
   const staff = part.staves.find((entry) => entry.staffIndex === drawn.staffIndex);
@@ -256,6 +310,25 @@ function slurMarkOf(document: ScoreDocumentModel, part: ScoreDocumentModel['scor
   return slur && measure ? {
     kind: 'slur', directionId: slur.id, text: 'slur', corePartId: part.id, measureId: measure.id, measureNumber: drawn.measureNumber, staffIndex: drawn.staffIndex,
   } : null;
+}
+
+/** What the page writes at an octave line: "down:8" is 8va. */
+export const octaveLineText = (value: string | undefined) => (value === 'down:15' ? '15ma' : value === 'up:15' ? '15mb' : value?.startsWith('up') ? '8vb' : '8va');
+
+/** The start of an octave or pedal line: at the place of the drawing, or before it where a pedal is changed on the way. */
+function lineMarkOf(document: ScoreDocumentModel, part: ScoreDocumentModel['score']['parts'][number], drawn: DrawnMark): ScoreMark | null {
+  const measures = part.staves.find((entry) => entry.staffIndex === drawn.staffIndex)?.measures ?? [];
+  for (const measure of measures.filter((entry) => entry.measureNumber <= drawn.measureNumber).reverse()) {
+    const direction = measure.directions.filter((entry) => entry.kind === drawn.kind && !isLineEnd(entry) && !/^(change|continue)/.test(entry.value ?? '')
+      && (measure.measureNumber < drawn.measureNumber || onsetOf(entry) <= drawn.onset + 1e-6)).sort((a, b) => onsetOf(a) - onsetOf(b)).at(-1);
+    if (direction) {
+      return {
+        kind: drawn.kind, directionId: direction.id, text: drawn.kind === 'pedal' ? 'Ped.' : octaveLineText(direction.value), corePartId: part.id, measureId: measure.id,
+        measureNumber: measure.measureNumber, staffIndex: drawn.staffIndex,
+      };
+    }
+  }
+  return null;
 }
 
 /** The note behind a syllable or a finger. */
@@ -289,6 +362,7 @@ export function scoreMarksOf(document: ScoreDocumentModel | null, drawn: DrawnMa
     const mark = drawn.kind === 'slur' ? slurMarkOf(document!, part, drawn) : noteMarkOf(document!, part, drawn);
     return mark ? [mark] : [];
   }
+  if (drawn.kind === 'pedal' || drawn.kind === 'octave-shift') return [lineMarkOf(document!, part, drawn) ?? []].flat();
   const says = KINDS[drawn.kind];
   const wanted = letters(drawn.text);
   const found = part.staves.flatMap((staff) => {

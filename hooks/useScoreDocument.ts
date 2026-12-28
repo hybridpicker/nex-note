@@ -73,7 +73,11 @@ interface HistoryMeta {
   currentSelectionAnchor?: ScoreDocumentSelectionAnchor | null;
 }
 
-const MAX_HISTORY = 100;
+/**
+ * How many steps can be taken back. Each keeps the whole state of the score, so a long score gets fewer:
+ * a hundred at least, a thousand at most, and between them about 30 million characters of MusicXML.
+ */
+export const historyLimit = (xmlLength: number) => Math.min(1000, Math.max(100, Math.floor(30_000_000 / Math.max(xmlLength, 1))));
 export const SNAPSHOT_INTERVAL = 25;
 
 function isHeavyStructuralCommand(command: ScoreCommand) {
@@ -209,8 +213,9 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
 
   const pushUndo = useCallback((entry: HistoryEntry) => {
     const nextUndo = [...undoStackRef.current, entry];
-    if (nextUndo.length > MAX_HISTORY) {
-      const discarded = nextUndo.splice(0, nextUndo.length - MAX_HISTORY);
+    const limit = historyLimit(documentRef.current.xml.length);
+    if (nextUndo.length > limit) {
+      const discarded = nextUndo.splice(0, nextUndo.length - limit);
       // The retained commands still depend on this prefix. Dropping it without
       // advancing the baseline makes the next Undo erase unrelated old edits.
       setBaseDocumentLive(discarded.at(-1)?.document ?? replayHistory(baseDocumentRef.current, discarded));
@@ -502,7 +507,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
     if (!removed) return;
     const remaining = current.slice(0, -1);
     setUndoStackLive(remaining);
-    setRedoStackLive([...redoStackRef.current, removed].slice(-MAX_HISTORY));
+    setRedoStackLive([...redoStackRef.current, removed]);
     const replayed = remaining.at(-1)?.document ?? (remaining.length ? replayHistory(baseDocumentRef.current, remaining) : baseDocumentRef.current);
     setDocumentLive(replayed);
     setLastCommands(remaining[remaining.length - 1]?.commands ?? []);
@@ -550,7 +555,7 @@ export function useScoreDocument(initialXml = '', options?: UseScoreDocumentOpti
     const next = current[current.length - 1];
     if (!next) return;
     const remainingRedo = current.slice(0, -1);
-    const nextUndo = [...undoStackRef.current, next].slice(-MAX_HISTORY);
+    const nextUndo = [...undoStackRef.current, next];
     const previousDocument = documentRef.current;
     const replayed = next.document ?? replayHistory(baseDocumentRef.current, nextUndo);
     setRedoStackLive(remainingRedo);

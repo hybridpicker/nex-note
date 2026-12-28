@@ -343,7 +343,13 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
     }
 
     if (kind === 'lyrics') {
-      const { commands, melisma, lyricContinues, wordChanged } = lyricStep(entry, text.trim(), advance, coreDocument);
+      const direction = advance === 'previous' || advance === 'previousBar' || advance === 'previousBeat' ? -1 : 1;
+      const inLine = advance != null && advance !== 'verseDown' && advance !== 'verseUp';
+      const next = inLine ? lyricNeighbour(coreDocument, position, direction) : null;
+      const atTheEnd = inLine && !next;
+      // Behind the last note there is nothing a line could go on to: it ends here.
+      const taken = atTheEnd && advance === 'melisma' && !text.trim() ? 'next' : advance;
+      const { commands, melisma, lyricContinues, wordChanged } = lyricStep(entry, text.trim(), taken, coreDocument);
       if (commands.length > 0) {
         const applied = onApplyInlineEntry?.(commands) ?? { ok: false };
         if (!applied.ok) return false;
@@ -354,9 +360,8 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
         setEntry({ ...entry, verse, lyricContinues: goesOnFromBefore(coreDocument, position, verse), wordChanged: false, melisma: null, value: lyricAt(coreDocument, position.coreEntityId, verse)?.text ?? '', step: entry.step + 1 });
         return true;
       }
-      const direction = advance === 'previous' || advance === 'previousBar' || advance === 'previousBeat' ? -1 : 1;
-      const next = lyricNeighbour(coreDocument, position, direction);
-      if (!next) { close(); return true; }
+      // The field stays: letters typed on would be keys of the score.
+      if (!next) { setEntry({ ...entry, value: text.trim(), melisma: null, wordChanged: false }); return true; }
       // What stands under the next note is shown, so that nobody writes over it unawares.
       moveTo(next, {
         lyricContinues: direction < 0 ? goesOnFromBefore(coreDocument, next, entry.verse) : lyricContinues,
@@ -373,7 +378,8 @@ export default function InlineEntryHost(props: InlineEntryHostProps) {
       }
       const next = advance == null ? null : lyricNeighbour(coreDocument, position, String(advance).startsWith('previous') ? -1 : 1);
       if (next) moveTo(next, {}, fingeringAt(coreDocument, next));
-      else close();
+      else if (advance == null) close();
+      else setEntry({ ...entry, value });
       return true;
     }
 

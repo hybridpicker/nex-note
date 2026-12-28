@@ -1058,6 +1058,19 @@ function markElement(doc: XmlDocument, event: TimedEvent, tag: string) {
   return mark ?? doc.createElement(tag);
 }
 
+const ORDER_IN_NOTE = new Map([
+  ['grace', 'cue'], ['chord'], ['pitch', 'unpitched', 'rest'], ['duration'], ['tie'], ['instrument'], ['footnote'], ['level'], ['voice'], ['type'], ['dot'],
+  ['accidental'], ['time-modification'], ['stem'], ['notehead'], ['notehead-text'], ['staff'], ['beam'], ['notations'], ['lyric'], ['play'], ['listen'],
+].flatMap((tags, index) => tags.map((tag) => [tag, index] as const)));
+
+/** MusicXML prescribes the order of what a note consists of, and strict programs refuse a file with another one. */
+function putInFormatOrder(note: XmlEl) {
+  const parts = Array.from(note.childNodes);
+  const place = (part: (typeof parts)[number]) => ORDER_IN_NOTE.get((part as XmlEl).tagName) ?? ORDER_IN_NOTE.size;
+  if (parts.every((part, index) => index === 0 || place(parts[index - 1]!) <= place(part))) return;
+  parts.sort((left, right) => place(left) - place(right)).forEach((part) => note.appendChild(part));
+}
+
 function buildEventElement(
   doc: XmlDocument,
   coreDocument: ScoreDocumentModel,
@@ -1344,6 +1357,7 @@ function buildEventElement(
     note.appendChild(lyric);
   });
   setOrCreateTextElement(doc, note, 'staff', String(event.staffIndex));
+  putInFormatOrder(note);
   return note;
 }
 
@@ -1557,6 +1571,14 @@ function writeDirection(doc: XmlDocument, direction: DirectionNode) {
     return built;
   }
   const element = doc.importNode(source, true) as XmlEl;
+  if (element.tagName === 'direction' && !element.getElementsByTagName('direction-type').length) {
+    // A tempo that is heard and not seen: the format wants a sign in every direction, if only one that is not printed.
+    const type = doc.createElement('direction-type');
+    const sign = doc.createElement('other-direction');
+    sign.setAttribute('print-object', 'no');
+    type.appendChild(sign);
+    element.insertBefore(type, element.firstChild);
+  }
   if (!unchanged) {
     element.getElementsByTagName(direction.kind)[0]!.textContent = direction.value!;
     if (direction.placement) element.setAttribute('placement', direction.placement);
@@ -2217,6 +2239,9 @@ export function exportCoreToMusicXml(sourceXml: string, coreDocument: ScoreDocum
   updateMeasureContent(doc, coreDocument, tieStops);
   writtenBeamIndex = null;
   reconcileWrittenTiming(doc, coreDocument);
+  // <swing> came with version 4.0.
+  const root = doc.documentElement;
+  if (coreDocument.swingRatio != null && Number.parseFloat(root?.getAttribute('version') || '1.0') < 4) root?.setAttribute('version', '4.0');
   const xml = serialize(doc);
   lastExport = { xml, doc };
   const bars = snapshot && cutAtBars(xml);

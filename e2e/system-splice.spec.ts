@@ -94,6 +94,8 @@ for (const view of ['continuous-vertical', 'page'] as const) {
       for (const [index, keys] of EDITS.entries()) {
         await page.keyboard.press('Escape');
         const note = Math.min(count - 1, Math.floor((count * (index + 0.5)) / EDITS.length));
+        // A note outside the view takes no click (MU25).
+        await page.getByTestId('score-canvas').locator('.vf-notehead').nth(note).scrollIntoViewIfNeeded();
         const { x, y } = await session.noteheadCenter(note);
         await session.click(x, y);
         await session.keys(keys);

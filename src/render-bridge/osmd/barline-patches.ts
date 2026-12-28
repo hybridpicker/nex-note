@@ -21,6 +21,11 @@ interface Stave {
   getBottomLineBottomY(): number;
 }
 interface Drawn { draw?: (stave: Stave) => void; setRendered(): void }
+interface RepeatStave { modifiers: Array<{ getType(): number; getX(): number; setX(x: number): void }>; getX(): number; getNoteStartX(): number; setNoteStartX(x: number): void }
+interface RepeatConnector { type: number; top_stave: RepeatStave; setXShift(x: number): void }
+/** Of the engraver: a barline and the line between two staves. */
+const REPEAT_BEGIN = 4;
+const BOLD_DOUBLE_LEFT = 5;
 interface Connector extends Drawn { top_stave: Stave; bottom_stave: Stave }
 
 const SPACE = 10;
@@ -75,6 +80,22 @@ export function partsWithJoinedBarlines(entries: PartListEntry[]): Set<string> {
   }
   [...open.keys()].forEach(close);
   return joined;
+}
+
+/**
+ * A repeat that begins behind a new key stands behind the key of its own staff. A transposing part has a wider one,
+ * and its sign and the line through the system stood elsewhere: all of them stand where the last one does.
+ */
+function alignStartRepeats(column: GraphicalMeasure[]) {
+  const staves = column.map((measure) => (measure as unknown as { getVFStave(): RepeatStave }).getVFStave());
+  const notesFrom = Math.max(...staves.map((stave) => stave.getNoteStartX()));
+  for (const stave of staves) stave.setNoteStartX(notesFrom);
+  const signs = staves.map((stave) => stave.modifiers[0]!).filter((sign) => sign.getType() === REPEAT_BEGIN);
+  const x = Math.max(...signs.map((sign) => sign.getX()));
+  for (const sign of signs) sign.setX(x);
+  for (const measure of column) {
+    for (const line of (measure as unknown as { connectors: RepeatConnector[] }).connectors) if (line.type === BOLD_DOUBLE_LEFT) line.setXShift(x - line.top_stave.getX());
+  }
 }
 
 /**
@@ -157,12 +178,15 @@ export function patchBarlines({ MusicSheetReader, MusicSystemBuilder, VexFlowMus
       this.createVerticalLineForMeasure(RelativePosition.x + BorderRight - wide, wide, ending, SystemLinePosition.MeasureEnd, index - 1, before);
     }
     createVertical.call(this, x, width, type, position, index, measure);
+    if (position === SystemLinePosition.MeasureBegin && type === SystemLinesEnum.BoldThinDots) alignStartRepeats(this.staffLines.flatMap((line) => line.Measures[index] ?? []));
     // From the last staff of this part to the first staff of the next one.
     const at = this.staffLines.indexOf(measure.ParentStaffLine);
     const instrument = measure.ParentStaffLine.ParentStaff.ParentInstrument;
     const next = this.staffLines[at + 1];
     if (!next || next.ParentStaff.ParentInstrument === instrument || !joinedToNext.has(instrument)) return;
     const below = next.Measures[index];
-    if (below) this.createSystemLine(x, width, type, position, this, measure, below);
+    if (!below) return;
+    this.createSystemLine(x, width, type, position, this, measure, below);
+    if (position === SystemLinePosition.MeasureBegin && type === SystemLinesEnum.BoldThinDots) alignStartRepeats(this.staffLines.flatMap((line) => line.Measures[index] ?? []));
   };
 }

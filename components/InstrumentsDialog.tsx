@@ -41,14 +41,15 @@ function groupsOf(document: ScoreDocumentModel): ArrangedGroup[] {
   return (document.score.partGroups ?? []).map((group) => ({ from: place(group.startPartId), to: place(group.endPartId), symbol: group.symbol ?? 'line', barlines: group.barlines ?? false }));
 }
 
-/** Groups follow their rows to new places and go when the rows no longer stand together. */
+/** Groups follow their rows to new places and go when the rows no longer stand together; a new row between them joins. */
 function moveGroups(groups: ArrangedGroup[], before: Row[], after: Row[]) {
   return groups.flatMap((group) => {
     const places = before.slice(group.from, group.to + 1).flatMap((row) => {
       const index = after.findIndex((entry) => entry.key === row.key);
       return index < 0 ? [] : [index];
     }).sort((left, right) => left - right);
-    return places.length > 1 && places.at(-1)! - places[0]! === places.length - 1 ? [{ ...group, from: places[0]!, to: places.at(-1)! }] : [];
+    const strangers = after.slice(places[0], (places.at(-1) ?? 0) + 1).some((row, offset) => !places.includes(places[0]! + offset) && before.some((entry) => entry.key === row.key));
+    return places.length > 1 && !strangers ? [{ ...group, from: places[0]!, to: places.at(-1)! }] : [];
   });
 }
 

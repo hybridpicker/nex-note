@@ -146,6 +146,8 @@ iPad 应用无需电脑即可使用。每次导出都会打开共享菜单：存
 
 八度线不改变发声。在 `8va` 下，音符写得比实际发声低八度：加上线时音符在谱表上下移，删除线时再上移。`8vb` 和两个八度的线（`15ma`、`15mb`）同理。
 
+单击可选中八度线、踏板线或文本线。拖动两端到另一个音符，或用 `Shift+左/右方向键` 移动末端；`Delete` 删除整条线，音符保留。在同一拍上新加的线会替换原来的线。
+
 ## 小节线、反复和斜线
 
 编辑面板可在所选小节设置 regular、double、final、repeat start 和 repeat end 小节线。Inspector 可添加反复开始/结束和第一/第二结尾。音符输入工具栏可插入节奏斜线，或用 `Cmd/Ctrl+/` 将当前小节填满斜线。
@@ -237,7 +239,7 @@ MXL 是与 MuseScore、Finale、Dorico 和 Sibelius 往返的主要格式。
 
 ## Undo、Redo 和历史
 
-Undo：`Cmd/Ctrl+Z`。Redo：`Cmd/Ctrl+Shift+Z` 或 `Cmd/Ctrl+Y`。历史记录基于命令并有长度限制，因此大量修改后较早步骤可能被丢弃。
+Undo：`Cmd/Ctrl+Z`。Redo：`Cmd/Ctrl+Shift+Z` 或 `Cmd/Ctrl+Y`。历史记录最多保留 1000 步，很长的乐谱至少保留 100 步。
 
 ## Debug 和问题报告
 

@@ -146,6 +146,8 @@ Una dinámica para un rango seleccionado se pone una vez en cada pentagrama, en 
 
 Una línea de octava no cambia el sonido. Bajo `8va` las notas se escriben una octava más abajo de como suenan: bajan en el pentagrama al poner la línea y vuelven a subir al borrarla. `8vb` y las líneas de dos octavas (`15ma`, `15mb`) funcionan igual.
 
+Un clic selecciona una línea de octava, de pedal o de texto. Sus extremos se arrastran a otra nota o se mueven con `Shift+Izquierda/Derecha`; `Supr` quita la línea entera y deja las notas. Una línea nueva en el mismo tiempo sustituye a la anterior.
+
 ## Barras, repeticiones y slashes
 
 La paleta aplica barras regular, double, final, repeat start y repeat end al compas seleccionado. El Inspector agrega repeticiones y primeras/segundas casillas. La barra de entrada inserta slash ritmico o llena el compas con slashes (`Cmd/Ctrl+/`).
@@ -237,7 +239,7 @@ Una parte tiene el tamaño de pentagrama habitual de 7 mm, aunque la partitura t
 
 ## Undo, Redo e historial
 
-Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` o `Cmd/Ctrl+Y`. El historial se basa en comandos y tiene limite de tamano.
+Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` o `Cmd/Ctrl+Y`. El historial guarda hasta 1000 pasos, y al menos 100 en una partitura muy larga.
 
 ## Debug y reportes
 

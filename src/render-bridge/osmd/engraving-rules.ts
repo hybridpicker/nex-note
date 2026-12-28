@@ -20,6 +20,8 @@ export function applyEngravingRules(osmd: OpenSheetMusicDisplay, setup?: PageSet
   rules.RenderMeasureNumbersOnlyAtSystemStart = setup?.barNumbers !== 'bar';
   rules.MeasureNumberLabelOffset = setup?.barNumbers === 'bar' ? 1 : 2;
   // A hyphen is as wide as the engraver's own distance between two syllables and touched them.
+  // A finger stood on the bracket of a tuplet; MuseScore keeps half a space between them.
+  rules.FingeringOffsetY = 0.3;
   rules.BetweenSyllableMinimumDistance = BETWEEN_SYLLABLES;
   // Bold letters, so a little smaller than MuseScore's; the engraver has them at half that size.
   rules.RehearsalMarkFontSize = 18;

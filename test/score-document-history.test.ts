@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { createNxnFile } from '../lib/nxn-file.ts';
-import { SNAPSHOT_INTERVAL, useScoreDocument } from '../hooks/useScoreDocument.ts';
+import { historyLimit, SNAPSHOT_INTERVAL, useScoreDocument } from '../hooks/useScoreDocument.ts';
 import { buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 
@@ -85,7 +85,8 @@ function renderHook(initialXml = '', options?: Parameters<typeof useScoreDocumen
 }
 
 test('bounded history retains the prefix when more than one hundred edits are followed by Undo', () => {
-  const hook = renderHook(SAMPLE_XML);
+  // A score so long that a hundred steps are the most.
+  const hook = renderHook(SAMPLE_XML.replace('</score-partwise>', `<!--${'x'.repeat(300_000)}--></score-partwise>`));
   try {
     act(() => { hook.current.applyCommands([{ type: 'setComposer', composer: 'Synthetic prefix' }]); });
     for (let index = 0; index < 100; index++) {
@@ -98,6 +99,17 @@ test('bounded history retains the prefix when more than one hundred edits are fo
     act(() => hook.current.redo());
     assert.match(hook.current.xml, /Synthetic prefix/);
     assert.match(hook.current.xml, /Synthetic edit 99/);
+  } finally { hook.unmount(); }
+});
+
+test('WF134: a short score keeps up to a thousand steps, a long one at least a hundred', () => {
+  assert.deepEqual([1, 30_000, 60_000, 300_000, 9_000_000].map(historyLimit), [1000, 1000, 500, 100, 100]);
+  const hook = renderHook(SAMPLE_XML);
+  try {
+    for (let index = 0; index < 150; index += 1) act(() => { hook.current.applyCommands([{ type: 'setTitle', title: `Synthetic edit ${index}` }]); });
+    assert.equal(hook.current.historyDepth, 150);
+    for (let index = 0; index < 150; index += 1) act(() => hook.current.undo());
+    assert.doesNotMatch(hook.current.xml, /Synthetic edit/);
   } finally { hook.unmount(); }
 });
 

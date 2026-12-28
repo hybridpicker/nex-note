@@ -1,3 +1,4 @@
+import { patchDrawnLines } from './drawn-marks';
 import type * as Engraver from 'opensheetmusicdisplay';
 import { patchBarlines } from './barline-patches';
 import { patchChordDiagrams } from './chord-diagrams';
@@ -6,7 +7,7 @@ import { patchNoteMarks } from './note-mark-patches';
 import { patchExpressions } from './expression-patches';
 import { patchForSplicing } from './splice-drawing';
 import { patchLineFill } from './line-fill-patches';
-import { patchNoteSpacing } from './note-spacing';
+import { hasRoomForTexts, patchNoteSpacing } from './note-spacing';
 import { patchTies } from './tie-patches';
 import { patchPrintedBarNumbers } from './printed-bar-numbers';
 import { patchStems } from './stem-patches';
@@ -357,6 +358,7 @@ export function patchEngraver(engraver: EngraverModule) {
   patchNoteSpacing(engraver);
   patchLineFill(engraver);
   patchExpressions(engraver);
+  patchDrawnLines(engraver);
   patchLoneTupletNotes(engraver);
   patchLoneCoda(engraver);
   patchLoneRepeats(engraver);
@@ -390,7 +392,9 @@ export function patchEngraver(engraver: EngraverModule) {
   const calculator = VexFlowMusicSheetCalculator.prototype as unknown as { calculateMeasureWidthFromStaffEntries: (measures: GraphicalMeasure[], width: number) => number };
   const widthOf = calculator.calculateMeasureWidthFromStaffEntries;
   calculator.calculateMeasureWidthFromStaffEntries = function widthWithChordSymbols(this: { rules: { ChordSymbolXSpacing: number } }, measures, width) {
-    return Math.max(widthOf.call(this, measures, width), ...measures.filter(Boolean).map((measure) => widthForChordSymbols(measure, this.rules.ChordSymbolXSpacing)));
+    // The engraver would stretch the whole bar for its narrowest syllable, on top of the room each of them has got.
+    const bar = measures.find(Boolean)?.parentSourceMeasure;
+    return Math.max(hasRoomForTexts(bar) ? width : widthOf.call(this, measures, width), ...measures.filter(Boolean).map((measure) => widthForChordSymbols(measure, this.rules.ChordSymbolXSpacing)));
   };
   patchChordDiagrams(engraver);
 }

@@ -148,6 +148,8 @@ Une nuance posée sur une sélection apparaît une fois par portée, à la premi
 
 Une ligne d'octave ne change pas le son. Sous `8va`, les notes sont écrites une octave plus bas qu'elles ne sonnent : elles descendent sur la portée quand la ligne est posée et remontent quand elle est supprimée. `8vb` et les lignes de deux octaves (`15ma`, `15mb`) font de même.
 
+Un clic sélectionne une ligne d'octave, de pédale ou de texte. Ses extrémités se tirent vers une autre note ou se déplacent avec `Shift+Gauche/Droite` ; `Suppr` enlève la ligne entière et laisse les notes. Une nouvelle ligne au même temps remplace l'ancienne.
+
 ## Barres, reprises et slashs
 
 La palette applique les barres regular, double, final, repeat start et repeat end a la mesure selectionnee. L'Inspector ajoute aussi les reprises et premieres/deuxiemes fins. La barre de saisie peut inserer un slash rythmique ou remplir la mesure avec des slashs (`Cmd/Ctrl+/`).
@@ -239,7 +241,7 @@ Une partie séparée a la taille de portée habituelle de 7 mm, même si la part
 
 ## Undo, Redo et historique
 
-Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` ou `Cmd/Ctrl+Y`. L'historique est base sur des commandes et a une taille limitee.
+Undo: `Cmd/Ctrl+Z`. Redo: `Cmd/Ctrl+Shift+Z` ou `Cmd/Ctrl+Y`. L'historique garde jusqu'à 1000 étapes, et au moins 100 dans une très longue partition.
 
 ## Debug et rapports
 

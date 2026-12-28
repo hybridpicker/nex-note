@@ -396,9 +396,9 @@ function buildMeasureXml(params: {
           '</metronome>',
           '</direction-type>',
         ].join('')
-        : '',
-      `<sound tempo="${tempo.bpm}"/>`,
+        : '<direction-type><other-direction print-object="no"/></direction-type>',
       '<staff>1</staff>',
+      `<sound tempo="${tempo.bpm}"/>`,
       '</direction>',
     ].join('')
     : '';

@@ -8,7 +8,7 @@ import { intervalBetweenKeys } from '@/src/score-core/transpose-interval';
 import ModalPanel from './ModalPanel';
 
 interface Props {
-  /** The key the score begins with, as the first part reads it. */
+  /** The key the score begins with, as it sounds. */
   fifths: number;
   /** The selected notes; none selected means the whole score. */
   eventIds: string[];

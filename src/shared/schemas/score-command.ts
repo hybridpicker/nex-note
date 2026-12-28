@@ -212,9 +212,9 @@ export type LegacyScoreOperation =
       placement?: 'above' | 'below';
     }
   | {
-      /** Moves one end of a hairpin (its direction) or a slur to another beat; `spanId` names the span. */
+      /** Moves one end of a line or a slur to another beat; `spanId` names the start of the line, its words or the slur. */
       type: 'moveSpanEnd';
-      kind: 'wedge' | 'slur';
+      kind: 'wedge' | 'octave-shift' | 'pedal' | 'words' | 'slur';
       spanId: string;
       end: 'start' | 'stop';
       measureNumber: number;
@@ -948,7 +948,7 @@ export function normalizeScoreCommand(input: unknown): ValidatedScoreCommand {
       break;
     case 'moveSpanEnd':
       ensureString(command, 'spanId', issues);
-      if (!['wedge', 'slur'].includes(String(command.kind))) issues.push('kind must be wedge or slur');
+      if (!['wedge', 'octave-shift', 'pedal', 'words', 'slur'].includes(String(command.kind))) issues.push('kind must be wedge, octave-shift, pedal, words or slur');
       if (!['start', 'stop'].includes(String(command.end))) issues.push('end must be start or stop');
       ensureNumber(command, 'measureNumber', issues, { min: 1 });
       ensureNumber(command, 'timestampNum', issues, { min: 0 });

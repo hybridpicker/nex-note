@@ -360,6 +360,27 @@ function writeInstrumentNamesOut(doc: Document) {
   }
 }
 
+/**
+ * A word that is not finished, as before a repeat where each verse goes on with another word, keeps its hyphen. The
+ * engraver draws one between two syllables only.
+ */
+function writeOpenHyphens(doc: Document) {
+  for (const part of Array.from(doc.getElementsByTagName('part'))) {
+    const open = new Map<string, Element>();
+    const close = (text: Element | undefined) => { if (text) text.textContent = `${text.textContent ?? ''}\u2060-`; };
+    for (const lyric of Array.from(part.getElementsByTagName('lyric'))) {
+      const text = childrenOf(lyric).findLast((child) => child.tagName === 'text');
+      if (!text) continue;
+      const key = `${childOf(lyric.parentNode as Element, 'voice')?.textContent ?? 1}:${lyric.getAttribute('number') ?? 1}`;
+      const syllabic = childrenOf(lyric).filter((child) => child.tagName === 'syllabic').map((child) => child.textContent);
+      if (syllabic[0] !== 'middle' && syllabic[0] !== 'end') close(open.get(key));
+      if (syllabic.at(-1) === 'begin' || syllabic.at(-1) === 'middle') open.set(key, text);
+      else open.delete(key);
+    }
+    open.forEach(close);
+  }
+}
+
 /** The engraver leaves out the white space between elements when it reads a file as text; a document has to come without it. */
 export function withoutIndents(xml: string) {
   if (xml.includes('<![CDATA[') || xml.includes('<!ENTITY')) return xml;
@@ -372,6 +393,7 @@ export function engravedDocument(xml: string) {
   dropWhatCannotBeDrawn(doc);
   markGaps(doc);
   measureMelismas(doc);
+  writeOpenHyphens(doc);
   writeModulationsAsText(doc);
   writeChordsOut(doc);
   writeInstrumentNamesOut(doc);

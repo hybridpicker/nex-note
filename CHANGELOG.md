@@ -32,6 +32,14 @@ All notable changes to nex-note are documented here.
 
 ### Changed
 
+- A click selects an octave, pedal or text line. Its ends are moved by dragging or with `Shift+Left/Right`, `Delete` takes the whole line and no note, and a new line on the same beat replaces the old one. Copying takes octave lines along.
+- Undo goes back up to 1,000 steps, and at least 100 in a very long score. It was 100 for all.
+- Bars with lyrics are as wide as their notes and syllables need. One long syllable no longer stretches its whole bar, so lines break as in MuseScore.
+- `Alt/Option` and a digit add the interval to every selected note. A tuplet typed over one of the same length replaces it.
+- The field for lyrics or fingering stays open after the last note until `Enter` or `Escape`; the next key changed a note before.
+- Transpose begins with the key as it sounds, and replacing an instrument spells the chord names in the new key.
+- A new instrument between two that share a bracket stands inside it.
+- The zoom field works while a number is typed.
 - A click on a text, a syllable, a fingering, a rehearsal mark, a tempo mark, a segno or a coda selects that sign alone, and `Delete` takes it away. It selected the note beside it, and `Delete` took the note.
 - A value too long for the last bar of the score adds a bar and goes on with a tie. It was refused.
 - Notes pasted over the beginning of a long note leave the rest of its time empty, as in MuseScore.
@@ -73,6 +81,10 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- Line and page breaks of a part move with their bars when bars are added or deleted or the meter changes.
+- A pasted line that ends at a barline ends in its own bar.
+- Fingerings keep clear of the number of a tuplet, start repeats behind a key change stand in line in all staves, and a syllable that waits for its next one keeps its hyphen.
+- MusicXML files keep the order of the format inside notes and in a tempo without a marking, and a file with swing names version 4.0.
 - `Space`, `-` and `_` in the lyrics field go over syllables that are there already. They stopped, or took a syllable away.
 - A bar deleted at the beginning or the end of an ending or a repeat no longer leaves half of it behind.
 - A jump back to a bar with its own tempo mark no longer changes the tempo of the bars before it.

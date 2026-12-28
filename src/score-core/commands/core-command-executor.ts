@@ -11,7 +11,7 @@ import { transposeByInterval } from '../transpose-interval';
 import { joinMeasures, splitMeasure, type SplitHelpers } from '../split-measure';
 import { exchangeVoices, joinStaves, spreadStaff, type SpreadHelpers } from '../spread-staves';
 import { clefInForce, setClefInsideBar } from '@/src/score-core/clefs';
-import { hairpinStop, moveSpanEndIn } from '@/src/score-core/span-ends';
+import { dashesOf, isLine, isLineEnd, lineStop, moveSpanEndIn } from '@/src/score-core/span-ends';
 import { isTabStaff, notationToTabPitch, tabToNotationPitch } from '@/src/score-core/guitar-octave';
 import { chordSymbol, setConcertPitch } from '@/src/score-core/concert-pitch';
 import { concertKey, writtenKey } from '@/src/score-core/part-key';
@@ -356,17 +356,15 @@ function cloneMeasureForInsertion(
  */
 /** A line that reaches over a bar that goes keeps its end in the bar before, or its start in the bar behind. */
 function keepLinesOfRemovedBar(staff: StaffNode, index: number) {
-  const LINES = new Set(['wedge', 'octave-shift', 'pedal', 'dashes']);
   const removed = staff.measures[index]!;
-  const lines = removed.directions.filter((direction) => LINES.has(direction.kind));
-  const isStop = (direction: DirectionNode) => (direction.value ?? '').split(':')[0] === 'stop';
+  const lines = removed.directions.filter(isLine);
   const nameOf = (direction: DirectionNode) => `${direction.kind}:${direction.number ?? 1}`;
   const before = staff.measures[index - 1];
   const behind = staff.measures[index + 1];
   const open = new Map<string, DirectionNode>();
   const ends: DirectionNode[] = [];
   for (const line of lines) {
-    if (!isStop(line)) open.set(nameOf(line), line);
+    if (!isLineEnd(line)) open.set(nameOf(line), line);
     else if (!open.delete(nameOf(line))) ends.push(line);
   }
   if (before && ends.length) {
@@ -432,8 +430,20 @@ function carryAttributesToFollowingBar(
   }, ...own.slice(1)];
 }
 
+/** The breaks of the parts are kept by bar number and go with their bars; null for a bar that is gone. */
+function movePartBreaks(document: ScoreDocumentModel, barOf: (measureNumber: number) => number | null) {
+  if (!document.partLayouts) return;
+  const moved = (bars: number[] | undefined) => bars && [...new Set(bars.map(barOf).filter((bar) => bar !== null))].sort((left, right) => left - right);
+  document.partLayouts = Object.fromEntries(Object.entries(document.partLayouts).map(([partId, layout]) => [partId, {
+    ...layout,
+    ...(layout.systemBreaks ? { systemBreaks: moved(layout.systemBreaks) } : {}),
+    ...(layout.pageBreaks ? { pageBreaks: moved(layout.pageBreaks) } : {}),
+  }]));
+}
+
 /** Layout hints are keyed by measure number; shift those after an inserted or deleted bar. */
 function shiftLayoutHintsAfterMeasure(document: ScoreDocumentModel, measureNumber: number, delta: 1 | -1) {
+  movePartBreaks(document, (bar) => (delta === -1 && bar === measureNumber ? null : bar > measureNumber ? bar + delta : bar));
   document.layoutHints = document.layoutHints
     .filter((hint) => !(delta === -1 && hint.measureNumber === measureNumber))
     .map((hint) => (hint.measureNumber > measureNumber ? { ...hint, measureNumber: hint.measureNumber + delta } : hint));
@@ -1627,18 +1637,15 @@ function removeDirection(
   });
 }
 
-/** Removes one direction; the start of a hairpin takes its end along. */
-/** The dashed line behind words such as "rit.": a direction of its own, or part of the words in the file of another program. */
-function dashesOf(measure: MeasureNode, words: DirectionNode): DirectionNode | null {
-  if (words.kind !== 'words') return null;
-  const onset = (direction: DirectionNode) => (direction.timestampNum ?? 0) / Math.max(direction.timestampDen ?? 1, 1);
-  const own = measure.directions.slice(measure.directions.indexOf(words) + 1)
-    .find((direction) => direction.kind === 'dashes' && direction.value === 'start' && direction.staffIndex === words.staffIndex && onset(direction) === onset(words));
-  if (own) return own;
-  const inside = /<dashes\b(?=[^>]*\btype="start")[^>]*>/.exec(words.source?.xml ?? '')?.[0];
-  return inside ? { ...words, kind: 'dashes', value: 'start', number: Number(/\bnumber="(\d+)"/.exec(inside)?.[1] ?? 1) } : null;
+/** A staff has one pedal and one octave line at a time: a new one takes the place of the one that begins at the same beat. */
+function replaceLineAt(document: ScoreDocumentModel, { part, measure }: { part: { id: string }; measure: MeasureNode }, kind: 'pedal' | 'octave-shift', command: { startTimestampNum: number; startTimestampDen: number; staffIndex: number }) {
+  for (const direction of measure.directions) {
+    if (direction.kind !== kind || isLineEnd(direction) || (direction.staffIndex ?? command.staffIndex) !== command.staffIndex) continue;
+    if ((direction.timestampNum ?? 0) * command.startTimestampDen === command.startTimestampNum * (direction.timestampDen ?? 1)) removeDirectionById(document, direction.id, measure.measureNumber, part.id);
+  }
 }
 
+/** Removes one direction; the start of a line, or the words in front of it, take the rest of the line along. */
 function removeDirectionById(document: ScoreDocumentModel, directionId: string, measureNumber: number, corePartId?: string | null) {
   // A mark for everyone stands in the top part; the view of another part shows it under an id that names where it is from.
   const top = document.score.parts[0]!;
@@ -1654,10 +1661,11 @@ function removeDirectionById(document: ScoreDocumentModel, directionId: string, 
       if (from < 0) continue;
       const first = staff.measures[from]!;
       const removed = first.directions.find((direction) => direction.id === directionId)!;
-      const line = removed.kind === 'wedge' && removed.value !== 'stop' ? removed : dashesOf(first, removed);
-      const stop = line ? hairpinStop(staff, line, from) : null;
-      first.directions = first.directions.filter((direction) => direction !== removed && direction !== line);
-      if (stop) stop.measure.directions = stop.measure.directions.filter((direction) => direction !== stop.direction);
+      const line = isLine(removed) && !isLineEnd(removed) ? removed : dashesOf(first, removed);
+      const stop = line ? lineStop(staff, line, from) : null;
+      const going = new Set([removed, line, ...(stop ? [stop.direction, ...stop.onTheWay] : [])]);
+      staff.measures.slice(from).filter((measure) => measure.directions.some((direction) => going.has(direction)))
+        .forEach((measure) => { measure.directions = measure.directions.filter((direction) => !going.has(direction)); });
       forgetCapoOf(part, removed.value);
     }
   }
@@ -2717,7 +2725,6 @@ function pasteClipboardTimedDirections(
       return !(direction.kind === 'dynamics' && dynamics.has(offset));
     });
   }
-  const spanKinds = new Set(['wedge', 'octave-shift', 'pedal', 'dashes']);
   const remappedNumbers = new Map<string, number>();
 
   timedDirections
@@ -2725,7 +2732,9 @@ function pasteClipboardTimedDirections(
     .sort((left, right) => left.absStart - right.absStart)
     .forEach((entry, index) => {
       const absoluteOffset = targetAbsoluteOffset + entry.absStart;
-      const timelineEntry = getTimelineEntryForAbsoluteOffset(timeline, absoluteOffset);
+      // A line that ends at a barline ends in the bar before it, as the copied one does.
+      const endsLine = isLineEnd(entry.direction);
+      const timelineEntry = getTimelineEntryForAbsoluteOffset(timeline, endsLine ? Math.max(absoluteOffset - 1, 0) : absoluteOffset);
       if (!timelineEntry) return;
 
       const direction = copyDocument(entry.direction);
@@ -2735,7 +2744,7 @@ function pasteClipboardTimedDirections(
       direction.timestampNum = absoluteOffset - timelineEntry.startOffset;
       direction.timestampDen = Math.max(timelineEntry.divisions * 4, 1);
 
-      if (direction.number != null && spanKinds.has(direction.kind)) {
+      if (direction.number != null && isLine(direction)) {
         const key = `${entry.sourceStaffIndex}:${direction.kind}:${direction.number}`;
         if (!remappedNumbers.has(key)) {
           remappedNumbers.set(key, nextDirectionSpanNumber(document, direction.kind));
@@ -4313,6 +4322,7 @@ function rebarForMeter(document: ScoreDocumentModel, targetMeasure: number, writ
     return snapshot;
   });
   document.layoutHints = document.layoutHints.map((hint) => ({ ...hint, measureNumber: barOf(hint.measureNumber) }));
+  movePartBreaks(document, barOf);
   rebarTimeSignatureSnapshots(document, snapshots);
   for (const { jumps } of snapshots) {
     for (const { measure, direction } of jumps) {
@@ -5323,7 +5333,7 @@ export function executeCoreCommands(
         nextDocument.pageSetup = copyDocument(command.setup);
         break;
       case 'arrangeParts': {
-        const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan, chordSymbol: transposeHarmonyValue }, command.language);
+        const reason = arrangeParts(nextDocument, command.parts, command.groups, { rests: buildRestEventsForSpan }, command.language);
         if (reason) diagnostics.push({ level: 'warning', code: 'parts_command_rejected', message: reason });
         else if (nextDocument.concertPitch) setConcertPitch(nextDocument, true);
         break;
@@ -5435,9 +5445,8 @@ export function executeCoreCommands(
                 measure.attributes.forEach((attribute) => {
                   if (attribute.keyFifths != null) attribute.keyFifths = writtenKey(concertKey(attribute.keyFifths, own ? { chromaticTranspose: own.chromatic, diatonicTranspose: own.diatonic, transposeOctaveChange: own.octaveChange } : before), part);
                 });
-                const preferFlats = (getMeasureKeyFifths(nextDocument, measure.measureNumber, staff.staffIndex, part) ?? 0) < 0;
                 measure.directions.forEach((direction) => {
-                  if (direction.kind === 'harmony') direction.value = transposeHarmonyValue(direction.value, semitones, preferFlats);
+                  if (direction.kind === 'harmony') direction.value = chordSymbol(direction.value, steps, semitones);
                 });
               }
               measure.voices.forEach((voice) => {
@@ -5809,8 +5818,14 @@ export function executeCoreCommands(
           // left of its time becomes rests; on a later unit the onset is not on the plain grid, so the
           // edit is rejected as a whole (F22b).
           const rootTuplet = nextDocument.tuplets.find((tuplet) => tuplet.eventIds.includes(root.id));
-          const keepsUnit = root.durationType === command.durationType && Boolean(root.isDotted) === Boolean(command.isDotted);
-          const inside = rootTuplet && !keepsUnit
+          // The same tuplet typed once more takes the place of the one that is there.
+          const asLongAsTuplet = Boolean(command.replacesTuplet && rootTuplet) && (() => {
+            const members = voice.events.filter((event) => rootTuplet!.eventIds.includes(event.id));
+            const span = Math.max(...members.map((event) => event.timestampNum + event.durationDivisions)) - root.timestampNum;
+            return buildNotatableDurations(resolveMeasureTiming(staff, measure).divisions).some((value) => value.type === command.durationType && value.dotted === Boolean(command.isDotted) && value.value === span);
+          })();
+          const keepsUnit = !asLongAsTuplet && root.durationType === command.durationType && Boolean(root.isDotted) === Boolean(command.isDotted);
+          const inside = rootTuplet && !keepsUnit && !asLongAsTuplet
             ? planValueInsideTuplet(nextDocument, staff, measure, voice, root, command.durationType, command.isDotted)
             : null;
           let tupletSpanDuration = 0;
@@ -7392,6 +7407,7 @@ export function executeCoreCommands(
         const startAdded = ensureMeasure(nextDocument, command.startMeasureNumber, command.staffIndex, commandScope(command));
         const stopAdded = ensureMeasure(nextDocument, command.stopMeasureNumber, command.staffIndex, commandPartScope(command));
         if (startAdded) {
+          replaceLineAt(nextDocument, startAdded, 'pedal', command);
           startAdded.measure.directions.push({
             id: `pedal:${pedalNumber}:start:${command.startMeasureNumber}:${Date.now()}`,
             kind: 'pedal',
@@ -7458,6 +7474,7 @@ export function executeCoreCommands(
         const startAdded = ensureMeasure(nextDocument, command.startMeasureNumber, command.staffIndex, commandScope(command));
         const stopAdded = ensureMeasure(nextDocument, command.stopMeasureNumber, command.staffIndex, commandPartScope(command));
         if (startAdded) {
+          replaceLineAt(nextDocument, startAdded, 'octave-shift', command);
           startAdded.measure.directions.push({
             id: `ottava:${ottavaNumber}:start:${command.startMeasureNumber}:${Date.now()}`,
             kind: 'octave-shift',
