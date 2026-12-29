@@ -13,6 +13,8 @@ export type DownloadCopy = {
   /** The other system's download, as a link beside the button for the visitor's own. */
   alsoMac: string;
   alsoLinux: string;
+  /** The unsigned test version, for visitors on another system; those on Windows get `otherOsNote`. */
+  alsoWindows: string;
   /** For visitors without a Mac or Linux computer; the link to the Windows test version follows it. */
   otherOsNote: string;
   windowsTestLink: string;
@@ -57,7 +59,7 @@ export type LandingCopy = {
     experimental: string[];
   };
   privacy: { title: string; lead: string; points: Card[] };
-  get: { title: string; lead: string; omarchyTitle: string; omarchyDetail: string };
+  get: { title: string; lead: string; omarchyTitle: string; omarchyDetail: string; windowsDetail: string };
   faq: { title: string; items: Faq[] };
   footer: {
     tagline: string;
@@ -92,6 +94,7 @@ const en: LandingCopy = {
     omarchyHint: 'Omarchy / Arch:',
     alsoMac: 'Also for macOS',
     alsoLinux: 'Also for Linux (AppImage)',
+    alsoWindows: 'Also for Windows (test version)',
     otherOsNote: 'Nex Note runs on macOS and Linux. For Windows there is a first test version.',
     windowsTestLink: 'Get the Windows test version',
     tryInBrowser: 'Try in browser',
@@ -279,6 +282,7 @@ const en: LandingCopy = {
     lead: 'Free for macOS and Linux. The Mac app is signed and notarized by Apple. On Linux, make the AppImage executable and start it.',
     omarchyTitle: 'Omarchy and Arch',
     omarchyDetail: 'Builds and installs the package. Run it again for a new version.',
+    windowsDetail: 'For 64-bit Windows. Not signed yet, so Windows warns you at the first start.',
   },
   faq: {
     title: 'Questions and answers',
@@ -346,6 +350,7 @@ const de: LandingCopy = {
     omarchyHint: 'Omarchy / Arch:',
     alsoMac: 'Auch für macOS',
     alsoLinux: 'Auch für Linux (AppImage)',
+    alsoWindows: 'Auch für Windows (Testversion)',
     otherOsNote: 'Nex Note läuft auf macOS und Linux. Für Windows gibt es eine erste Testversion.',
     windowsTestLink: 'Zur Windows-Testversion',
     tryInBrowser: 'Im Browser ausprobieren',
@@ -533,6 +538,7 @@ const de: LandingCopy = {
     lead: 'Kostenlos für macOS und Linux. Die Mac-App ist signiert und von Apple notarisiert. Unter Linux machst du das AppImage ausführbar und startest es.',
     omarchyTitle: 'Omarchy und Arch',
     omarchyDetail: 'Baut und installiert das Paket. Für eine neue Version einfach noch einmal ausführen.',
+    windowsDetail: 'Für 64-Bit-Windows. Noch nicht signiert, deshalb warnt Windows beim ersten Start.',
   },
   faq: {
     title: 'Fragen und Antworten',

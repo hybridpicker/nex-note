@@ -147,6 +147,15 @@ export default function DownloadButtons({ copy, links, release, locale, browserP
             {other.label}
           </a>
         ) : null}
+        {os !== 'other' ? (
+          <a
+            href={links.windowsTestUrl}
+            data-testid="download-also-windows"
+            className={`rounded text-[#4338ca] underline decoration-[#4f46ff]/40 underline-offset-4 hover:decoration-[#4f46ff] dark:text-[#a5a1ff] ${focusRing}`}
+          >
+            {copy.alsoWindows}
+          </a>
+        ) : null}
         <a
           href={links.allReleasesUrl}
           className={`rounded text-[#4338ca] underline decoration-[#4f46ff]/40 underline-offset-4 hover:decoration-[#4f46ff] dark:text-[#a5a1ff] ${focusRing}`}

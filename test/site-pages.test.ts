@@ -162,7 +162,7 @@ test('the tour links to each of its chapters and every picture has the declared 
 test('the download section offers both systems and the Omarchy command, and only with a Release', () => {
   const section = (html: string) => html.split('id="get"')[1] ?? '';
   const html = section(landing('de', AVAILABLE));
-  for (const part of [RELEASE_DMG_URL, LINUX_APPIMAGE_URL, OMARCHY_INSTALL_COMMAND]) assert.ok(html.includes(part), part);
+  for (const part of [RELEASE_DMG_URL, LINUX_APPIMAGE_URL, OMARCHY_INSTALL_COMMAND, WINDOWS_TEST_URL]) assert.ok(html.includes(part), part);
   assert.ok(!section(landing('de', { ...AVAILABLE, linux: false })).includes(LINUX_APPIMAGE_URL));
   assert.equal(section(landing('de', COMING_SOON)), '');
 });
@@ -178,9 +178,13 @@ test('download buttons narrow to the detected OS', () => {
   assert.ok(!linux.includes('data-testid="download-mac"'));
   assert.ok(linux.includes('data-testid="download-also-mac"') && linux.includes(RELEASE_DMG_URL));
   assert.ok(linux.includes(OMARCHY_INSTALL_COMMAND));
+  for (const html of [mac, linux]) {
+    assert.ok(html.includes(`href="${WINDOWS_TEST_URL}"`) && html.includes('Also for Windows (test version)'));
+  }
   const other = render(React.createElement(DownloadButtons, { ...props, initialOs: 'other' }));
   assert.ok(other.includes(RELEASE_DMG_URL) && other.includes(LINUX_APPIMAGE_URL));
   assert.ok(other.includes('For Windows there is a first test version'));
+  assert.ok(!other.includes('data-testid="download-also-windows"'), 'the note already links to it');
 });
 
 test('download buttons offer only the attached assets', () => {

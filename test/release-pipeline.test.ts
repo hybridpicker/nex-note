@@ -17,6 +17,7 @@ import {
   renderSrcinfo,
   tagForVersion,
 } from '../scripts/release-helpers.mjs';
+import { WINDOWS_TEST_URL } from '../lib/site/release-links.ts';
 
 const require = createRequire(import.meta.url);
 const channel = require('../electron/channel.cjs');
@@ -60,6 +61,7 @@ test('checksums are sorted and use the sha256sum format', () => {
   assert.doesNotMatch(notes, /yay -S/);
   assert.match(renderReleaseNotes({ version: '0.1.0', checksums: 'aa  a.dmg\n', aurPublished: true }), /yay -S nex-note-bin/);
   assert.match(notes, /blob\/v0\.1\.0\/CHANGELOG\.md/);
+  assert.ok(notes.includes(`[test version](${WINDOWS_TEST_URL})`), 'the notes and the website lead to the same Windows test version');
 });
 
 test('the Omarchy Package installs the tagged tarball with pinned checksums', () => {

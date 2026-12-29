@@ -187,7 +187,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           <section id="get" aria-labelledby="get-title" className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
             <h2 id="get-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{copy.get.title}</h2>
             <p className={`mt-4 max-w-2xl text-base leading-7 ${siteText.muted}`}>{copy.get.lead}</p>
-            <ul className="mt-8 grid gap-4 lg:grid-cols-3">
+            <ul className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {[
                 release.mac && { href: RELEASE_LINKS.macDmgUrl, label: copy.download.macLabel, detail: copy.download.macDetail },
                 release.linux && { href: RELEASE_LINKS.linuxAppImageUrl, label: copy.download.linuxLabel, detail: copy.download.linuxDetail },
@@ -206,6 +206,10 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
                   </code>
                 </li>
               ) : null}
+              <li className={`flex flex-col rounded-xl border ${siteText.border} ${siteText.surface} p-6`}>
+                <a href={RELEASE_LINKS.windowsTestUrl} className={`rounded text-lg font-semibold ${siteText.accent} ${siteText.link} ${focusRing}`}>{copy.download.windowsTestLink}</a>
+                <p className={`mt-2 text-sm leading-6 ${siteText.muted}`}>{copy.get.windowsDetail}</p>
+              </li>
             </ul>
           </section>
         ) : null}

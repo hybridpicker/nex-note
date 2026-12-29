@@ -5,6 +5,8 @@ export const REPO_OWNER = 'hybridpicker';
 export const REPO_NAME = 'nex-note';
 export const NOTARY_PROFILE = process.env.NEX_NOTE_NOTARY_PROFILE || 'nex-note-notary';
 export const AUR_PACKAGE = 'nex-note-bin';
+// The unsigned Windows test version (docs/windows.md); a test keeps it equal to WINDOWS_TEST_URL on the website.
+export const WINDOWS_TEST_TAG = 'windows-test-2';
 
 export const RELEASE_ARTIFACTS = Object.freeze({
   macDmg: 'Nex-Note-mac-universal.dmg',
@@ -74,6 +76,7 @@ Free download for macOS (Apple Silicon and Intel, macOS 13 or later) and Linux (
 - **macOS:** \`${RELEASE_ARTIFACTS.macDmg}\` (signed with Developer ID and notarized by Apple)
 - **Linux:** \`${RELEASE_ARTIFACTS.linuxAppImage}\` (make it executable, then run it)
 - **Omarchy / Arch:** ${omarchy}
+- **Windows:** a separate, unsigned [test version](https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/tag/${WINDOWS_TEST_TAG}) for 64-bit Windows
 
 Installed apps ask before they look for updates and send no usage data.
 Changes: [CHANGELOG.md](https://github.com/${REPO_OWNER}/${REPO_NAME}/blob/${tagForVersion(version)}/CHANGELOG.md)
