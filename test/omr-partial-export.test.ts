@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { describeSkippedPdfPages, parseInvalidAudiverisSheets } from '../lib/omr-partial-export';
 
 // Shape of the Audiveris 5 console output for a PDF whose first page is a title page.
@@ -35,12 +34,4 @@ test('the warning names the skipped pages', () => {
   assert.equal(describeSkippedPdfPages([], 3), undefined);
   assert.match(describeSkippedPdfPages([1], 3)!, /^Page 1 of 3 has no staves \(for example a title page\) and was skipped\./);
   assert.match(describeSkippedPdfPages([1, 4, 5], 6)!, /^Pages 1, 4 and 5 of 6 have no staves .* and were skipped\./);
-});
-
-test('the PDF route exports the readable pages when Audiveris rejects a page without staves', () => {
-  const route = readFileSync(new URL('../app/api/convert-pdf/route.ts', import.meta.url), 'utf8');
-  assert.match(route, /parseInvalidAudiverisSheets\(/);
-  assert.match(route, /describeSkippedPdfPages\(/);
-  // The second Audiveris run exports the stored book instead of transcribing every page again.
-  assert.match(route, /'-export',\s*'-output',\s*outDir,\s*'--',\s*bookPath/);
 });

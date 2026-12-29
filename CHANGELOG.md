@@ -2,6 +2,15 @@
 
 All notable changes to nex-note are documented here.
 
+## Unreleased
+
+### Fixed
+
+- A single photo and a PDF with one page open with Audiveris installed. Until now both needed a script that only existed on the developer's Mac, and the app asked for Audiveris even when it was there.
+- Audiveris is found on Linux too (the .deb package, the Flatpak and the `PATH`), and Tesseract no longer has to be installed beside it.
+- Photos that a phone stores turned on their side are read upright, and photos and PDF pages of more than 20 megapixels are made smaller instead of being refused.
+- When Audiveris has no language installed, the import says that titles and lyrics were not read.
+
 ## 0.1.3 - 2026-12-29 (Public Beta)
 
 ### Added

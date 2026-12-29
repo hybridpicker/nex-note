@@ -31,7 +31,7 @@ test('a missing MuseScore is a typed error with a generic message and the offici
 });
 
 test('missing-tool payloads round-trip to the client and translate in EN and DE', () => {
-  for (const tool of ['musescore', 'audiveris', 'tesseract'] as const) {
+  for (const tool of ['musescore', 'audiveris'] as const) {
     const payload = missingToolPayload(new MissingExternalToolError(tool));
     const read = readMissingToolPayload(JSON.parse(JSON.stringify(payload)));
     assert.ok(read);
@@ -63,13 +63,12 @@ test('Connect AI strings exist in EN and DE, including the Browser Preview relay
 });
 
 test('convert-pdf: a photo import without Audiveris answers a typed 424 that names no file or path', async () => {
-  process.env.PDF_TO_MUSESCORE_SCRIPT = '/definitely/missing/pdf-to-musescore.sh';
-  process.env.AUDIVERIS_JAVA = '/definitely/missing/java';
-  process.env.AUDIVERIS_APP_DIR = '/definitely/missing/app';
+  process.env.AUDIVERIS_CLI = '/definitely/missing/Audiveris';
   const { POST } = await import('@/app/api/convert-pdf/route');
   const { NextRequest } = await import('next/server');
   const form = new FormData();
-  form.append('file', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'my-private-scan.png', { type: 'image/png' }));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  form.append('file', new File([png], 'my-private-scan.png', { type: 'image/png' }));
   const warnings: unknown[][] = [];
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => { warnings.push(args); };

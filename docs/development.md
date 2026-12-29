@@ -14,7 +14,7 @@ Copy `.env.local.example` to `.env.local` and fill only the providers you use.
 | `ANTHROPIC_API_KEY` | Claude provider key. |
 | `CLAUDE_MODEL` | Claude model override. |
 | `GEMINI_API_KEY` | Gemini provider key. |
-| `PDF_TO_MUSESCORE_SCRIPT` | Custom PDF-to-MuseScore conversion script path. |
+| `AUDIVERIS_CLI` | Custom path of the Audiveris launcher (PDF and photo import). |
 | `MUSESCORE_CLI` | Custom MuseScore CLI path. |
 | `NEXT_PUBLIC_NEX_NOTE_EMBED_DATA_ENDPOINT` | Optional same-origin embed data endpoint. Supports `{entry}` or `{entryId}` placeholders. |
 | `NEX_NOTE_ENABLE_LOCAL_AGENT` | Set to `true` to enable the localhost-only semantic agent interface. |
@@ -347,6 +347,8 @@ Terms follow `GLOSSARY.md`; the relay decision is `docs/adr/0003-session-keys-re
 - **Logging.** `/api/chat` never logs the key, the score or the message text, and redacts keys (`lib/redact-secrets.ts`) from provider errors; an unhandled error answers only with its type.
 - **Browser Preview UI.** The server's `aiEnabled: false` from `/api/ollama-models` marks the page as the Browser Preview: the Ollama selector and defaults are hidden, and the assistant shows the Connect AI panel until a Session Key is set.
 
-Missing converters: MSCZ/MuseScore-CLI imports and PDF/photo/scan import answer a typed `missing_tool` error (HTTP 424, `lib/external-tools.ts`) naming MuseScore 4, Audiveris or Tesseract with the official download page. `PDF_TO_MUSESCORE_SCRIPT` still defaults to the developer checkout `~/Coding/musescore/scripts/pdf-to-musescore.sh`, but user-facing messages never mention it. Import logs carry format, size and page count, never file names.
+Missing converters: MSCZ/MuseScore-CLI imports and PDF/photo/scan import answer a typed `missing_tool` error (HTTP 424, `lib/external-tools.ts`) naming MuseScore 4 or Audiveris with the official download page. Import logs carry format, size and page count, never file names.
+
+PDF and photo import (`lib/audiveris.ts`) starts Audiveris through its own launcher, found on the `PATH`, in `Applications` (macOS), in `/opt/audiveris` (the .deb) or as the Flatpak `org.audiveris.audiveris`. The launcher brings Java and the Tesseract library. Language files are separate: those installed in Audiveris are used, else those of a system Tesseract; without any, notes are read, words are not, and the import says so. `lib/omr-input.ts` turns PNG and JPEG photos into PDF pages, upright by their EXIF orientation, and shrinks pages above the 20 megapixels Audiveris accepts.
 
 Playback samples: the desktop app never fetches the remote soundfont fallback (`lib/soundfont-source.ts`); without bundled `public/soundfonts/FluidR3_GM` it plays the built-in oscillator. The Browser Preview keeps `soundfont-player`'s remote fallback (MusyngKite from `gleitz.github.io`).

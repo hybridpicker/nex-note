@@ -31,7 +31,7 @@ Unterstuetzte Importformate:
 | --- | --- |
 | `.musicxml`, `.xml` | Direkter MusicXML-Import. |
 | `.mxl` | Komprimierter MusicXML-Import. |
-| `.pdf`, `.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif` | Werden lokal ueber Audiveris/OMR konvertiert, falls installiert. |
+| `.pdf`, `.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif` | Werden lokal ueber Audiveris/OMR konvertiert, falls installiert. Nur gedruckte Noten, keine Handschrift. |
 | `.mscz` | Wird ueber MuseScore CLI konvertiert, falls installiert. |
 | GuitarPro-Dateien | `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp` ueber MuseScore CLI, falls installiert. |
 | Weitere Notationsformate | `.mscx`, Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`) ueber MuseScore CLI. Sibelius-, Finale- und Dorico-Dateien zuerst dort als MusicXML exportieren. |
@@ -543,7 +543,7 @@ Doctor Mode und Visual Debug helfen bei Note-Input-, Rhythmus-, Layout- und Sema
 | Bereich | Aktuelle Grenze |
 | --- | --- |
 | AI | Qualitaet haengt vom Provider/Modell ab; riskante Aenderungen sollten ueber Preview geprueft werden. |
-| PDF/Bild-Import | Benoetigt Audiveris und kann bei komplexen Scans oder Fotos fehlschlagen. Mehrseitige PDFs werden komplett gelesen; gelingt das nicht, wird Seite 1 importiert und ein Hinweis angezeigt. Seiten ohne Notensysteme, etwa ein Titelblatt, werden uebersprungen und im Hinweis genannt. Passwortgeschuetzte PDFs werden mit Begruendung abgelehnt. |
+| PDF/Bild-Import | Benoetigt Audiveris und kann bei komplexen Scans oder Fotos fehlschlagen. Mehrseitige PDFs werden komplett gelesen; gelingt das nicht, wird Seite 1 importiert und ein Hinweis angezeigt. Seiten ohne Notensysteme, etwa ein Titelblatt, werden uebersprungen und im Hinweis genannt. Passwortgeschuetzte PDFs werden mit Begruendung abgelehnt. Titel und Liedtext werden nur gelesen, wenn in Audiveris unter Tools > Languages eine Sprache installiert ist. |
 | Sibelius/Finale/Dorico-Dateien | `.sib`, `.musx` und `.dorico` lassen sich nicht direkt oeffnen; dort als MusicXML exportieren. |
 | MSCZ/GuitarPro/ABC/MIDI | Benoetigt MuseScore CLI fuer beste Ergebnisse. |
 | MuseScore CLI Roundtrip | Der Harness unterscheidet nex-note Exportfehler von lokalen MuseScore-Abstuerzen. Auf der aktuellen macOS-Testmaschine stuerzt MuseScore 4.7.3 teils auch bei Source-Baseline-Konvertierungen mit `mutex lock failed` ab; MSCZ-Paritaet bleibt deshalb ein akzeptiertes Alpha-Limit bis zur Pruefung auf einer stabilen MuseScore-Installation. |

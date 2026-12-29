@@ -7,20 +7,18 @@
  * documents, so they are safe to show and to log.
  */
 
-export type ExternalToolId = 'musescore' | 'audiveris' | 'tesseract';
+export type ExternalToolId = 'musescore' | 'audiveris';
 
 export const MISSING_TOOL_ERROR_CODE = 'missing_tool' as const;
 
 export const EXTERNAL_TOOLS: Record<ExternalToolId, { name: string; downloadUrl: string }> = {
   musescore: { name: 'MuseScore 4', downloadUrl: 'https://musescore.org/download' },
   audiveris: { name: 'Audiveris', downloadUrl: 'https://github.com/Audiveris/audiveris/releases' },
-  tesseract: { name: 'Tesseract OCR', downloadUrl: 'https://tesseract-ocr.github.io/tessdoc/Installation.html' },
 };
 
 const DEFAULT_MESSAGES: Record<ExternalToolId, string> = {
   musescore: 'This file type needs MuseScore 4 on this computer. Install it from https://musescore.org/download and try again.',
   audiveris: 'Reading notes from a PDF, photo or scan needs Audiveris on this computer. Install it from https://github.com/Audiveris/audiveris/releases and try again.',
-  tesseract: 'Reading notes from a PDF, photo or scan needs Tesseract OCR for Audiveris. Install it (https://tesseract-ocr.github.io/tessdoc/Installation.html) and try again.',
 };
 
 export class MissingExternalToolError extends Error {

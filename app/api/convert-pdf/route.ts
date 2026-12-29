@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { spawn } from 'child_process';
-import { PDFDocument } from 'pdf-lib';
-import { writeFile, readFile, unlink, mkdir, rm, readdir, access } from 'fs/promises';
-import { constants as fsConstants, writeFileSync } from 'fs';
+import { writeFile, readFile, mkdtemp, rm } from 'fs/promises';
+import { writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { basename, delimiter, dirname, extname, join } from 'path';
+import { dirname, join } from 'path';
+import { readScoreWithAudiveris, type AudiverisResult } from '@/lib/audiveris';
 import { extractXmlFromMxl } from '@/lib/mxl-utils';
 import { classifyScoreImport, describeUnsupportedScoreImport } from '@/lib/score-import-formats';
 import { describeOmrFailure, inspectPdfForImport } from '@/lib/pdf-import-preflight';
-import { describeSkippedPdfPages, parseInvalidAudiverisSheets } from '@/lib/omr-partial-export';
+import { fitPdfForOmr, imagePagesToPdf } from '@/lib/omr-input';
+import { TEXTS_SKIPPED_WARNING, describeSkippedPdfPages } from '@/lib/omr-partial-export';
 import {
   buildScoreImageBatchBaseName,
   isPdfEmbeddableScoreImageFilename,
@@ -48,18 +49,7 @@ import {
   stripTabParts,
 } from '@/lib/guitar-pro-import-contract';
 
-// PDF_TO_MUSESCORE_SCRIPT points at an OMR helper script. The `~/Coding/musescore` checkout is
-// only a developer fallback; released apps report a missing tool instead of naming this path.
-const PDF_TO_MUSESCORE_SCRIPT = process.env.PDF_TO_MUSESCORE_SCRIPT
-  || `${process.env.HOME}/Coding/musescore/scripts/pdf-to-musescore.sh`;
-const AUDIVERIS_JAVA = process.env.AUDIVERIS_JAVA
-  || '/Applications/Audiveris.app/Contents/runtime/Contents/Home/bin/java';
-const AUDIVERIS_APP_DIR = process.env.AUDIVERIS_APP_DIR
-  || '/Applications/Audiveris.app/Contents/app';
-const AUDIVERIS_TESSERACT_CONSTANT = 'org.audiveris.omr.text.tesseract.TesseractOCR.TESSDATA_PREFIX';
 const MAX_IMAGE_BATCH_PAGES = 64;
-// Audiveris rasterizes PDF input at roughly 300 DPI; this keeps source pixels 1:1.
-const PDF_POINTS_PER_IMAGE_PIXEL = 72 / 300;
 
 let museScoreVersionCache: Promise<string | undefined> | undefined;
 
@@ -98,8 +88,7 @@ export async function POST(req: NextRequest) {
   if (fmt === 'unsupported') {
     return NextResponse.json({ error: describeUnsupportedScoreImport(singleFile.name) }, { status: 415 });
   }
-  const tmpDir = join(tmpdir(), `nex-note-${Date.now()}`);
-  await mkdir(tmpDir, { recursive: true });
+  const tmpDir = await mkdtemp(join(tmpdir(), 'nex-note-'));
   const inputExt = fmt === 'gp' || fmt === 'midi' || fmt === 'image' || fmt === 'musescore-cli' ? origExt : fmt;
   const inputPath = join(tmpDir, `input.${inputExt}`);
   const outputMxl = join(tmpDir, 'output.mxl');
@@ -176,7 +165,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (fmt === 'pdf') {
-      const { xml, pageCount, warnings } = await convertPdf(buffer, inputPath, tmpDir, outputMxl);
+      const { xml, pageCount, warnings } = await convertPdf(buffer, inputPath, tmpDir);
       return NextResponse.json({
         xml: dropAutomaticBreaks(xml),
         filename: singleFile.name.replace(/\.[^.]+$/i, '.mxl'),
@@ -185,9 +174,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Image OMR: run the configured Audiveris conversion script.
-    const xml = await runOmrConversion(inputPath, tmpDir, outputMxl);
-    return NextResponse.json({ xml: dropAutomaticBreaks(xml), filename: singleFile.name.replace(/\.[^.]+$/i, '.mxl') });
+    // A photo becomes a PDF page, upright and of a size Audiveris takes. It opens the other formats itself.
+    let omrInput = inputPath;
+    if (isPdfEmbeddableScoreImageFilename(singleFile.name)) {
+      omrInput = join(tmpDir, 'photo.pdf');
+      await writeFile(omrInput, await imagePagesToPdf([{ name: singleFile.name, bytes: buffer }]));
+    }
+    const result = await readScoreWithAudiveris(omrInput, tmpDir);
+    const warnings = omrWarnings(result, 1);
+    return NextResponse.json({
+      xml: dropAutomaticBreaks(result.xml),
+      filename: singleFile.name.replace(/\.[^.]+$/i, '.mxl'),
+      ...(warnings.length > 0 ? { warnings } : {}),
+    });
   } catch (err) {
     if (isMissingExternalToolError(err)) {
       // No file name or path: only which converter is absent.
@@ -202,9 +201,6 @@ export async function POST(req: NextRequest) {
     const reason = err instanceof MuseScoreConversionError ? { reason: err.reason } : {};
     return NextResponse.json({ error: message, ...reason }, { status: 500 });
   } finally {
-    // Cleanup temp files
-    await unlink(inputPath).catch(() => {});
-    await unlink(outputMxl).catch(() => {});
     await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -232,19 +228,18 @@ async function convertImagePageBatch(files: File[], requestedBatchName: string) 
 
   const sortedFiles = sortScoreImagePages(files);
   const batchBaseName = sanitizeOutputBaseName(requestedBatchName) || buildScoreImageBatchBaseName(sortedFiles);
-  const tmpDir = join(tmpdir(), `nex-note-${Date.now()}`);
+  const tmpDir = await mkdtemp(join(tmpdir(), 'nex-note-'));
   const inputPath = join(tmpDir, 'image-pages.pdf');
-  const outputMxl = join(tmpDir, 'output.mxl');
 
-  await mkdir(tmpDir, { recursive: true });
   try {
-    await writeImagePagesPdf(sortedFiles, inputPath);
-    const { xml, skippedSheets } = await runOmrAllSheets(inputPath, tmpDir, outputMxl);
-    const skipped = describeSkippedPdfPages(skippedSheets, sortedFiles.length);
+    const pages = await Promise.all(sortedFiles.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+    await writeFile(inputPath, await imagePagesToPdf(pages));
+    const result = await readScoreWithAudiveris(inputPath, tmpDir);
+    const warnings = omrWarnings(result, sortedFiles.length);
     return NextResponse.json({
-      xml: dropAutomaticBreaks(xml),
+      xml: dropAutomaticBreaks(result.xml),
       filename: `${batchBaseName}.mxl`,
-      ...(skipped ? { warnings: [skipped] } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
     });
   } catch (err) {
     if (isMissingExternalToolError(err)) {
@@ -258,8 +253,6 @@ async function convertImagePageBatch(files: File[], requestedBatchName: string) 
     });
     return NextResponse.json({ error: message }, { status: 500 });
   } finally {
-    await unlink(inputPath).catch(() => {});
-    await unlink(outputMxl).catch(() => {});
     await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -269,27 +262,6 @@ function sanitizeOutputBaseName(name: string) {
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-async function writeImagePagesPdf(files: File[], outputPath: string) {
-  const pdf = await PDFDocument.create();
-  for (const file of files) {
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const image = /\.png$/i.test(file.name)
-      ? await pdf.embedPng(bytes)
-      : await pdf.embedJpg(bytes);
-    const width = image.width * PDF_POINTS_PER_IMAGE_PIXEL;
-    const height = image.height * PDF_POINTS_PER_IMAGE_PIXEL;
-    const page = pdf.addPage([width, height]);
-    page.drawImage(image, {
-      x: 0,
-      y: 0,
-      width,
-      height,
-    });
-  }
-
-  await writeFile(outputPath, await pdf.save());
 }
 
 async function getServerMuseScoreVersion() {
@@ -374,217 +346,38 @@ function runMscoreToMxl(inputPath: string, outputMxl: string, options: { preserv
   });
 }
 
+/** What the user has to know about a score that was read, but not completely. */
+function omrWarnings({ skippedSheets, textsSkipped }: AudiverisResult, pageCount: number) {
+  const skipped = describeSkippedPdfPages(skippedSheets, pageCount);
+  return [...(skipped ? [skipped] : []), ...(textsSkipped ? [TEXTS_SKIPPED_WARNING] : [])];
+}
+
 /**
- * A PDF is read page by page. Encrypted or empty files are refused with a reason up front. Every
- * page goes through Audiveris; when that direct run is not possible on this machine, the configured
- * script still converts the first page and the answer says so.
+ * Encrypted or empty files are refused with a reason up front. When a PDF of several pages cannot be
+ * read as a whole, the first page alone is tried and the answer says so.
  */
-async function convertPdf(buffer: Buffer, inputPath: string, outDir: string, outputMxl: string) {
+async function convertPdf(buffer: Buffer, inputPath: string, outDir: string) {
   const preflight = await inspectPdfForImport(buffer);
   if (!preflight.ok) throw new Error(preflight.message);
-  const warnings: string[] = [];
-
-  if (preflight.pageCount > 1) {
-    try {
-      const { xml, skippedSheets } = await runOmrAllSheets(inputPath, outDir, outputMxl);
-      const skipped = describeSkippedPdfPages(skippedSheets, preflight.pageCount);
-      if (skipped) warnings.push(skipped);
-      return { xml, pageCount: preflight.pageCount, warnings };
-    } catch (error) {
-      console.warn('Audiveris could not read every page; falling back to the first page.', isMissingExternalToolError(error) ? { tool: error.tool } : error);
-      warnings.push(`Only page 1 of ${preflight.pageCount} was imported: ${describeOmrFailure(error)}`);
-    }
-  }
+  const { pageCount } = preflight;
 
   try {
-    const xml = await runOmrConversion(inputPath, outDir, outputMxl);
-    return { xml, pageCount: preflight.pageCount, warnings };
+    await writeFile(inputPath, await fitPdfForOmr(buffer));
+    const result = await readScoreWithAudiveris(inputPath, outDir);
+    return { xml: result.xml, pageCount, warnings: omrWarnings(result, pageCount) };
   } catch (error) {
     if (isMissingExternalToolError(error)) throw error;
-    throw new Error(describeOmrFailure(error));
-  }
-}
-
-async function runOmrConversion(
-  inputPath: string,
-  outDir: string,
-  outputMxl: string,
-  options: { allSheets?: boolean } = {},
-): Promise<string> {
-  if (options.allSheets) {
-    return (await runOmrAllSheets(inputPath, outDir, outputMxl)).xml;
-  }
-
-  await assertToolPath(PDF_TO_MUSESCORE_SCRIPT, 'audiveris', fsConstants.R_OK);
-
-  return new Promise((resolve, reject) => {
-    const proc = spawn('bash', [PDF_TO_MUSESCORE_SCRIPT, inputPath, outDir], {
-      timeout: 120000,
-      cwd: outDir,
+    const reason = describeOmrFailure(error);
+    if (pageCount === 1) throw new Error(reason);
+    console.warn('Audiveris could not read every page; falling back to the first page.', { pageCount });
+    const first = await readScoreWithAudiveris(inputPath, outDir, { firstPageOnly: true }).catch(() => {
+      throw new Error(reason);
     });
-
-    let stderr = '';
-    proc.stderr.on('data', (d) => { stderr += d.toString(); });
-    proc.on('error', (error) => reject(asMissingToolError(error, 'audiveris')));
-
-    proc.on('close', async (code) => {
-      if (code !== 0) {
-        reject(new Error(`pdf-to-musescore.sh failed (exit ${code}): ${stderr}`));
-        return;
-      }
-      try {
-        const mxlBuffer = await readOmrOutputMxl(outDir, inputPath, outputMxl);
-        const { xml } = await extractXmlFromMxl(mxlBuffer);
-        resolve(xml);
-      } catch (err) {
-        reject(new Error(`Could not read output MXL: ${err}`));
-      }
-    });
-  });
-}
-
-/**
- * Reads every page. Audiveris rejects the whole book when one page has no staves (a title page);
- * the pages it did read are kept in its book file, so those are exported and the rest is reported.
- */
-async function runOmrAllSheets(
-  inputPath: string,
-  outDir: string,
-  outputMxl: string,
-): Promise<{ xml: string; skippedSheets: number[] }> {
-  let output: string;
-  try {
-    output = await runAudiverisAllSheets(inputPath, outDir);
-  } catch (error) {
-    const skippedSheets = parseInvalidAudiverisSheets(processOutputOf(error));
-    if (skippedSheets.length === 0) throw error;
-    try {
-      await exportAudiverisBook(inputPath, outDir);
-      const { xml } = await extractXmlFromMxl(await readOmrOutputMxl(outDir, inputPath, outputMxl));
-      return { xml, skippedSheets };
-    } catch (exportError) {
-      console.warn('Audiveris could not export the readable pages.', exportError);
-      throw error;
-    }
-  }
-  const { xml } = await extractXmlFromMxl(await readOmrOutputMxl(outDir, inputPath, outputMxl));
-  return { xml, skippedSheets: parseInvalidAudiverisSheets(output) };
-}
-
-async function resolveAudiverisJavaArgs() {
-  await assertToolPath(AUDIVERIS_JAVA, 'audiveris', fsConstants.X_OK);
-  const [classpath, tesseractPrefix] = await Promise.all([
-    resolveAudiverisClasspath(),
-    resolveTesseractPrefix(),
-  ]);
-  return { classpath, tesseractPrefix };
-}
-
-async function exportAudiverisBook(inputPath: string, outDir: string) {
-  const bookPath = join(outDir, `${basename(inputPath, extname(inputPath))}.omr`);
-  const { classpath, tesseractPrefix } = await resolveAudiverisJavaArgs();
-  await runProcess(AUDIVERIS_JAVA, [
-    '-cp',
-    classpath,
-    `-Djna.library.path=${join(tesseractPrefix, 'lib')}`,
-    'Audiveris',
-    '-batch',
-    '-export',
-    '-output',
-    outDir,
-    '--',
-    bookPath,
-  ], {
-    cwd: outDir,
-    timeoutMs: 120000,
-    errorPrefix: 'Audiveris export of the readable pages failed',
-  });
-}
-
-async function runAudiverisAllSheets(inputPath: string, outDir: string) {
-  const timeoutMs = 300000;
-  const { classpath, tesseractPrefix } = await resolveAudiverisJavaArgs();
-  const tesseractData = process.env.AUDIVERIS_TESSDATA_PREFIX
-    || process.env.TESSDATA_PREFIX
-    || join(tesseractPrefix, 'share', 'tessdata');
-
-  return runProcess(AUDIVERIS_JAVA, [
-    '-cp',
-    classpath,
-    `-Djna.library.path=${join(tesseractPrefix, 'lib')}`,
-    'Audiveris',
-    '-batch',
-    '-transcribe',
-    '-export',
-    '-constant',
-    `${AUDIVERIS_TESSERACT_CONSTANT}=${tesseractData}`,
-    '-output',
-    outDir,
-    '--',
-    inputPath,
-  ], {
-    cwd: outDir,
-    timeoutMs,
-    errorPrefix: 'Audiveris multi-page OMR failed',
-  });
-}
-
-async function resolveAudiverisClasspath() {
-  const entries = await readdir(AUDIVERIS_APP_DIR).catch((error) => {
-    throw asMissingToolError(error, 'audiveris');
-  });
-  const jars = entries
-    .filter((name) => name.toLowerCase().endsWith('.jar'))
-    .sort()
-    .map((name) => join(AUDIVERIS_APP_DIR, name));
-
-  if (jars.length === 0) {
-    throw new MissingExternalToolError('audiveris');
-  }
-  return jars.join(delimiter);
-}
-
-async function resolveTesseractPrefix() {
-  const configured = process.env.AUDIVERIS_TESSERACT_PREFIX
-    || process.env.TESSERACT_PREFIX;
-  if (configured) return configured;
-
-  for (const brew of ['brew', '/opt/homebrew/bin/brew', '/usr/local/bin/brew']) {
-    try {
-      return await readCommandStdout(brew, ['--prefix', 'tesseract']);
-    } catch {
-      // Try the next common Homebrew location.
-    }
-  }
-
-  // Developers can set AUDIVERIS_TESSERACT_PREFIX; users get the generic install hint.
-  throw new MissingExternalToolError('tesseract');
-}
-
-function readCommandStdout(command: string, args: string[]) {
-  return new Promise<string>((resolve, reject) => {
-    const proc = spawn(command, args, { timeout: 10000 });
-    let stdout = '';
-    let stderr = '';
-    proc.stdout.on('data', (data) => { stdout += data.toString(); });
-    proc.stderr.on('data', (data) => { stderr += data.toString(); });
-    proc.on('error', reject);
-    proc.on('close', (code, signal) => {
-      if (code !== 0) {
-        reject(new Error(`${command} ${args.join(' ')} failed (exit ${code}, signal ${signal ?? 'none'}): ${stderr}`));
-        return;
-      }
-      resolve(stdout.trim());
-    });
-  });
-}
-
-/** Throws a typed missing-tool error when a configured converter path is absent. */
-async function assertToolPath(path: string, tool: ExternalToolId, mode: number) {
-  try {
-    await access(path, mode);
-  } catch {
-    throw new MissingExternalToolError(tool);
+    return {
+      xml: first.xml,
+      pageCount,
+      warnings: [`Only page 1 of ${pageCount} was imported: ${reason}`, ...omrWarnings(first, pageCount)],
+    };
   }
 }
 
@@ -593,64 +386,4 @@ function asMissingToolError(error: unknown, tool: ExternalToolId) {
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
   if (code === 'ENOENT' || code === 'EACCES') return new MissingExternalToolError(tool);
   return error;
-}
-
-/** Full console output a failed `runProcess` call carried, or the error text. */
-function processOutputOf(error: unknown) {
-  if (error && typeof error === 'object' && typeof (error as { processOutput?: unknown }).processOutput === 'string') {
-    return (error as { processOutput: string }).processOutput;
-  }
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** Runs a command and resolves with its full stdout and stderr. */
-function runProcess(
-  command: string,
-  args: string[],
-  options: { cwd: string; timeoutMs: number; errorPrefix: string },
-) {
-  return new Promise<string>((resolve, reject) => {
-    const proc = spawn(command, args, {
-      timeout: options.timeoutMs,
-      cwd: options.cwd,
-    });
-
-    let stdout = '';
-    let stderr = '';
-    proc.stdout.on('data', (data) => { stdout += data.toString(); });
-    proc.stderr.on('data', (data) => { stderr += data.toString(); });
-    proc.on('error', (error) => reject(asMissingToolError(error, 'audiveris')));
-    proc.on('close', (code, signal) => {
-      if (code !== 0) {
-        const error = new Error(`${options.errorPrefix} (exit ${code}, signal ${signal ?? 'none'}): ${formatProcessOutput(stdout, stderr)}`);
-        reject(Object.assign(error, { processOutput: `${stdout}\n${stderr}` }));
-        return;
-      }
-      resolve(`${stdout}\n${stderr}`);
-    });
-  });
-}
-
-function formatProcessOutput(stdout: string, stderr: string) {
-  const combined = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n');
-  return combined.slice(-5000);
-}
-
-async function readOmrOutputMxl(outDir: string, inputPath: string, outputMxl: string) {
-  const defaultOutput = join(outDir, `${basename(inputPath, extname(inputPath))}.mxl`);
-  for (const candidate of [outputMxl, defaultOutput]) {
-    try {
-      return await readFile(candidate);
-    } catch {
-      // Try the next known output name before falling back to scanning.
-    }
-  }
-
-  const exported = (await readdir(outDir))
-    .filter((name) => name.toLowerCase().endsWith('.mxl'))
-    .sort();
-  if (exported.length === 0) {
-    throw new Error('No .mxl file was produced by the OMR converter');
-  }
-  return readFile(join(outDir, exported[0]));
 }

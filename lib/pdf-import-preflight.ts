@@ -1,4 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
+import { AudiverisError } from './audiveris';
 
 export type PdfImportPreflight =
   | { ok: true; pageCount: number }
@@ -29,27 +30,19 @@ export async function inspectPdfForImport(bytes: Uint8Array): Promise<PdfImportP
   return { ok: true, pageCount };
 }
 
-/** Turns a converter failure into a sentence that says what is missing or what went wrong. */
+const NO_MUSIC_RECOGNIZED = 'No music was recognized in this file. It may contain only text, or the scan is too small or too blurred; '
+  + 'a scan with at least 300 dpi and straight staves works best.';
+
+/** Turns a failed run of Audiveris into a sentence that says what went wrong. Its console output holds paths and stays out. */
 export function describeOmrFailure(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  if (/ENOENT|No such file or directory|not found|No Audiveris jars/i.test(raw)) {
-    return 'Reading notes from a PDF or image needs Audiveris and Tesseract on this Mac (Audiveris.app in Applications, `brew install tesseract`). '
-      + `The converter could not be started: ${lastLine(raw)}`;
-  }
-  if (/Could not resolve Tesseract/i.test(raw)) {
-    return 'Reading notes from a PDF or image needs Tesseract. Install it with `brew install tesseract` or set AUDIVERIS_TESSERACT_PREFIX.';
-  }
-  if (/No \.mxl file was produced|Could not read output MXL/i.test(raw)) {
-    return 'No music was recognized in this file. It may contain only text, or the scan is too small or too blurred; '
-      + 'a scan with at least 300 dpi and straight staves works best.';
-  }
-  if (/SIGTERM|timed? ?out|signal SIG/i.test(raw)) {
+  if (error instanceof AudiverisError && error.timedOut) {
     return 'Recognizing the music took too long and was stopped. Try fewer pages at a time.';
   }
-  return `The music could not be recognized: ${lastLine(raw)}`;
-}
-
-function lastLine(text: string) {
-  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-  return (lines[lines.length - 1] ?? text).slice(0, 300);
+  const output = error instanceof Error ? error.message : String(error);
+  if (/Too large image/i.test(output)) {
+    return 'The picture is too large for Audiveris. Save it with fewer than 20 megapixels and open it again.';
+  }
+  if (/flagged as invalid/i.test(output)) return NO_MUSIC_RECOGNIZED;
+  if (/OutOfMemoryError/i.test(output)) return 'Audiveris ran out of memory. Try fewer pages at a time.';
+  return 'Audiveris could not read this file. Save it as PDF, PNG or JPEG and open it again.';
 }

@@ -10,7 +10,7 @@ import {
   describeUnsupportedScoreImport,
   isSupportedScoreImport,
 } from '../lib/score-import-formats.ts';
-import { describeOmrFailure, inspectPdfForImport } from '../lib/pdf-import-preflight.ts';
+import { inspectPdfForImport } from '../lib/pdf-import-preflight.ts';
 
 const sorted = (values: Iterable<string>) => [...values].sort();
 
@@ -68,11 +68,4 @@ test('a PDF is counted, and unreadable files are refused with a reason', async (
   const broken = await inspectPdfForImport(new TextEncoder().encode('this is not a pdf'));
   assert.equal(broken.ok, false);
   assert.equal(!broken.ok && broken.reason, 'unreadable');
-});
-
-test('converter failures become sentences about what is missing', () => {
-  assert.match(describeOmrFailure(new Error('spawn bash ENOENT')), /needs Audiveris and Tesseract/);
-  assert.match(describeOmrFailure(new Error('Could not resolve Tesseract for Audiveris.')), /brew install tesseract/);
-  assert.match(describeOmrFailure(new Error('Could not read output MXL: Error: No .mxl file was produced by the OMR converter')), /No music was recognized/);
-  assert.match(describeOmrFailure(new Error('pdf-to-musescore.sh failed (exit 3): boom\nlast line')), /could not be recognized: last line/);
 });

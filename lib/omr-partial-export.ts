@@ -28,3 +28,7 @@ export function describeSkippedPdfPages(skippedPages: number[], pageCount: numbe
   return `${pages}${of} ${verb} no staves (for example a title page) and ${skipped} skipped. `
     + 'Check the imported score against the original.';
 }
+
+/** Audiveris installs without language files; the notes are read all the same. */
+export const TEXTS_SKIPPED_WARNING = 'Titles, lyrics and other words were not read, because Audiveris has no language installed. '
+  + 'Add one in Audiveris under Tools > Languages.';
