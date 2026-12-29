@@ -498,6 +498,8 @@ test('WF109: the clock and the tempo field follow the tempo marks', async ({ pag
   const position = page.getByTestId('playback-position');
   // A bar of four seconds and three of two.
   await expect(position.locator('span').last()).toHaveText('0:10', { timeout: 15_000 });
+  // The button says Play until the sound starts, so wait for the start before the end.
+  await expect(page.getByRole('button', { name: 'Pause (Space)', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play (Space)', exact: true })).toBeVisible({ timeout: 12_000 });
   await session.keys('Cmd+Home');
   await page.keyboard.press('Space');
