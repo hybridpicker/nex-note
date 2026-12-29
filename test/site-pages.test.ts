@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import LandingView from '../components/site/LandingView.tsx';
 import DownloadButtons from '../components/site/DownloadButtons.tsx';
 import { ImpressumView, PrivacyView } from '../components/site/LegalViews.tsx';
-import { LANDING_COPY } from '../lib/site/landing-copy.ts';
+import { LANDING_COPY, TOUR_SIZE } from '../lib/site/landing-copy.ts';
 import { SERVER_LOG_RETENTION } from '../lib/site/legal-copy.ts';
 import { parseAcceptLanguage, resolveSiteLocale, siteHref, siteLocalePathRedirects } from '../lib/site/locale.ts';
 import { RELEASE_DMG_URL, LINUX_APPIMAGE_URL, RELEASE_LINKS, OMARCHY_INSTALL_COMMAND as OMARCHY_COMMAND } from '../lib/site/release-links.ts';
@@ -112,21 +112,49 @@ test('landing copy drops the old founder and request wording', () => {
 test('every screenshot has alt text and exists in public/screenshots', async () => {
   const { existsSync } = await import('node:fs');
   for (const locale of ['en', 'de'] as const) {
-    for (const shot of LANDING_COPY[locale].screenshots.items) {
+    const { hero, tour } = LANDING_COPY[locale];
+    for (const shot of [hero.shot, ...tour.items.flatMap((item) => item.shots)]) {
+      assert.ok(shot.src.startsWith(`/screenshots/tour/${locale}/`), `${shot.src} shows the app in the language of the page`);
       assert.ok(shot.alt.length > 10, shot.src);
       assert.ok(existsSync(new URL(`../public${shot.src}`, import.meta.url)), shot.src);
     }
   }
 });
 
+test('the tour links to each of its chapters and every picture has the declared size', async () => {
+  const { default: sharp } = await import('sharp');
+  for (const locale of ['en', 'de'] as const) {
+    const html = landing(locale, COMING_SOON);
+    const { hero, tour } = LANDING_COPY[locale];
+    for (const item of tour.items) {
+      assert.ok(html.includes(`href="#${item.id}"`) && html.includes(`id="${item.id}"`), item.id);
+    }
+    assert.deepEqual(tour.items.map((item) => item.id), LANDING_COPY.en.tour.items.map((item) => item.id));
+    for (const shot of [hero.shot, ...tour.items.flatMap((item) => item.shots)]) {
+      const { width, height } = await sharp(new URL(`../public${shot.src}`, import.meta.url).pathname).metadata();
+      assert.deepEqual({ width, height }, { ...TOUR_SIZE }, shot.src);
+    }
+  }
+});
+
+test('the download section offers both systems and the Omarchy command, and only with a Release', () => {
+  const section = (html: string) => html.split('id="get"')[1] ?? '';
+  const html = section(landing('de', AVAILABLE));
+  for (const part of [RELEASE_DMG_URL, LINUX_APPIMAGE_URL, OMARCHY_INSTALL_COMMAND]) assert.ok(html.includes(part), part);
+  assert.ok(!section(landing('de', { ...AVAILABLE, linux: false })).includes(LINUX_APPIMAGE_URL));
+  assert.equal(section(landing('de', COMING_SOON)), '');
+});
+
 test('download buttons narrow to the detected OS', () => {
   const props = { copy: LANDING_COPY.en.download, links: RELEASE_LINKS, release: AVAILABLE, locale: 'en' as const, browserPreviewHref: '/nex-note-app?locale=en' };
   const mac = render(React.createElement(DownloadButtons, { ...props, initialOs: 'mac' }));
   assert.ok(mac.includes(RELEASE_DMG_URL));
-  assert.ok(!mac.includes(LINUX_APPIMAGE_URL));
+  assert.ok(!mac.includes('data-testid="download-linux"'));
+  assert.ok(mac.includes('data-testid="download-also-linux"') && mac.includes(LINUX_APPIMAGE_URL), 'the other system stays one click away');
   const linux = render(React.createElement(DownloadButtons, { ...props, initialOs: 'linux' }));
   assert.ok(linux.includes(LINUX_APPIMAGE_URL));
-  assert.ok(!linux.includes(RELEASE_DMG_URL));
+  assert.ok(!linux.includes('data-testid="download-mac"'));
+  assert.ok(linux.includes('data-testid="download-also-mac"') && linux.includes(RELEASE_DMG_URL));
   assert.ok(linux.includes(OMARCHY_INSTALL_COMMAND));
   const other = render(React.createElement(DownloadButtons, { ...props, initialOs: 'other' }));
   assert.ok(other.includes(RELEASE_DMG_URL) && other.includes(LINUX_APPIMAGE_URL));

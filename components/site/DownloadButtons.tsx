@@ -89,6 +89,12 @@ export default function DownloadButtons({ copy, links, release, locale, browserP
   const nothingLeft = !narrowedMac && !narrowedLinux;
   const showMac = narrowedMac || (nothingLeft && release.mac);
   const showLinux = narrowedLinux || (nothingLeft && release.linux);
+  // The other system stays one click away: many people write on one computer and rehearse with another.
+  const other = release.mac && !showMac
+    ? { href: links.macDmgUrl, label: copy.alsoMac, testId: 'download-also-mac' }
+    : release.linux && !showLinux
+      ? { href: links.linuxAppImageUrl, label: copy.alsoLinux, testId: 'download-also-linux' }
+      : null;
   const versionLine = release.version
     ? [release.version, release.publishedAt ? formatReleaseDate(release.publishedAt, locale) : null].filter(Boolean).join(' · ')
     : null;
@@ -121,6 +127,15 @@ export default function DownloadButtons({ copy, links, release, locale, browserP
         >
           {copy.tryInBrowser}
         </a>
+        {other ? (
+          <a
+            href={other.href}
+            data-testid={other.testId}
+            className={`rounded text-[#4338ca] underline decoration-[#4f46ff]/40 underline-offset-4 hover:decoration-[#4f46ff] dark:text-[#a5a1ff] ${focusRing}`}
+          >
+            {other.label}
+          </a>
+        ) : null}
         <a
           href={links.allReleasesUrl}
           className={`rounded text-[#4338ca] underline decoration-[#4f46ff]/40 underline-offset-4 hover:decoration-[#4f46ff] dark:text-[#a5a1ff] ${focusRing}`}

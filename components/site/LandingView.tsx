@@ -1,4 +1,5 @@
 import DownloadButtons from './DownloadButtons';
+import FeatureTour, { AppShot } from './FeatureTour';
 import { Eyebrow, SiteFooter, SiteHeader, SkipLink, focusRing, siteText } from './SiteChrome';
 import { LANDING_COPY } from '@/lib/site/landing-copy';
 import type { SiteLocale } from '@/lib/site/locale';
@@ -13,17 +14,17 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
   const copy = LANDING_COPY[locale];
   const released = release.status === 'available';
   const navLink = `hidden rounded text-sm font-medium md:inline ${siteText.muted} hover:text-[#0b0f14] dark:hover:text-white ${focusRing}`;
-  const [leadShot, ...moreShots] = copy.screenshots.items;
 
   return (
     <div lang={locale} className={`flex-1 ${siteText.page}`}>
       <SkipLink locale={locale} />
       <SiteHeader locale={locale} path="/">
         <nav aria-label="Main" className="flex items-center gap-6">
-          <a className={navLink} href="#features">{copy.nav.features}</a>
+          <a className={navLink} href="#features">{copy.nav.tour}</a>
           <a className={navLink} href="#formats">{copy.nav.formats}</a>
           <a className={navLink} href="#privacy">{copy.nav.privacy}</a>
           <a className={navLink} href="#faq">{copy.nav.faq}</a>
+          {released ? <a className={navLink} href="#get">{copy.nav.download}</a> : null}
         </nav>
       </SiteHeader>
 
@@ -33,7 +34,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           aria-labelledby="hero-title"
           className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top_right,rgba(79,70,255,0.14),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_top_right,rgba(124,58,237,0.22),transparent_60%)]"
         >
-          <div className="mx-auto max-w-6xl px-4 pb-14 pt-14 sm:px-8 sm:pt-20 lg:px-10 lg:pb-20">
+          <div className="mx-auto max-w-7xl px-4 pb-14 pt-14 sm:px-8 sm:pt-20 lg:px-10 lg:pb-20">
             <p className="inline-flex rounded-full border border-[#d9dcff] bg-white/70 px-3 py-1 text-xs font-semibold text-[#4338ca] dark:border-[#2f3650] dark:bg-white/5 dark:text-[#c7c4ff]">
               {copy.hero.badge}
             </p>
@@ -53,39 +54,16 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
                 browserPreviewHref={browserPreviewHref(locale)}
               />
             </div>
+            <div className="mt-12 lg:mt-16">
+              <AppShot shot={copy.hero.shot} enlarge={copy.tour.enlarge} eager />
+            </div>
           </div>
         </section>
 
-        <section aria-labelledby="screenshots-title" className="mx-auto max-w-6xl px-4 pb-16 sm:px-8 lg:px-10">
-          <div className="max-w-2xl">
-            <Eyebrow>{copy.screenshots.eyebrow}</Eyebrow>
-            <h2 id="screenshots-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              {copy.screenshots.title}
-            </h2>
-            <p className={`mt-4 text-base leading-7 ${siteText.muted}`}>{copy.screenshots.lead}</p>
-          </div>
-          <figure className={`mt-8 overflow-hidden rounded-xl border ${siteText.border} ${siteText.surface} shadow-[0_30px_90px_-50px_rgba(79,70,255,0.6)]`}>
-            <img src={leadShot.src} alt={leadShot.alt} width={leadShot.width ?? 2880} height={leadShot.height ?? 1800} className="block h-auto w-full" />
-            <figcaption className={`border-t ${siteText.border} px-4 py-3 text-sm`}>
-              <strong className="font-semibold">{leadShot.title}.</strong>{' '}
-              <span className={siteText.muted}>{leadShot.text}</span>
-            </figcaption>
-          </figure>
-          <div className="mt-6 grid gap-6 md:grid-cols-3">
-            {moreShots.map((shot) => (
-              <figure key={shot.src} className={`overflow-hidden rounded-xl border ${siteText.border} ${siteText.surface}`}>
-                <img src={shot.src} alt={shot.alt} width={shot.width ?? 2880} height={shot.height ?? 1800} loading="lazy" className="block h-auto w-full" />
-                <figcaption className="px-4 py-3 text-sm">
-                  <strong className="block font-semibold">{shot.title}</strong>
-                  <span className={`mt-1 block leading-6 ${siteText.muted}`}>{shot.text}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
+        <FeatureTour copy={copy.tour} />
 
-        <section id="features" aria-labelledby="features-title" className={`border-y ${siteText.border} ${siteText.surface}`}>
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8 lg:px-10">
+        <section aria-labelledby="features-title">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
             <Eyebrow>{copy.features.eyebrow}</Eyebrow>
             <h2 id="features-title" className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
               {copy.features.title}
@@ -101,7 +79,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           </div>
         </section>
 
-        <section id="formats" aria-labelledby="formats-title" className="mx-auto max-w-6xl px-4 py-16 sm:px-8 lg:px-10">
+        <section id="formats" aria-labelledby="formats-title" className="mx-auto max-w-7xl px-4 pb-16 sm:px-8 lg:px-10">
           <div className="max-w-2xl">
             <Eyebrow>{copy.formats.eyebrow}</Eyebrow>
             <h2 id="formats-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -146,7 +124,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           aria-labelledby="privacy-title"
           className="border-y border-[#d9dcff] bg-[#f1f2ff] dark:border-[#262b4a] dark:bg-[#12142a]"
         >
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:px-10">
+          <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:px-10">
             <div>
               <Eyebrow>{copy.privacy.eyebrow}</Eyebrow>
               <h2 id="privacy-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -165,7 +143,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           </div>
         </section>
 
-        <section aria-labelledby="audience-title" className="mx-auto max-w-6xl px-4 py-16 sm:px-8 lg:px-10">
+        <section aria-labelledby="audience-title" className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
           <Eyebrow>{copy.audience.eyebrow}</Eyebrow>
           <h2 id="audience-title" className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
             {copy.audience.title}
@@ -203,6 +181,34 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
             </div>
           </div>
         </section>
+
+        {released ? (
+          <section id="get" aria-labelledby="get-title" className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
+            <Eyebrow>{copy.get.eyebrow}</Eyebrow>
+            <h2 id="get-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{copy.get.title}</h2>
+            <p className={`mt-4 max-w-2xl text-base leading-7 ${siteText.muted}`}>{copy.get.lead}</p>
+            <ul className="mt-8 grid gap-4 lg:grid-cols-3">
+              {[
+                release.mac && { href: RELEASE_LINKS.macDmgUrl, label: copy.download.macLabel, detail: copy.download.macDetail },
+                release.linux && { href: RELEASE_LINKS.linuxAppImageUrl, label: copy.download.linuxLabel, detail: copy.download.linuxDetail },
+              ].map((entry) => entry && (
+                <li key={entry.href} className={`flex flex-col rounded-xl border ${siteText.border} ${siteText.surface} p-6`}>
+                  <a href={entry.href} className={`rounded text-lg font-semibold ${siteText.accent} ${siteText.link} ${focusRing}`}>{entry.label}</a>
+                  <p className={`mt-2 text-sm leading-6 ${siteText.muted}`}>{entry.detail}</p>
+                </li>
+              ))}
+              {release.linux ? (
+                <li className={`rounded-xl border ${siteText.border} ${siteText.surface} p-6`}>
+                  <h3 className="text-lg font-semibold">{copy.get.omarchyTitle}</h3>
+                  <p className={`mt-2 text-sm leading-6 ${siteText.muted}`}>{copy.get.omarchyDetail}</p>
+                  <code className="mt-3 block rounded bg-[#ecebff] px-2 py-1.5 font-mono text-xs leading-5 text-[#302b8f] [overflow-wrap:anywhere] dark:bg-[#1e1b4b] dark:text-[#c7c4ff]">
+                    {RELEASE_LINKS.omarchyInstallCommand}
+                  </code>
+                </li>
+              ) : null}
+            </ul>
+          </section>
+        ) : null}
       </main>
 
       <SiteFooter locale={locale} release={release} />

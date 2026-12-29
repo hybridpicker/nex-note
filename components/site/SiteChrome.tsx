@@ -95,7 +95,7 @@ export function SiteHeader({
 }) {
   return (
     <header className={`border-b ${siteText.border}`}>
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-8 lg:px-10">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-8 lg:px-10">
         <SiteLogo locale={locale} />
         <div className="flex items-center gap-4 sm:gap-6">
           {children}
@@ -117,7 +117,7 @@ export function SiteFooter({ locale, release }: { locale: SiteLocale; release: R
   const linkClass = `rounded ${siteText.muted} hover:text-[#0b0f14] dark:hover:text-white ${focusRing}`;
   return (
     <footer className={`border-t ${siteText.border} ${siteText.surface}`}>
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-8 md:grid-cols-[1fr_auto] lg:px-10">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-8 md:grid-cols-[1fr_auto] lg:px-10">
         <div>
           <SiteLogo locale={locale} />
           <p className={`mt-3 text-sm ${siteText.muted}`}>{copy.tagline}</p>

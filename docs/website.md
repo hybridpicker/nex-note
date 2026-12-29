@@ -29,8 +29,11 @@ Browser Preview (see "Release availability").
   `lib/site/release-availability.server.ts` (the cached server call): see
   "Release availability".
 - `components/site/LandingView.tsx`: landing sections in order: hero with
-  download, screenshots, features, formats, privacy / Bring your own AI,
-  who it is for, FAQ, footer.
+  download and one large picture, the tour, short features, formats, privacy /
+  Bring your own AI, who it is for, FAQ, downloads for both systems (only with
+  a Release), footer.
+- `components/site/FeatureTour.tsx`: the tour, one chapter per thing the app
+  does, with one or two pictures each. A picture opens at full size.
 - `components/site/LegalViews.tsx`: Impressum and privacy policy views.
 - `components/site/SiteChrome.tsx`: header, language switcher, footer, shared
   colour and focus classes (light and dark follow the system setting).
@@ -39,7 +42,8 @@ Browser Preview (see "Release availability").
   "Public Beta – coming soon" and makes "Try in browser" the primary button.
   With one, the server renders both downloads; after hydration it reads
   `navigator` (`lib/site/os-detection.ts`) and narrows to the Release DMG on
-  macOS or the AppImage plus Omarchy Package hint on Linux. Other systems keep
+  macOS or the AppImage plus Omarchy Package hint on Linux; the other system's file stays
+  as a link beside it. Other systems keep
   both buttons and a short note that Windows is not available. The detection
   runs in the browser only and sends nothing.
 - `components/site/BrowserPreviewBanner.tsx` with the decision logic in
@@ -49,8 +53,8 @@ Browser Preview (see "Release availability").
   `localStorage` (`nex-note:browser-preview-banner-dismissed`).
 
 The pages load no external fonts, scripts, analytics or cookies. Screenshots
-live in `public/screenshots/` and are copies of `docs/screenshots/`, which are
-generated from the synthetic `e2e/fixtures/readme-*.musicxml` scores.
+live in `public/screenshots/tour/<locale>/` and show only synthetic scores of
+this repository.
 
 ## Languages
 
@@ -161,13 +165,20 @@ wordmark in `public/brand/nex-note-icon.png` and `nex-note-logo.png`.
 
 ## Screenshots
 
-`scripts/capture-readme-screenshots.mjs` writes `docs/screenshots/` from the
-synthetic fixtures; copy the files the website uses into
-`public/screenshots/`. The landing page leads with `score-closeup.png`, the
-score alone at 160 % editor zoom, because a full editor window shrinks the
-staff lines to a hairline at the page's width. The smaller images stay full
-editor views. Image sizes other than 2880×1800 are given in
-`lib/site/landing-copy.ts`.
+`scripts/capture-site-screenshots.mjs` takes every picture of the landing page
+from a running dev server, in English for the English page and in German for
+the German one:
+
+```sh
+node scripts/capture-site-screenshots.mjs http://127.0.0.1:3000             # all
+node scripts/capture-site-screenshots.mjs http://127.0.0.1:3000 de/write    # one
+```
+
+It drives the real app with the scores of `test/fixtures/page-corpus` and
+`e2e/fixtures`. Only the answer of the AI provider is a fixed one, so no key is
+needed. The pictures are 2400×1500 WebP files (`TOUR_SIZE` in
+`lib/site/landing-copy.ts`). `scripts/capture-readme-screenshots.mjs` writes
+`docs/screenshots/` for the README.
 
 ## Keep in step
 

@@ -9,6 +9,9 @@ export type DownloadCopy = {
   linuxLabel: string;
   linuxDetail: string;
   omarchyHint: string;
+  /** The other system's download, as a link beside the button for the visitor's own. */
+  alsoMac: string;
+  alsoLinux: string;
   otherOsNote: string;
   tryInBrowser: string;
   allDownloads: string;
@@ -20,9 +23,12 @@ export type DownloadCopy = {
 };
 
 type Card = { title: string; text: string };
-/** Pixel size of the image file; most screenshots are 1440×900 editor windows at 2×. */
-type Shot = { src: string; title: string; text: string; alt: string; width?: number; height?: number };
-const SCORE_CLOSEUP = { src: '/screenshots/score-closeup.png', width: 2646, height: 1416 } as const;
+type Shot = { src: string; alt: string };
+/** One chapter of the tour: what it does, and one or two pictures of the app doing it. */
+export type TourItem = { id: string; nav: string; title: string; text: string; points: string[]; shots: Shot[] };
+/** Pixel size of every tour picture: a 1200×750 window at 2× (scripts/capture-site-screenshots.mjs). */
+export const TOUR_SIZE = { width: 2400, height: 1500 } as const;
+const shot = (locale: SiteLocale, name: string, alt: string): Shot => ({ src: `/screenshots/tour/${locale}/${name}.webp`, alt });
 /** `aComingSoon` replaces the answer while no Release can be downloaded. */
 type Faq = { q: string; a: string; aComingSoon?: string };
 
@@ -30,11 +36,11 @@ export type LandingCopy = {
   metaTitle: string;
   metaDescription: string;
   skipToContent: string;
-  nav: { features: string; formats: string; privacy: string; faq: string; download: string };
+  nav: { tour: string; formats: string; privacy: string; faq: string; download: string };
   languageSwitchLabel: string;
-  hero: { badge: string; title: string; lead: string };
+  hero: { badge: string; title: string; lead: string; shot: Shot };
   download: DownloadCopy;
-  screenshots: { eyebrow: string; title: string; lead: string; items: Shot[] };
+  tour: { eyebrow: string; title: string; lead: string; navLabel: string; enlarge: string; items: TourItem[] };
   features: { eyebrow: string; title: string; items: Card[] };
   formats: {
     eyebrow: string;
@@ -48,6 +54,7 @@ export type LandingCopy = {
   };
   privacy: { eyebrow: string; title: string; lead: string; points: Card[] };
   audience: { eyebrow: string; title: string; items: Card[] };
+  get: { eyebrow: string; title: string; lead: string; omarchyTitle: string; omarchyDetail: string };
   faq: { eyebrow: string; title: string; items: Faq[] };
   footer: {
     tagline: string;
@@ -65,13 +72,14 @@ const en: LandingCopy = {
   metaDescription:
     'Nex Note is a free, open-source music notation app for macOS and Linux. Write and edit scores, guitar tabs and lead sheets locally, with optional AI you bring yourself.',
   skipToContent: 'Skip to content',
-  nav: { features: 'Features', formats: 'Formats', privacy: 'Privacy', faq: 'FAQ', download: 'Download' },
+  nav: { tour: 'What it does', formats: 'Formats', privacy: 'Privacy', faq: 'FAQ', download: 'Download' },
   languageSwitchLabel: 'Language',
   hero: {
     badge: 'Free Public Beta',
     title: 'Music notation that stays on your computer.',
     lead:
       'Nex Note is a desktop app for writing, cleaning up and arranging scores, guitar tabs and lead sheets. Your files live on your machine. AI is optional, off by default, and only ever uses a provider you connect yourself.',
+    shot: shot('en', 'editor', 'The Nex Note editor with a piano study in two voices: slurs, dynamics, a triplet, an octave line and pedal marks'),
   },
   download: {
     macLabel: 'Download for macOS',
@@ -79,6 +87,8 @@ const en: LandingCopy = {
     linuxLabel: 'Download for Linux',
     linuxDetail: 'AppImage for x86_64.',
     omarchyHint: 'Omarchy / Arch:',
+    alsoMac: 'Also for macOS',
+    alsoLinux: 'Also for Linux (AppImage)',
     otherOsNote: 'Nex Note runs on macOS and Linux. Windows is not available yet.',
     tryInBrowser: 'Try in browser',
     allDownloads: 'All downloads and checksums',
@@ -87,47 +97,142 @@ const en: LandingCopy = {
     comingSoonDetail: 'The desktop app for macOS and Linux is on its way. Until then, try the editor in your browser.',
     tryInBrowserDetail: 'Runs in your browser, with no install and no account.',
   },
-  screenshots: {
-    eyebrow: 'See it',
-    title: 'A real score editor, not a demo.',
-    lead: 'These screenshots show the app as it ships, with original demo scores.',
+  tour: {
+    eyebrow: 'What it does',
+    title: 'See what you can do with it.',
+    lead: 'Every picture shows the app itself with our own demo scores. Click a picture to see it at full size.',
+    navLabel: 'Chapters of the tour',
+    enlarge: 'Open the picture at full size',
     items: [
       {
-        ...SCORE_CLOSEUP,
-        title: 'Score editor',
-        text: 'Keyboard-first note input with dynamics, slurs, hairpins and multiple voices.',
-        alt: 'Close-up of a two-staff piano score drawn by Nex Note, with dynamics, slurs and hairpins',
+        id: 'write',
+        nav: 'Write',
+        title: 'Write notes your way',
+        text: 'Type them, click them, or play them on a MIDI keyboard or the piano keys on the screen. Nex Note names the selected note as a musician would: bar 1, beat 3, G5, half note.',
+        points: [
+          'Voices, chords, ties, tuplets, grace notes and ornaments',
+          'A searchable palette for dynamics, articulations, clefs and barlines',
+          'Up to 1,000 undo steps, and your work is saved while you write',
+        ],
+        shots: [shot('en', 'write', 'Note entry in Nex Note with the palette open and piano keys below the score; the selected note is marked on the keys')],
       },
       {
-        src: '/screenshots/guitar-tab.png',
-        title: 'Guitar notation and TAB',
-        text: 'Standard notation and TAB stay in sync while you edit either staff.',
-        alt: 'Guitar notation with a linked TAB staff in the Nex Note editor',
+        id: 'switch',
+        nav: 'Your keys',
+        title: 'Coming from MuseScore, Sibelius or Finale?',
+        text: 'At the first start Nex Note asks which program you know and takes over its keys for note entry and the common commands.',
+        points: [
+          'Presets for MuseScore 4, Sibelius (keypad and laptop) and Finale (Simple and Speedy Entry)',
+          'Change any key yourself and take your keys along as a file',
+          'The app speaks English, German, French, Spanish and Chinese',
+        ],
+        shots: [shot('en', 'switch', 'The start screen of Nex Note asks “Which program do you come from?” with MuseScore, Sibelius, Sibelius (Laptop) and Finale as answers')],
       },
       {
-        src: '/screenshots/lead-sheet.png',
-        title: 'Lead sheets',
-        text: 'Chord symbols and lyrics, ready for rehearsal or lessons.',
-        alt: 'Lead sheet with chord symbols and lyrics in the Nex Note editor',
+        id: 'guitar',
+        nav: 'Guitar',
+        title: 'Guitar notation and TAB, linked',
+        text: 'Both staves show the same music. Change one and the other follows.',
+        points: [
+          'Bends, slides, hammer-ons, pull-offs, palm mute and harmonics',
+          'Standard, Drop D, DADGAD and Open G, plus bass and ukulele tablature',
+          'Fingerings, capo and chord diagrams from opened MusicXML files',
+        ],
+        shots: [shot('en', 'guitar', 'Guitar notation with fingerings above a linked TAB staff that shows two bends')],
       },
       {
-        src: '/screenshots/ai-edit-preview.png',
-        title: 'AI with preview',
-        text: 'The assistant proposes a change and waits. Nothing is applied until you confirm.',
-        alt: 'Nex Note AI assistant showing an arrangement preview with Discard and Apply buttons',
+        id: 'songs',
+        nav: 'Songs and choir',
+        title: 'Lead sheets and choir scores',
+        text: 'Type chord symbols and lyrics straight under the notes, verse by verse.',
+        points: [
+          'Repeats, endings, segno and coda, all followed in playback',
+          'Several verses, with hyphens and melisma lines',
+          'Rehearsal marks, tempo marks and swing playback',
+        ],
+        shots: [
+          shot('en', 'leadsheet', 'A lead sheet with chord symbols, two verses, rehearsal marks, endings and a coda'),
+          shot('en', 'choir', 'A choir score for soprano, alto, tenor and bass with lyrics under every staff'),
+        ],
+      },
+      {
+        id: 'ensemble',
+        nav: 'Score and parts',
+        title: 'One score, every part',
+        text: 'Pick an instrument from a list and you see its part, already transposed for the player. Score and part are the same music: correct a note in one and it is corrected in the other.',
+        points: [
+          'Written or concert pitch at the press of a button',
+          'Long rests are collected in the part; page setup and breaks can differ from the score',
+          'Notes outside an instrument’s range are coloured on screen',
+        ],
+        shots: [
+          shot('en', 'score', 'A full score for flute, clarinet in B flat, horn in F and cello'),
+          shot('en', 'part', 'The clarinet part of the same score on its own, in the key the clarinettist reads'),
+        ],
+      },
+      {
+        id: 'layout',
+        nav: 'Pages',
+        title: 'Pages ready for the music stand',
+        text: 'The Layout mode shows the pages as they will be printed. Set paper, margins, staff size and spacing beside them and see each change at once.',
+        points: [
+          'A navigator with a picture of every page',
+          'Line and page breaks where you want them',
+          'Print or save as PDF',
+        ],
+        shots: [shot('en', 'layout', 'Layout mode with two A4 pages side by side, the page navigator on the left and the page setup on the right')],
+      },
+      {
+        id: 'playback',
+        nav: 'Playback',
+        title: 'Listen while you follow the score',
+        text: 'Sampled instruments play your dynamics, articulations, repeats and tempo changes, and a line on the page shows where you are.',
+        points: [
+          'A mixer with volume, mute and solo for every part',
+          'Loop the selected bars, change the tempo, add a metronome',
+          'Export what you hear as MIDI or WAV',
+        ],
+        shots: [shot('en', 'playback', 'Playback of a wind score with the playhead in bar 2 and the mixer with level meters beside it')],
+      },
+      {
+        id: 'assistant',
+        nav: 'AI',
+        title: 'AI that asks before it writes',
+        text: 'Describe a change in your own words. The assistant prepares it, names the bars it touches and waits for your decision.',
+        points: [
+          'Chord symbols, second voices, piano accompaniment, four-part settings',
+          'OpenAI, Claude, Gemini or a local Ollama model, connected by you',
+          'Off until you switch it on; every change can be undone in one step',
+        ],
+        shots: [shot('en', 'assistant', 'The AI assistant shows a preview of chord symbols for bars 1 to 8 with the buttons Discard and Apply')],
+      },
+      {
+        id: 'start',
+        nav: 'Start',
+        title: 'From an empty page to your line-up',
+        text: 'Start with a template or put your instruments together by typing their names. Everything you write stays in a library on your own computer.',
+        points: [
+          'From piano, strings and choir to saxophones, percussion and ukulele',
+          'Names, clefs, brackets and transposition are set for you',
+          'Favourites, search and a trash you can restore from',
+        ],
+        shots: [
+          shot('en', 'instruments', 'The dialog for a new score with a string quartet put together'),
+          shot('en', 'start', 'The start screen with recently opened scores and templates for piano, guitar, string quartet and lead sheet'),
+        ],
       },
     ],
   },
   features: {
-    eyebrow: 'Features',
-    title: 'Everything you need for everyday notation work.',
+    eyebrow: 'And also',
+    title: 'The small things that save you time.',
     items: [
-      { title: 'Fast note entry', text: 'Type notes with the keyboard, click them in with the mouse, play them on a MIDI keyboard or the on-screen piano.' },
-      { title: 'Real notation', text: 'Chords, voices, ties, tuplets, grace notes, dynamics, articulations, repeats, lyrics and chord symbols.' },
-      { title: 'Guitar-ready', text: 'Linked notation and TAB staves, plus a Guitar Pro importer for existing tab collections.' },
-      { title: 'Playback', text: 'Listen to your score with sampled instruments and follow the playhead note by note.' },
-      { title: 'Transpose and arrange', text: 'Transpose, respell, extract parts and prepare practice material in a few steps.' },
-      { title: 'Bring your own AI', text: 'Optional help with cleanup and arranging from OpenAI, Claude, Gemini or a local Ollama model, always previewed first.' },
+      { title: 'Transpose', text: 'Move a selection or the whole score to a key or by an interval. Chord symbols, key signatures and frets follow.' },
+      { title: 'Command search', text: 'Cmd/Ctrl+K finds every command by name, with its key beside it.' },
+      { title: 'Drums', text: 'Percussion staves with their own entry and a built-in kit for playback.' },
+      { title: 'Copy between instruments', text: 'Paste a clarinet line into the horn: the sound stays, the written notes change.' },
+      { title: 'Select alike', text: 'Find all notes with the same pitch, value or beat and change them in one go.' },
+      { title: 'Works offline', text: 'Writing, playback, printing and PDF need no internet and no account.' },
     ],
   },
   formats: {
@@ -136,7 +241,7 @@ const en: LandingCopy = {
     lead: 'Nex Note is a Public Beta. Some paths are solid, others need extra software or a careful look at the result.',
     leadComingSoon: 'Nex Note is heading for its Public Beta. Some paths are solid, others need extra software or a careful look at the result.',
     supportedTitle: 'Supported',
-    supported: ['MusicXML (.musicxml, .xml)', 'Compressed MusicXML (.mxl)', 'Nex Note projects (.nxn)', 'MIDI export and playback', 'PDF export'],
+    supported: ['MusicXML (.musicxml, .xml)', 'Compressed MusicXML (.mxl)', 'Nex Note projects (.nxn)', 'PDF export and printing', 'MIDI and audio (WAV) export'],
     experimentalTitle: 'Experimental or needs extra software',
     experimental: [
       'MuseScore files (.mscz) via MuseScore 4',
@@ -169,6 +274,13 @@ const en: LandingCopy = {
       { title: 'Choirs, bands and small music schools', text: 'Keep your own arrangements and parts in order, without uploading them anywhere.' },
       { title: 'Arrangers', text: 'Clean up imports, write parts and try voicings, with AI help when you want it.' },
     ],
+  },
+  get: {
+    eyebrow: 'Download',
+    title: 'Free for macOS and Linux.',
+    lead: 'The Mac app is signed and notarized by Apple. On Linux, make the AppImage executable and start it.',
+    omarchyTitle: 'Omarchy and Arch',
+    omarchyDetail: 'Builds and installs the package. Run it again for a new version.',
   },
   faq: {
     eyebrow: 'FAQ',
@@ -218,13 +330,14 @@ const de: LandingCopy = {
   metaDescription:
     'Nex Note ist eine kostenlose Open-Source-Notensatz-App für macOS und Linux. Partituren, Gitarren-Tabs und Leadsheets lokal schreiben und bearbeiten, mit optionaler KI deiner Wahl.',
   skipToContent: 'Zum Inhalt springen',
-  nav: { features: 'Funktionen', formats: 'Formate', privacy: 'Datenschutz', faq: 'FAQ', download: 'Download' },
+  nav: { tour: 'Funktionen', formats: 'Formate', privacy: 'Datenschutz', faq: 'FAQ', download: 'Download' },
   languageSwitchLabel: 'Sprache',
   hero: {
     badge: 'Kostenlose Public Beta',
     title: 'Notensatz, der auf deinem Rechner bleibt.',
     lead:
       'Nex Note ist eine Desktop-App zum Schreiben, Aufräumen und Arrangieren von Partituren, Gitarren-Tabs und Leadsheets. Deine Dateien bleiben auf deinem Rechner. KI ist optional, standardmäßig aus und nutzt nur einen Anbieter, den du selbst verbindest.',
+    shot: shot('de', 'editor', 'Der Nex Note Editor mit einer zweistimmigen Klavierstudie: Bögen, Dynamik, Triole, Oktavlinie und Pedal'),
   },
   download: {
     macLabel: 'Für macOS laden',
@@ -232,6 +345,8 @@ const de: LandingCopy = {
     linuxLabel: 'Für Linux laden',
     linuxDetail: 'AppImage für x86_64.',
     omarchyHint: 'Omarchy / Arch:',
+    alsoMac: 'Auch für macOS',
+    alsoLinux: 'Auch für Linux (AppImage)',
     otherOsNote: 'Nex Note läuft auf macOS und Linux. Windows gibt es noch nicht.',
     tryInBrowser: 'Im Browser ausprobieren',
     allDownloads: 'Alle Downloads und Prüfsummen',
@@ -240,47 +355,142 @@ const de: LandingCopy = {
     comingSoonDetail: 'Die Desktop-App für macOS und Linux ist unterwegs. Bis dahin kannst du den Editor im Browser ausprobieren.',
     tryInBrowserDetail: 'Läuft im Browser, ohne Installation und ohne Konto.',
   },
-  screenshots: {
-    eyebrow: 'Ansehen',
-    title: 'Ein echter Noteneditor, keine Demo.',
-    lead: 'Die Screenshots zeigen die App so, wie sie ausgeliefert wird, mit eigenen Demo-Partituren.',
+  tour: {
+    eyebrow: 'Funktionen',
+    title: 'Sieh dir an, was damit geht.',
+    lead: 'Alle Bilder zeigen die App selbst, mit eigenen Demo-Partituren. Ein Klick öffnet das Bild in voller Größe.',
+    navLabel: 'Kapitel der Tour',
+    enlarge: 'Bild in voller Größe öffnen',
     items: [
       {
-        ...SCORE_CLOSEUP,
-        title: 'Noteneditor',
-        text: 'Noteneingabe per Tastatur, mit Dynamik, Bögen, Gabeln und mehreren Stimmen.',
-        alt: 'Nahaufnahme einer zweizeiligen Klavierpartitur aus Nex Note, mit Dynamik, Bögen und Gabeln',
+        id: 'write',
+        nav: 'Schreiben',
+        title: 'Noten eingeben, wie es dir liegt',
+        text: 'Tippen, klicken oder spielen, auf dem MIDI-Keyboard oder der Klaviatur am Bildschirm. Nex Note benennt die gewählte Note so, wie Musiker:innen es tun: Takt 1, Schlag 3, G5, Halbe.',
+        points: [
+          'Stimmen, Akkorde, Haltebögen, Triolen, Vorschläge und Verzierungen',
+          'Durchsuchbare Palette für Dynamik, Artikulation, Schlüssel und Taktstriche',
+          'Bis zu 1.000 Schritte rückgängig, und gespeichert wird schon beim Schreiben',
+        ],
+        shots: [shot('de', 'write', 'Noteneingabe in Nex Note mit offener Palette und Klaviatur unter den Noten; die gewählte Note ist auf den Tasten markiert')],
       },
       {
-        src: '/screenshots/guitar-tab.png',
-        title: 'Gitarrennotation und TAB',
-        text: 'Noten und TAB bleiben synchron, egal in welchem System du bearbeitest.',
-        alt: 'Gitarrennotation mit verknüpftem TAB-System im Nex Note Editor',
+        id: 'switch',
+        nav: 'Deine Tasten',
+        title: 'Du kommst von MuseScore, Sibelius oder Finale?',
+        text: 'Beim ersten Start fragt Nex Note, welches Programm du kennst, und übernimmt dessen Tasten für die Noteneingabe und die gängigen Befehle.',
+        points: [
+          'Belegungen für MuseScore 4, Sibelius (Ziffernblock und Laptop) und Finale (Simple und Speedy Entry)',
+          'Jede Taste lässt sich ändern und als Datei mitnehmen',
+          'Die App spricht Deutsch, Englisch, Französisch, Spanisch und Chinesisch',
+        ],
+        shots: [shot('de', 'switch', 'Der Startbildschirm von Nex Note fragt „Aus welchem Programm kommst du?“ mit MuseScore, Sibelius, Sibelius (Laptop) und Finale zur Auswahl')],
       },
       {
-        src: '/screenshots/lead-sheet.png',
-        title: 'Leadsheets',
-        text: 'Akkordsymbole und Liedtext, bereit für Probe oder Unterricht.',
-        alt: 'Leadsheet mit Akkordsymbolen und Liedtext im Nex Note Editor',
+        id: 'guitar',
+        nav: 'Gitarre',
+        title: 'Gitarrennoten und TAB, fest verbunden',
+        text: 'Beide Systeme zeigen dieselbe Musik. Änderst du eines, zieht das andere mit.',
+        points: [
+          'Bendings, Slides, Hammer-ons, Pull-offs, Palm Mute und Flageoletts',
+          'Standard, Drop D, DADGAD und Open G, dazu Tabulatur für Bass und Ukulele',
+          'Fingersätze, Kapodaster und Akkorddiagramme aus geöffneten MusicXML-Dateien',
+        ],
+        shots: [shot('de', 'guitar', 'Gitarrennoten mit Fingersätzen über einem verbundenen TAB-System mit zwei Bendings')],
       },
       {
-        src: '/screenshots/ai-edit-preview.png',
-        title: 'KI mit Vorschau',
-        text: 'Der Assistent schlägt eine Änderung vor und wartet. Erst wenn du bestätigst, wird sie übernommen.',
-        alt: 'Nex Note KI-Assistent mit Arrangement-Vorschau und den Schaltflächen Verwerfen und Übernehmen',
+        id: 'songs',
+        nav: 'Songs und Chor',
+        title: 'Leadsheets und Chorsätze',
+        text: 'Akkordsymbole und Liedtext tippst du direkt an die Noten, Strophe für Strophe.',
+        points: [
+          'Wiederholungen, Klammern, Segno und Coda, auch in der Wiedergabe',
+          'Mehrere Strophen mit Trennstrichen und Melismen',
+          'Studierzeichen, Tempoangaben und Wiedergabe mit Swing',
+        ],
+        shots: [
+          shot('de', 'leadsheet', 'Ein Leadsheet mit Akkordsymbolen, zwei Strophen, Studierzeichen, Klammern und Coda'),
+          shot('de', 'choir', 'Ein Chorsatz für Sopran, Alt, Tenor und Bass mit Text unter jedem System'),
+        ],
+      },
+      {
+        id: 'ensemble',
+        nav: 'Partitur und Stimmen',
+        title: 'Eine Partitur, alle Stimmen',
+        text: 'Wähle ein Instrument aus der Liste, und du siehst seine Stimme, fertig transponiert. Partitur und Stimme sind dieselbe Musik: Was du in der einen korrigierst, ist auch in der anderen korrigiert.',
+        points: [
+          'Notierte oder klingende Tonhöhe auf Knopfdruck',
+          'Lange Pausen werden in der Stimme zusammengefasst; Seite und Umbrüche dürfen von der Partitur abweichen',
+          'Noten außerhalb des Tonumfangs sind am Bildschirm farbig',
+        ],
+        shots: [
+          shot('de', 'score', 'Eine Partitur für Flöte, Klarinette in B, Horn in F und Cello'),
+          shot('de', 'part', 'Die Klarinettenstimme derselben Partitur allein, in der Tonart, die gelesen wird'),
+        ],
+      },
+      {
+        id: 'layout',
+        nav: 'Seiten',
+        title: 'Seiten, fertig fürs Notenpult',
+        text: 'Der Modus Layout zeigt die Seiten so, wie sie gedruckt werden. Papier, Ränder, Notengröße und Abstände stellst du daneben ein und siehst jede Änderung sofort.',
+        points: [
+          'Navigator mit einem Bild jeder Seite',
+          'Zeilen- und Seitenumbrüche, wo du sie willst',
+          'Drucken oder als PDF speichern',
+        ],
+        shots: [shot('de', 'layout', 'Der Modus Layout mit zwei A4-Seiten nebeneinander, links der Navigator, rechts die Seiteneinrichtung')],
+      },
+      {
+        id: 'playback',
+        nav: 'Wiedergabe',
+        title: 'Anhören und in den Noten mitlesen',
+        text: 'Gesampelte Instrumente spielen deine Dynamik, Artikulation, Wiederholungen und Tempowechsel, und eine Linie zeigt die Stelle in den Noten.',
+        points: [
+          'Mixer mit Lautstärke, Stumm und Solo für jede Stimme',
+          'Gewählte Takte wiederholen, Tempo ändern, Metronom dazu',
+          'Das Gehörte als MIDI oder WAV exportieren',
+        ],
+        shots: [shot('de', 'playback', 'Wiedergabe einer Bläserpartitur mit der Abspiellinie in Takt 2 und dem Mixer mit Pegelanzeigen daneben')],
+      },
+      {
+        id: 'assistant',
+        nav: 'KI',
+        title: 'KI, die fragt, bevor sie schreibt',
+        text: 'Beschreibe eine Änderung in eigenen Worten. Der Assistent bereitet sie vor, nennt die betroffenen Takte und wartet auf deine Entscheidung.',
+        points: [
+          'Akkordsymbole, zweite Stimmen, Klavierbegleitung, vierstimmige Sätze',
+          'OpenAI, Claude, Gemini oder ein lokales Ollama-Modell, von dir verbunden',
+          'Aus, bis du sie einschaltest; jede Änderung ist mit einem Schritt rückgängig',
+        ],
+        shots: [shot('de', 'assistant', 'Der KI-Assistent zeigt eine Vorschau von Akkordsymbolen für die Takte 1 bis 8 mit den Schaltflächen Verwerfen und Anwenden')],
+      },
+      {
+        id: 'start',
+        nav: 'Loslegen',
+        title: 'Vom leeren Blatt zur eigenen Besetzung',
+        text: 'Beginne mit einer Vorlage oder stell deine Instrumente zusammen, indem du ihre Namen tippst. Alles, was du schreibst, bleibt in einer Bibliothek auf deinem Rechner.',
+        points: [
+          'Von Klavier, Streichern und Chor bis Saxofon, Schlagwerk und Ukulele',
+          'Namen, Schlüssel, Klammern und Transposition sind schon richtig gesetzt',
+          'Favoriten, Suche und ein Papierkorb zum Wiederherstellen',
+        ],
+        shots: [
+          shot('de', 'instruments', 'Der Dialog für eine neue Partitur mit einem zusammengestellten Streichquartett'),
+          shot('de', 'start', 'Der Startbildschirm mit zuletzt geöffneten Partituren und Vorlagen für Klavier, Gitarre, Streichquartett und Leadsheet'),
+        ],
       },
     ],
   },
   features: {
-    eyebrow: 'Funktionen',
-    title: 'Alles für die tägliche Arbeit mit Noten.',
+    eyebrow: 'Und außerdem',
+    title: 'Kleine Dinge, die Zeit sparen.',
     items: [
-      { title: 'Schnelle Noteneingabe', text: 'Noten per Tastatur tippen, mit der Maus setzen oder auf einem MIDI-Keyboard bzw. dem Bildschirmklavier spielen.' },
-      { title: 'Echte Notation', text: 'Akkorde, Stimmen, Haltebögen, Triolen, Vorschläge, Dynamik, Artikulation, Wiederholungen, Liedtext und Akkordsymbole.' },
-      { title: 'Für Gitarre gemacht', text: 'Verknüpfte Noten- und TAB-Systeme sowie ein Guitar-Pro-Import für bestehende Tab-Sammlungen.' },
-      { title: 'Wiedergabe', text: 'Hör dir die Partitur mit gesampelten Instrumenten an und folge der Wiedergabe Note für Note.' },
-      { title: 'Transponieren und arrangieren', text: 'Transponieren, enharmonisch umdeuten, Stimmen ausziehen und Übungsmaterial vorbereiten.' },
-      { title: 'Deine eigene KI', text: 'Optionale Hilfe beim Aufräumen und Arrangieren mit OpenAI, Claude, Gemini oder einem lokalen Ollama-Modell, immer zuerst als Vorschau.' },
+      { title: 'Transponieren', text: 'Eine Auswahl oder die ganze Partitur in eine Tonart oder um ein Intervall versetzen. Akkordsymbole, Vorzeichen und Bünde gehen mit.' },
+      { title: 'Befehlssuche', text: 'Cmd/Strg+K findet jeden Befehl beim Namen und zeigt die Taste dazu.' },
+      { title: 'Schlagzeug', text: 'Schlagzeugsysteme mit eigener Eingabe und einem eingebauten Set für die Wiedergabe.' },
+      { title: 'Zwischen Instrumenten kopieren', text: 'Eine Klarinettenlinie ins Horn einfügen: Der Klang bleibt, die notierten Töne passen sich an.' },
+      { title: 'Ähnliches auswählen', text: 'Alle Noten mit gleicher Tonhöhe, gleichem Wert oder Schlag finden und auf einmal ändern.' },
+      { title: 'Ohne Internet', text: 'Schreiben, Anhören, Drucken und PDF brauchen kein Internet und kein Konto.' },
     ],
   },
   formats: {
@@ -289,7 +499,7 @@ const de: LandingCopy = {
     lead: 'Nex Note ist eine Public Beta. Manche Wege sind stabil, andere brauchen Zusatzsoftware oder einen genauen Blick auf das Ergebnis.',
     leadComingSoon: 'Nex Note ist auf dem Weg zur Public Beta. Manche Wege sind stabil, andere brauchen Zusatzsoftware oder einen genauen Blick auf das Ergebnis.',
     supportedTitle: 'Unterstützt',
-    supported: ['MusicXML (.musicxml, .xml)', 'Komprimiertes MusicXML (.mxl)', 'Nex-Note-Projekte (.nxn)', 'MIDI-Export und Wiedergabe', 'PDF-Export'],
+    supported: ['MusicXML (.musicxml, .xml)', 'Komprimiertes MusicXML (.mxl)', 'Nex-Note-Projekte (.nxn)', 'PDF-Export und Druck', 'MIDI- und Audio-Export (WAV)'],
     experimentalTitle: 'Experimentell oder mit Zusatzsoftware',
     experimental: [
       'MuseScore-Dateien (.mscz) über MuseScore 4',
@@ -322,6 +532,13 @@ const de: LandingCopy = {
       { title: 'Chöre, Bands und kleine Musikschulen', text: 'Eigene Arrangements und Stimmen ordnen, ohne sie irgendwo hochzuladen.' },
       { title: 'Arrangeur:innen', text: 'Importe aufräumen, Stimmen schreiben und Voicings ausprobieren, mit KI-Hilfe, wenn du willst.' },
     ],
+  },
+  get: {
+    eyebrow: 'Download',
+    title: 'Kostenlos für macOS und Linux.',
+    lead: 'Die Mac-App ist signiert und von Apple notarisiert. Unter Linux machst du das AppImage ausführbar und startest es.',
+    omarchyTitle: 'Omarchy und Arch',
+    omarchyDetail: 'Baut und installiert das Paket. Für eine neue Version einfach noch einmal ausführen.',
   },
   faq: {
     eyebrow: 'FAQ',

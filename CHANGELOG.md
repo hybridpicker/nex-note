@@ -2,10 +2,11 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased - 2026-12-26
+## 0.1.3 - 2026-12-29 (Public Beta)
 
 ### Added
 
+- The website shows what the app does: a tour in nine chapters with pictures of the app in English and German, and a download section with the Mac app, the Linux AppImage and the command for Omarchy and Arch. The other system's download stands beside the button for the visitor's own.
 - An extension for Claude Desktop: Claude works in Nex Note with the user's own Claude account, without an API key. It finds, opens, creates and copies scores of the library, reads and edits them, looks at the finished pages, plays, shows a place, exports PDF, MusicXML, MIDI, audio, ABC and parts to Downloads, and takes back its own changes. If the window of Nex Note is closed, it opens again when Claude needs it. **Ask Claude…** (`Cmd/Ctrl+Alt+C`) goes from the score to a new chat in Claude Desktop that names the selected bars. The desktop app has a switch for it under Settings > AI assistant, which is off at first. `npm run claude:extension` builds `nex-note.mcpb`.
 - The local agent interface edits the score in the open window: the change is on the page at once, and one Undo takes it back. `list_open_scores` names the open scores.
 - Chord diagrams of an opened MusicXML file are drawn below the names of their chords, on screen, in print and in the PDF. A small circle above the tablature marks a natural harmonic.
