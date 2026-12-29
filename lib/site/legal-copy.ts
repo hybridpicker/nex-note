@@ -10,8 +10,8 @@ export const SERVER_LOG_RETENTION: Record<SiteLocale, string> = {
 };
 
 export const PRIVACY_POLICY_DATE: Record<SiteLocale, string> = {
-  de: 'November 2026',
-  en: 'November 2026',
+  de: 'Dezember 2026',
+  en: 'December 2026',
 };
 
 export const CONTROLLER = {
@@ -129,8 +129,15 @@ function privacySections(locale: SiteLocale): LegalSection[] {
         ],
       },
       {
+        id: 'email',
+        heading: '7. Kontakt per E-Mail',
+        paragraphs: [
+          'Wenn du mir schreibst, verarbeite ich deine E-Mail-Adresse und den Inhalt deiner Nachricht, um sie zu beantworten und Nex Note zu verbessern. Rechtsgrundlage ist mein berechtigtes Interesse daran (Art. 6 Abs. 1 lit. f DSGVO). Ich lösche die Nachrichten, sobald ich sie dafür nicht mehr brauche.',
+        ],
+      },
+      {
         id: 'rights',
-        heading: '7. Deine Rechte',
+        heading: '8. Deine Rechte',
         paragraphs: ['Du hast nach der DSGVO folgende Rechte in Bezug auf deine personenbezogenen Daten:'],
         list: [
           'Auskunft (Art. 15 DSGVO)',
@@ -192,8 +199,15 @@ function privacySections(locale: SiteLocale): LegalSection[] {
       ],
     },
     {
+      id: 'email',
+      heading: '7. Contact by email',
+      paragraphs: [
+        'If you write to me, I process your email address and the content of your message in order to answer it and to improve Nex Note. The legal basis is my legitimate interest in doing so (Art. 6(1)(f) GDPR). I delete the messages as soon as I no longer need them for this.',
+      ],
+    },
+    {
       id: 'rights',
-      heading: '7. Your rights',
+      heading: '8. Your rights',
       paragraphs: ['Under the GDPR you have the following rights regarding your personal data:'],
       list: [
         'Access (Art. 15 GDPR)',

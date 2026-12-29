@@ -223,13 +223,14 @@ test('without a Release the legal pages link nowhere into the private repository
 test('privacy policy covers hosting, retention placeholder, GitHub, Session Keys and rights', () => {
   const de = render(React.createElement(PrivacyView, { locale: 'de', release: AVAILABLE }));
   assert.match(de, /<h1[^>]*>Datenschutzerklärung<\/h1>/);
-  for (const phrase of ['Hetzner Online GmbH', 'nginx', SERVER_LOG_RETENTION.de, 'Art. 6 Abs. 1 lit. f DSGVO', 'GitHub Inc., USA', 'Data Privacy Framework', 'Session Key', 'Anthropic, OpenAI oder Google Gemini', 'Schlüsselbund', 'https://www.dsb.gv.at']) {
+  for (const phrase of ['Hetzner Online GmbH', 'nginx', SERVER_LOG_RETENTION.de, 'Art. 6 Abs. 1 lit. f DSGVO', 'GitHub Inc., USA', 'Data Privacy Framework', 'Session Key', 'Anthropic, OpenAI oder Google Gemini', 'Schlüsselbund', 'Kontakt per E-Mail', '8. Deine Rechte', 'https://www.dsb.gv.at']) {
     assert.ok(de.includes(phrase), phrase);
   }
   const en = render(React.createElement(PrivacyView, { locale: 'en', release: AVAILABLE }));
   assert.match(en, /<h1[^>]*>Privacy policy<\/h1>/);
   assert.ok(en.includes(SERVER_LOG_RETENTION.en));
   assert.ok(en.includes('keychain'));
+  assert.ok(en.includes('Contact by email') && en.includes('8. Your rights'));
 });
 
 test('browser preview banner shows only on public web hosts', () => {
