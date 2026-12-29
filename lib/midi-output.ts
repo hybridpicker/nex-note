@@ -91,6 +91,28 @@ export function isMidiEcho(name: string, now = performance.now()) {
   return now < (echoUntil.get(name) ?? 0);
 }
 
+// ── The clock ───────────────────────────────────────────────────────────────
+
+/**
+ * Leads audio times to the clock of the MIDI messages. The playhead reads the time stamps of the audio output, which
+ * on Linux wander by up to 45 ms during the first ten seconds: not to be seen, but a rhythm made of them limps. The
+ * time of the audio context itself is steady and only moves in blocks of some 10 ms, so the reading that is least
+ * behind is the right one. How long the output takes until it is heard is asked once, at the start.
+ */
+export function createMidiClock(kept = 24) {
+  let offsets: number[] = [];
+  let delayMs: number | null = null;
+  const offsetMs = () => Math.min(...offsets);
+  return {
+    read(contextSeconds: number, nowMs: number) { offsets = [...offsets, nowMs - contextSeconds * 1000].slice(-kept); },
+    /** Takes the delay of the output from what is heard now. */
+    setHeard(audibleSeconds: number, nowMs: number) { delayMs = nowMs - audibleSeconds * 1000 - offsetMs(); },
+    /** When an audio time is heard, or null before the first reading. */
+    messageMs(audioSeconds: number) { return offsets.length && delayMs != null ? audioSeconds * 1000 + offsetMs() + delayMs : null; },
+    clear() { offsets = []; delayMs = null; },
+  };
+}
+
 // ── The player ──────────────────────────────────────────────────────────────
 
 export interface MidiOutputNote {

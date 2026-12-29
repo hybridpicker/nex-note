@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMidiOutputPlayer, defaultChannel, findOutput, isMidiEcho, keepRouting, readRouting, type MidiOutputPort } from '../lib/midi-output';
+import { createMidiClock, createMidiOutputPlayer, defaultChannel, findOutput, isMidiEcho, keepRouting, readRouting, type MidiOutputPort } from '../lib/midi-output';
 import { newSlot } from '../lib/expression-map';
 
 type Sent = { at: number; data: number[] };
@@ -140,4 +140,25 @@ test('the routing of a score is kept on the device, and nonsense in the storage 
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }
+});
+
+test('the clock of the messages is steady although the audio time moves in blocks and the heard time wanders', () => {
+  const clock = createMidiClock();
+  assert.equal(clock.messageMs(1), null);
+  const BLOCK = 512 / 48_000;
+  const contextAt = (nowMs: number) => Math.floor((nowMs - 1000) / 1000 / BLOCK) * BLOCK;
+  let now = 5000;
+  for (let reading = 0; reading < 8; reading += 1, now += 4.7) clock.read(contextAt(now), now);
+  clock.setHeard((now - 1000 - 40) / 1000, now);
+  const first = clock.messageMs(10)!;
+  assert.ok(Math.abs(first - (11_000 + 40)) < 3, `heard at ${first}`);
+  for (let tick = 0; tick < 400; tick += 1, now += 25.3) {
+    clock.read(contextAt(now), now);
+    assert.ok(Math.abs(clock.messageMs(10)! - first) < 3);
+  }
+  // The sound stood still for 100 ms: the messages follow it within a second.
+  for (let tick = 0; tick < 30; tick += 1, now += 25) clock.read(contextAt(now - 100), now);
+  assert.ok(Math.abs(clock.messageMs(10)! - first - 100) < 3);
+  clock.clear();
+  assert.equal(clock.messageMs(10), null);
 });

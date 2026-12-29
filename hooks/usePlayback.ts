@@ -50,7 +50,7 @@ import { drumKeyOfNote } from '@/src/score-core/drums';
 import { METRONOME_CLICK, drumVoicePeak, playDrumHit, renderMetronomeClick, type DrumHitHandle } from '@/lib/drum-synth';
 import { isCompleteStandardMidiFile } from '@/lib/midi-file';
 import { allowRemoteSoundfontFallback } from '@/lib/soundfont-source';
-import { SWITCH_LEAD_MS, createMidiOutputPlayer, type MidiOutputPlayer, type MidiOutputPort } from '@/lib/midi-output';
+import { SWITCH_LEAD_MS, createMidiClock, createMidiOutputPlayer, type MidiOutputPlayer, type MidiOutputPort } from '@/lib/midi-output';
 import { earliestMs, type ExpressionMap } from '@/lib/expression-map';
 import { performNote, planNotes, type NotePlan } from '@/lib/playing-marks';
 
@@ -203,7 +203,9 @@ const START_LEAD_S = 0.015;
 /** A controller that follows the dynamics is this far ahead of the music, so a new dynamic is there with its note. */
 const LOUDNESS_LEAD_S = 0.03;
 /** An output that never tells its time holds the start up no longer than this. */
-const CLOCK_WAIT_MS = 300;
+const CLOCK_WAIT_MS = 400;
+/** An audio output that was just opened runs evenly after this time. */
+const OUTPUT_SETTLED_S = 0.15;
 /** A shorter stretch is not repeated: it would have to start again before it was scheduled. */
 const MIN_LOOP_S = 0.25;
 // The master level is committed this far behind the look-ahead edge, so a note entering the
@@ -1298,6 +1300,7 @@ export function usePlayback(options?: {
   const midiRoutesRef = useRef<ReadonlyMap<string, PlayedMidiRoute>>(new Map());
   const midiPlayerRef = useRef<MidiOutputPlayer | null>(null);
   const midiPlanRef = useRef<MidiPlan | null>(null);
+  const midiClockRef = useRef(createMidiClock());
   /** The parts another program or a device plays, by the id of the part. Takes effect at once. */
   const setMidiRoutes = useCallback((routes: ReadonlyMap<string, PlayedMidiRoute>) => {
     midiPlayerRef.current?.stop();
@@ -1952,18 +1955,32 @@ export function usePlayback(options?: {
     }
   }
 
+  /** Reads the clock of the messages, and the delay of the output where no start has asked for it. */
+  function readMidiClock(ac: AudioContext) {
+    const now = performance.now();
+    midiClockRef.current.read(ac.currentTime, now);
+    if (midiClockRef.current.messageMs(0) == null) midiClockRef.current.setHeard(getAudibleClock(ac).audibleTime(now), now);
+  }
+
   /**
-   * Waits until the audio output says what is heard when. Until then its delay is a guess, and the first note
-   * would leave up to 30 ms beside the others.
+   * Has the clock of the messages right before the first note. An audio output that was just opened runs unevenly
+   * and does not know its delay at first; one that already runs is read in some 30 ms.
    */
-  async function audibleClockRuns(ac: AudioContext) {
+  async function startMidiClock(ac: AudioContext) {
+    midiClockRef.current.clear();
     if (!ac.getOutputTimestamp) return;
     const clock = getAudibleClock(ac);
     for (const until = performance.now() + CLOCK_WAIT_MS; performance.now() < until;) {
       clock.audibleTime();
-      if (clock.source() === 'output-timestamp') return;
+      if (ac.currentTime > OUTPUT_SETTLED_S && clock.source() === 'output-timestamp') break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    for (let reading = 0; reading < 8; reading += 1) {
+      midiClockRef.current.read(ac.currentTime, performance.now());
+      await new Promise((resolve) => setTimeout(resolve, 4));
+    }
+    const now = performance.now();
+    midiClockRef.current.setHeard(clock.audibleTime(now), now);
   }
 
   /** How long before its beat the earliest note is sent. */
@@ -1976,7 +1993,8 @@ export function usePlayback(options?: {
     const played = performNote(plan ?? { marks: ['long'], bound: false }, route.map, note.duration);
     if (!played) return;
     const loopEnd = loopRef.current?.end ?? Number.POSITIVE_INFINITY;
-    const onMs = performance.now() + (startAt - getAudibleClock(ac).audibleTime()) * 1000;
+    if (midiClockRef.current.messageMs(startAt) == null) readMidiClock(ac);
+    const onMs = midiClockRef.current.messageMs(startAt)!;
     midiPlayerRef.current ??= createMidiOutputPlayer();
     midiPlayerRef.current.note({
       port: route.port, part: note.partId ?? '', channel: route.channel, key: note.midi, velocity: note.velocity * 127, slot: played.slot,
@@ -2111,6 +2129,7 @@ export function usePlayback(options?: {
     const nowAc = ac.currentTime;
     const earliestAc = nowAc + MIN_SCHEDULE_LEAD_S;
     const scheduleUntilAc = nowAc + LOOKAHEAD_S + midiAdvanceSeconds();
+    if (midiRoutesRef.current.size) readMidiClock(ac);
 
     // The main thread was blocked longer than the look-ahead: the next sound is already due.
     // Move the whole transport later instead of playing it late or dropping it, so every note
@@ -2572,7 +2591,7 @@ export function usePlayback(options?: {
       if (waitsForSounds) setMidiLoading(true);
       try {
         await ensurePlaybackPlayers(parsed);
-        if (midiRoutesRef.current.size) await Promise.all([prepareMidiOutput(parsed), audibleClockRuns(ac)]);
+        if (midiRoutesRef.current.size) await Promise.all([prepareMidiOutput(parsed), startMidiClock(ac)]);
       } finally {
         if (waitsForSounds) setMidiLoading(false);
       }
