@@ -254,7 +254,7 @@ const en: LandingCopy = {
       'Guitar Pro importer',
       'MIDI import (reconstructed notation)',
       'ABC export',
-      'PDF, photo and scan import (needs MuseScore and Audiveris)',
+      'PDF, photo and scan import of printed music (needs Audiveris)',
     ],
   },
   privacy: {
@@ -281,7 +281,7 @@ const en: LandingCopy = {
     items: [
       {
         q: 'What are the system requirements?',
-        a: 'macOS 13 Ventura or later on Apple Silicon or Intel (one universal download), or a 64-bit x86 Linux system for the AppImage. Importing MuseScore files, PDFs or photos needs MuseScore 4 and Audiveris installed separately.',
+        a: 'macOS 13 Ventura or later on Apple Silicon or Intel (one universal download), or a 64-bit x86 Linux system for the AppImage. To import MuseScore files, install MuseScore 4 as well; for PDFs and photos of printed music, install Audiveris.',
       },
       {
         q: 'Is Nex Note free?',
@@ -505,7 +505,7 @@ const de: LandingCopy = {
       'Guitar-Pro-Import',
       'MIDI-Import (rekonstruierte Notation)',
       'ABC-Export',
-      'Import von PDF, Fotos und Scans (braucht MuseScore und Audiveris)',
+      'Import von PDF, Fotos und Scans gedruckter Noten (braucht Audiveris)',
     ],
   },
   privacy: {
@@ -532,7 +532,7 @@ const de: LandingCopy = {
     items: [
       {
         q: 'Was sind die Systemvoraussetzungen?',
-        a: 'macOS 13 Ventura oder neuer auf Apple Silicon oder Intel (ein gemeinsamer Download) oder ein 64-Bit-x86-Linux für das AppImage. Für den Import von MuseScore-Dateien, PDFs oder Fotos müssen MuseScore 4 und Audiveris separat installiert sein.',
+        a: 'macOS 13 Ventura oder neuer auf Apple Silicon oder Intel (ein gemeinsamer Download) oder ein 64-Bit-x86-Linux für das AppImage. Für den Import von MuseScore-Dateien installierst du zusätzlich MuseScore 4, für PDFs und Fotos gedruckter Noten Audiveris.',
       },
       {
         q: 'Ist Nex Note kostenlos?',
