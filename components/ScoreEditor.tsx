@@ -16851,6 +16851,10 @@ export default function ScoreEditor({
       const init: PointerEventInit = {
         ...keys, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: rect.left + point.x, clientY: rect.top + point.y, bubbles: true, cancelable: true,
       };
+      // The previews belong to the drawing before: one left from the last click, a step beside this point, was taken for
+      // what the click aims at, and a click on a tone of a chord took that tone out instead of selecting it.
+      previousGhostNoteTargetRef.current = null;
+      visibleGhostPointerLockRef.current = null;
       handlePointerDownRef.current?.(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
       window.dispatchEvent(new PointerEvent('pointerup', init));
       // The entry changed the score, and its drawing is on the way only after React has seen it.

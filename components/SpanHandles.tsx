@@ -75,7 +75,7 @@ export default function SpanHandles({ mark, coreDocument, osmdRef, containerRef,
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
       giveUp();
     };
     window.addEventListener('keydown', escape, true);
@@ -118,7 +118,7 @@ export default function SpanHandles({ mark, coreDocument, osmdRef, containerRef,
   return (
     <>
       {drag && (
-        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width="1" height="1" aria-hidden data-testid="span-drag-line">
+        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width="1" height="1" aria-hidden data-testid="span-drag-line" data-takes-escape>
           <line x1={shown.start.x + offset.x} y1={shown.start.y + offset.y} x2={shown.stop.x + offset.x} y2={shown.stop.y + offset.y} stroke="#1a56db" strokeWidth="1.5" strokeDasharray="4 3" />
         </svg>
       )}

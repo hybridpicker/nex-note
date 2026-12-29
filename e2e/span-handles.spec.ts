@@ -84,3 +84,20 @@ test('both ends of a hairpin are dragged to other beats', async ({ page }, testI
   await dragHandle(session, 'start', (await session.noteheadCenter(1)).x);
   expect(await lines(session)).toEqual(['crescendo m1@1', 'stop m2@1', 'slur m2@0-m2@1']);
 });
+
+test('Escape gives up the drag of an end; the slur stays as it was and selected', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: XML });
+  const line = await middleOf(page, '.vf-curve, .vf-slur, [id^="slur"]');
+  await session.click(line.x, line.y);
+  const box = (await page.getByTestId('span-handle-stop').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move((await session.noteheadCenter(7)).x, box.y + 6, { steps: 6 });
+  await expect(page.getByTestId('span-drag-line')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('span-drag-line')).toHaveCount(0);
+  await page.mouse.up();
+  await session.settle();
+  expect(await lines(session)).toContain('slur m2@0-m2@1');
+  await expect(page.getByTestId('span-handle-stop')).toBeVisible();
+});

@@ -1793,6 +1793,8 @@ export default function Home({ searchParams }: HomeProps) {
   // Global keyboard handler for note editing
   useEffect(() => {
     const onKeyDown = (nativeEvent: KeyboardEvent) => {
+      // Escape first ends what is under way on the page (a range to click, the drag of an end) and leaves the selection.
+      if (nativeEvent.key === 'Escape' && document.querySelector('[data-takes-escape]')) return;
       if (isCapturingKey()) return;
       // An open dialog or menu has the keys, also with the focus on one of its buttons.
       if (!keyCommandRef.current && (isDialogOpen() || isMenuOpen())) return;

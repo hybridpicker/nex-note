@@ -2,6 +2,13 @@
 
 All notable changes to nex-note are documented here.
 
+## Unreleased
+
+### Fixed
+
+- A quick second click on a tone of a chord during note input selects that tone. Made right after an entry, while the page was still being drawn, it took the tone out of the chord.
+- Escape ends **Select up to…** and the drag of the end of a slur or hairpin, and leaves the selection as it was. It cleared the selection as well.
+
 ## 0.1.5 - 2026-12-29 (Public Beta)
 
 ### Added
