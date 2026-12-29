@@ -72,6 +72,9 @@ This directory mixes current status docs, architecture docs, validation material
   - Canonical interactive edit-map architecture for deterministic mouse/keyboard note entry
   - Also defines accidental carry, written-glyph separation, enharmonic respelling, tie expansion, paired TAB policy, and strict diagnostic invariants
 
+- [handwriting-import-trial.md](./handwriting-import-trial.md)
+  - Measured trial of reading handwritten music with a vision model, with a recommendation; nothing of it is in the product
+
 ## Historical Or Roadmap Context
 
 - [phase-roadmap.md](./phase-roadmap.md)
