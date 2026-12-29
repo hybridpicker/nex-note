@@ -50,6 +50,9 @@ import { drumKeyOfNote } from '@/src/score-core/drums';
 import { METRONOME_CLICK, drumVoicePeak, playDrumHit, renderMetronomeClick, type DrumHitHandle } from '@/lib/drum-synth';
 import { isCompleteStandardMidiFile } from '@/lib/midi-file';
 import { allowRemoteSoundfontFallback } from '@/lib/soundfont-source';
+import { SWITCH_LEAD_MS, createMidiOutputPlayer, type MidiOutputPlayer, type MidiOutputPort } from '@/lib/midi-output';
+import { earliestMs, type ExpressionMap } from '@/lib/expression-map';
+import { performNote, planNotes, type NotePlan } from '@/lib/playing-marks';
 
 const LOCAL_SOUNDFONT_OPTIONS = {
   soundfont: 'FluidR3_GM' as const,
@@ -148,6 +151,23 @@ interface TempoEntry {
   time: number; // seconds from start
 }
 
+/** A part that another program or a device plays instead of the sounds of Nex Note. */
+export interface PlayedMidiRoute {
+  port: MidiOutputPort;
+  /** 1 to 16. */
+  channel: number;
+  map: ExpressionMap | null;
+}
+
+/** What the MIDI output needs to know of a rendering beside its notes. */
+interface MidiPlan {
+  parsed: ParsedMidi;
+  coreDocument: ScoreDocumentModel | null;
+  notes: NotePlan[];
+  /** How loud each part is at a quarter of the score, for the controller of its map. */
+  loudness: Map<string, (quarters: number) => number>;
+}
+
 interface ParsedMidi {
   rawNotes: MidiNote[];
   notes: MidiNote[];
@@ -180,6 +200,10 @@ const MIN_SCHEDULE_LEAD_S = 0.008;
 // Playback starts this long after Play: enough for the first notes to be handed to the audio
 // thread before they are due.
 const START_LEAD_S = 0.015;
+/** A controller that follows the dynamics is this far ahead of the music, so a new dynamic is there with its note. */
+const LOUDNESS_LEAD_S = 0.03;
+/** An output that never tells its time holds the start up no longer than this. */
+const CLOCK_WAIT_MS = 300;
 /** A shorter stretch is not repeated: it would have to start again before it was scheduled. */
 const MIN_LOOP_S = 0.25;
 // The master level is committed this far behind the look-ahead edge, so a note entering the
@@ -1269,7 +1293,17 @@ export function usePlayback(options?: {
     const ac = audioCtxRef.current;
     const bus = ac && ac.state !== 'closed' ? getPlaybackBus(ac) : null;
     if (bus) applyMixerToPartBuses(bus, (partId) => channelGainFactor(state, partId));
+    for (const partId of midiRoutesRef.current.keys()) if (channelGainFactor(state, partId) <= 0) midiPlayerRef.current?.stop(partId);
   }, []);
+  const midiRoutesRef = useRef<ReadonlyMap<string, PlayedMidiRoute>>(new Map());
+  const midiPlayerRef = useRef<MidiOutputPlayer | null>(null);
+  const midiPlanRef = useRef<MidiPlan | null>(null);
+  /** The parts another program or a device plays, by the id of the part. Takes effect at once. */
+  const setMidiRoutes = useCallback((routes: ReadonlyMap<string, PlayedMidiRoute>) => {
+    midiPlayerRef.current?.stop();
+    midiRoutesRef.current = routes;
+    if (isPlayingRef.current && parsedMidiRef.current) void prepareMidiOutput(parsedMidiRef.current);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const masterVolumeRef = useRef(1);
   /** The volume of everything that sounds, 0 to 1. */
   const setMasterVolume = useCallback((volume: number) => {
@@ -1567,6 +1601,7 @@ export function usePlayback(options?: {
 
   function stopScheduledPlayback(options?: { resetAudioContext?: boolean }) {
     playbackGenerationRef.current += 1;
+    midiPlayerRef.current?.stop();
     // A stopped audition must stay silent even if its instrument/sample load
     // finishes later. Keep loaded assets reusable by a subsequent audition.
     previewGenerationRef.current += 1;
@@ -1599,6 +1634,7 @@ export function usePlayback(options?: {
   function stopScheduledPlaybackHandles() {
     stopHandleSet(scheduledPlaybackHandlesRef.current);
     scheduledHandleEndsRef.current.clear();
+    midiPlayerRef.current?.stop();
     openHiHatRef.current = null;
     resetMasterLevel(true);
   }
@@ -1882,15 +1918,100 @@ export function usePlayback(options?: {
     };
   }
 
+  // ── MIDI output ─────────────────────────────────────────────────────────────
+  // Parts with a route are played by another program or a device (lib/midi-output.ts). They run on the
+  // same clock as the sounds and the playhead: a note leaves when its audio time is heard.
+
+  /** Leads the notes of a rendering back to the score. */
+  function midiPlanOf(parsed: ParsedMidi): MidiPlan {
+    const known = midiPlanRef.current;
+    // The rendering of MuseScore may take the place of the app's own while Play is on its way.
+    if (known?.parsed === parsed) return known;
+    const coreDocument = coreDocumentRef.current;
+    const plan = {
+      parsed, coreDocument, notes: planNotes(parsed.notes, coreDocument, getTimeline(parsed)),
+      loudness: known?.coreDocument === coreDocument ? known.loudness : new Map(),
+    };
+    midiPlanRef.current = plan;
+    return plan;
+  }
+
+  /** Has the plan of a rendering ready before its first note, when a part needs it. */
+  async function prepareMidiOutput(parsed: ParsedMidi) {
+    const coreDocument = coreDocumentRef.current;
+    const withMap = [...midiRoutesRef.current].filter(([, route]) => route.map);
+    if (!withMap.length) return;
+    if (midiPlanRef.current?.coreDocument !== coreDocument) midiPlanRef.current = null;
+    const plan = midiPlanOf(parsed);
+    const missing = withMap.filter(([partId, route]) => route.map!.dynamics != null && !plan.loudness.has(partId));
+    if (!missing.length || !coreDocument) return;
+    const { partLoudness } = await import('@/lib/midi-export');
+    for (const [partId] of missing) {
+      const loudness = partLoudness(coreDocument, partId);
+      if (loudness) plan.loudness.set(partId, loudness);
+    }
+  }
+
+  /**
+   * Waits until the audio output says what is heard when. Until then its delay is a guess, and the first note
+   * would leave up to 30 ms beside the others.
+   */
+  async function audibleClockRuns(ac: AudioContext) {
+    if (!ac.getOutputTimestamp) return;
+    const clock = getAudibleClock(ac);
+    for (const until = performance.now() + CLOCK_WAIT_MS; performance.now() < until;) {
+      clock.audibleTime();
+      if (clock.source() === 'output-timestamp') return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /** How long before its beat the earliest note is sent. */
+  function midiAdvanceSeconds() {
+    return Math.max(0, ...[...midiRoutesRef.current.values()].map((route) => (earliestMs(route.map) + SWITCH_LEAD_MS) / 1000));
+  }
+
+  function sendMidiNote(route: PlayedMidiRoute, note: MidiNote, index: number, startAt: number, scale: number, ac: AudioContext) {
+    const plan = route.map && parsedMidiRef.current ? midiPlanOf(parsedMidiRef.current).notes[index] : undefined;
+    const played = performNote(plan ?? { marks: ['long'], bound: false }, route.map, note.duration);
+    if (!played) return;
+    const loopEnd = loopRef.current?.end ?? Number.POSITIVE_INFINITY;
+    const onMs = performance.now() + (startAt - getAudibleClock(ac).audibleTime()) * 1000;
+    midiPlayerRef.current ??= createMidiOutputPlayer();
+    midiPlayerRef.current.note({
+      port: route.port, part: note.partId ?? '', channel: route.channel, key: note.midi, velocity: note.velocity * 127, slot: played.slot,
+      onMs, offMs: onMs + (Math.min(played.seconds, loopEnd - note.time) / scale) * 1000,
+    });
+  }
+
+  function sendMidiLoudness(parsed: ParsedMidi) {
+    const plan = midiPlanRef.current;
+    const heard = plan?.parsed === parsed && plan.loudness.size ? audibleScoreSeconds() : null;
+    if (heard == null || !plan) return;
+    const { beats } = getTimeline(parsed).locate(heard + LOUDNESS_LEAD_S);
+    midiRoutesRef.current.forEach((route, partId) => {
+      const loudness = route.map?.dynamics != null ? plan.loudness.get(partId) : undefined;
+      if (!loudness || channelGainFactor(mixerRef.current, partId) <= 0) return;
+      midiPlayerRef.current ??= createMidiOutputPlayer();
+      midiPlayerRef.current.controller(route.port, route.channel, route.map!.dynamics!, loudness(beats));
+    });
+  }
+
   // ── Look-ahead scheduler ────────────────────────────────────────────────────
   // Every SCHEDULER_TICK_MS (worker timer) hand the notes and clicks of the next LOOKAHEAD_S to
   // the audio graph at their exact AudioContext time. Creating all nodes at once crashes the
   // AudioContext on long pieces, so only the window is scheduled.
-  function startNoteAt(note: MidiNote, startAt: number, scale: number, ac: BaseAudioContext, file?: AudioFileStage) {
+  function startNoteAt(note: MidiNote, index: number, startAt: number, scale: number, ac: BaseAudioContext, file?: AudioFileStage) {
     const openHiHat = file?.openHiHat ?? openHiHatRef;
     const multiplicity = Math.max(1, note.multiplicity ?? 1);
     const mixFactor = channelGainFactor(mixerRef.current, note.partId);
     if (mixFactor <= 0) return;
+    // An audio file has the sounds of Nex Note alone: what the other program plays is not in reach.
+    const route = file ? undefined : midiRoutesRef.current.get(note.partId ?? '');
+    if (route) {
+      sendMidiNote(route, note, index, startAt, scale, ac as AudioContext);
+      return;
+    }
     const velocityGain = velocityToGain(note.velocity) * Math.sqrt(multiplicity);
     const sampleBank = sampleBankRef.current;
     const bus = getPlaybackBus(ac);
@@ -1989,7 +2110,7 @@ export function usePlayback(options?: {
     const metronomeOn = metronomeEnabledRef.current;
     const nowAc = ac.currentTime;
     const earliestAc = nowAc + MIN_SCHEDULE_LEAD_S;
-    const scheduleUntilAc = nowAc + LOOKAHEAD_S;
+    const scheduleUntilAc = nowAc + LOOKAHEAD_S + midiAdvanceSeconds();
 
     // The main thread was blocked longer than the look-ahead: the next sound is already due.
     // Move the whole transport later instead of playing it late or dropping it, so every note
@@ -2015,7 +2136,7 @@ export function usePlayback(options?: {
         const note = parsed.notes[i]!;
         const noteAcTime = originAcTimeRef.current + note.time / scale;
         if (noteAcTime > scheduleUntilAc || (loop && note.time >= loop.end - 0.01)) break;
-        startNoteAt(loop ? { ...note, duration: Math.min(note.duration, loop.end - note.time) } : note, noteAcTime, scale, ac);
+        startNoteAt(loop ? { ...note, duration: Math.min(note.duration, loop.end - note.time) } : note, i, noteAcTime, scale, ac);
         i++;
       }
       nextNoteIdxRef.current = i;
@@ -2043,6 +2164,10 @@ export function usePlayback(options?: {
     }
     commitMasterLevel(ac, nowAc, scheduleUntilAc);
     pruneFinishedHandles(nowAc);
+    if (midiRoutesRef.current.size) {
+      sendMidiLoudness(parsed);
+      midiPlayerRef.current?.flush();
+    }
   }
 
   /**
@@ -2073,7 +2198,7 @@ export function usePlayback(options?: {
       for (; next < parsed.notes.length; next += 1) {
         const note = parsed.notes[next]!;
         if (note.time / scale >= until) break;
-        startNoteAt(note, note.time / scale, scale, ac, file);
+        startNoteAt(note, next, note.time / scale, scale, ac, file);
       }
       commitMasterLevel(ac, from, until);
     };
@@ -2165,6 +2290,7 @@ export function usePlayback(options?: {
     tickerRef.current?.stop();
     isPlayingRef.current = false;
     playbackGenerationRef.current += 1;
+    midiPlayerRef.current?.stop();
     playbackStateRef.current = 'stopped';
     setPlaybackState('stopped');
     setIsPaused(false);
@@ -2427,7 +2553,7 @@ export function usePlayback(options?: {
   }, [loadMidi]);
 
   const play = useCallback(async (startScoreSeconds?: number) => {
-    const parsed = parsedMidiRef.current;
+    let parsed = parsedMidiRef.current;
     if (!parsed) {
       setPlaybackError('No MIDI loaded for playback.');
       dbg.warn('playback', 'play(): no MIDI loaded');
@@ -2446,11 +2572,14 @@ export function usePlayback(options?: {
       if (waitsForSounds) setMidiLoading(true);
       try {
         await ensurePlaybackPlayers(parsed);
+        if (midiRoutesRef.current.size) await Promise.all([prepareMidiOutput(parsed), audibleClockRuns(ac)]);
       } finally {
         if (waitsForSounds) setMidiLoading(false);
       }
       probeMark('play-players');
       if (playRequestId !== playRequestIdRef.current) return false;
+      // A better rendering of the same score may have come meanwhile; the scheduler plays that one.
+      parsed = parsedMidiRef.current ?? parsed;
 
       const loop = loopBounds(parsed);
       const requested = Number.isFinite(startScoreSeconds)
@@ -2483,7 +2612,8 @@ export function usePlayback(options?: {
 
       // originAcTimeRef: the AudioContext time at which score-time 0 would sound. The first note
       // is due START_LEAD_S from now, so it reaches the audio thread before it is needed.
-      originAcTimeRef.current = ac.currentTime + START_LEAD_S - fromScore / scale;
+      // Notes another program needs early have to be sent before that.
+      originAcTimeRef.current = ac.currentTime + START_LEAD_S + midiAdvanceSeconds() - fromScore / scale;
       runStartScoreRef.current = fromScore;
       nextNoteIdxRef.current = firstNoteIndexAtOrAfter(parsed, fromScore);
       nextClickIdxRef.current = firstClickIndexAtOrAfter(parsed, fromScore);
@@ -2804,6 +2934,7 @@ export function usePlayback(options?: {
   useEffect(() => () => {
     tickerRef.current?.dispose();
     tickerRef.current = null;
+    midiPlayerRef.current?.stop();
     isPlayingRef.current = false;
     playerCacheGenerationRef.current += 1;
     playersRef.current.forEach((player) => {
@@ -2828,7 +2959,7 @@ export function usePlayback(options?: {
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
     loadMidi, ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
-    setTempo, resetTempo, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile,
+    setTempo, resetTempo, setMixer, setMidiRoutes, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile,
     transport: transportRef.current,
   };
 }

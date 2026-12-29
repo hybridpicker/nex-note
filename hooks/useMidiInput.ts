@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { hasNativeMidi, requestNativeMidiAccess } from '@/src/score-input/native-midi';
+import { isMidiEcho, outputName } from '@/lib/midi-output';
 import { MidiStepAccumulator, normalizeMidiChord, type MidiPitch } from '@/src/score-input/midi-input';
 
 export type MidiInputStatus = 'idle' | 'requesting' | 'connected' | 'waiting' | 'unsupported' | 'denied' | 'error';
@@ -87,7 +88,7 @@ export function useMidiInput({ onChord, preferFlats = false, active = true, onMe
     if (selected) selected.onmidimessage = event => {
       if (accessRef.current !== access || boundPortRef.current !== selected || bindingGenerationRef.current !== binding) return;
       const options = optionsRef.current;
-      if (!options.active || !focusedRef.current || document.visibilityState === 'hidden') { discard(); return; }
+      if (!options.active || !focusedRef.current || document.visibilityState === 'hidden' || isMidiEcho(outputName(selected))) { discard(); return; }
       if (options.onMessage?.(event.data, event.timeStamp ?? performance.now())) { discard(); return; }
       for (const chord of accumulatorRef.current.accept(event.data)) {
         optionsRef.current.onChord(normalizeMidiChord(chord, optionsRef.current.preferFlats));

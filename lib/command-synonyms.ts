@@ -21,6 +21,8 @@ const SYNONYMS: Record<string, string> = {
   'focus-find': 'go to bar go to measure gehe zu takt navigate aller à la mesure ir al compás 转到小节',
   // Playback
   'playback-toggle': 'transport playback wiedergabe abspielen lecture reproducir 播放',
+  'midi-output': 'midi out play devices virtual instruments midi ausgang ausgabe gerät sortie midi salida midi 输出',
+  'expression-maps': 'articulation map articulation set sound variations playback template expression map artikulation mapa de articulación 奏法映射',
   'toggle-metronome': 'click klick metronom métronome claqueta 节拍器',
   // Entry
   'toggle-note-input': 'step time step input simple entry keypad alphabetic input noteneingabe saisie entrada de notas 音符输入',

@@ -23,6 +23,8 @@ how this is measured, and the budgets the measurement enforces.
   hidden tabs and occluded windows. Notes are never shifted late or dropped. If the main thread is
   blocked longer than the look-ahead, the whole transport moves later, sound and picture
   together. Start, seek and start-from-note keep the AudioContext and the loaded instruments.
+- **MIDI output** ([midi-output.md](midi-output.md)): a part played by another program runs on the same clock. Its
+  messages carry the time at which the audio of that moment is heard.
 - **The audible clock** (`lib/playback-clock.ts`): `getOutputTimestamp()` when usable, otherwise
   `currentTime − baseLatency − outputLatency`, plus an optional per-device calibration
   (`nex-note:playback-latency-ms`, for Bluetooth outputs; there is no UI for it yet).

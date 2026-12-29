@@ -369,6 +369,8 @@ Viele Werkzeuge sind deaktiviert, bis eine Note oder ein Bereich ausgewaehlt ist
 
 Der Modus **Wiedergabe** zeigt neben der Partitur den Mixer: Stumm, Solo, Lautstaerke in dB und Klang fuer jede Stimme, einen Pegel, der zeigt, was die Stimme gerade klingt, und die Gesamtlautstaerke. Die Schleife in der Werkzeugleiste wiederholt die ausgewaehlten Takte, ohne Auswahl die ganze Partitur.
 
+**MIDI-Ausgabe** am Ende des Mixers laesst eine DAW oder einen Synthesizer die Stimmen spielen. Nach **MIDI-Ausgabe verbinden** waehlst du je Stimme, wo sie spielt, den MIDI-Kanal und eine Expression Map. Die Map entscheidet nach den Zeichen in den Noten, welche Artikulation einer Sample-Library spielt. Unter **Expression Maps…** importierst du Maps aus Cubase, aenderst die eingebaute fuer Spitfire Audio (UACC) oder schreibst eigene, mit einem Versatz in Millisekunden fuer Artikulationen, die spaet ansprechen. Einrichtung Schritt fuer Schritt: [midi-output.de.md](./midi-output.de.md). Die iPad-App und Safari koennen kein MIDI senden.
+
 Die Playback-Leiste bietet:
 
 | Funktion | Beschreibung |

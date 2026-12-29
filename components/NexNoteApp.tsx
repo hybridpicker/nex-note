@@ -109,6 +109,7 @@ import SparkleIcon from '@/components/SparkleIcon';
 import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
 import { keepMixer, ofParts, readMixer, type MixerState } from '@/lib/playback-mixer';
 import { useMidiRecording } from '@/hooks/useMidiRecording';
+import { useMidiOutput } from '@/hooks/useMidiOutput';
 import { useMidiInput } from '@/hooks/useMidiInput';
 import { leavesNoteInputWithRecord } from '@/src/score-input/instrument-input-profile';
 import {
@@ -178,6 +179,7 @@ const PageLayoutPanel = dynamic(() => import('@/components/PageSetupDialog').the
 const PageSetupDialog = dialogOnDemand(() => import('@/components/PageSetupDialog'));
 const InsertBarsDialog = dialogOnDemand(() => import('@/components/InsertBarsDialog'));
 const TransposeDialog = dialogOnDemand(() => import('@/components/TransposeDialog'));
+const ExpressionMapDialog = dialogOnDemand(() => import('@/components/ExpressionMapDialog'));
 const SelectMoreDialog = dialogOnDemand(() => import('@/components/SelectMoreDialog'));
 const InstrumentsDialog = dialogOnDemand(() => import('@/components/InstrumentsDialog'));
 const NewScoreDialog = dynamic(() => import('@/components/NewScoreDialog'), { ssr: false });
@@ -1333,8 +1335,11 @@ export default function Home({ searchParams }: HomeProps) {
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, secondsAtBeat, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
-    metronomeEnabled, setMetronomeEnabled, setMixer, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
+    metronomeEnabled, setMetronomeEnabled, setMixer, setMidiRoutes, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: agentLoopBars ?? (selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers), sampleBank: playbackSampleBank });
+  const midiOutput = useMidiOutput({ scoreId: currentScoreId, onRoutes: setMidiRoutes });
+  const { openScore: openMidiRouting, connect: connectMidiOutput } = midiOutput;
+  const [expressionMapsOpen, setExpressionMapsOpen] = useState(false);
 
   const markMidiReady = useCallback((loadedXml: string) => {
     setImportLifecycle((current) => current.xml === loadedXml
@@ -2248,6 +2253,7 @@ export default function Home({ searchParams }: HomeProps) {
     setCurrentScoreId(saved.id);
     resetTempo();
     setMixerState(readMixer(saved.id));
+    openMidiRouting(saved.id);
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2293,6 +2299,7 @@ export default function Home({ searchParams }: HomeProps) {
     setCurrentScoreId(null);
     resetTempo();
     setMixerState(readMixer(null));
+    openMidiRouting(null);
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2381,6 +2388,7 @@ export default function Home({ searchParams }: HomeProps) {
     setCurrentScoreId(saved.id);
     resetTempo();
     setMixerState(readMixer(saved.id));
+    openMidiRouting(saved.id);
     setBenchmarkResults([]);
     setSuiteResults([]);
     setLastOperations([]);
@@ -2869,6 +2877,7 @@ export default function Home({ searchParams }: HomeProps) {
     setCurrentScoreId(score.id);
     resetTempo();
     setMixerState(readMixer(score.id));
+    openMidiRouting(score.id);
     setBenchmarkResults([]);
     setSuiteResults([]);
     setWorkspaceTab('assistant');
@@ -3102,6 +3111,7 @@ export default function Home({ searchParams }: HomeProps) {
     setCurrentScoreId(null);
     resetTempo();
     setMixerState(readMixer(null));
+    openMidiRouting(null);
     setBenchmarkResults([]);
     setBenchmarkLoading(false);
     setSuiteResults([]);
@@ -5263,6 +5273,25 @@ export default function Home({ searchParams }: HomeProps) {
           handleWorkspaceMode('playback');
         },
       },
+      ...(midiOutput.status === 'unsupported' ? [] : [{
+        id: 'midi-output',
+        title: t('midiOut.title'),
+        group: viewGroup,
+        keywords: ['midi output daw virtual instrument synthesizer channel port'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: () => {
+          setMixerOpen(true);
+          handleWorkspaceMode('playback');
+          void connectMidiOutput();
+        },
+      }, {
+        id: 'expression-maps',
+        title: t('expr.title'),
+        group: viewGroup,
+        keywords: ['expression maps articulation map sound variation keyswitch library spitfire cinematic studio cubase dorico'],
+        onRun: () => setExpressionMapsOpen(true),
+      }]),
       ...(['up', 'down'] as const).map((direction) => ({
         id: `select-staff-${direction}`,
         title: t(`command.selectStaff.${direction}`),
@@ -5918,7 +5947,7 @@ export default function Home({ searchParams }: HomeProps) {
     exchangeSelectedVoices,
     moveSelectedNoteToAdjacentStaff,
     extendSelection,
-    handleWorkspaceMode,
+    handleWorkspaceMode, midiOutput.status, connectMidiOutput,
     workspaceMode,
     reshapeBars,
     repeatBarsBefore,
@@ -6627,6 +6656,7 @@ export default function Home({ searchParams }: HomeProps) {
           }}
         />
       )}
+      {expressionMapsOpen && <ExpressionMapDialog midi={midiOutput} onClose={() => setExpressionMapsOpen(false)} />}
       {transposeOpen && coreDocument && (
         <TransposeDialog
           fifths={documentConcertKey(coreDocument)}
@@ -7229,7 +7259,7 @@ export default function Home({ searchParams }: HomeProps) {
                 onApplyCommands={handleApplyCommands}
               />
             ) : workspaceMode === 'playback' && coreDocument ? (
-              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} readLevels={readLevels} onSoundChange={choosePartSound} onClose={() => setMixerOpen(false)} />
+              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} readLevels={readLevels} onSoundChange={choosePartSound} onClose={() => setMixerOpen(false)} midi={midiOutput} onOpenMaps={() => setExpressionMapsOpen(true)} />
             ) : notePanel && coreDocument && !printView ? (
               <AdvancedNoteInput
                 view={notePanel}

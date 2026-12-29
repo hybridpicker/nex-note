@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 
 import LanguageSettings from '../components/LanguageSettings.tsx';
-import { I18nProvider, SUPPORTED_LOCALES, TRANSLATION_KEYS, detectLocale, getManualHref, LOCALE_STORAGE_KEY, translate, useI18n } from '../lib/i18n.tsx';
+import { I18nProvider, SUPPORTED_LOCALES, TRANSLATION_KEYS, detectLocale, getManualHref, getMidiOutputGuideHref, LOCALE_STORAGE_KEY, translate, useI18n } from '../lib/i18n.tsx';
 import WelcomeScreen from '../components/WelcomeScreen.tsx';
 import NewScoreDialog from '../components/NewScoreDialog.tsx';
 import { DEFAULT_AI_MODEL_SETTINGS } from '../lib/ai-model-settings.ts';
@@ -86,8 +87,17 @@ test('locale detection picks closest supported locale and falls back to English'
   assert.equal(detectLocale(['de-AT', 'en-US']), 'de');
   assert.equal(detectLocale(['fr-CA']), 'fr');
   assert.equal(detectLocale(['pt-BR', 'it-IT']), 'en');
-  assert.equal(getManualHref('zh'), '/docs/user-manual.zh.md');
-  assert.equal(getManualHref('de'), '/docs/user-manual.md');
+});
+
+test('the guides lead to files that exist', () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const href of [getManualHref(locale), getMidiOutputGuideHref(locale)]) {
+      const file = href.replace('https://github.com/hybridpicker/nex-note/blob/main/', '');
+      assert.ok(file.startsWith('docs/') && existsSync(new URL(`../${file}`, import.meta.url)), href);
+    }
+  }
+  assert.ok(getManualHref('zh').endsWith('/user-manual.zh.md'));
+  assert.ok(getManualHref('de').endsWith('/user-manual.md'));
 });
 
 test('all supported locales resolve every translation key without missing markers', () => {
@@ -135,7 +145,7 @@ test('language setting persists, updates html lang, and changes visible labels',
   assert.equal((globalThis.document as { documentElement: { lang: string } }).documentElement.lang, 'es');
   assert.match(collectText(renderer!.root), /Abiertas recientemente/);
   assert.match(collectText(renderer!.root), /Nueva partitura/);
-  assert.equal(renderer!.root.findAllByType('a')[0].props.href, '/docs/user-manual.es.md');
+  assert.equal(renderer!.root.findAllByType('a')[0].props.href, getManualHref('es'));
 
   await act(async () => {
     renderer?.unmount();

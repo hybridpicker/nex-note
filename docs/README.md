@@ -7,6 +7,7 @@ This directory mixes current status docs, architecture docs, validation material
 - Repository overview and local setup: [README.md](../README.md)
 - Development guide (configuration, embedding, desktop/iPad apps, testing): [development.md](./development.md)
 - User manual: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md)
+- MIDI output and Expression Maps: [midi-output.md](./midi-output.md)
 - Language/i18n developer note: [i18n.md](./i18n.md)
 - Keyboard shortcuts: [keyboard-shortcuts.md](./keyboard-shortcuts.md) ([Deutsch](./keyboard-shortcuts.de.md))
 - Contributor workflow: [CONTRIBUTING.md](../CONTRIBUTING.md)

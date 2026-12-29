@@ -2,6 +2,17 @@
 
 All notable changes to nex-note are documented here.
 
+## Unreleased
+
+### Added
+
+- **MIDI output**: every part can be played live by another program or device, such as a DAW with sample libraries, on its own port and channel. The mixer connects it; the choice stays with the score. Not on the iPad and in Safari.
+- **Expression Maps**: the signs in the score choose the articulation of the library (slur, staccato, tremolo, *pizz.*, *con sord.* …), and dynamics and hairpins follow on a controller. Maps are read from Cubase (`.expressionmap`), written in Nex Note, or taken from the built-in one for Spitfire Audio (UACC). Each articulation has an offset in milliseconds for libraries that speak late.
+
+### Fixed
+
+- **Manual** in the settings opens the manual. The link led to a page that does not exist, on the website and in the apps.
+
 ## 0.1.4 - 2026-12-29 (Public Beta)
 
 ### Added

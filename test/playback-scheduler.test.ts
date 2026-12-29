@@ -4,6 +4,8 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 
 import { usePlayback } from '../hooks/usePlayback.ts';
+import { newSlot } from '../lib/expression-map.ts';
+import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml.ts';
 import { createPlaybackTicker } from '../lib/playback-ticker.ts';
 import type { SelectedNote } from '../hooks/useNoteEditor.ts';
 
@@ -176,6 +178,49 @@ test('the loop repeats the selected bars on the beat, and the heard position goe
     }
     assert.equal(api.playbackState, 'stopped');
     assert.equal(fakes.starts.length, 8);
+  } finally {
+    if (root) act(() => root.unmount());
+    fakes.restore();
+  }
+});
+
+test('a part with a MIDI output leaves as messages at the time its sound would be heard', async () => {
+  const fakes = installFakes();
+  const messages: Array<{ data: number[]; at: number }> = [];
+  const port = { id: 'bus', name: 'Bus 1', send(data: number[], at?: number) { messages.push({ data, at: at ?? performance.now() }); } };
+  const map = { id: 'early', name: 'Early', dynamics: null, slots: [{ ...newSlot('long', 'Long', ['long']), messages: [{ type: 'note' as const, key: 24, velocity: 100 }], offsetMs: -200 }] };
+  let api!: ReturnType<typeof usePlayback>;
+  const coreDocument = importMusicXmlToCore(SCORE_XML);
+  function Harness() { api = usePlayback({ coreDocument }); return null; }
+  let root!: ReturnType<typeof create>;
+  const ons = () => messages.filter(({ data }) => data[0] === 0x92 && data[1]! >= 60);
+  const offs = () => messages.filter(({ data }) => data[0] === 0x82 && data[1]! >= 60);
+  try {
+    act(() => { root = create(React.createElement(Harness)); });
+    act(() => api.setMidiRoutes(new Map([[coreDocument.score.parts[0]!.id, { port, channel: 3, map }]])));
+    await act(async () => { await api.loadMidi(SCORE_XML); });
+    await act(async () => { await api.play(); });
+    const context = fakes.context();
+    for (let time = 100.05; time < 101; time += 0.05) {
+      context.currentTime = time;
+      await act(async () => { await wait(30); });
+    }
+    assert.equal(fakes.starts.length, 0, 'Nex Note itself is silent');
+    assert.deepEqual(ons().slice(0, 2).map(({ data }) => data[1]), [60, 62]);
+    assert.ok(Math.abs(ons()[1]!.at - ons()[0]!.at - 500) < 1e-6);
+    // The playhead waits until the early note has left: beat 1 is 200 ms after the first message of the note.
+    const beatOne = context.currentTime * 1000 - api.transport.read()!.scoreSeconds * 1000;
+    assert.ok(Math.abs(beatOne - ons()[0]!.at - 200) < 1, `beat 1 at ${beatOne}, note at ${ons()[0]!.at}`);
+    assert.ok(messages[0]!.data[1] === 24 && messages[0]!.at < ons()[0]!.at, 'the key switch comes first');
+    act(() => api.stop());
+    assert.equal(offs().length, ons().length, 'stop ends every note');
+
+    // Without a route the part has its own sound again.
+    messages.length = 0;
+    act(() => api.setMidiRoutes(new Map()));
+    await act(async () => { await api.play(); });
+    assert.equal(fakes.starts[0]?.note, 60);
+    assert.deepEqual(messages, []);
   } finally {
     if (root) act(() => root.unmount());
     fakes.restore();

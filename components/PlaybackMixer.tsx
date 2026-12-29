@@ -3,8 +3,11 @@
 import { useEffect, useRef } from 'react';
 import InstrumentIcon from '@/components/InstrumentIcon';
 import { PanelHeader } from '@/components/PanelSection';
+import { MidiOutputSection, PartMidiOutput } from '@/components/PartMidiOutput';
+import type { MidiOutputControls } from '@/hooks/useMidiOutput';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { resolvePartInstrumentId, SOUND_CHOICES, soundChoiceOf } from '@/lib/midi-instruments';
+import { findOutput } from '@/lib/midi-output';
 import type { PartNode } from '@/src/score-core/model/types';
 import {
   MAX_CHANNEL_VOLUME,
@@ -26,6 +29,9 @@ interface PlaybackMixerProps {
   onSoundChange?: (part: PartNode, soundId: string) => void;
   /** Peaks of a part, left and right, while it plays. */
   readLevels?: (partId: string) => [number, number] | null;
+  /** Parts can play through other programs and devices. */
+  midi?: MidiOutputControls;
+  onOpenMaps?: () => void;
 }
 
 const SWITCH = 'flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-semibold transition-colors';
@@ -78,14 +84,16 @@ function LevelMeter({ partId, readLevels }: { partId: string; readLevels: NonNul
   );
 }
 
-function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterVolumeChange, onSoundChange }: PlaybackMixerProps) {
+function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterVolumeChange, onSoundChange, midi, onOpenMaps }: PlaybackMixerProps) {
   const { t } = useI18n();
   const patch = (partId: string, change: Partial<MixerChannel>) => onChange(updateChannel(state, partId, change));
   return (
     <>
-      {parts.map((part) => {
+      {parts.map((part, index) => {
         const channel = getChannel(state, part.id);
         const name = part.name || part.id;
+        // The other program has the sound and the volume of what it plays.
+        const elsewhere = Boolean(midi?.routing[part.id] && findOutput(midi.outputs, midi.routing[part.id]!));
         return (
           <section key={part.id} className="border-b border-nex-border py-4" aria-label={name} data-testid="mixer-part">
             <div className="mb-2 flex items-center gap-3">
@@ -96,7 +104,8 @@ function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterV
               <button type="button" aria-pressed={channel.solo} aria-label={t('mixer.soloOf', { part: name })} title={t('mixer.solo')} onClick={() => patch(part.id, { solo: !channel.solo })}
                 className={`${SWITCH} ${channel.solo ? 'border-amber-200 bg-amber-100 text-amber-800' : 'border-nex-border text-nex-ink hover:bg-nex-surface'}`}>S</button>
             </div>
-            {onSoundChange && !part.drums && (
+            {midi?.status === 'connected' && (midi.outputs.length > 0 || midi.routing[part.id]) && <PartMidiOutput partId={part.id} name={name} index={index} drums={Boolean(part.drums)} midi={midi} />}
+            {onSoundChange && !part.drums && !elsewhere && (
               <select
                 value={part.soundId ?? soundChoiceOf(resolvePartInstrumentId(part, { siblings: parts }))}
                 aria-label={t('mixer.soundOf', { part: name })}
@@ -107,8 +116,8 @@ function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterV
                 {SOUND_CHOICES.map(({ id }) => <option key={id} value={id}>{t(`sound.${id}` as TranslationKey)}</option>)}
               </select>
             )}
-            <VolumeSlider value={channel.volume} max={MAX_CHANNEL_VOLUME} label={t('mixer.volumeOf', { part: name })} onChange={(volume) => patch(part.id, { volume })} />
-            {readLevels && <LevelMeter partId={part.id} readLevels={readLevels} />}
+            {!elsewhere && <VolumeSlider value={channel.volume} max={MAX_CHANNEL_VOLUME} label={t('mixer.volumeOf', { part: name })} onChange={(volume) => patch(part.id, { volume })} />}
+            {readLevels && !elsewhere && <LevelMeter partId={part.id} readLevels={readLevels} />}
           </section>
         );
       })}
@@ -121,6 +130,7 @@ function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterV
           <VolumeSlider value={masterVolume} max={1} label={t('mixer.master')} onChange={onMasterVolumeChange} />
         </section>
       )}
+      {midi && onOpenMaps && <MidiOutputSection midi={midi} onOpenMaps={onOpenMaps} />}
     </>
   );
 }

@@ -23,7 +23,7 @@ const NOT_THE_EDITOR = /^components\/(site\/|BenchmarkPanel\.tsx|UploadZone\.tsx
 const SAME_EVERYWHERE = new Set([
   'pp', 'mp', 'mf', 'ff', 'fff', 'sfz', 'tr', '8va-', '8va+', 'Ped.', 'SL', 'PM', 'LR', 'Harm', 'Up', 'Dn', 'Bb',
   'Pianissimo', 'Piano', 'Mezzo piano', 'Mezzo forte', 'Forte', 'Fortissimo', 'Fortississimo', 'Sforzando',
-  'TAB', 'MIDI', 'MIDI:', 'QWERTY', 'MusicXML', 'Cmaj7', 'esc', 'ms', 'dB', 'bpm', '(mm)', '{} ({} × {} mm)', 'model:tag', 'nex-note', 'Claude Desktop',
+  'TAB', 'MIDI', 'MIDI:', 'CC', 'CC {}', 'Nex Note', 'QWERTY', 'MusicXML', 'Cmaj7', 'esc', 'ms', 'dB', 'bpm', '(mm)', '{} ({} × {} mm)', 'model:tag', 'nex-note', 'Claude Desktop',
   'http://localhost:11434', '.mxl', '.mid', '.wav', '.abc', '.nxn',
 ]);
 

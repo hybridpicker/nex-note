@@ -43,3 +43,13 @@ _Avoid_: Release, public build
 **Browser Preview**:
 The editor running in a web browser on the website, offered as a secondary way to try Nex Note next to the Release DMG.
 _Avoid_: Web alpha, web app, PWA
+
+## Playback
+
+**MIDI Output**:
+Live playback of a part by another program or a device, chosen per part in the mixer; not the export of a MIDI file.
+_Avoid_: MIDI export, MIDI thru
+
+**Expression Map**:
+The table that leads the signs of the score to the articulations of a sample library, with what switches to each and its offset.
+_Avoid_: Articulation map, sound set, playback template

@@ -6,7 +6,7 @@ import { DOMParser, XMLSerializer, type Document as XmlDocument, type Element as
 import { Midi } from '@tonejs/midi';
 import { importMusicXmlToCore } from '@/src/musicxml-adapter/import/import-musicxml';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import type { DirectionNode, MeasureNode, NoteEvent, PartNode, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
+import type { DirectionNode, MeasureNode, NoteEvent, PartNode, ScoreDocumentModel, StaffNode, TimedEvent, TremoloSpan } from '@/src/score-core/model/types';
 import { drumKeyFromDisplayPosition, drumKeyFromInstrumentName, drumKeyOf } from '@/src/score-core/drums';
 import { FERMATA_TEMPO_FACTOR } from './fermata-tempo';
 import { chordSymbolMidiKeys } from './chord-symbol-playback';
@@ -551,6 +551,18 @@ function velocityAt(timeline: VelocityTimeline, ticks: number) {
     }
   }
   return levelAt(timeline.levels, ticks);
+}
+
+/**
+ * How loud a part is meant to be, as a velocity, at any quarter of the score in playing order: the
+ * dynamics and hairpins without the accents of single notes. For a controller that follows them.
+ */
+export function partLoudness(document: ScoreDocumentModel, partId: string): ((quarters: number) => number) | null {
+  const part = document.score.parts.find((candidate) => candidate.id === partId || candidate.sourcePartId === partId);
+  const staff = part?.staves[0];
+  if (!part || !staff) return null;
+  const timeline = { ...buildVelocityTimeline(staffExpressionDirections(part, staff, scorePlaybackOrder(document.score.parts))), accents: new Map<number, number>() };
+  return (quarters) => velocityAt(timeline, quarters * MIDI_PPQ);
 }
 
 function articulationVelocity(base: number, event: TimedEvent) {
