@@ -79,7 +79,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "2.1.2",
-    "@capacitor/cli": "^8.7.2",
+    "@capacitor/cli": "^9.2.1",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
