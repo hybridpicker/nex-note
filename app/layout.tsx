@@ -5,7 +5,7 @@ import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: "nex-note",
-  description: "Downloadable music app for private scores, tabs, AI editing, and embeds.",
+  description: "Free, open-source music notation app for scores, guitar TAB and lead sheets.",
   icons: {
     // Built from the app icon by scripts/build-web-icons.mjs; Next adds
     // app/favicon.ico on its own.

@@ -68,9 +68,9 @@ export type LandingCopy = {
 };
 
 const en: LandingCopy = {
-  metaTitle: 'Nex Note: music notation that stays on your computer',
+  metaTitle: 'Nex Note: free music notation software for macOS and Linux',
   metaDescription:
-    'Nex Note is a free, open-source music notation app for macOS and Linux. Write and edit scores, guitar tabs and lead sheets locally, with optional AI you bring yourself.',
+    'Write scores, guitar TAB, lead sheets and parts, play them back and print. Open source, no account, with the keys you know from MuseScore, Sibelius or Finale.',
   skipToContent: 'Skip to content',
   nav: { tour: 'What it does', formats: 'Formats', privacy: 'Privacy', faq: 'FAQ', download: 'Download' },
   languageSwitchLabel: 'Language',
@@ -326,9 +326,9 @@ const en: LandingCopy = {
 };
 
 const de: LandingCopy = {
-  metaTitle: 'Nex Note: Notensatz, der auf deinem Rechner bleibt',
+  metaTitle: 'Nex Note: kostenloses Notensatzprogramm für macOS und Linux',
   metaDescription:
-    'Nex Note ist eine kostenlose Open-Source-Notensatz-App für macOS und Linux. Partituren, Gitarren-Tabs und Leadsheets lokal schreiben und bearbeiten, mit optionaler KI deiner Wahl.',
+    'Noten schreiben, Gitarren-TAB, Leadsheets, Stimmen, Wiedergabe und Druck. Open Source, ohne Konto, mit den Tasten aus MuseScore, Sibelius oder Finale.',
   skipToContent: 'Zum Inhalt springen',
   nav: { tour: 'Funktionen', formats: 'Formate', privacy: 'Datenschutz', faq: 'FAQ', download: 'Download' },
   languageSwitchLabel: 'Sprache',

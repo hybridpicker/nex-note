@@ -196,6 +196,29 @@ const SHOTS = {
   },
 };
 
+/** The picture LinkedIn and others show beside a link to the website (lib/site/site-metadata.ts). */
+const SHARE = {
+  en: { title: 'Free music notation for macOS and Linux', text: 'With the keys you know from MuseScore, Sibelius or Finale.' },
+  de: { title: 'Kostenloser Notensatz für macOS und Linux', text: 'Mit den Tasten aus MuseScore, Sibelius oder Finale.' },
+};
+async function sharePicture(browser, locale) {
+  const dataUrl = async (file, type) => `data:image/${type};base64,${(await fs.readFile(file)).toString('base64')}`;
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+  await page.setContent(`<style>
+    body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative; color: #0b0f14; font-family: 'Avenir Next', Avenir, sans-serif; background: radial-gradient(ellipse at top right, #d9d6ff, #f7f8fa 65%); }
+    header { position: absolute; left: 60px; top: 48px; display: flex; align-items: center; gap: 16px; font-size: 32px; font-weight: 600; }
+    header img { width: 60px; } h1 { position: absolute; left: 60px; top: 122px; margin: 0; font-size: 50px; line-height: 1.1; letter-spacing: -1px; }
+    p { position: absolute; left: 60px; top: 192px; margin: 0; font-size: 27px; color: #4b5563; }
+    .app { position: absolute; left: 60px; top: 262px; width: 1080px; border-radius: 16px; border: 1px solid #e2e6ee; box-shadow: 0 30px 90px -30px rgba(79, 70, 255, .6); }
+  </style><header><img src="${await dataUrl('public/brand/nex-note-app-icon-192.png', 'png')}">Nex Note</header>
+  <h1>${SHARE[locale].title}</h1><p>${SHARE[locale].text}</p><img class="app" src="${await dataUrl(path.join(OUT_DIR, locale, 'editor.webp'), 'webp')}">`);
+  await page.waitForTimeout(300);
+  const file = path.join(process.cwd(), 'public', 'brand', `share-${locale}.jpg`);
+  await fs.writeFile(file, await sharp(await page.screenshot()).jpeg({ quality: 90 }).toBuffer());
+  await page.close();
+  console.log(`wrote ${path.relative(process.cwd(), file)}`);
+}
+
 const only = process.argv.slice(3);
 const jobs = ['en', 'de'].flatMap((locale) => Object.keys(SHOTS).filter((name) => !only.length || only.includes(name) || only.includes(`${locale}/${name}`)).map((name) => ({ locale, name })));
 for (const locale of ['en', 'de']) await fs.mkdir(path.join(OUT_DIR, locale), { recursive: true });
@@ -223,13 +246,14 @@ try {
       }
     }
   }));
+  // Only now: the dev server reloads every open page when a file in public/ changes.
+  for (const { file, data } of pictures) {
+    await fs.writeFile(file, data);
+    console.log(`wrote ${path.relative(process.cwd(), file)}`);
+  }
+  if (!only.length || only.includes('share')) for (const locale of ['en', 'de']) await sharePicture(browser, locale);
 } finally {
   await browser.close();
-}
-// Only now: the dev server reloads every open page when a file in public/ changes.
-for (const { file, data } of pictures) {
-  await fs.writeFile(file, data);
-  console.log(`wrote ${path.relative(process.cwd(), file)}`);
 }
 if (failed.length) {
   console.error(failed.join('\n'));

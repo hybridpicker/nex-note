@@ -21,8 +21,7 @@ Browser Preview (see "Release availability").
 
 - `app/page.tsx`, `app/impressum/page.tsx`, `app/datenschutz/page.tsx`: thin
   server routes. They resolve the locale and the release availability
-  (`getReleaseAvailability()`), set metadata (title, description, `hreflang`
-  alternates) and render a view. All three views take the `release` prop,
+  (`getReleaseAvailability()`), set metadata (see "Meta tags") and render a view. All three views take the `release` prop,
   because the footer and the Impressum link into the repository only once it
   is public.
 - `lib/site/release-availability.ts` (pure, tested) and
@@ -55,6 +54,17 @@ Browser Preview (see "Release availability").
 The pages load no external fonts, scripts, analytics or cookies. Screenshots
 live in `public/screenshots/tour/<locale>/` and show only synthetic scores of
 this repository.
+
+## Meta tags
+
+`lib/site/site-metadata.ts` gives every page its title, description, canonical
+address, `hreflang` links and the link preview (Open Graph, `twitter:card`),
+always with full `https://nex-note.com` addresses. The preview pictures are
+`public/brand/share-en.jpg` and `share-de.jpg` (1200×630), written by
+`node scripts/capture-site-screenshots.mjs <baseUrl> share` from the `editor`
+picture of the tour. `app/robots.ts` and `app/sitemap.ts` serve `/robots.txt`
+and `/sitemap.xml`. LinkedIn keeps a preview for about a week; its Post
+Inspector fetches a new one.
 
 ## Languages
 

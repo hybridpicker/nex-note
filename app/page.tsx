@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import LandingView from "@/components/site/LandingView";
 import { LANDING_COPY } from "@/lib/site/landing-copy";
-import { readPageLocale, siteAlternates, type SiteSearchParams } from "@/lib/site/page-locale";
+import { readPageLocale, type SiteSearchParams } from "@/lib/site/page-locale";
+import { siteMetadata } from "@/lib/site/site-metadata";
 import { getReleaseAvailability } from "@/lib/site/release-availability.server";
 
 type PageProps = { searchParams?: Promise<SiteSearchParams> };
@@ -35,12 +36,9 @@ function buildLocalAppHref(searchParams: SiteSearchParams) {
 }
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
-  const copy = LANDING_COPY[await readPageLocale(searchParams)];
-  return {
-    title: copy.metaTitle,
-    description: copy.metaDescription,
-    alternates: siteAlternates("/"),
-  };
+  const locale = await readPageLocale(searchParams);
+  const copy = LANDING_COPY[locale];
+  return siteMetadata({ path: "/", locale, title: copy.metaTitle, description: copy.metaDescription });
 }
 
 export default async function LandingPage({ searchParams }: PageProps) {

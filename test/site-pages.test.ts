@@ -8,6 +8,7 @@ import LandingView from '../components/site/LandingView.tsx';
 import DownloadButtons from '../components/site/DownloadButtons.tsx';
 import { ImpressumView, PrivacyView } from '../components/site/LegalViews.tsx';
 import { LANDING_COPY, TOUR_SIZE } from '../lib/site/landing-copy.ts';
+import { SHARE_IMAGE_SIZE, SITE_URL, shareImagePath, siteMetadata, siteRobots, siteSitemap } from '../lib/site/site-metadata.ts';
 import { SERVER_LOG_RETENTION } from '../lib/site/legal-copy.ts';
 import { parseAcceptLanguage, resolveSiteLocale, siteHref, siteLocalePathRedirects } from '../lib/site/locale.ts';
 import { RELEASE_DMG_URL, LINUX_APPIMAGE_URL, RELEASE_LINKS, OMARCHY_INSTALL_COMMAND as OMARCHY_COMMAND } from '../lib/site/release-links.ts';
@@ -274,4 +275,22 @@ test('/de and /en lead to the landing page in that language', async () => {
   ]);
   const { default: nextConfig } = await import('../next.config.ts');
   assert.deepEqual(await nextConfig.redirects?.(), siteLocalePathRedirects());
+});
+
+test('search engines and link previews get full addresses, a picture and both languages', async () => {
+  const { default: sharp } = await import('sharp');
+  for (const locale of ['en', 'de'] as const) {
+    const { metaTitle: title, metaDescription: description } = LANDING_COPY[locale];
+    assert.ok(title.length <= 60 && description.length <= 160, `${locale}: ${title.length} and ${description.length} characters fit a search result`);
+    const metadata = siteMetadata({ path: '/', locale, title, description });
+    assert.equal(metadata.alternates?.canonical, `${SITE_URL}/?locale=${locale}`);
+    assert.deepEqual(metadata.alternates?.languages, { en: `${SITE_URL}/?locale=en`, de: `${SITE_URL}/?locale=de`, 'x-default': `${SITE_URL}/` });
+    const { url, images } = metadata.openGraph as { url: string; images: Array<{ url: string }> };
+    assert.equal(url, `${SITE_URL}/?locale=${locale}`);
+    assert.equal(images[0]!.url, `${SITE_URL}${shareImagePath(locale)}`);
+    const { width, height, format } = await sharp(new URL(`../public${shareImagePath(locale)}`, import.meta.url).pathname).metadata();
+    assert.deepEqual({ width, height, format }, { ...SHARE_IMAGE_SIZE, format: 'jpeg' });
+  }
+  assert.equal(siteRobots().sitemap, `${SITE_URL}/sitemap.xml`);
+  assert.deepEqual(siteSitemap().map((entry) => entry.url), ['/', '/impressum', '/datenschutz'].map((path) => `${SITE_URL}${path}?locale=en`));
 });
