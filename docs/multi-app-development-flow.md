@@ -29,8 +29,15 @@ The planner reads the current worktree and reports which surfaces are affected,
 which commands are required, and whether the Xcode macOS surface exists yet.
 Run it again if the task grows into new files or platforms.
 
-The repository's installable pre-commit hook also prints this plan before its
-existing notation-tool checks. Install or refresh the tracked hooks with:
+The repository's installable pre-commit hook also prints this plan, for the
+staged paths (`npm run apps:plan -- --staged`), before its notation-tool checks.
+When every staged path is documentation, it skips the `e2e/notation-tools.spec.ts`
+suite; the post-commit hook likewise builds no DMG for a commit that changes
+documentation only (`--commit HEAD`). Markdown inside an application directory
+(`app/`, `public/`, `electron/`, `ios/` and so on) does not count as
+documentation. For code the suite runs as before, on a free port of its own
+(unless `NEX_E2E_PORT` or `NEX_E2E_REUSE=1` is set), so commits in two worktrees
+do not fight over port 3101. Install or refresh the tracked hooks with:
 
 ```bash
 npm run hooks:install

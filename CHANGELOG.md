@@ -329,6 +329,7 @@ Version 0.1.1 was not released.
 - Omarchy and Arch: every Release carries its `PKGBUILD`, and the website and release notes show `curl -LO …/PKGBUILD && makepkg -si` until `nex-note-bin` is on the AUR (registration there is paused).
 - `npm run ship` stops before publishing if `main` or `devel` moved during the build, signs, notarizes and staples the DMG itself, and retries soundfont downloads.
 - nex-note.com serves the playback instruments itself; the Browser Preview no longer loads them from gleitz.github.io.
+- Git hooks: a documentation-only commit no longer runs the notation-tools browser suite (pre-commit) or the DMG build (post-commit); for code the suite runs on a free port, so commits in two worktrees no longer collide on port 3101. Electron is pinned to 45.4.1, because electron-builder rejects a version range in a checkout without `node_modules/electron`.
 
 ## 0.1.0 - 2026-11-23 (Public Beta)
 

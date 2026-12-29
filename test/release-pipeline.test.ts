@@ -220,3 +220,16 @@ test('stapling the DMG updates only its entry in latest-mac.yml', () => {
   assert.match(updated, /size: 100\n/);
   assert.throws(() => replaceUpdateFileEntry(yaml, 'missing.dmg', { sha512: 'x', size: 1 }), /not listed/);
 });
+
+// electron-builder downloads the Electron binary for an exact release. A range ("^45.4.1") only
+// works when node_modules/electron is installed in the building checkout; a fresh worktree fails
+// with "Electron version is a range, not a fixed version".
+test('Electron is pinned to the installed version and the Release config inherits it', () => {
+  const lock = require('../package-lock.json');
+  const pinned = packageJson.devDependencies.electron;
+  assert.match(pinned, /^\d+\.\d+\.\d+$/);
+  assert.equal(lock.packages[''].devDependencies.electron, pinned);
+  assert.equal(lock.packages['node_modules/electron'].version, pinned);
+  assert.equal(packageJson.build.electronVersion, undefined);
+  assert.equal(releaseConfig.electronVersion, undefined);
+});

@@ -28,6 +28,10 @@ const ELECTRON_PREFIXES = ['electron/'];
 const IPAD_PREFIXES = ['ios/', 'native-shell/'];
 const MACOS_XCODE_PREFIXES = ['macos/', 'scripts/macos-'];
 
+// Exit status of `--docs-only-exit-code` when every path is documentation. A distinct value, so a
+// git hook never mistakes a plain success (or an older planner that ignores the flag) for it.
+export const DOCS_ONLY_EXIT_CODE = 10;
+
 function normalizedPath(value) {
   return value.replaceAll('\\', '/').replace(/^\.\//, '');
 }
@@ -36,7 +40,15 @@ function matchesPrefix(filePath, prefixes) {
   return prefixes.some((prefix) => filePath.startsWith(prefix));
 }
 
+// A Markdown file inside an application directory may be shipped with an app, so it is not
+// documentation-only even though it ends in .md.
 function isDocumentationPath(filePath) {
+  if (matchesPrefix(filePath, [
+    ...SHARED_RUNTIME_PREFIXES,
+    ...ELECTRON_PREFIXES,
+    ...IPAD_PREFIXES,
+    ...MACOS_XCODE_PREFIXES,
+  ])) return false;
   return filePath === 'AGENTS.md'
     || filePath === 'CONTRIBUTING.md'
     || filePath === 'README.md'
@@ -132,6 +144,39 @@ export function changedWorktreePaths(root) {
   ])].sort();
 }
 
+// What `git commit` is about to record (respects GIT_INDEX_FILE for `git commit <paths>`).
+export function stagedPaths(root) {
+  return [...new Set(gitPaths(root, ['diff', '--cached', '--name-only', '-z']))].sort();
+}
+
+// What a commit changed. `-m` lists a merge against each parent; `--root` covers a first commit.
+export function commitPaths(root, ref) {
+  return [...new Set(gitPaths(root, [
+    'diff-tree', '-r', '-m', '--root', '--no-commit-id', '--name-only', '-z', ref,
+  ]))].sort();
+}
+
+export function parsePlanArgs(argv) {
+  const options = { source: 'worktree', ref: null, docsOnlyExitCode: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--staged') {
+      options.source = 'staged';
+    } else if (arg === '--commit') {
+      const ref = argv[index + 1];
+      if (!ref || ref.startsWith('--')) throw new Error('--commit needs a commit, e.g. --commit HEAD');
+      options.source = 'commit';
+      options.ref = ref;
+      index += 1;
+    } else if (arg === '--docs-only-exit-code') {
+      options.docsOnlyExitCode = true;
+    } else {
+      throw new Error(`unknown option ${arg}`);
+    }
+  }
+  return options;
+}
+
 function hasMacosXcodeWorkflow(root) {
   if (!existsSync(path.join(root, 'macos'))) return false;
   try {
@@ -142,19 +187,39 @@ function hasMacosXcodeWorkflow(root) {
   }
 }
 
+const SOURCE_LABELS = {
+  worktree: 'Changed paths',
+  staged: 'Staged paths',
+  commit: 'Paths in commit',
+};
+
 function main() {
+  let options;
+  try {
+    options = parsePlanArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`apps:plan: ${error.message}`);
+    process.exit(2);
+  }
+
   const root = process.cwd();
-  const paths = changedWorktreePaths(root);
+  const paths = options.source === 'staged'
+    ? stagedPaths(root)
+    : options.source === 'commit'
+      ? commitPaths(root, options.ref)
+      : changedWorktreePaths(root);
   const classification = classifyAppSurfaces(paths, {
     macosXcodeAvailable: hasMacosXcodeWorkflow(root),
   });
 
   console.log('Nex Note application surface plan');
   console.log('');
-  console.log(`Changed paths: ${classification.files.length}`);
+  console.log(`${SOURCE_LABELS[options.source]}: ${classification.files.length}`);
   for (const line of buildAppSurfacePlan(classification)) {
     console.log(`- ${line}`);
   }
+
+  if (options.docsOnlyExitCode && classification.docsOnly) process.exitCode = DOCS_ONLY_EXIT_CODE;
 }
 
 const entryPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : '';

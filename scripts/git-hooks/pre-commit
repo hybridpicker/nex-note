@@ -5,13 +5,37 @@ set -eu
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
+# Exit status of the planner when every staged path is documentation (DOCS_ONLY_EXIT_CODE).
+docs_only_status=10
+
 echo "nex-note pre-commit: planning affected application surfaces"
-npm run apps:plan
+set +e
+node scripts/app-surface-plan.mjs --staged --docs-only-exit-code
+plan_status=$?
+set -e
+
+if [ "$plan_status" -eq "$docs_only_status" ]; then
+  echo "nex-note pre-commit: skipped notation tools e2e because only documentation is staged"
+  exit 0
+fi
+if [ "$plan_status" -ne 0 ]; then
+  echo "nex-note pre-commit: the surface plan failed (status $plan_status); running the checks anyway"
+fi
 
 if [ "${NEX_NOTE_SKIP_PRE_COMMIT_NOTATION_TOOLS:-}" = "1" ]; then
   echo "nex-note pre-commit: skipped notation tools e2e because NEX_NOTE_SKIP_PRE_COMMIT_NOTATION_TOOLS=1"
   exit 0
 fi
 
-echo "nex-note pre-commit: checking notation tools e2e"
+# Playwright starts its own dev server. On the fixed default port (3101) a commit in a second
+# worktree, or a test run already holding the port, makes the server fail to start. Unless a port
+# or reuse of a running server was asked for, the hook takes a free port of its own.
+if [ -z "${NEX_E2E_PORT:-}" ] && [ "${NEX_E2E_REUSE:-}" != "1" ]; then
+  if free_port="$(node scripts/free-port.mjs)"; then
+    NEX_E2E_PORT="$free_port"
+    export NEX_E2E_PORT
+  fi
+fi
+
+echo "nex-note pre-commit: checking notation tools e2e (port ${NEX_E2E_PORT:-3101})"
 npm run test:e2e:notation-tools

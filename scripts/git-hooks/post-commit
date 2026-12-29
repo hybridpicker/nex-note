@@ -5,6 +5,9 @@ set -eu
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
+# Exit status of the planner when every path in the commit is documentation (DOCS_ONLY_EXIT_CODE).
+docs_only_status=10
+
 if [ "${NEX_NOTE_SKIP_POST_COMMIT_BUILD:-}" = "1" ]; then
   echo "nex-note post-commit: skipped macOS build because NEX_NOTE_SKIP_POST_COMMIT_BUILD=1"
   exit 0
@@ -12,6 +15,15 @@ fi
 
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "nex-note post-commit: skipped macOS build because this is not macOS"
+  exit 0
+fi
+
+set +e
+node scripts/app-surface-plan.mjs --commit HEAD --docs-only-exit-code >/dev/null 2>&1
+plan_status=$?
+set -e
+if [ "$plan_status" -eq "$docs_only_status" ]; then
+  echo "nex-note post-commit: skipped macOS build because the commit changes documentation only"
   exit 0
 fi
 
