@@ -170,6 +170,12 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
                   </summary>
                   <p className={`mt-3 text-sm leading-6 ${siteText.muted}`}>
                     {!released && item.aComingSoon ? item.aComingSoon : item.a}
+                    {released && item.link ? (
+                      <>
+                        {' '}
+                        <a href={item.link.href} className={`rounded font-semibold underline underline-offset-4 ${siteText.accent} ${focusRing}`}>{item.link.label}</a>
+                      </>
+                    ) : null}
                   </p>
                 </details>
               ))}

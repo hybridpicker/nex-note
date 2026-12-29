@@ -2,6 +2,7 @@
 // The `LandingCopy` type keeps both languages complete: a missing string is a
 // type error, not a silent fallback.
 import type { SiteLocale } from './locale';
+import { WINDOWS_TEST_URL } from './release-links';
 
 export type DownloadCopy = {
   macLabel: string;
@@ -12,7 +13,9 @@ export type DownloadCopy = {
   /** The other system's download, as a link beside the button for the visitor's own. */
   alsoMac: string;
   alsoLinux: string;
+  /** For visitors without a Mac or Linux computer; the link to the Windows test version follows it. */
   otherOsNote: string;
+  windowsTestLink: string;
   tryInBrowser: string;
   allDownloads: string;
   versionLabel: string;
@@ -29,8 +32,8 @@ export type TourItem = { id: string; nav: string; title: string; text: string; p
 /** Pixel size of every tour picture: a 1200×750 window at 2× (scripts/capture-site-screenshots.mjs). */
 export const TOUR_SIZE = { width: 2400, height: 1500 } as const;
 const shot = (locale: SiteLocale, name: string, alt: string): Shot => ({ src: `/screenshots/tour/${locale}/${name}.webp`, alt });
-/** `aComingSoon` replaces the answer while no Release can be downloaded. */
-type Faq = { q: string; a: string; aComingSoon?: string };
+/** `aComingSoon` replaces the answer, link included, while no Release can be downloaded. */
+type Faq = { q: string; a: string; link?: { label: string; href: string }; aComingSoon?: string };
 
 export type LandingCopy = {
   metaTitle: string;
@@ -89,7 +92,8 @@ const en: LandingCopy = {
     omarchyHint: 'Omarchy / Arch:',
     alsoMac: 'Also for macOS',
     alsoLinux: 'Also for Linux (AppImage)',
-    otherOsNote: 'Nex Note runs on macOS and Linux. Windows is not available yet.',
+    otherOsNote: 'Nex Note runs on macOS and Linux. For Windows there is a first test version.',
+    windowsTestLink: 'Get the Windows test version',
     tryInBrowser: 'Try in browser',
     allDownloads: 'All downloads and checksums',
     versionLabel: 'Version',
@@ -299,7 +303,9 @@ const en: LandingCopy = {
       },
       {
         q: 'Is there a Windows version?',
-        a: 'Not yet, and it is not planned for now. On Windows you can try the Browser Preview.',
+        a: 'There is a first test version for 64-bit Windows. It is not signed yet, so Windows warns you when you start it for the first time. Nobody has tried sound, MIDI keyboards and printing on Windows yet, and this version does not look for updates. If something does not work, please tell me.',
+        link: { label: 'Get the Windows test version', href: WINDOWS_TEST_URL },
+        aComingSoon: 'Not yet. On Windows you can try the Browser Preview.',
       },
       {
         q: 'Which files may I use?',
@@ -340,7 +346,8 @@ const de: LandingCopy = {
     omarchyHint: 'Omarchy / Arch:',
     alsoMac: 'Auch für macOS',
     alsoLinux: 'Auch für Linux (AppImage)',
-    otherOsNote: 'Nex Note läuft auf macOS und Linux. Windows gibt es noch nicht.',
+    otherOsNote: 'Nex Note läuft auf macOS und Linux. Für Windows gibt es eine erste Testversion.',
+    windowsTestLink: 'Zur Windows-Testversion',
     tryInBrowser: 'Im Browser ausprobieren',
     allDownloads: 'Alle Downloads und Prüfsummen',
     versionLabel: 'Version',
@@ -550,7 +557,9 @@ const de: LandingCopy = {
       },
       {
         q: 'Gibt es eine Windows-Version?',
-        a: 'Noch nicht, und sie ist derzeit nicht geplant. Unter Windows kannst du die Browser Preview ausprobieren.',
+        a: 'Es gibt eine erste Testversion für 64-Bit-Windows. Sie ist noch nicht signiert, deshalb warnt Windows beim ersten Start. Ton, MIDI-Keyboards und Drucken hat unter Windows noch niemand ausprobiert, und nach Updates sucht diese Version nicht. Wenn etwas nicht klappt, sag es mir bitte.',
+        link: { label: 'Zur Windows-Testversion', href: WINDOWS_TEST_URL },
+        aComingSoon: 'Noch nicht. Unter Windows kannst du die Browser Preview ausprobieren.',
       },
       {
         q: 'Welche Dateien darf ich verwenden?',

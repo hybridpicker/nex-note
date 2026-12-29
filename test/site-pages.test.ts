@@ -11,7 +11,7 @@ import { LANDING_COPY, TOUR_SIZE } from '../lib/site/landing-copy.ts';
 import { SHARE_IMAGE_SIZE, SITE_URL, shareImagePath, siteMetadata, siteRobots, siteSitemap } from '../lib/site/site-metadata.ts';
 import { SERVER_LOG_RETENTION } from '../lib/site/legal-copy.ts';
 import { parseAcceptLanguage, resolveSiteLocale, siteHref, siteLocalePathRedirects } from '../lib/site/locale.ts';
-import { RELEASE_DMG_URL, LINUX_APPIMAGE_URL, RELEASE_LINKS, OMARCHY_INSTALL_COMMAND as OMARCHY_COMMAND } from '../lib/site/release-links.ts';
+import { RELEASE_DMG_URL, LINUX_APPIMAGE_URL, RELEASE_LINKS, WINDOWS_TEST_URL, OMARCHY_INSTALL_COMMAND as OMARCHY_COMMAND } from '../lib/site/release-links.ts';
 
 // React escapes "&&" in the markup.
 const OMARCHY_INSTALL_COMMAND = OMARCHY_COMMAND.replaceAll('&', '&amp;');
@@ -86,6 +86,18 @@ test('without a Release the landing page says coming soon and leads to the Brows
   const de = landing('de', COMING_SOON);
   assert.ok(de.includes('Der Quellcode wird mit der Public Beta unter der AGPL-3.0 veröffentlicht.'));
   assert.ok(de.includes('Linux kommt mit der Public Beta'));
+});
+
+test('visitors with Windows are led to the test version, which is named as one', () => {
+  for (const [locale, words] of [['en', 'test version'], ['de', 'Testversion']] as const) {
+    const html = landing(locale, AVAILABLE);
+    assert.ok(html.includes(`href="${WINDOWS_TEST_URL}"`), locale);
+    const buttons = render(React.createElement(DownloadButtons, {
+      copy: LANDING_COPY[locale].download, links: RELEASE_LINKS, release: AVAILABLE, locale, browserPreviewHref: '/nex-note-app', initialOs: 'other',
+    }));
+    assert.match(buttons, new RegExp(`${words}[\\s\\S]*href="${WINDOWS_TEST_URL}"`), locale);
+    assert.ok(!landing(locale, COMING_SOON).includes(WINDOWS_TEST_URL), locale);
+  }
 });
 
 test('a failed Release check renders the same coming-soon page', async () => {
@@ -168,7 +180,7 @@ test('download buttons narrow to the detected OS', () => {
   assert.ok(linux.includes(OMARCHY_INSTALL_COMMAND));
   const other = render(React.createElement(DownloadButtons, { ...props, initialOs: 'other' }));
   assert.ok(other.includes(RELEASE_DMG_URL) && other.includes(LINUX_APPIMAGE_URL));
-  assert.ok(other.includes('Windows is not available yet'));
+  assert.ok(other.includes('For Windows there is a first test version'));
 });
 
 test('download buttons offer only the attached assets', () => {

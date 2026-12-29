@@ -43,7 +43,7 @@ Browser Preview (see "Release availability").
   `navigator` (`lib/site/os-detection.ts`) and narrows to the Release DMG on
   macOS or the AppImage plus Omarchy Package hint on Linux; the other system's file stays
   as a link beside it. Other systems keep
-  both buttons and a short note that Windows is not available. The detection
+  both buttons and a note that leads to the Windows test version (`WINDOWS_TEST_URL`). The detection
   runs in the browser only and sends nothing.
 - `components/site/BrowserPreviewBanner.tsx` with the decision logic in
   `lib/site/browser-preview-banner.ts`: hidden on localhost, in the Electron

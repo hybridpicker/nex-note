@@ -118,7 +118,18 @@ export default function DownloadButtons({ copy, links, release, locale, browserP
           </code>
         </p>
       ) : null}
-      {os === 'other' ? <p className={`mt-3 ${mutedText}`}>{copy.otherOsNote}</p> : null}
+      {os === 'other' ? (
+        <p className={`mt-3 ${mutedText}`}>
+          {copy.otherOsNote}{' '}
+          <a
+            href={links.windowsTestUrl}
+            data-testid="download-windows-test"
+            className={`rounded font-semibold text-[#4338ca] underline decoration-[#4f46ff]/40 underline-offset-4 hover:decoration-[#4f46ff] dark:text-[#a5a1ff] ${focusRing}`}
+          >
+            {copy.windowsTestLink}
+          </a>
+        </p>
+      ) : null}
 
       <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-semibold">
         <a

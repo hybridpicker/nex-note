@@ -13,6 +13,10 @@ export const RELEASE_DMG_URL = `${GITHUB_REPO_URL}/releases/latest/download/${RE
 export const LINUX_APPIMAGE_URL = `${GITHUB_REPO_URL}/releases/latest/download/${LINUX_APPIMAGE_ASSET}`;
 export const ALL_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
 
+// The unsigned Windows test version (docs/windows.md), a prerelease with a page of its own that says how to
+// install it. "latest" never leads to it, so a newer one has to be entered here.
+export const WINDOWS_TEST_URL = `${GITHUB_REPO_URL}/releases/tag/windows-test-2`;
+
 export const OMARCHY_PACKAGE = 'nex-note-bin';
 // Set to true once nex-note-bin is on the AUR (packaging/aur/README.md). Until then Omarchy and Arch
 // users build the package from the PKGBUILD attached to every Release.
@@ -32,6 +36,7 @@ export type ReleaseLinks = {
   macDmgUrl: string;
   linuxAppImageUrl: string;
   allReleasesUrl: string;
+  windowsTestUrl: string;
   omarchyInstallCommand: string;
 };
 
@@ -39,5 +44,6 @@ export const RELEASE_LINKS: ReleaseLinks = {
   macDmgUrl: RELEASE_DMG_URL,
   linuxAppImageUrl: LINUX_APPIMAGE_URL,
   allReleasesUrl: ALL_RELEASES_URL,
+  windowsTestUrl: WINDOWS_TEST_URL,
   omarchyInstallCommand: OMARCHY_INSTALL_COMMAND,
 };
