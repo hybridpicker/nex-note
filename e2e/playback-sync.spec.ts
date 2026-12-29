@@ -180,6 +180,30 @@ test.describe('playback sync probe', () => {
     expectWithinBudget(report, fixture.expected);
   });
 
+  test('the next start of the app knows the delay of the output', async ({ playwright, launchOptions, viewport, baseURL }, testInfo) => {
+    // On Linux the engine reports the delay too long for some 10 s after a new process opened the output.
+    const fixture = smallFixture();
+    const start = async (name: string) => {
+      const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), { ...launchOptions, viewport, baseURL });
+      try {
+        const page = await context.newPage();
+        const report = await measureFullPlay(page, fixture, name);
+        expect(await page.evaluate(() => localStorage.getItem('nex-note:output-delay-ms')), 'the settled delay is kept').not.toBeNull();
+        return report;
+      } finally {
+        await context.close();
+      }
+    };
+    await start('first-start');
+    const report = await start('next-start');
+    if (REPORT_ONLY) return;
+    // Not the maximum: the first note is on screen before its sound, by the delay of the output.
+    for (const kind of ['highlight', 'playhead'] as const) {
+      expect(Math.abs(report[kind].median ?? Infinity), `${kind}: median offset`).toBeLessThanOrEqual(BUDGET.medianAbsMs);
+      expect(report[kind].p95Abs ?? Infinity, `${kind}: p95 |offset|`).toBeLessThanOrEqual(BUDGET.p95AbsMs);
+    }
+  });
+
   test('dense piano score stays in sync', async ({ page }) => {
     const fixture = denseFixture();
     const report = await measureFullPlay(page, fixture, 'dense');

@@ -375,24 +375,25 @@ function estimateFrameInterval(frames: SyncProbeFrame[]) {
   return median(deltas) ?? 1000 / 60;
 }
 
-/** Converts an AudioContext time to the performance.now() time at which it is heard. */
+/**
+ * Converts an AudioContext time to the performance.now() time at which it is heard. The pace is that of
+ * `currentTime`. The delay of the output is taken as constant during a run; on Linux the engine needs some 10 s to
+ * find it, so the end of the recording knows it best. Read frame by frame, as the playhead once did, its time stamps
+ * would hide that the picture wanders with them.
+ */
 function makeAudibleClock(frames: SyncProbeFrame[]) {
-  const clocks = frames
-    .map((frame) => frame.clock)
-    .filter((clock): clock is SyncProbeOutputClock => Boolean(clock));
+  const clocks = frames.flatMap(({ clock, sampledAt }) => (clock ? [{ ...clock, offset: sampledAt - clock.currentTime * 1000 }] : []));
+  // The least offset of the frames around: `currentTime` moves in blocks.
+  const steady = clocks.map((_, index) => Math.min(...clocks.slice(Math.max(0, index - 20), index + 21).map((clock) => clock.offset)));
+  const delays = clocks.map((clock, index) => clock.performanceTime - clock.contextTime * 1000 - steady[index]!);
+  const delay = median(delays.slice(Math.floor(delays.length * 0.75))) ?? 0;
   return (contextTime: number) => {
     if (!clocks.length) return null;
-    // Use the snapshot whose context time is nearest: the clocks drift against each other slowly.
-    let best = clocks[0]!;
-    let bestDistance = Math.abs(best.contextTime - contextTime);
-    for (const clock of clocks) {
-      const distance = Math.abs(clock.contextTime - contextTime);
-      if (distance < bestDistance) {
-        best = clock;
-        bestDistance = distance;
-      }
+    let best = 0;
+    for (let index = 1; index < clocks.length; index += 1) {
+      if (Math.abs(clocks[index]!.currentTime - contextTime) < Math.abs(clocks[best]!.currentTime - contextTime)) best = index;
     }
-    return best.performanceTime + (contextTime - best.contextTime) * 1000;
+    return contextTime * 1000 + steady[best]! + delay;
   };
 }
 

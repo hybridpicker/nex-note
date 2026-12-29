@@ -58,8 +58,8 @@ soft velocity ([review](https://www.soundonsound.com/reviews/cinematic-studio-st
 
 - `lib/midi-output.ts`: routes, and the player. The look-ahead scheduler of `hooks/usePlayback.ts` plans the
   notes; the player hands each message over 80 ms ahead with its time stamp, so the system sends it on time.
-  The times come from the clock of the audio context, not from the time stamps of the audio output the playhead
-  reads: on Linux those wander by up to 45 ms. Measured with a virtual device, quarters of 500 ms arrive within
+  The times come from the clock of the audio context, not from the time stamps of the audio
+  output: on Linux those wander by up to 45 ms. Measured with a virtual device, quarters of 500 ms arrive within
   1 ms on macOS and Linux.
   An articulation is switched 10 ms before its note, and never before the previous note has begun.
 - `lib/playing-marks.ts` finds the signs of each played note through the timeline, so repeats work.

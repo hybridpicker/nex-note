@@ -25,9 +25,12 @@ how this is measured, and the budgets the measurement enforces.
   together. Start, seek and start-from-note keep the AudioContext and the loaded instruments.
 - **MIDI output** ([midi-output.md](midi-output.md)): a part played by another program runs on the same clock. Its
   messages carry the time at which the audio of that moment is heard.
-- **The audible clock** (`lib/playback-clock.ts`): `getOutputTimestamp()` when usable, otherwise
-  `currentTime − baseLatency − outputLatency`, plus an optional per-device calibration
-  (`nex-note:playback-latency-ms`, for Bluetooth outputs; there is no UI for it yet).
+- **The audible clock** (`lib/playback-clock.ts`): the steady pace of `currentTime` minus the delay of the
+  output. The delay comes from `getOutputTimestamp()` when usable, otherwise from `baseLatency + outputLatency`,
+  averaged over two seconds. Once the engine has settled on a delay it is kept on the device
+  (`nex-note:output-delay-ms`), and the next start uses it until a report that stays for six seconds says
+  otherwise. An optional calibration is added (`nex-note:playback-latency-ms`, for Bluetooth outputs; there is
+  no UI for it yet).
 - **Visuals are drawn per frame, outside React** (`components/ScoreEditor.tsx`, playback loop).
   Each animation frame asks `transport.read(frameTime + refreshInterval)` what is heard when the
   frame reaches the screen, then writes the playhead as a compositor `transform`, tints the
@@ -133,7 +136,8 @@ by setting the localStorage key `nex-note:sync-probe` to `1`, or with
 (Safari Web Inspector for the iPad).
 
 Conventions: a frame begun at rAF time `t` is on screen at `t + refresh interval`, and a note is
-heard when the output clock reaches its start time. Offsets are picture minus sound, in
+heard when the output clock reaches its start time. That clock runs at the pace of `currentTime`, with the
+delay the engine reports in the last quarter of the recording (since 2026-12-29). Offsets are picture minus sound, in
 milliseconds. The resolution is one frame. Crossing times of the playhead are interpolated
 between frames, also across a barline on the same system (the line glides into the next
 measure's first note), so `frameGaps` reports main-thread stalls separately. Drift is the
@@ -229,3 +233,29 @@ run in which the sound itself was late.
 
 The new sound engine (bus, reverb, loops, drum kit) did not change these numbers: skipped,
 late-shifted and missing notes stay at 0, press to first sound is 34 to 43 ms.
+
+### Update 2026-12-29: the playhead on Linux
+
+After a process opens the output, PipeWire's reported delay wanders for some 10 s (seen: 73 to 107 ms down to 49, and
+once 25 ms up to 49), while the sound runs evenly. The playhead followed those time stamps and jumped by up to 32 ms from one frame to
+the next. It now takes its pace from `currentTime` and averages the delay, so a step is at most about 1 ms, and it
+keeps the settled delay for the next start.
+
+The probe read the same time stamps, so it could not see this error. It now judges by the settled delay of the
+recording; numbers from before this date are not comparable on Linux. On macOS the reported delay is steady (22 ms).
+
+Playhead median / p95 in ms, small score, Linux, a new browser process for every start, three runs:
+
+| Start | Playhead |
+| --- | --- |
+| First start on the device | 11.2 / 39.4, 13.6 / 32.1, 12.9 / 34.9 |
+| Next start | 0.5 / 2.8, 5.3 / 8.9, 2.4 / 4.0 |
+
+Before the change the same score measured 6.9 / 41.1 at every start (one run).
+
+Known limits:
+
+- The very first start on a Linux device has no kept delay: the picture is late by up to some 40 ms, less and less
+  over 10 s.
+- The first note is on screen while its sound is still on the way (27 to 80 ms early, on macOS too). The budget for the
+  maximum counts it, so a scenario can exceed 34 ms by that note alone.

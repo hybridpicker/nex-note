@@ -2,6 +2,7 @@
 // the messages over at their time. The sound comes from there (a DAW with its libraries, a synthesizer);
 // Nex Note keeps the clock. See docs/midi-output.md.
 import type { ExpressionSlot } from './expression-map';
+import { createContextOffset } from './playback-clock';
 
 /** What Nex Note uses of a Web MIDI output. */
 export interface MidiOutputPort {
@@ -94,22 +95,22 @@ export function isMidiEcho(name: string, now = performance.now()) {
 // ── The clock ───────────────────────────────────────────────────────────────
 
 /**
- * Leads audio times to the clock of the MIDI messages. The playhead reads the time stamps of the audio output, which
- * on Linux wander by up to 45 ms during the first ten seconds: not to be seen, but a rhythm made of them limps. The
- * time of the audio context itself is steady and only moves in blocks of some 10 ms, so the reading that is least
- * behind is the right one. How long the output takes until it is heard is asked once, at the start.
+ * Leads audio times to the clock of the MIDI messages, at the steady pace of the audio context. How long the output
+ * takes until it is heard is asked once, at the start: the playhead may follow a better estimate, a rhythm must not.
  */
-export function createMidiClock(kept = 24) {
-  let offsets: number[] = [];
+export function createMidiClock() {
+  const offset = createContextOffset();
   let delayMs: number | null = null;
-  const offsetMs = () => Math.min(...offsets);
   return {
-    read(contextSeconds: number, nowMs: number) { offsets = [...offsets, nowMs - contextSeconds * 1000].slice(-kept); },
+    read: offset.read,
     /** Takes the delay of the output from what is heard now. */
-    setHeard(audibleSeconds: number, nowMs: number) { delayMs = nowMs - audibleSeconds * 1000 - offsetMs(); },
+    setHeard(audibleSeconds: number, nowMs: number) { delayMs = nowMs - audibleSeconds * 1000 - (offset.value() ?? 0); },
     /** When an audio time is heard, or null before the first reading. */
-    messageMs(audioSeconds: number) { return offsets.length && delayMs != null ? audioSeconds * 1000 + offsetMs() + delayMs : null; },
-    clear() { offsets = []; delayMs = null; },
+    messageMs(audioSeconds: number) {
+      const offsetMs = offset.value();
+      return offsetMs != null && delayMs != null ? audioSeconds * 1000 + offsetMs + delayMs : null;
+    },
+    clear() { offset.clear(); delayMs = null; },
   };
 }
 

@@ -7,7 +7,7 @@ import { startTransition, useRef, useState, useCallback, useEffect, type RefObje
 import { openingFermataFactor } from '@/lib/fermata-tempo';
 import { dbg } from '@/lib/debug';
 import { probeAudio, probeMark, probeRegisterAudioContext } from '@/lib/playback-sync-probe';
-import { createAudibleClock, readPlaybackLatencyCalibrationSeconds, type AudibleClock } from '@/lib/playback-clock';
+import { createAudibleClock, readPlaybackLatencyCalibrationSeconds, settledOutputDelay, type AudibleClock } from '@/lib/playback-clock';
 import { createPlaybackTicker, type PlaybackTicker } from '@/lib/playback-ticker';
 import {
   beatsToSeconds as timelineBeatsToSeconds,
@@ -1585,7 +1585,7 @@ export function usePlayback(options?: {
 
   function getAudibleClock(ac: AudioContext) {
     if (audibleClockRef.current?.ac !== ac) {
-      audibleClockRef.current = { ac, clock: createAudibleClock(ac, { calibrationSeconds: readPlaybackLatencyCalibrationSeconds }) };
+      audibleClockRef.current = { ac, clock: createAudibleClock(ac, { calibrationSeconds: readPlaybackLatencyCalibrationSeconds, settledDelay: settledOutputDelay }) };
     }
     return audibleClockRef.current.clock;
   }

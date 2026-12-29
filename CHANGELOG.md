@@ -11,6 +11,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- On Linux the playhead no longer jumps against the sound during the first ten seconds of playback. The app keeps the delay of the audio output, so from the second start on the two agree from the beginning.
 - **Manual** in the settings opens the manual. The link led to a page that does not exist, on the website and in the apps.
 
 ## 0.1.4 - 2026-12-29 (Public Beta)
