@@ -47,7 +47,7 @@ function installFakes() {
     },
     // One clock for both (SP6): the player carries the audio time forward by this one between two steps of the audio, up to
     // 100 ms. A real clock beside an audio time that stands still moved the position by whatever the machine was busy for.
-    performance: { now: () => (lastContext?.currentTime ?? 0) * 1000, mark() {}, measure() {} },
+    performance: { now: () => (lastContext?.currentTime ?? 0) * 1000, mark() {}, measure() {}, clearMeasures() {} },
     __NEX_NOTE_E2E_INSTRUMENT_LOADER__: async () => ({
       start(note: number, when: number) { starts.push({ note, when }); return { stop() {} }; },
       stop() {},
