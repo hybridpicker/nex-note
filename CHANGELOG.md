@@ -2,7 +2,7 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased
+## 0.1.6 - 2026-12-29 (Public Beta)
 
 ### Fixed
 
