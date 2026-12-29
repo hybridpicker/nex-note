@@ -44,18 +44,34 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export const AI_MODEL_SETTINGS_STORAGE_KEY = 'nex-note:ai-model-settings';
 export const AI_PROVIDER_ORDER: ProviderName[] = ['ollama', 'openai', 'claude', 'gemini'];
 
+// Built-in model choices. Each list's first entry is the provider's default. Checked against the
+// providers' model pages on 2026-12-29.
 export const OPENAI_MODELS: AiModelOption[] = [
-  { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol (Recommended)' },
+  { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (Recommended)' },
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
 ];
 
 export const CLAUDE_MODELS: AiModelOption[] = [
-  { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (Recommended)' },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
 ];
 
 export const GEMINI_MODELS: AiModelOption[] = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Recommended)' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
 ];
+
+/**
+ * Former built-in defaults and the built-in model that replaces each. Saved settings from an
+ * older version list only these, so they are swapped on load: Google reroutes gemini-2.5-* to
+ * smaller models since 2026-12-01, and gpt-5.6-sol and claude-sonnet-4-6 are older generations.
+ * A model a user added by hand is never touched.
+ */
+export const REPLACED_DEFAULT_MODELS: Partial<Record<ProviderName, Record<string, string>>> = {
+  openai: { 'gpt-5.6-sol': 'gpt-6.2-sol' },
+  claude: { 'claude-sonnet-4-6': 'claude-opus-5-6' },
+  gemini: { 'gemini-2.5-flash': 'gemini-4-hydrogen', 'gemini-2.5-pro': 'gemini-4-carbon' },
+};
 
 export const DEFAULT_AI_MODEL_SETTINGS: AiModelSettings = {
   version: 1,
@@ -112,15 +128,30 @@ function normalizeModelOptions(value: unknown, fallback: AiModelOption[]) {
   return models.length > 0 ? models : fallback;
 }
 
+function replaceRetiredDefaults(
+  models: AiModelOption[],
+  replacements: Record<string, string> | undefined,
+  builtIns: AiModelOption[],
+) {
+  if (!replacements) return models;
+  return mergeModelOptions(models.map((model) => {
+    const replacement = replacements[model.id];
+    if (!replacement) return model;
+    return builtIns.find((builtIn) => builtIn.id === replacement) ?? { id: replacement, label: replacement };
+  }));
+}
+
 function normalizeProviderSettings(
   value: unknown,
   fallback: AiProviderModelSettings,
+  replacements?: Record<string, string>,
 ): AiProviderModelSettings {
   const raw = value && typeof value === 'object' ? value as Partial<AiProviderModelSettings> : {};
-  const models = normalizeModelOptions(raw.models, fallback.models);
-  const selectedModel = typeof raw.selectedModel === 'string' && raw.selectedModel.trim()
+  const models = replaceRetiredDefaults(normalizeModelOptions(raw.models, fallback.models), replacements, fallback.models);
+  const rawSelectedModel = typeof raw.selectedModel === 'string' && raw.selectedModel.trim()
     ? raw.selectedModel.trim()
     : fallback.selectedModel;
+  const selectedModel = replacements?.[rawSelectedModel] ?? rawSelectedModel;
   const normalizedSelectedModel = models.some((model) => model.id === selectedModel)
     ? selectedModel
     : models[0]?.id ?? fallback.selectedModel;
@@ -141,9 +172,9 @@ export function normalizeAiModelSettings(value: unknown): AiModelSettings {
     : {};
   const normalizedProviders = {
     ollama: normalizeProviderSettings(providers.ollama, DEFAULT_AI_MODEL_SETTINGS.providers.ollama),
-    openai: normalizeProviderSettings(providers.openai, DEFAULT_AI_MODEL_SETTINGS.providers.openai),
-    claude: normalizeProviderSettings(providers.claude, DEFAULT_AI_MODEL_SETTINGS.providers.claude),
-    gemini: normalizeProviderSettings(providers.gemini, DEFAULT_AI_MODEL_SETTINGS.providers.gemini),
+    openai: normalizeProviderSettings(providers.openai, DEFAULT_AI_MODEL_SETTINGS.providers.openai, REPLACED_DEFAULT_MODELS.openai),
+    claude: normalizeProviderSettings(providers.claude, DEFAULT_AI_MODEL_SETTINGS.providers.claude, REPLACED_DEFAULT_MODELS.claude),
+    gemini: normalizeProviderSettings(providers.gemini, DEFAULT_AI_MODEL_SETTINGS.providers.gemini, REPLACED_DEFAULT_MODELS.gemini),
   };
 
   if (!AI_PROVIDER_ORDER.some((provider) => normalizedProviders[provider].enabled)) {

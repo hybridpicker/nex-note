@@ -10,9 +10,9 @@ Copy `.env.local.example` to `.env.local` and fill only the providers you use.
 | --- | --- |
 | `OLLAMA_API_KEY` | Optional Ollama Cloud key; leave empty for local Ollama at `http://localhost:11434`. |
 | `OPENAI_API_KEY` | OpenAI API key, consumed only by the server-side provider adapter. |
-| `OPENAI_MODEL` | Optional server-side OpenAI model override; defaults to `gpt-5.6-sol`. |
+| `OPENAI_MODEL` | Optional server-side OpenAI model override; defaults to `gpt-6.2-sol`. |
 | `ANTHROPIC_API_KEY` | Claude provider key. |
-| `CLAUDE_MODEL` | Claude model override. |
+| `CLAUDE_MODEL` | Optional Claude model override, used when the app sends no model; defaults to `claude-opus-5-6`. |
 | `GEMINI_API_KEY` | Gemini provider key. |
 | `AUDIVERIS_CLI` | Custom path of the Audiveris launcher (PDF and photo import). |
 | `MUSESCORE_CLI` | Custom MuseScore CLI path. |

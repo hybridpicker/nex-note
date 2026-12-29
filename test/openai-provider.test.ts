@@ -18,7 +18,7 @@ test.afterEach(() => {
 
 test('OpenAI is a first-class configurable provider with a current default and custom IDs', () => {
   assert.ok(AI_PROVIDER_ORDER.includes('openai'));
-  assert.equal(DEFAULT_AI_MODEL_SETTINGS.providers.openai.selectedModel, 'gpt-5.6-sol');
+  assert.equal(DEFAULT_AI_MODEL_SETTINGS.providers.openai.selectedModel, 'gpt-6.2-sol');
   const settings = normalizeAiModelSettings({
     providers: {
       openai: {
@@ -65,7 +65,7 @@ test('OpenAI uses structured Responses output and reports the actual model', asy
       object: 'response',
       created_at: 1,
       status: 'completed',
-      model: 'gpt-5.6-sol-2026-07-01',
+      model: 'gpt-6.2-sol-2026-11-01',
       output: [{
         id: 'msg_test',
         type: 'message',
@@ -87,7 +87,7 @@ test('OpenAI uses structured Responses output and reports the actual model', asy
     models: { openai: 'custom-request-model' },
   });
   assert.equal(response.error, undefined);
-  assert.equal(response.model, 'gpt-5.6-sol-2026-07-01');
+  assert.equal(response.model, 'gpt-6.2-sol-2026-11-01');
   assert.match(response.text, /Analysis only/);
 });
 

@@ -2,7 +2,7 @@
 
 ## OpenAI setup
 
-Open AI settings, enable **OpenAI**, paste an API key, and choose a model. The recommended default is `gpt-5.6-sol`; custom OpenAI model IDs are supported. Maintainers can instead set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` in `.env.local`, then restart nex-note.
+Open AI settings, enable **OpenAI**, paste an API key, and choose a model. The recommended default is `gpt-6.2-sol`; custom OpenAI model IDs are supported. Maintainers can instead set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` in `.env.local`, then restart nex-note.
 
 nex-note sends the current instruction plus compact semantic score, selection, and recent conversation context to OpenAI. The key is not written to scores or exports. OpenAI returns structured intent, not an XML patch. nex-note treats it as untrusted, validates or repairs commands, reports affected measures and validator findings, and preserves preview/confirmation.
 

@@ -2,7 +2,12 @@ import Anthropic from '@anthropic-ai/sdk';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import OpenAI from 'openai';
 import type { ProviderName } from '@/lib/ai-provider-config';
-import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
+import {
+  CLAUDE_MODELS,
+  GEMINI_MODELS,
+  OPENAI_MODELS,
+  type AiProviderRequestSettings,
+} from '@/lib/ai-model-settings';
 import { redactSecrets } from '@/lib/redact-secrets';
 
 export type { ProviderName } from '@/lib/ai-provider-config';
@@ -52,6 +57,22 @@ function formatOpenAiError(err: unknown, timeoutMs: number) {
   return 'OpenAI could not complete the request. Check the model, project access, and provider status, then retry.';
 }
 
+const DEFAULT_OPENAI_MODEL = OPENAI_MODELS[0].id;
+const DEFAULT_CLAUDE_MODEL = CLAUDE_MODELS[0].id;
+const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0].id;
+
+/*
+ * Structured output, per provider (checked against the providers' docs on 2026-12-07):
+ * every caller of askProvider expects a JSON object, but not always the score intent below;
+ * the two-step arrangement planner asks for harmonic and voicing candidates. So the providers
+ * that offer a plain JSON mode use it, and only OpenAI keeps its (non-strict) intent schema.
+ *
+ * `strict: true` (OpenAI) and Claude's `output_config.format` both require
+ * `additionalProperties: false` and every property listed in `required` on every object. The
+ * score commands are free-form objects here (about 90 command types), so neither fits until
+ * the command schema is typed; that belongs to the AI editing v2 redesign (issue #2). The
+ * validator in applyDocumentCommands checks every command whatever the provider returns.
+ */
 const OPENAI_INTENT_SCHEMA = {
   type: 'object',
   properties: {
@@ -112,13 +133,15 @@ export async function askOllama(
       const text = data.message?.content ?? data.choices?.[0]?.message?.content ?? '';
       return { provider: 'ollama', model, text, latencyMs: Date.now() - start };
     } else {
-      // Local uses /api/generate
+      // Local uses /api/generate. `format: 'json'` constrains the reply to a JSON object (Ollama's
+      // cloud does not support structured outputs, so the cloud branch above sends no format).
       const res = await fetch(`${connection.baseUrl}/api/generate`, {
         method: 'POST',
         headers: connection.headers,
         body: JSON.stringify({
           model,
           prompt,
+          format: 'json',
           stream: false,
           options: { temperature: 0.1, num_predict: 8192 },
         }),
@@ -135,19 +158,25 @@ export async function askOllama(
 
 export async function askClaude(prompt: string, settings?: AiProviderRequestSettings): Promise<AIResponse> {
   const start = Date.now();
-  const model = settings?.models?.claude || process.env.CLAUDE_MODEL || 'claude-sonnet-4-6';
+  const model = settings?.models?.claude || process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL;
   const apiKey = settings?.apiKeys?.claude?.trim() || serverEnvKey(settings, 'ANTHROPIC_API_KEY');
   if (!apiKey) {
     return { provider: 'claude', model, text: '', latencyMs: 0, error: 'ANTHROPIC_API_KEY not set' };
   }
   try {
     const client = new Anthropic({ apiKey });
+    // Current Claude models always think, and thinking counts toward max_tokens; 16000 leaves
+    // room for it and stays under the SDK's non-streaming timeout.
     const msg = await client.messages.create({
       model,
-      max_tokens: 8192,
+      max_tokens: 16000,
       messages: [{ role: 'user', content: prompt }],
     });
-    const text = msg.content[0].type === 'text' ? msg.content[0].text : '';
+    if (msg.stop_reason === 'refusal') {
+      return { provider: 'claude', model, text: '', latencyMs: Date.now() - start, error: 'Claude declined this request.' };
+    }
+    // A thinking block comes before the answer, so join the text blocks instead of reading content[0].
+    const text = msg.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
     return { provider: 'claude', model, text, latencyMs: Date.now() - start };
   } catch (err) {
     return { provider: 'claude', model, text: '', latencyMs: Date.now() - start, error: formatProviderError('Claude', err) };
@@ -156,7 +185,7 @@ export async function askClaude(prompt: string, settings?: AiProviderRequestSett
 
 export async function askOpenAI(prompt: string, settings?: AiProviderRequestSettings): Promise<AIResponse> {
   const start = Date.now();
-  const model = process.env.OPENAI_MODEL?.trim() || settings?.models?.openai?.trim() || 'gpt-5.6-sol';
+  const model = process.env.OPENAI_MODEL?.trim() || settings?.models?.openai?.trim() || DEFAULT_OPENAI_MODEL;
   const apiKey = settings?.apiKeys?.openai?.trim() || serverEnvKey(settings, 'OPENAI_API_KEY');
   const timeoutMs = 120000;
   if (!apiKey) {
@@ -178,6 +207,7 @@ export async function askOpenAI(prompt: string, settings?: AiProviderRequestSett
         format: {
           type: 'json_schema',
           name: 'nex_note_score_intent',
+          // See the note above OPENAI_INTENT_SCHEMA for why this is not strict yet.
           strict: false,
           schema: OPENAI_INTENT_SCHEMA,
         },
@@ -203,14 +233,17 @@ export async function askOpenAI(prompt: string, settings?: AiProviderRequestSett
 
 export async function askGemini(prompt: string, settings?: AiProviderRequestSettings): Promise<AIResponse> {
   const start = Date.now();
-  const model = settings?.models?.gemini || 'gemini-2.5-flash';
+  const model = settings?.models?.gemini || DEFAULT_GEMINI_MODEL;
   const apiKey = settings?.apiKeys?.gemini?.trim() || serverEnvKey(settings, 'GEMINI_API_KEY');
   if (!apiKey) {
     return { provider: 'gemini', model, text: '', latencyMs: 0, error: 'GEMINI_API_KEY not set' };
   }
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const genModel = genAI.getGenerativeModel({ model });
+    const genModel = genAI.getGenerativeModel({
+      model,
+      generationConfig: { responseMimeType: 'application/json' },
+    });
     const result = await genModel.generateContent(prompt);
     const text = result.response.text();
     return { provider: 'gemini', model, text, latencyMs: Date.now() - start };

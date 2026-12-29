@@ -87,8 +87,8 @@ test('AI model settings persist model choices locally, keep keys in memory, and 
       openai: {
         enabled: false,
         apiKey: 'openai-key',
-        selectedModel: 'gpt-5.6-sol',
-        models: [{ id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol' }],
+        selectedModel: 'gpt-6.2-sol',
+        models: [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }],
       },
       claude: {
         enabled: false,
@@ -99,8 +99,8 @@ test('AI model settings persist model choices locally, keep keys in memory, and 
       gemini: {
         enabled: true,
         apiKey: '',
-        selectedModel: 'gemini-2.5-pro',
-        models: [{ id: 'gemini-2.5-pro', label: 'Gemini Pro' }],
+        selectedModel: 'gemini-4-carbon',
+        models: [{ id: 'gemini-4-carbon', label: 'Gemini Carbon' }],
       },
     },
   });
@@ -127,9 +127,9 @@ test('AI model settings persist model choices locally, keep keys in memory, and 
   });
   assert.deepEqual(request.models, {
     ollama: 'gemma4:31b',
-    openai: 'gpt-5.6-sol',
+    openai: 'gpt-6.2-sol',
     claude: 'claude-custom',
-    gemini: 'gemini-2.5-pro',
+    gemini: 'gemini-4-carbon',
   });
   assert.equal(request.ollamaBaseUrl, 'http://localhost:11434/');
 
@@ -145,6 +145,42 @@ test('AI model settings persist model choices locally, keep keys in memory, and 
     models: { gemini: 'flash' },
     ollamaBaseUrl: 'http://localhost:11434',
   });
+});
+
+test('saved settings move from former built-in defaults to the current ones and keep custom models', () => {
+  const settings = normalizeAiModelSettings({
+    version: 1,
+    providers: {
+      openai: { enabled: true, apiKey: '', selectedModel: 'gpt-5.6-sol', models: [{ id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol (Recommended)' }] },
+      claude: {
+        enabled: true,
+        apiKey: '',
+        selectedModel: 'claude-custom',
+        models: [{ id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' }, { id: 'claude-custom', label: 'Claude Custom' }],
+      },
+      gemini: {
+        enabled: true,
+        apiKey: '',
+        selectedModel: 'gemini-2.5-pro',
+        models: [{ id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' }, { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' }],
+      },
+    },
+  });
+
+  assert.equal(settings.providers.openai.selectedModel, 'gpt-6.2-sol');
+  assert.deepEqual(settings.providers.openai.models, [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (Recommended)' }]);
+  assert.equal(settings.providers.claude.selectedModel, 'claude-custom');
+  assert.deepEqual(settings.providers.claude.models.map((model) => model.id), ['claude-opus-5-6', 'claude-custom']);
+  assert.equal(settings.providers.gemini.selectedModel, 'gemini-4-carbon');
+  assert.deepEqual(settings.providers.gemini.models.map((model) => model.id), ['gemini-4-hydrogen', 'gemini-4-carbon']);
+});
+
+test('defaults are the current built-in models', () => {
+  const defaults = normalizeAiModelSettings(undefined);
+  assert.equal(defaults.providers.openai.selectedModel, 'gpt-6.2-sol');
+  assert.equal(defaults.providers.claude.selectedModel, 'claude-opus-5-6');
+  assert.equal(defaults.providers.gemini.selectedModel, 'gemini-4-hydrogen');
+  assert.equal(defaults.providers.ollama.selectedModel, 'gemma4:31b');
 });
 
 function legacySettingsWithKeys() {
@@ -181,7 +217,7 @@ test('browser: keys an older version stored in localStorage are stripped on load
   assert.deepEqual(result.migrated, []);
   assert.deepEqual(result.removed.sort(), ['claude', 'openai']);
   assert.doesNotMatch(storage.getItem(AI_MODEL_SETTINGS_STORAGE_KEY)!, /sk-test-/);
-  assert.equal(JSON.parse(storage.getItem(AI_MODEL_SETTINGS_STORAGE_KEY)!).providers.openai.selectedModel, 'gpt-5.6-sol');
+  assert.equal(JSON.parse(storage.getItem(AI_MODEL_SETTINGS_STORAGE_KEY)!).providers.openai.selectedModel, 'gpt-6.2-sol', 'the old default is replaced on load');
 
   writeAiModelSettings(withApiKeys(readAiModelSettings(), { gemini: 'sk-test-gemini-session-0003' }));
   assert.doesNotMatch(storage.getItem(AI_MODEL_SETTINGS_STORAGE_KEY)!, /sk-test-/);
