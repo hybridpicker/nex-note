@@ -46,7 +46,7 @@ function isExecutable(path: string) {
   }
 }
 
-/** Finds Audiveris on macOS and Linux. `AUDIVERIS_CLI` names a launcher elsewhere and then counts alone. */
+/** Finds Audiveris on macOS, Linux and Windows. `AUDIVERIS_CLI` names a launcher elsewhere and then counts alone. */
 export function resolveAudiveris(env: NodeJS.ProcessEnv = process.env): AudiverisCommand {
   const direct = (command: string): AudiverisCommand => ({ command, leadingArgs: () => [] });
   const configured = env.AUDIVERIS_CLI?.trim();
@@ -58,10 +58,11 @@ export function resolveAudiveris(env: NodeJS.ProcessEnv = process.env): Audiveri
   const home = env.HOME || homedir();
   const onPath = (env.PATH ?? '').split(delimiter).filter(Boolean);
   const launcher = [
-    ...onPath.flatMap((folder) => [join(folder, 'Audiveris'), join(folder, 'audiveris')]),
+    ...onPath.flatMap((folder) => ['Audiveris', 'audiveris', 'Audiveris.exe'].map((name) => join(folder, name))),
     '/Applications/Audiveris.app/Contents/MacOS/Audiveris',
     join(home, 'Applications/Audiveris.app/Contents/MacOS/Audiveris'),
     '/opt/audiveris/bin/Audiveris',
+    ...[env.ProgramFiles, env.ProgramW6432].flatMap((folder) => (folder ? [join(folder, 'Audiveris', 'Audiveris.exe')] : [])),
   ].find(isExecutable);
   if (launcher) return direct(launcher);
 
@@ -90,6 +91,7 @@ export function audiverisEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Proce
   const own = [
     join(home, 'Library/Application Support/AudiverisLtd/audiveris/tessdata'),
     join(env.XDG_CONFIG_HOME || join(home, '.config'), 'AudiverisLtd/audiveris/tessdata'),
+    ...(env.APPDATA ? [join(env.APPDATA, 'AudiverisLtd/audiveris/config/tessdata')] : []),
   ];
   if (own.some(hasLanguages)) return env;
   const system = SYSTEM_TESSDATA.find(hasLanguages);

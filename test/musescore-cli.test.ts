@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, chmodSync, writeFileSync } from 'fs';
+import { mkdtempSync, chmodSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { delimiter, join } from 'path';
 
@@ -28,13 +28,28 @@ test('resolveMuseScoreCli falls back from an invalid configured path to PATH', (
   assert.equal(resolved, executable);
 });
 
+test('MuseScore is found where its Windows installer puts it', () => {
+  const programs = mkdtempSync(join(tmpdir(), 'nex-note-programs-'));
+  const bin = join(programs, 'MuseScore 4', 'bin');
+  mkdirSync(bin, { recursive: true });
+  const executable = join(bin, 'MuseScore4.exe');
+  writeFileSync(executable, '');
+  chmodSync(executable, 0o755);
+
+  let installed: string | undefined;
+  try {
+    installed = resolveMuseScoreCli({ NODE_ENV: 'test', PATH: '' });
+  } catch { /* this computer has no MuseScore of its own, which would come first */ }
+  assert.equal(resolveMuseScoreCli({ NODE_ENV: 'test', PATH: '', ProgramFiles: programs }), installed ?? executable);
+});
+
 test('museScoreSpawnEnv keeps server-local binary directories ahead of inherited PATH', () => {
   const inputEnv: NodeJS.ProcessEnv = { NODE_ENV: 'test', PATH: `/custom/bin${delimiter}/other/bin`, USER: 'nex' };
   const env = museScoreSpawnEnv(inputEnv);
 
-  assert.match(env.PATH, /^\/home\/jarvis\/bin/);
-  assert.match(env.PATH, /\/custom\/bin/);
-  assert.match(env.QT_LOGGING_RULES, /qt\.qml\.typeregistration=false/);
+  assert.match(env.PATH ?? '', /^\/home\/jarvis\/bin/);
+  assert.match(env.PATH ?? '', /\/custom\/bin/);
+  assert.match(env.QT_LOGGING_RULES ?? '', /qt\.qml\.typeregistration=false/);
   assert.equal(env.APPIMAGE_EXTRACT_AND_RUN, '1');
   assert.equal(env.QT_QPA_PLATFORM, process.platform === 'darwin' ? 'cocoa' : 'offscreen');
   assert.equal(env.XDG_RUNTIME_DIR, '/tmp/musescore-runtime-nex');

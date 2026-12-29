@@ -1,0 +1,80 @@
+# Builds the unsigned Windows test version, installs it and uses it once (docs/windows.md).
+# On a GitHub-hosted runner because it needs Windows, which none of our own runners has; standard
+# hosted runners cost nothing for a public repository. No secrets, nothing is published.
+name: Windows test build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-test]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      NEX_NOTE_RELEASE_CHANNEL: release
+      NEXT_TELEMETRY_DISABLED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Fetch the instrument sounds
+        run: node scripts/fetch-soundfonts.mjs
+      - name: Build
+        shell: bash
+        run: |
+          npm run build
+          npm run electron:prep
+          version="$(node -p "require('./package.json').version.replace(/-dev$/, '')")-test.${GITHUB_RUN_NUMBER}"
+          npx electron-builder --win --config electron-builder.windows.cjs --publish never -c.extraMetadata.version="$version"
+          cd dist/windows && sha256sum Nex-Note-windows-x64-test* | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nex-note-windows-test
+          path: |
+            dist/windows/Nex-Note-windows-x64-test*
+            dist/windows/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install MuseScore and Audiveris
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo musescore/MuseScore --pattern '*x86_64.msi' --output musescore.msi
+          gh release download --repo Audiveris/audiveris --pattern '*windows-x86_64.msi' --output audiveris.msi
+          foreach ($file in 'musescore.msi', 'audiveris.msi') {
+            $run = Start-Process msiexec -ArgumentList '/i', $file, '/qn', '/norestart' -Wait -PassThru
+            if ($run.ExitCode -notin 0, 3010) { throw "$file ended with $($run.ExitCode)" }
+          }
+          Get-ChildItem $env:ProgramFiles -Directory -Filter 'MuseScore*' | Get-ChildItem -Recurse -Filter 'MuseScore*.exe' | ForEach-Object FullName
+          Get-ChildItem $env:ProgramFiles -Directory -Filter 'Audiveris*' | Get-ChildItem -Filter '*.exe' | ForEach-Object FullName
+      - name: Install and use Nex Note
+        shell: pwsh
+        run: |
+          Start-Process 'dist/windows/Nex-Note-windows-x64-test-setup.exe' -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Nex Note.exe' | Select-Object -First 1
+          if (-not $app) { throw 'Nex Note was not installed' }
+          $app.FullName
+          Remove-Item Env:NEX_NOTE_RELEASE_CHANNEL
+          node scripts/windows-smoke.mjs $app.FullName smoke-output
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-output
+          path: smoke-output
+          retention-days: 14

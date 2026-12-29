@@ -133,6 +133,7 @@ function stringsForLocale(locale) {
 
 // Where in-app updates are possible at all. macOS Releases update through Squirrel (signed app);
 // on Linux only the AppImage can replace itself. The Omarchy Package (AUR) is updated by pacman.
+// The Windows test version has no update feed yet, so its menu offers no check.
 function resolveUpdateSupport({ platform, env }) {
   if (platform === 'darwin') return 'in-app';
   if (platform === 'linux') return env.APPIMAGE ? 'in-app' : 'package-manager';

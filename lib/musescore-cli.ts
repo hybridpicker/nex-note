@@ -5,7 +5,7 @@ import { spawn } from 'child_process';
 import { cleanMuseScoreStderr } from './musescore-stderr';
 import { MissingExternalToolError } from './external-tools';
 
-const COMMON_MUSESCORE_BINARIES = ['mscore', 'musescore', 'musescore4'];
+const COMMON_MUSESCORE_BINARIES = platform() === 'win32' ? ['MuseScore4.exe'] : ['mscore', 'musescore', 'musescore4'];
 const COMMON_MUSESCORE_PATHS = [
   '/usr/local/bin/mscore',
   '/usr/bin/mscore',
@@ -16,6 +16,13 @@ const COMMON_MUSESCORE_PATHS = [
   '/snap/bin/musescore',
   '/Applications/MuseScore 4.app/Contents/MacOS/mscore',
 ];
+
+/** The Windows installer puts MuseScore there and does not add it to the PATH. */
+function windowsPaths(env: NodeJS.ProcessEnv) {
+  return [env.ProgramFiles, env.ProgramW6432]
+    .filter((folder): folder is string => Boolean(folder))
+    .map((folder) => join(folder, 'MuseScore 4', 'bin', 'MuseScore4.exe'));
+}
 
 function isExecutable(path: string | undefined) {
   if (!path) return false;
@@ -40,6 +47,7 @@ export function resolveMuseScoreCli(env: NodeJS.ProcessEnv = process.env) {
     configured,
     ...pathCandidates(env),
     ...COMMON_MUSESCORE_PATHS,
+    ...windowsPaths(env),
   ];
 
   const resolved = candidates.find(isExecutable);
@@ -68,7 +76,9 @@ export function readMuseScoreCliVersion(path: string, env: NodeJS.ProcessEnv = p
   });
 }
 
-export function museScoreSpawnEnv(env: NodeJS.ProcessEnv = process.env) {
+export function museScoreSpawnEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  // Neither the folders nor the Qt platforms below exist on Windows.
+  if (platform() === 'win32') return env;
   const user = env.USER || env.LOGNAME || 'jarvis';
   const qtPlatform = platform() === 'darwin'
     ? env.QT_QPA_PLATFORM || 'cocoa'

@@ -131,6 +131,9 @@ test('Audiveris is found on the PATH, in Applications of the user and as a Flatp
     installed = false;
   }
   if (installed) return;
+  const onWindows = executable(join(dir, 'Program Files', 'Audiveris', 'Audiveris.exe'));
+  assert.equal(resolveAudiveris({ NODE_ENV: 'test', HOME: dir, PATH: '', ProgramFiles: join(dir, 'Program Files') }).command, onWindows);
+
   const flatpak = executable(join(dir, 'flatpak-bin', 'flatpak'));
   mkdirSync(join(dir, '.local/share/flatpak/app/org.audiveris.audiveris'), { recursive: true });
   const viaFlatpak = resolveAudiveris({ NODE_ENV: 'test', HOME: dir, PATH: join(dir, 'flatpak-bin') });
@@ -148,6 +151,11 @@ test('languages installed in Audiveris are left alone', (t) => {
   writeFileSync(join(own, 'eng.traineddata'), '');
   const env = { NODE_ENV: 'test' as const, HOME: dir, XDG_CONFIG_HOME: join(dir, 'config') };
   assert.equal(audiverisEnv(env).TESSDATA_PREFIX, undefined);
+
+  const roaming = join(dir, 'Roaming/AudiverisLtd/audiveris/config/tessdata');
+  mkdirSync(roaming, { recursive: true });
+  writeFileSync(join(roaming, 'eng.traineddata'), '');
+  assert.equal(audiverisEnv({ NODE_ENV: 'test', HOME: join(dir, 'nobody'), APPDATA: join(dir, 'Roaming') }).TESSDATA_PREFIX, undefined);
   assert.equal(audiverisEnv({ ...env, TESSDATA_PREFIX: '/mine' }).TESSDATA_PREFIX, '/mine');
 });
 

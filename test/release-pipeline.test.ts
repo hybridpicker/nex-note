@@ -23,6 +23,7 @@ const channel = require('../electron/channel.cjs');
 const updates = require('../electron/release-updates.cjs');
 const developerSync = require('../electron/developer-sync.cjs');
 const releaseConfig = require('../electron-builder.release.cjs');
+const windowsConfig = require('../electron-builder.windows.cjs');
 const packageJson = require('../package.json');
 
 test('devel versions carry -dev and Releases drop it', () => {
@@ -87,6 +88,17 @@ test('the Release config is the signed, notarized, universal "Nex Note"', () => 
   assert.equal(releaseConfig.linux.executableName, 'nex-note');
   assert.equal(releaseConfig.publish[0].provider, 'github');
   assert.ok(existsSync(releaseConfig.mac.entitlements));
+});
+
+test('the Windows test version is marked as such, publishes nothing and takes over no other file type', () => {
+  assert.equal(windowsConfig.productName, 'Nex Note');
+  assert.equal(windowsConfig.publish, null);
+  assert.match(windowsConfig.nsis.artifactName, /-test-setup\./);
+  assert.match(windowsConfig.win.artifactName, /-test\./);
+  assert.equal(windowsConfig.nsis.perMachine, false);
+  // Its installer makes the app the default for every type in this list.
+  assert.deepEqual(windowsConfig.fileAssociations.map((entry: { ext: string }) => entry.ext), ['nxn']);
+  assert.equal(updates.resolveUpdateSupport({ platform: 'win32', env: {} }), 'unsupported');
 });
 
 test('the package.json build is the Developer App and stays unsigned', () => {

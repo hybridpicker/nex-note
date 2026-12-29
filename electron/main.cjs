@@ -72,6 +72,11 @@ if (IS_LINUX) {
   app.setDesktopName(IS_RELEASE ? 'nex-note.desktop' : 'nex-note-dev.desktop');
 }
 
+// Windows groups the window with its Start menu entry by this id (the installer writes the same one).
+if (process.platform === 'win32' && app.isPackaged) {
+  app.setAppUserModelId(IS_RELEASE ? 'app.nex-note.desktop' : 'app.nex-note.desktop.dev');
+}
+
 let releaseUpdates = null;
 
 let mainWindow = null;
@@ -572,7 +577,7 @@ function buildApplicationMenuTemplate() {
   };
 
   const updateLabels = releaseUpdates?.menuLabels();
-  const updateMenuItems = releaseUpdates
+  const updateMenuItems = releaseUpdates && releaseUpdates.support !== 'unsupported'
     ? [
         { label: updateLabels.check, click: () => { void releaseUpdates.checkNow(); } },
         ...(releaseUpdates.support === 'in-app'

@@ -7,6 +7,7 @@ function markElectronDocument() {
   document.documentElement.classList.add('nex-note-electron');
   // Linux hides the native menu bar (tiling WM), so the in-app menus must stay visible.
   if (process.platform === 'linux') document.documentElement.classList.add('nex-note-linux');
+  if (process.platform === 'win32') document.documentElement.classList.add('nex-note-windows');
 }
 
 markElectronDocument();

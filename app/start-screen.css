@@ -31,7 +31,7 @@
   font-size: .94em;
   -webkit-app-region: drag;
 }
-.nex-note-electron:not(.nex-note-linux) .start-header { padding-left: 92px; }
+.nex-note-electron:not(.nex-note-linux):not(.nex-note-windows) .start-header { padding-left: 92px; }
 .start-header :is(button, a) { -webkit-app-region: no-drag; }
 .start-brand { display: flex; align-items: center; margin-right: auto; }
 .start-brand img:first-child { height: 25px; padding-right: 17px; border-right: 1px solid var(--line); }
