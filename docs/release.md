@@ -55,7 +55,8 @@ npm run ship                   # the real thing
 `npm run ship` requires a clean `devel` equal to `origin/devel`, `origin/main` as its
 ancestor, a public repository and the signing setup. A full run takes about an hour on the
 owner's Mac (merging the universal app alone takes 20–25 minutes, then two notarizations and
-the upload of about 860 MB). It then:
+the upload of about 860 MB). Keep the Mac unlocked while it notarizes: a locked screen hides the
+keychain profile, and the script waits up to two hours for it. It then:
 
 1. checks out `devel` HEAD in `~/Library/Caches/nex-note/release-build` (no `.env*` copied),
    commits the Release version there;

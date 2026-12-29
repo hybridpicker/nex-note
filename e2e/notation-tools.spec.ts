@@ -400,8 +400,9 @@ async function openPaletteGroup(page: Page, name: string) {
 async function openPaletteSection(page: Page, name: 'Selection' | 'Transpose' | 'Articulations' | 'Dynamics' | 'Ties' | 'Barlines') {
   await openNotationTools(page);
   const dialog = page.getByRole('group', { name });
-  if (await dialog.isVisible().catch(() => false)) return dialog;
-  await page.locator(`[data-palette-section="${name.toLowerCase()}"]`).click();
+  // Ask the heading, not the group: on a busy machine the group is not drawn yet, and a click would close an open section.
+  const heading = page.locator(`[data-palette-section="${name.toLowerCase()}"]`);
+  if (await heading.getAttribute('aria-expanded') !== 'true') await heading.click();
   await expect(dialog).toBeVisible();
   return dialog;
 }

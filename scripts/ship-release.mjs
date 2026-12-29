@@ -84,6 +84,19 @@ function commandOk(command, args) {
   return spawnSync(command, args, { stdio: 'ignore' }).status === 0;
 }
 
+// macOS hides the notarytool profile while the screen is locked, and the build outlasts the auto-lock.
+// Waiting costs nothing; stopping costs the whole build.
+function waitForNotaryProfile() {
+  const reachable = () => commandOk('xcrun', ['notarytool', 'history', '--keychain-profile', NOTARY_PROFILE]);
+  if (reachable()) return;
+  log(`The keychain profile "${NOTARY_PROFILE}" is not reachable. Unlock the Mac; the build goes on by itself`);
+  for (let minute = 0; minute < 120; minute += 1) {
+    spawnSync('sleep', ['60']);
+    if (reachable()) return;
+  }
+  fail(`the keychain profile "${NOTARY_PROFILE}" was not reachable for two hours`);
+}
+
 function fileHash(filePath, algorithm, encoding) {
   return new Promise((resolve, reject) => {
     const hash = createHash(algorithm);
@@ -215,6 +228,7 @@ async function buildRelease(version) {
 
   const versionOverride = options.buildOnly ? [`-c.extraMetadata.version=${version}`] : [];
   log('Building, signing and notarizing the universal macOS app (Apple notarization takes a few minutes)');
+  waitForNotaryProfile();
   run('npx', ['electron-builder', '--config', 'electron-builder.release.cjs', '--mac', '--publish', 'never', ...versionOverride], { env });
   await notarizeMacDmg();
   if (!options.skipLinux) {
@@ -248,12 +262,14 @@ async function notarizeMacDmg() {
   }
   if (!stamped) fail('the DMG could not be signed with a secure timestamp');
 
+  waitForNotaryProfile();
   console.log(`$ xcrun notarytool submit ${dmgPath} --keychain-profile ${NOTARY_PROFILE} --wait`);
   const submission = spawnSync('xcrun', ['notarytool', 'submit', dmgPath, '--keychain-profile', NOTARY_PROFILE,
     '--wait', '--output-format', 'json'], { encoding: 'utf8', cwd: buildRoot });
   let result = {};
   try { result = JSON.parse(submission.stdout); } catch { /* reported below */ }
   if (result.status !== 'Accepted') {
+    if (submission.stderr) console.error(submission.stderr.trim());
     fail(`Apple did not accept the DMG (status ${result.status || 'unknown'}); run xcrun notarytool log ${result.id || '<id>'} --keychain-profile ${NOTARY_PROFILE}`);
   }
   run('xcrun', ['stapler', 'staple', dmgPath]);
