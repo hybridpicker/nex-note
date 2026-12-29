@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { Midi } from '@tonejs/midi';
 
 import { importMusicXmlToCore } from '../src/musicxml-adapter/import/import-musicxml';
 import { EntrySession } from './support/entry-session';
@@ -132,4 +133,34 @@ test('WF37: a tempo over rests stands on one line from the beginning of its bar'
     const space = meter.height / 4;
     return { line: Math.abs(word.bottom - number.bottom) < space / 2, behind: note.left > word.right && note.left - word.right < 2 * space, start: Math.abs(word.left - meter.left) < space / 2 };
   })).toEqual({ line: true, behind: true, start: true });
+});
+
+test('the export offers the part on the page as a MIDI file, beside the one of the score', async ({ page }, testInfo) => {
+  await EntrySession.boot(page, testInfo, { xml: J4 });
+  // The real file, not the empty one that stands in for it in the other tests.
+  await page.unroute('**/api/midi');
+  const midiOf = async (name: RegExp) => {
+    await page.getByTestId('export-menu').click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name }).click()]);
+    const tracks = new Midi(readFileSync((await download.path())!)).tracks.filter((track) => track.notes.length);
+    return { name: download.suggestedFilename(), tracks: tracks.length };
+  };
+  await page.getByLabel('Score or part').selectOption('P2');
+  await expect(page.getByTestId('score-canvas')).toContainText('Clarinet in B♭');
+  const part = await midiOf(/^MIDI: Clarinet/);
+  expect(part.name).toMatch(/Clarinet.*\.mid$/);
+  expect(part.tracks).toBe(1);
+  expect((await midiOf(/^MIDI: full score/)).tracks).toBe(4);
+});
+
+test('the search of the palette finds the pedal, and a click sets the line over the selection', async ({ page }, testInfo) => {
+  const session = await EntrySession.boot(page, testInfo, { xml: J4 });
+  await session.clickNotehead(0);
+  await page.getByRole('button', { name: 'Show notation tools' }).first().click();
+  await page.getByLabel('Search symbols').fill('pedal');
+  const button = page.getByRole('button', { name: 'Pedal line' });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect.poll(async () => [...((await session.xml()) ?? '').matchAll(/<pedal type="(\w+)"/g)].map((mark) => mark[1])).toEqual(['start', 'stop']);
+  await expect(page.getByTestId('score-canvas').locator('.vf-nex-pedal')).toHaveCount(1);
 });

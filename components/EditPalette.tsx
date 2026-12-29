@@ -6,6 +6,7 @@ import type { SelectedNote, ArticulationKind, DynamicKind, BarlineKind } from '@
 import { ARTICULATION_GLYPHS, BarlineGlyph, HairpinGlyph } from '@/components/NotationGlyphs';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey, type NoteMark } from '@/lib/note-marks';
+import { PALETTE_LINES, type PaletteLine } from '@/lib/palette-lines';
 import type { BeamMode } from '@/src/score-core/beaming';
 import NoteMarkGlyph from './NoteMarkGlyph';
 import BeamGlyph, { BEAM_MODES } from './BeamGlyph';
@@ -37,6 +38,8 @@ interface Props {
   onPasteClipboard: () => void;
   clipboardCount: number;
   onAddHairpin?: (kind: 'crescendo' | 'diminuendo') => void;
+  /** An octave line or a pedal line over the selection. */
+  onAddLine?: (kind: PaletteLine) => void;
   /** Only these sections, in this order; without it all of them. */
   only?: readonly EditPaletteSectionId[];
   /** The sections that start open; without it all of them. */
@@ -185,6 +188,7 @@ function PanelSectionContent({
   onToggleSlur,
   onSetBarline,
   onAddHairpin,
+  onAddLine,
   barlineDisabled = disabled,
 }: {
   section: SectionId;
@@ -213,6 +217,8 @@ function PanelSectionContent({
   onToggleSlur: () => void;
   onSetBarline: (b: BarlineKind) => void;
   onAddHairpin?: (kind: 'crescendo' | 'diminuendo') => void;
+  /** An octave line or a pedal line over the selection. */
+  onAddLine?: (kind: PaletteLine) => void;
   barlineDisabled?: boolean;
 }) {
   const { t } = useI18n();
@@ -312,6 +318,11 @@ function PanelSectionContent({
         {(section === 'ornaments' ? NOTE_MARKS : PLAYING_MARKS).map((mark) => (
           <PaletteButton key={mark} title={t(noteMarkTitleKey(mark))} disabled={disabled || isRest} disabledReason={pitchedActionDisabledReason} onClick={() => onToggleNoteMark(mark)}>
             <NoteMarkGlyph mark={mark} />
+          </PaletteButton>
+        ))}
+        {section === 'playing' && onAddLine && PALETTE_LINES.map((kind) => (
+          <PaletteButton key={kind} title={t(`line.${kind}`)} disabled={disabled} disabledReason={disabled ? noteRequiredReason : undefined} onClick={() => onAddLine(kind)}>
+            <span className="font-serif text-[13px] font-bold italic leading-none">{kind === 'pedal' ? 'Ped.' : kind}</span>
           </PaletteButton>
         ))}
       </div>

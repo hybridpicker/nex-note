@@ -42,13 +42,13 @@ layout projection, print view.
 ## Keyboard pass (2026-10-04, unit-tested; not yet verified by eye in the running app)
 - `?` / `F1` open a searchable shortcut cheat sheet (Command Center filtered to actions with shortcuts).
 - `F8` toggles the inspector, `F9` the notation palette (MuseScore keys; unbound in Omarchy Hyprland defaults).
-- Open: dynamics shortcuts, toolbar focus rings/Tab order, keyboard access for mixer and MIDI panel.
+- Done since (checked 2026-12-29): dynamics by key (`Alt+Shift+D`, `<`, `>`), focus rings, mixer and MIDI panel by the Command Center.
 
 ## Next, in priority order
 1. **Playback sound**: MuseScore_General (MIT) as a better default than FluidR3_GM, pan, optional FluidSynth
    sidecar. No VST/CLAP hosting.
 2. **VexFlow 5 / OSMD upgrade** (current VexFlow 1.2.93 is bundled inside OSMD 1.9.9).
-3. **MIDI**: verify unplug/replug on real hardware; add a visible rescan button.
+3. **MIDI**: verify unplug/replug on real hardware. The MIDI panel has **Search for devices again** (2026-12-29).
 4. **PDF**: verify output visually (page size, fonts, multi-page) on a real score.
 5. **Large-score performance** (documented misses: 4096-note edit ~3.9 s).
 6. **Linked parts** with per-part layout overrides; page/engraving style presets.

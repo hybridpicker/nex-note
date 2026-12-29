@@ -104,11 +104,11 @@ What the copyists named and nobody mended:
 - Rests of a tuplet stand at the height of the notes around them.
 - `Cmd+Shift+A` to `G` moves all the music behind it to the end of the piece, as the manual says.
 - Texts and dynamics cannot be dragged, and the Inspector shows nothing for a selected slur, hairpin or dynamic.
-- There is no hairpin above the staff, no arpeggio over both staves of a piano and no pedal in the search of the palettes.
+- There is no hairpin above the staff and no arpeggio over both staves of a piano. (The pedal is in the palettes since 2026-12-29.)
 - `Escape` closes an opened section of the palettes, and the dialog for a new score does not begin note input.
 - Engraving: the line of a melisma after a new meter, a fermata on the first of two tied notes after a new meter, the number of a triplet
   beside a dynamic, the beams of 3/4 as 2+2+2, a hairpin through a dynamic inside it, and a long tempo mark in the last bar of a line.
-- A part has no running header, and the MIDI file always holds the whole score.
+- A part has no running header. (A part has a MIDI file of its own since 2026-12-29.)
 
 ## Surfaces
 

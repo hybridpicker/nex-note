@@ -90,3 +90,17 @@ test('obsolete asynchronous device-selection failure cannot override the new ses
     assert.deepEqual(hook.chords, [[60]]);
   } finally { hook.dispose(); }
 });
+
+test('searching again finds a device that was plugged in without a notice from the browser', async () => {
+  const first = port('first'); const second = port('second');
+  const inputs = [first];
+  const hook = setup(async () => ({ inputs: new Map(inputs.map((entry) => [entry.id, entry])), onstatechange: null }));
+  try {
+    await act(async () => hook.current.enable());
+    assert.deepEqual(hook.current.devices.map((device) => device.id), ['first']);
+    inputs.push(second);
+    await act(async () => { await hook.current.rescan(); });
+    assert.deepEqual(hook.current.devices.map((device) => device.id), ['first', 'second']);
+    assert.equal(hook.current.enabled, true);
+  } finally { hook.dispose(); }
+});

@@ -41,6 +41,7 @@ import type { MidiPitch } from '@/src/score-input/midi-input';
 import type { Locale } from '@/lib/locales';
 import { formatPreparedDurationPitches, prepareDurationPitch, updatePreparedDurationPitches, type PreparedDurationPitch } from '@/src/score-input/input-by-duration';
 import type { NoteMark } from '@/lib/note-marks';
+import type { PaletteLine } from '@/lib/palette-lines';
 import type { BeamMode } from '@/src/score-core/beaming';
 import { commandsWithoutSign, isSignKind } from '@/src/score-core/signs';
 import { tuningForPart, tuningOfPart, openStringsOf } from '@/src/score-core/tab-tuning';
@@ -204,6 +205,18 @@ export interface NoteEditorUpdateMeta {
   undoSelectionAnchor?: ScoreDocumentSelectionAnchor | null;
   /** Selection Redo restores. Note input sets it to the input position after the entry. */
   redoSelectionAnchor?: ScoreDocumentSelectionAnchor | null;
+}
+
+/** From the first to the end of the last note of the selection, on one staff. */
+interface SelectionSpan {
+  corePartId?: string;
+  staffIndex: number;
+  startMeasureNumber: number;
+  startTimestampNum: number;
+  startTimestampDen: number;
+  stopMeasureNumber: number;
+  stopTimestampNum: number;
+  stopTimestampDen: number;
 }
 
 interface NoteClickOptions {
@@ -5148,8 +5161,8 @@ export function useNoteEditor(
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, xml]);
 
-  /** A hairpin over the selection (or the note just entered), up to the end of its last note. */
-  const addHairpin = useCallback((kind: 'crescendo' | 'diminuendo') => {
+  /** Something that reaches over the selection (or the note just entered), up to the end of its last note: once for each staff. */
+  const addSpan = useCallback((commandOf: (span: SelectionSpan) => ScoreCommand) => {
     const editTargets = resolveEditTargets();
     const targets = [...selectedSpan(editTargets.note, editTargets.notes)].sort(compareSelectedNotes);
     const first = targets[0];
@@ -5160,9 +5173,7 @@ export function useNoteEditor(
       coreMeasureId: last.coreMeasureId ?? null, coreEntityId: last.coreEntityId ?? null, timestampNum: last.timestampNum, timestampDen: last.timestampDen,
     });
     if (!stop) return;
-    const commands: ScoreCommand[] = firstOfEachStaff(targets).map((staff) => ({
-      type: 'addWedge',
-      kind,
+    const commands = firstOfEachStaff(targets).map((staff) => commandOf({
       ...(staff.corePartId ? { corePartId: staff.corePartId } : {}),
       staffIndex: staff.staffIndex,
       startMeasureNumber: first.measureNumber,
@@ -5171,12 +5182,21 @@ export function useNoteEditor(
       stopMeasureNumber: stop.measureNumber,
       stopTimestampNum: stop.timestampNum,
       stopTimestampDen: stop.timestampDen,
-      placement: 'below',
-    } as ScoreCommand));
+    }));
     const next = applyEditorCommands(commands);
     if (next.xml === xml) return;
     onApplyCommands(commands, { selectionAnchor: toSelectionAnchor(selectedNote, selectedNotes) });
   }, [applyEditorCommands, coreDocument, onApplyCommands, resolveEditTargets, selectedNote, selectedNotes, xml]);
+
+  const addHairpin = useCallback((kind: 'crescendo' | 'diminuendo') => {
+    addSpan((span) => ({ type: 'addWedge', kind, ...span, placement: 'below' }));
+  }, [addSpan]);
+
+  const addLine = useCallback((kind: PaletteLine) => {
+    addSpan((span) => (kind === 'pedal'
+      ? { type: 'addPedalSpan', ...span }
+      : { type: 'addOttava', kind, ...span, placement: kind === '8vb' ? 'below' : 'above' }));
+  }, [addSpan]);
 
   /** Moves one end of a line or slur; it stays the selected mark. */
   const moveSpanEnd = useCallback((mark: ScoreMark, end: SpanEnd, place: SpanPlace) => {
@@ -7203,6 +7223,7 @@ export function useNoteEditor(
     setHarmonyAtSelection,
     applyInlineEntryCommands,
     addHairpin,
+    addLine,
     moveLineEnd,
     moveSpanEnd,
     fillSlashMeasure,

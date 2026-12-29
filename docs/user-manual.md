@@ -179,7 +179,7 @@ Gitarrenverstaerker ueber USB: Ein per USB angeschlossener Verstaerker wie der P
 
 Akkorde ueber den Verstaerker: Im Profil `Gitarrenverstärker · USB` bietet die Erkennungsauswahl neben `Single notes` und `Build chord` den Modus `Strummed chord`; `Alt/Option+C` schaltet der Reihe nach durch alle drei. In diesem Modus wird ein angeschlagener Akkord mit bis zu sechs Toenen auf einmal geschrieben, danach rueckt der Cursor weiter. Einzelne Toene werden weiterhin einzeln geschrieben. Die Erkennung wartet nach dem Anschlag etwa eine Viertelsekunde auf den ausklingenden Akkord, eine Note erscheint in diesem Modus also spaeter als in `Single notes`. Zuverlaessig erkannt werden der Basston und jeder Ton, der kein Oberton einer tieferen Saite ist. Eine Verdopplung in der Oktave oder Duodezime laesst sich von einem lauten Oberton nicht sicher unterscheiden: Sie kann fehlen, und in einem vollen Akkord kann ein Oberton als zusaetzlicher Akkordton in hoeherer Oktave erscheinen. Ein sauberer, unverzerrter Sound liest sich am besten; Verzerrung erzeugt Mischtoene, die als Noten erscheinen koennen. Sehr kurze Akkorde unter etwa einer Fuenftelsekunde und sehr schnelles Durchschlagen werden nicht als Akkord gelesen. Die Akkorderkennung ist bisher nur mit kuenstlichen Signalen geprueft, nicht am echten Verstaerker.
 
-Der separate MIDI-Button zeigt verbundene Geraete oder wartet auf einen Controller. MIDI-Toene innerhalb von 35 ms werden als ein Akkord notiert. Eine durchgehende rhythmische Echtzeit-Transkription ist in beiden Modi noch nicht enthalten.
+Der separate MIDI-Button zeigt verbundene Geraete oder wartet auf einen Controller. Ein spaeter angestecktes Keyboard wird nach wenigen Sekunden gefunden; **Geräte neu suchen** im Feld **MIDI-Keyboard** sucht sofort. MIDI-Toene innerhalb von 35 ms werden als ein Akkord notiert. Eine durchgehende rhythmische Echtzeit-Transkription ist in beiden Modi noch nicht enthalten.
 
 ### Schlagzeug
 
@@ -478,7 +478,7 @@ Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im ge
 | Save project `.nxn` | Exportiert ein editierbares nex-note Projekt. |
 | Exportieren → Als PDF sichern | Desktop-App: schreibt eine PDF-Datei. Im Browser und auf dem iPad sichert der Druckdialog das PDF (**Drucken oder als PDF sichern**). |
 | Exportieren → MusicXML | Laedt eine `.mxl` Datei herunter. Mit einer Stimme auf der Seite hat das Menue zwei Eintraege: die Stimme allein als eigene Datei und die ganze Partitur. |
-| Exportieren → MIDI | Sichert den Klang der Partitur als `.mid`, Wiederholungen ausgespielt; nutzt MuseScore CLI oder den eigenen Klang. |
+| Exportieren → MIDI | Sichert den Klang der Partitur als `.mid`, Wiederholungen ausgespielt; nutzt MuseScore CLI oder den eigenen Klang. Mit einer gezeigten Stimme gibt es auch die MIDI-Datei dieser Stimme allein. |
 | Exportieren → Audio | Schreibt die Partitur, wie sie abgespielt wird, als `.wav`: gleiche Instrumente, Lautstaerke, Stumm und Solo aus dem Mixer, notiertes Tempo. Hoechstens 40 Minuten. |
 | Exportieren → ABC-Notation | Laedt `.abc`; nutzt MuseScore CLI oder internen Fallback. |
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |

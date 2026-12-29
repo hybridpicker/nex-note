@@ -1351,7 +1351,7 @@ export default function Home({ searchParams }: HomeProps) {
     isDotted, selectedVoice, entryMode, chordInputMode, stepInputKeyboardMode, inputByDurationMode, preparedDurationPitchLabel: preparedLabel, preparedDurationActivePitch, leadsheetMode, guitarInputMode, selectedGuitarString, selectedGuitarFret, selectedGuitarTuning, guitarTuning, guitarFretBuffer,
     editorError, setEditorError,
     toggleNoteInput, toggleEntryMode, toggleChordInputMode, toggleStepInputKeyboardMode, toggleInputByDurationMode, toggleLeadsheetMode, toggleGuitarInputMode, handleNoteClick, handleKeyDown, setDuration, setAccidental, navigateNote,
-    toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
+    toggleDotted, setVoice, insertRest, insertSlash, insertGuitarFret, setGuitarFretAtNote, setGuitarTuning, toggleGuitarTechnique, fillSlashMeasure, setHarmonyAtSelection, applyInlineEntryCommands, addHairpin, addLine, moveSpanEnd, deleteSelectedNote, canDeleteMark, selectedMark, selectedMarkText, duplicateSelection, copySelection, cutSelection, pasteClipboard, clearSelection, restoreSelection, setOsmd,
     changePitchToLetter, prepareInputByDurationPitch, prepareInputByDurationRest, changeInputByDurationOctave, replaceSelectedPitchAndAdvance, changeOctave, insertNote, pressDrum, insertMidiChord, toggleArticulation, toggleNoteMark, toggleDoubleDot, toggleCueNotes, toggleHidden, moveRests, toggleBend, setBeam, setAccidentalDisplay, clearArticulations, addDynamic, toggleTie, toggleSlur, moveLineEnd,
     transposeSemitones, moveSelectedNoteToAdjacentStaff, extendSelection, commitDraggedPitch, setNoteToInputValue, commitDraggedGuitarString, setBarline, addGraceNoteAtSelection, addAppoggiatura, addTupletToSelection, selectNotes, addIntervalAbove, addToneToLastEntry, takeBackLastEntry, placeNoteAt, resetInputVoice,
   } = useNoteEditor(
@@ -1454,6 +1454,7 @@ export default function Home({ searchParams }: HomeProps) {
     selectedDeviceId: midiSelectedDeviceId,
     selectDevice: selectMidiDevice,
     toggle: toggleMidiInput,
+    rescan: rescanMidiInput,
   } = useMidiInput({
     onChord: handleMidiChord,
     active: noteInputMode,
@@ -3852,6 +3853,17 @@ export default function Home({ searchParams }: HomeProps) {
     }, `${filename.replace(/\.[^.]+$/, '') || 'score'}.mid`, 'download-midi');
   }
 
+  /** The part on the page alone, with the tempo and the repeats of the score. */
+  async function handleDownloadPartMidi() {
+    if (!viewedPartId) return;
+    recordBugReportEvent('workspace', 'download-part-midi:start', { filename });
+    const name = `${buildExtractedPartFilename(filename || 'score.musicxml', viewedPartName).replace(/\.[^.]+$/, '')}.mid`;
+    await exportFile(async () => {
+      const part = extractPartMusicXml(xml, viewedPartId);
+      return new Blob([await swingMidiFile((await loadPlaybackMidiBuffer(part)).buffer, coreDocument)], { type: 'audio/midi' });
+    }, name, 'download-part-midi');
+  }
+
   /** The score as playback sounds, mixer included, as a WAV file. */
   async function handleDownloadAudio() {
     recordBugReportEvent('workspace', 'download-audio:start', { filename });
@@ -4735,6 +4747,13 @@ export default function Home({ searchParams }: HomeProps) {
         description: t('command.exportPartMxl.description'),
         group: t('command.group.export'),
         onRun: () => { void handleDownloadPart(); },
+      }, {
+        id: 'export-part-midi',
+        title: t('command.exportPartMidi.title', { part: viewedPartName }),
+        description: t('command.exportPartMidi.description'),
+        group: t('command.group.export'),
+        keywords: ['midi', 'mid', 'sequencer', 'daw'],
+        onRun: () => { void handleDownloadPartMidi(); },
       }] : []),
       {
         id: 'export-mxl',
@@ -5222,6 +5241,15 @@ export default function Home({ searchParams }: HomeProps) {
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
         onRun: () => setPageSetupOpen(true),
+      },
+      {
+        id: 'open-midi-panel',
+        title: t('adv.keyboard'),
+        group: viewGroup,
+        keywords: ['midi keyboard device record input'],
+        disabled: !coreDocument,
+        disabledReason: !coreDocument ? scoreRequired : undefined,
+        onRun: () => setNotePanel('record'),
       },
       {
         id: 'toggle-mixer',
@@ -5977,6 +6005,10 @@ export default function Home({ searchParams }: HomeProps) {
         label: t('command.exportPartMxl.title', { part: viewedPartName }),
         separatorBefore: true,
         onRun: () => { void handleDownloadPart(); },
+      }, {
+        id: 'export-part-midi',
+        label: t('command.exportPartMidi.title', { part: viewedPartName }),
+        onRun: () => { void handleDownloadPartMidi(); },
       }] : []),
       {
         id: 'export-mxl',
@@ -6075,7 +6107,8 @@ export default function Home({ searchParams }: HomeProps) {
       ...print.map((item) => ({ ...item, heading: writesPdf ? undefined : item.heading })),
       ...entry('export-part-mxl', { icon: 'code', hint: '.mxl', heading: t('export.exchange') }),
       ...entry('export-mxl', { icon: 'code', label: viewedPartId ? t('app.downloadMxlScore') : 'MusicXML', hint: '.mxl', heading: viewedPartId ? undefined : t('export.exchange') }),
-      ...entry('export-midi', { icon: 'note', label: 'MIDI', hint: '.mid' }),
+      ...entry('export-part-midi', { icon: 'note', hint: '.mid' }),
+      ...entry('export-midi', { icon: 'note', label: viewedPartId ? t('app.downloadMidiScore') : 'MIDI', hint: '.mid' }),
       ...entry('export-audio', { icon: 'note', label: t('export.audio'), hint: '.wav' }),
       ...entry('export-abc', { icon: 'abc', label: t('export.abc'), hint: '.abc' }),
       ...entry('export-practice', { icon: 'box', label: t('export.practicePack'), heading: t('export.practice') }),
@@ -7071,6 +7104,7 @@ export default function Home({ searchParams }: HomeProps) {
                             only={only}
                             openFirst={openFirst}
                             onAddHairpin={addHairpin}
+                            onAddLine={addLine}
                         selectedNote={selectedNote}
                         selectedNotes={selectedNotes}
                         noteInputMode={noteInputMode}
@@ -7204,7 +7238,7 @@ export default function Home({ searchParams }: HomeProps) {
                 xml={xml} document={coreDocument} selected={selectedNote} selection={selectedNotes}
                 apply={(commands, prepared) => applyCommands(commands, { prepared, selectionAnchor: currentSelectionAnchor }).applied}
                 recording={midiRecording}
-                midi={{ enabled: midiInputEnabled, status: midiInputStatus, toggle: toggleMidiInput, devices: midiDevices, selectedDeviceId: midiSelectedDeviceId, selectDevice: selectMidiDevice }}
+                midi={{ enabled: midiInputEnabled, status: midiInputStatus, toggle: toggleMidiInput, rescan: rescanMidiInput, devices: midiDevices, selectedDeviceId: midiSelectedDeviceId, selectDevice: selectMidiDevice }}
               />
             ) : (sidebarCollapsed || pencilFocusActive) ? (
               <div className="flex flex-col items-center justify-start pt-2 w-8 bg-white border-l border-nex-border shrink-0" data-testid="workspace-collapsed-rail">

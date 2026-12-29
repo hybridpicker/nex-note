@@ -2,7 +2,18 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased
+## 0.1.4 - 2026-12-29 (Public Beta)
+
+### Added
+
+- The palette sets a pedal line and the octave lines 8va, 8vb and 15ma over the selected notes. They are in the group **Breath & technique**, and its search finds them.
+- With a part on the page the export offers the part as a MIDI file of its own, with the tempo and the repeats of the score.
+- **Search for devices again** in the panel for the MIDI keyboard. The panel opens from the Command Center too.
+
+### Changed
+
+- The assistant's models are the current ones: GPT-6.2 Sol, Claude Opus 5.6 and Gemini 4 Hydrogen, with GPT-6.3 Astra, Claude Sonnet 5.6 and Gemini 4 Carbon as a choice. Settings that still have a former default change by themselves; a model added by hand stays.
+- Git hooks: a documentation-only commit no longer runs the notation-tools browser suite (pre-commit) or the DMG build (post-commit); for code the suite runs on a free port, so commits in two worktrees no longer collide on port 3101. Electron is pinned to 45.4.1, because electron-builder rejects a version range in a checkout without `node_modules/electron`.
 
 ### Fixed
 
@@ -10,6 +21,8 @@ All notable changes to nex-note are documented here.
 - Audiveris is found on Linux too (the .deb package, the Flatpak and the `PATH`), and Tesseract no longer has to be installed beside it.
 - Photos that a phone stores turned on their side are read upright, and photos and PDF pages of more than 20 megapixels are made smaller instead of being refused.
 - When Audiveris has no language installed, the import says that titles and lyrics were not read.
+- The assistant reads the answers of current Claude models. They begin with a part that is not the answer, and Nex Note took it for an empty one. A request that Claude declines says so.
+- Gemini and an Ollama on the same computer are asked for JSON, so fewer answers are lost to words around the commands.
 
 ## 0.1.3 - 2026-12-29 (Public Beta)
 
@@ -329,7 +342,6 @@ Version 0.1.1 was not released.
 - Omarchy and Arch: every Release carries its `PKGBUILD`, and the website and release notes show `curl -LO …/PKGBUILD && makepkg -si` until `nex-note-bin` is on the AUR (registration there is paused).
 - `npm run ship` stops before publishing if `main` or `devel` moved during the build, signs, notarizes and staples the DMG itself, and retries soundfont downloads.
 - nex-note.com serves the playback instruments itself; the Browser Preview no longer loads them from gleitz.github.io.
-- Git hooks: a documentation-only commit no longer runs the notation-tools browser suite (pre-commit) or the DMG build (post-commit); for code the suite runs on a free port, so commits in two worktrees no longer collide on port 3101. Electron is pinned to 45.4.1, because electron-builder rejects a version range in a checkout without `node_modules/electron`.
 
 ## 0.1.0 - 2026-11-23 (Public Beta)
 

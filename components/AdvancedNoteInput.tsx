@@ -24,7 +24,7 @@ interface Props {
   selection: SelectedNote[];
   apply: (commands: ScoreCommand[], prepared: PreparedDocumentCommands) => boolean;
   recording: ReturnType<typeof useMidiRecording>;
-  midi: { enabled: boolean; status: MidiInputStatus; toggle: () => void; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
+  midi: { enabled: boolean; status: MidiInputStatus; toggle: () => void; rescan: () => unknown; devices: Array<{ id: string; name: string }>; selectedDeviceId: string; selectDevice: (id: string) => void };
 }
 export function AdvancedNoteInput({ view, onClose, microphone, xml, document, selected, selection, apply, midi, recording }: Props) {
   const { t: text, say, locale, pitch: pitchText } = useI18n();
@@ -145,6 +145,7 @@ export function AdvancedNoteInput({ view, onClose, microphone, xml, document, se
     {section('keyboard', text('adv.keyboard'), <div className="space-y-3 text-sm">
       <div className="flex items-center gap-3"><button type="button" className={midi.enabled ? button : 'nex-panel-primary'} onClick={midi.toggle}>{midi.enabled ? text('adv.midiOff') : text('adv.midiOn')}</button><span className="text-slate-600">MIDI: {text(`adv.midiStatus.${midi.status}`)}</span></div>
       {midi.enabled && <label className="block space-y-1.5 font-medium">{text('adv.midiInput')}<select aria-label={text('adv.midiDevice')} className={`${field} w-full font-normal`} value={midi.selectedDeviceId} onChange={e => midi.selectDevice(e.target.value)}><option value="">{text('adv.selectDevice')}</option>{!midi.devices.some(d => d.id === midi.selectedDeviceId) && midi.selectedDeviceId && <option value={midi.selectedDeviceId}>{text('adv.disconnected')}</option>}{midi.devices.map(d => <option key={d.id} value={d.id}>{say(d.name)}</option>)}</select></label>}
+      {midi.enabled && <button type="button" className={button} disabled={midi.status === 'requesting'} onClick={() => { void midi.rescan(); }}>{text('adv.midiRescan')}</button>}
       <p className="text-xs leading-5 text-slate-600">{text('adv.release')}</p>
     </div>)}
     {section('take', text('adv.realTime'), <fieldset disabled={!midi.enabled} className="space-y-3 disabled:opacity-50">
