@@ -28,8 +28,8 @@ Browser Preview (see "Release availability").
   `lib/site/release-availability.server.ts` (the cached server call): see
   "Release availability".
 - `components/site/LandingView.tsx`: landing sections in order: hero with
-  download and one large picture, the tour, short features, formats, privacy /
-  Bring your own AI, who it is for, FAQ, downloads for both systems (only with
+  download and one large picture, why the app exists (signed by its author),
+  the tour, short features, formats, privacy, FAQ, downloads for both systems (only with
   a Release), footer.
 - `components/site/FeatureTour.tsx`: the tour, one chapter per thing the app
   does, with one or two pictures each. A picture opens at full size.
@@ -88,7 +88,8 @@ chosen language sticks. The "Try in browser" link passes the same locale to
 ## Where the copy lives
 
 - Landing page: `lib/site/landing-copy.ts`. The `LandingCopy` type forces
-  both languages to be complete.
+  both languages to be complete. It speaks as Lukas does: first person where it
+  is his opinion, plain headings that name the thing, no slogans.
 - Legal pages: `lib/site/legal-copy.ts` (German is the primary legal text).
 - Contact e-mail for both legal pages: `lib/site/legal-contact.ts`.
 - Browser Preview banner: `lib/site/browser-preview-banner.ts`.

@@ -21,12 +21,6 @@ const LOCALE_LABELS: Record<SiteLocale, { short: string; name: string }> = {
   de: { short: 'DE', name: 'Deutsch' },
 };
 
-export function Eyebrow({ children }: { children: ReactNode }) {
-  return (
-    <p className={`text-xs font-semibold uppercase tracking-[0.16em] ${siteText.accent}`}>{children}</p>
-  );
-}
-
 export function LanguageSwitcher({ locale, path, hash }: { locale: SiteLocale; path: string; hash?: string }) {
   const label = LANDING_COPY[locale].languageSwitchLabel;
   return (

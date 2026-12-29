@@ -1,10 +1,10 @@
 import DownloadButtons from './DownloadButtons';
 import FeatureTour, { AppShot } from './FeatureTour';
-import { Eyebrow, SiteFooter, SiteHeader, SkipLink, focusRing, siteText } from './SiteChrome';
+import { SiteFooter, SiteHeader, SkipLink, focusRing, siteText } from './SiteChrome';
 import { LANDING_COPY } from '@/lib/site/landing-copy';
 import type { SiteLocale } from '@/lib/site/locale';
 import type { ReleaseAvailability } from '@/lib/site/release-availability';
-import { RELEASE_LINKS } from '@/lib/site/release-links';
+import { NEW_ISSUE_URL, RELEASE_LINKS } from '@/lib/site/release-links';
 
 export function browserPreviewHref(locale: SiteLocale) {
   return `/nex-note-app?locale=${locale}`;
@@ -60,12 +60,20 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           </div>
         </section>
 
+        <section id="why" aria-labelledby="why-title" className="mx-auto max-w-3xl px-4 pb-16 sm:px-8 lg:pb-20">
+          <h2 id="why-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{copy.why.title}</h2>
+          {copy.why.paragraphs.map((text) => <p key={text} className="mt-5 text-lg leading-8">{text}</p>)}
+          <p className={`mt-6 text-base ${siteText.muted}`}>Lukas Schönsgibl</p>
+          {released ? (
+            <a href={NEW_ISSUE_URL} className={`mt-4 inline-block rounded text-base font-semibold ${siteText.accent} ${siteText.link} ${focusRing}`}>{copy.why.feedback}</a>
+          ) : null}
+        </section>
+
         <FeatureTour copy={copy.tour} />
 
         <section aria-labelledby="features-title">
           <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
-            <Eyebrow>{copy.features.eyebrow}</Eyebrow>
-            <h2 id="features-title" className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 id="features-title" className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
               {copy.features.title}
             </h2>
             <ul className="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -81,8 +89,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
 
         <section id="formats" aria-labelledby="formats-title" className="mx-auto max-w-7xl px-4 pb-16 sm:px-8 lg:px-10">
           <div className="max-w-2xl">
-            <Eyebrow>{copy.formats.eyebrow}</Eyebrow>
-            <h2 id="formats-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 id="formats-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
               {copy.formats.title}
             </h2>
             <p className={`mt-4 text-base leading-7 ${siteText.muted}`}>
@@ -126,8 +133,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
         >
           <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:px-10">
             <div>
-              <Eyebrow>{copy.privacy.eyebrow}</Eyebrow>
-              <h2 id="privacy-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              <h2 id="privacy-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
                 {copy.privacy.title}
               </h2>
               <p className={`mt-4 text-base leading-7 ${siteText.muted}`}>{copy.privacy.lead}</p>
@@ -143,25 +149,9 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           </div>
         </section>
 
-        <section aria-labelledby="audience-title" className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
-          <Eyebrow>{copy.audience.eyebrow}</Eyebrow>
-          <h2 id="audience-title" className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
-            {copy.audience.title}
-          </h2>
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {copy.audience.items.map((item) => (
-              <li key={item.title} className={`rounded-xl border ${siteText.border} ${siteText.surface} p-5`}>
-                <h3 className="text-base font-semibold">{item.title}</h3>
-                <p className={`mt-2 text-sm leading-6 ${siteText.muted}`}>{item.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
         <section id="faq" aria-labelledby="faq-title" className={`border-t ${siteText.border} ${siteText.surface}`}>
           <div className="mx-auto max-w-3xl px-4 py-16 sm:px-8">
-            <Eyebrow>{copy.faq.eyebrow}</Eyebrow>
-            <h2 id="faq-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 id="faq-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
               {copy.faq.title}
             </h2>
             <div className={`mt-8 divide-y ${siteText.border} border-y ${siteText.border} dark:divide-[#242c38]`}>
@@ -184,8 +174,7 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
 
         {released ? (
           <section id="get" aria-labelledby="get-title" className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10">
-            <Eyebrow>{copy.get.eyebrow}</Eyebrow>
-            <h2 id="get-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{copy.get.title}</h2>
+            <h2 id="get-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{copy.get.title}</h2>
             <p className={`mt-4 max-w-2xl text-base leading-7 ${siteText.muted}`}>{copy.get.lead}</p>
             <ul className="mt-8 grid gap-4 lg:grid-cols-3">
               {[

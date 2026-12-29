@@ -45,7 +45,7 @@ test('site locale: explicit query wins, then Accept-Language, then English', () 
 
 test('with a Release the landing page offers both downloads, its version and the GitHub links', () => {
   const html = landing('en', AVAILABLE);
-  assert.match(html, /Music notation that stays on your computer\./);
+  assert.match(html, /A notation editor that fits everyone\./);
   assert.ok(html.includes(RELEASE_DMG_URL));
   assert.ok(html.includes(LINUX_APPIMAGE_URL));
   assert.ok(html.includes('href="/nex-note-app?locale=en"'));
@@ -60,7 +60,7 @@ test('with a Release the landing page offers both downloads, its version and the
   assert.ok(html.includes('https://github.com/hybridpicker/nex-note/blob/main/CHANGELOG.md'));
   assert.ok(html.includes('The source code is open under the AGPL-3.0.'));
   assert.doesNotMatch(html, /coming soon|-dev\b/);
-  for (const id of ['features', 'formats', 'privacy', 'faq']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['why', 'features', 'formats', 'privacy', 'faq']) assert.ok(html.includes(`id="${id}"`), id);
 });
 
 test('without a Release the landing page says coming soon and leads to the Browser Preview', () => {
@@ -95,7 +95,7 @@ test('a failed Release check renders the same coming-soon page', async () => {
 
 test('landing page renders in German', () => {
   const html = landing('de', AVAILABLE);
-  assert.match(html, /Notensatz, der auf deinem Rechner bleibt\./);
+  assert.match(html, /Ein Noteneditor, der für alle passt\./);
   assert.ok(html.includes('Im Browser ausprobieren'));
   assert.ok(html.includes('href="/nex-note-app?locale=de"'));
   assert.ok(html.includes('lang="de"'));

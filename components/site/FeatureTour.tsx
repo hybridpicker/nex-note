@@ -1,4 +1,4 @@
-import { Eyebrow, focusRing, siteText } from './SiteChrome';
+import { focusRing, siteText } from './SiteChrome';
 import { TOUR_SIZE, type LandingCopy, type TourItem } from '@/lib/site/landing-copy';
 
 type Shot = TourItem['shots'][number];
@@ -46,8 +46,7 @@ export default function FeatureTour({ copy }: { copy: LandingCopy['tour'] }) {
     <section id="features" aria-labelledby="tour-title" className={`border-y ${siteText.border} ${siteText.surface}`}>
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 lg:px-10 lg:py-20">
         <div className="max-w-2xl">
-          <Eyebrow>{copy.eyebrow}</Eyebrow>
-          <h2 id="tour-title" className="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">{copy.title}</h2>
+          <h2 id="tour-title" className="text-3xl font-semibold tracking-tight sm:text-5xl">{copy.title}</h2>
           <p className={`mt-4 text-base leading-7 ${siteText.muted}`}>{copy.lead}</p>
         </div>
         <nav aria-label={copy.navLabel} className="mt-8 flex flex-wrap gap-2">
