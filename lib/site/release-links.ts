@@ -16,7 +16,7 @@ export const ALL_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
 // The unsigned Windows test version (docs/windows.md), a prerelease with a page of its own that says how to
 // install it. "latest" never leads to it, so a newer one has to be entered here and in
 // scripts/release-helpers.mjs (for the Release notes).
-export const WINDOWS_TEST_URL = `${GITHUB_REPO_URL}/releases/tag/windows-test-2`;
+export const WINDOWS_TEST_URL = `${GITHUB_REPO_URL}/releases/tag/windows-test-3`;
 
 export const OMARCHY_PACKAGE = 'nex-note-bin';
 // Set to true once nex-note-bin is on the AUR (packaging/aur/README.md). Until then Omarchy and Arch

@@ -6,7 +6,7 @@ export const REPO_NAME = 'nex-note';
 export const NOTARY_PROFILE = process.env.NEX_NOTE_NOTARY_PROFILE || 'nex-note-notary';
 export const AUR_PACKAGE = 'nex-note-bin';
 // The unsigned Windows test version (docs/windows.md); a test keeps it equal to WINDOWS_TEST_URL on the website.
-export const WINDOWS_TEST_TAG = 'windows-test-2';
+export const WINDOWS_TEST_TAG = 'windows-test-3';
 
 export const RELEASE_ARTIFACTS = Object.freeze({
   macDmg: 'Nex-Note-mac-universal.dmg',
