@@ -105,7 +105,16 @@ test('landing page renders in German', () => {
 test('landing copy drops the old founder and request wording', () => {
   for (const locale of ['en', 'de'] as const) {
     for (const release of [AVAILABLE, COMING_SOON]) {
-      assert.doesNotMatch(landing(locale, release), /founder|paid workflow|request build|mailto:|ipad/i);
+      assert.doesNotMatch(landing(locale, release), /founder|paid workflow|request build|ipad/i);
+    }
+  }
+});
+
+test('visitors without a GitHub account can send feedback by e-mail', () => {
+  for (const locale of ['en', 'de'] as const) {
+    for (const release of [AVAILABLE, COMING_SOON]) {
+      const html = landing(locale, release);
+      assert.ok(html.includes(`href="mailto:${LEGAL_CONTACT_EMAIL}?subject=Nex%20Note"`) && html.includes(`>${LEGAL_CONTACT_EMAIL}</a>`), locale);
     }
   }
 });

@@ -91,7 +91,8 @@ chosen language sticks. The "Try in browser" link passes the same locale to
   both languages to be complete. It speaks as Lukas does: first person where it
   is his opinion, plain headings that name the thing, no slogans.
 - Legal pages: `lib/site/legal-copy.ts` (German is the primary legal text).
-- Contact e-mail for both legal pages: `lib/site/legal-contact.ts`.
+- Contact e-mail for both legal pages and for feedback on the landing page:
+  `lib/site/legal-contact.ts`.
 - Browser Preview banner: `lib/site/browser-preview-banner.ts`.
 
 Use the terms from `GLOSSARY.md` (Public Beta, Release DMG, Linux Release,

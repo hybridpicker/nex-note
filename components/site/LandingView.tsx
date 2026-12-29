@@ -2,6 +2,7 @@ import DownloadButtons from './DownloadButtons';
 import FeatureTour, { AppShot } from './FeatureTour';
 import { SiteFooter, SiteHeader, SkipLink, focusRing, siteText } from './SiteChrome';
 import { LANDING_COPY } from '@/lib/site/landing-copy';
+import { LEGAL_CONTACT_EMAIL } from '@/lib/site/legal-contact';
 import type { SiteLocale } from '@/lib/site/locale';
 import type { ReleaseAvailability } from '@/lib/site/release-availability';
 import { NEW_ISSUE_URL, RELEASE_LINKS } from '@/lib/site/release-links';
@@ -64,8 +65,12 @@ export default function LandingView({ locale, release }: { locale: SiteLocale; r
           <h2 id="why-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{copy.why.title}</h2>
           {copy.why.paragraphs.map((text) => <p key={text} className="mt-5 text-lg leading-8">{text}</p>)}
           <p className={`mt-6 text-base ${siteText.muted}`}>Lukas Schönsgibl</p>
+          <p className="mt-6 text-lg leading-8">
+            {copy.why.mail}{' '}
+            <a href={`mailto:${LEGAL_CONTACT_EMAIL}?subject=Nex%20Note`} className={`rounded font-semibold [overflow-wrap:anywhere] ${siteText.accent} ${siteText.link} ${focusRing}`}>{LEGAL_CONTACT_EMAIL}</a>
+          </p>
           {released ? (
-            <a href={NEW_ISSUE_URL} className={`mt-4 inline-block rounded text-base font-semibold ${siteText.accent} ${siteText.link} ${focusRing}`}>{copy.why.feedback}</a>
+            <a href={NEW_ISSUE_URL} className={`mt-2 inline-block rounded text-base ${siteText.accent} ${siteText.link} ${focusRing}`}>{copy.why.github}</a>
           ) : null}
         </section>
 

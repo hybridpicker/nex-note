@@ -41,7 +41,7 @@ export type LandingCopy = {
   hero: { badge: string; title: string; lead: string; shot: Shot };
   download: DownloadCopy;
   /** Why the app exists, in the words of its author. */
-  why: { title: string; paragraphs: string[]; feedback: string };
+  why: { title: string; paragraphs: string[]; mail: string; github: string };
   tour: { title: string; lead: string; navLabel: string; enlarge: string; items: TourItem[] };
   features: { title: string; items: Card[] };
   formats: {
@@ -104,7 +104,8 @@ const en: LandingCopy = {
       'AI that makes music or paints pictures has never interested me. I think it should assist us when we make music and teach, and take the tedious work off our hands. What goes into the score is up to you.',
       'Nex Note is a beta and not perfect yet. So tell me what is missing, and what annoys you about the editor you use now.',
     ],
-    feedback: 'Give feedback',
+    mail: 'Write to me:',
+    github: 'Or open an issue on GitHub',
   },
   tour: {
     title: 'What you can do with it',
@@ -354,7 +355,8 @@ const de: LandingCopy = {
       'KI, die Musik macht oder Bilder malt, hat mich nie interessiert. Ich bin der Meinung, dass sie uns beim Musizieren und Unterrichten assistieren und die nervigen Arbeiten abnehmen soll. Was in die Noten kommt, entscheidest du.',
       'Nex Note ist eine Beta und noch nicht perfekt. Sag mir deshalb, was dir fehlt und was dich an deinem jetzigen Editor nervt.',
     ],
-    feedback: 'Feedback geben',
+    mail: 'Schreib mir:',
+    github: 'Oder auf GitHub melden',
   },
   tour: {
     title: 'Was du damit machen kannst',
