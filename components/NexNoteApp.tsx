@@ -848,6 +848,7 @@ export default function Home({ searchParams }: HomeProps) {
       : true
   );
   const [pencilFocus, setPencilFocus] = useState(false);
+  const [handwritingMode, setHandwritingMode] = useState(false);
   const [touchDevice, setTouchDevice] = useState(false);
   const { pencilInUse, writeWithFingers } = usePencilInUse(touchDevice, () => setPencilFocus(true));
   useEffect(() => {
@@ -1420,6 +1421,15 @@ export default function Home({ searchParams }: HomeProps) {
   }, [activePlaybackNote, coreDocument]);
 
   const midiRecording = useMidiRecording(noteInputMode, selectedNote, coreDocument);
+  // Writing by hand and note input at the cursor exclude each other: the later one stays.
+  useEffect(() => { if (noteInputMode) setHandwritingMode(false); }, [noteInputMode]);
+  const handwriting = handwritingMode && !noteInputMode && !printView && workspaceMode === 'write' && Boolean(xml);
+  const endHandwriting = useCallback(() => setHandwritingMode(false), []);
+  const toggleHandwriting = useCallback(() => {
+    if (!handwriting && noteInputMode) toggleNoteInput();
+    if (!handwriting && workspaceMode !== 'write') setWorkspaceMode('write');
+    setHandwritingMode(!handwriting);
+  }, [handwriting, noteInputMode, toggleNoteInput, workspaceMode]);
   /** Notes are entered on a touch screen without a pencil: by the fingers on the score and the keys below it. */
   const fingerEntry = touchDevice && !pencilInUse && noteInputMode && !printView;
   const handleTouchKey = useCallback((pitch: KeyboardPitch, joinsLast: boolean) => {
@@ -5045,6 +5055,15 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: toggleNoteInput,
       },
       {
+        id: 'toggle-handwriting',
+        title: handwriting ? t('command.handwriting.off') : t('command.handwriting.on'),
+        description: t('command.handwriting.description'),
+        group: t('command.group.noteInput'),
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: toggleHandwriting,
+      },
+      {
         id: 'toggle-chord-input',
         title: chordInputMode ? t('command.chord.off') : t('command.chord.on'),
         description: t('command.chord.description'),
@@ -5953,6 +5972,8 @@ export default function Home({ searchParams }: HomeProps) {
     workspaceMode,
     reshapeBars,
     repeatBarsBefore,
+    handwriting,
+    toggleHandwriting,
     toggleNoteInput,
     transposeSemitones,
     xml,
@@ -6480,6 +6501,8 @@ export default function Home({ searchParams }: HomeProps) {
       pagesSideBySide={pagesSideBySide}
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
       pencilOnlyInput={pencilInUse && noteInputMode && !printView}
+      handwriting={!viewOnly && handwriting}
+      onEndHandwriting={endHandwriting}
       fingerEntry={!viewOnly && fingerEntry}
       extendNextClick={!viewOnly && selectUpTo}
       onExtendedClick={endSelectUpTo}
@@ -6932,15 +6955,19 @@ export default function Home({ searchParams }: HomeProps) {
               />
             ) : (
               <div className="nex-score-column flex-1 bg-nex-score-bg border-r border-nex-border flex flex-col overflow-hidden">
-                {!printView && touchDevice && (
+                {!printView && (touchDevice || handwriting) && (
                   <TouchModeBar
                     writing={noteInputMode}
+                    handwriting={handwriting}
+                    onHandwriting={toggleHandwriting}
                     pencilInUse={pencilInUse}
                     onWrite={() => {
+                      endHandwriting();
                       setPencilFocus(pencilInUse);
                       if (!noteInputMode) toggleNoteInput();
                     }}
                     onMark={() => {
+                      endHandwriting();
                       setPencilFocus(false);
                       if (noteInputMode) toggleNoteInput();
                       setLeftNotationSidebarCollapsed(false);

@@ -135,6 +135,14 @@ Ohne Stift fuehren zwei Wege zur Note; beide verwenden den Notenwert, der ueber 
 - **Tasten**: Die Klaviatur unter der Partitur schreibt an der Einfuegemarke und klingt sofort. Finger, die zusammen aufsetzen, spielen einen Akkord; **Akkord** haengt jede weitere Taste an die letzte Note. `♭`, `♮` und `♯` gelten fuer die naechste Taste: Sie benennen eine schwarze Taste und veraendern eine weisse. Die Pfeile neben den Tasten wechseln die Oktave, die darueber bewegen die Marke, und **Letzte Note** nimmt die letzte Eingabe zurueck.
 - **Finger im System**: Kurz halten, dann zeigt eine Lupe ueber dem Finger die Note. Auf Tonhoehe und Schlag schieben und loslassen: Erst dann wird geschrieben. Ein zweiter Finger laesst die Note fallen.
 
+**Handschrift** in derselben Leiste (am Computer im Command Center: **Mit der Hand schreiben**) macht aus geschriebenen Noten echte. Stift oder Maus schreiben, Finger blaettern weiter; eine kurze Pause beendet die Eingabe, und sie ist ein Schritt beim Rueckgaengigmachen.
+
+- **In einen leeren Takt** schreibst du Noten mit Hals, Faehnchen oder Balken, Pausen, Vorzeichen, Punkte und Rhythmus-Slashes; Akkordsymbole wie `Bb7` stehen ueber dem System, `(#11)` dahinter ergaenzt sie.
+- **In vorhandener Musik** loescht ein Strich oder Kritzeln durch eine Note, ein Vorzeichen oder ein Akkordsymbol. Ein Notenkopf auf anderer Hoehe verschiebt die Note, eine geschriebene Note oder Gruppe ersetzt, was dort steht, ein Balken zwischen zwei Haelsen verkuerzt.
+- **Ein Punkt** nimmt seine Zeit von der naechsten Note, die kuerzer wird und bleibt. Am Taktende geht der Wert mit einem Haltebogen in den naechsten Takt und ersetzt dort die Musik auf den ersten Schlaegen.
+
+`Escape` verwirft, was noch nicht gelesen ist, und beendet sonst die Handschrift. In Tabulatur- und Schlagzeugsystemen und fuer den Rhythmus von Triolen geht sie noch nicht. Alles wird auf dem Geraet gelesen, nichts wird verschickt.
+
 Tippen setzt die Marke auf die naechste Note oder Pause, Wischen blaettert, zwei Finger zoomen oder verschieben die Seite; nichts davon schreibt. Sobald ein Stift benutzt wird, schreibt nur noch der Stift und die Finger blaettern, damit eine aufliegende Hand nichts eingibt; **Mit Fingern schreiben** schaltet zurueck. **Zeichen** beendet die Noteneingabe und oeffnet die Paletten.
 
 Die iPad-App arbeitet ohne den Computer. Jeder Export oeffnet das Teilen-Menue: **In Dateien sichern**, AirDrop, Mail. **Drucken oder als PDF sichern** oeffnet den Druckdialog mit dem Papier der Partitur. Sie oeffnet `.musicxml`, `.xml`, `.mxl` und `.nxn`; PDF, Bilder, MuseScore- und andere Dateien wandelt nex-note am Computer um. Der Assistent fuehrt klare Anweisungen aus, zum Beispiel "nach G-Dur transponieren", "alle Dynamikzeichen entfernen" oder "Tempo 90"; was einen KI-Anbieter braucht, braucht den Computer.

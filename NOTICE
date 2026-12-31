@@ -30,6 +30,19 @@ Third-party content shipped with the applications:
   text and copyright holder could not be verified from the repository or its
   installed packages and are to be confirmed by the owner.
 
+- Handwriting models (src/score-input/handwriting/*-model.json). The model for
+  notes and rests was trained on signs generated for this project, with letters
+  of the UJI Pen Characters set as counter-examples; the model for chord symbols
+  on UJI Pen Characters, Pen-Based Recognition of Handwritten Digits and
+  generated signs. Both datasets are licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/); only the trained weights are
+  included, not the data:
+  Llorens, D., Prat, F., Marzal, A., & Vilar, J. (2007). UJI Pen Characters
+  [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5731G
+  Alpaydin, E. & Alimoglu, F. (1996). Pen-Based Recognition of Handwritten
+  Digits [Dataset]. UCI Machine Learning Repository.
+  https://doi.org/10.24432/C5MG6K
+
 The old public alpha repository was previously available under MIT. Copies of
 that already-published version remain under the license terms that accompanied
 those copies. This branch is licensed forward under AGPL-3.0-or-later.

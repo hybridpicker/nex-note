@@ -26,6 +26,7 @@ const SYNONYMS: Record<string, string> = {
   'toggle-metronome': 'click klick metronom métronome claqueta 节拍器',
   // Entry
   'toggle-note-input': 'step time step input simple entry keypad alphabetic input noteneingabe saisie entrada de notas 音符输入',
+  'toggle-handwriting': 'handwriting pencil pen draw stylus handschrift stift schreiben zeichnen manuscrit crayon stylet manuscrito lápiz escribir a mano 手写 铅笔',
   'toggle-chord-input': 'chord mode akkord',
   'insert-rest': 'pause silence silencio 休止符',
   'set-active-voice-*': 'layer ebene stimme voix voz 声部',

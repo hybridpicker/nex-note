@@ -91,6 +91,14 @@ Sans crayon, deux chemins menent a la note, avec la duree choisie au-dessus des 
 - **Touches**: le piano sous la partition ecrit au curseur et sonne aussitot. Des doigts poses ensemble jouent un accord; **Accord** ajoute chaque touche suivante a la derniere note. `♭`, `♮` et `♯` valent pour la touche suivante: ils nomment une touche noire et alterent une touche blanche. Les fleches a cote des touches changent d'octave, celles du dessus deplacent le curseur et **Dernière note** retire la derniere saisie.
 - **Doigt sur la portee**: maintenez-le un instant, une loupe au-dessus du doigt montre la note. Glissez jusqu'a la hauteur et au temps voulus et levez le doigt: la note n'est ecrite qu'a ce moment. Un second doigt la relache.
 
+**Manuscrit** dans la meme barre (sur un ordinateur dans le Command Center: **Écrire à la main**) transforme les notes ecrites en vraies notes. Le crayon ou la souris ecrit, les doigts font defiler; une courte pause termine la saisie, qui forme une seule etape d'annulation.
+
+- **Dans une mesure vide**, ecrivez des notes avec hampes, crochets ou ligatures, des silences, des alterations, des points et des slashs rythmiques. Les accords comme `Bb7` se placent au-dessus de la portee; `(#11)` derriere un accord le complete.
+- **Dans une musique existante**, un trait ou un griffonnage sur une note, une alteration ou un accord le supprime. Une tete a une autre hauteur deplace la note, une note ou un groupe ecrit remplace ce qui s'y trouve, une ligature entre deux hampes raccourcit les notes.
+- **Un point** prend son temps sur la note suivante, qui devient plus courte et reste. En fin de mesure, la valeur continue dans la mesure suivante avec une liaison et y remplace la musique des premiers temps.
+
+`Escape` efface ce qui n'est pas encore lu, sinon il quitte le mode. Les tablatures, les portees de batterie et le rythme des n-olets ne sont pas encore pris en charge. Tout est lu sur l'appareil; rien n'est envoye.
+
 Un toucher place le curseur sur la note ou le silence le plus proche, un balayage fait defiler, deux doigts zooment ou deplacent la page; rien de cela n'ecrit. Des qu'un crayon est utilise, lui seul ecrit et les doigts font defiler; **Écrire avec les doigts** revient en arriere. **Signes** quitte la saisie et ouvre les palettes.
 
 L'application iPad fonctionne sans l'ordinateur. Chaque export ouvre le menu de partage: enregistrer dans Fichiers, AirDrop, Mail. L'impression ouvre sa boite de dialogue avec le papier de la partition. Elle ouvre `.musicxml`, `.xml`, `.mxl` et `.nxn`; les PDF, les images, les fichiers MuseScore et les autres sont convertis par nex-note sur l'ordinateur. L'assistant execute les consignes simples comme "transposer en sol majeur", "supprimer toutes les nuances" ou "tempo 90"; ce qui demande un fournisseur d'IA demande l'ordinateur.

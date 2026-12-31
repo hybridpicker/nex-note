@@ -89,6 +89,14 @@ Sin lapiz hay dos maneras de escribir una nota, ambas con la duracion elegida so
 - **Teclas**: el piano bajo la partitura escribe en el cursor y suena al instante. Los dedos que tocan a la vez forman un acorde; **Acorde** anade cada tecla siguiente a la ultima nota. `♭`, `♮` y `♯` valen para la tecla siguiente: dan nombre a una tecla negra y alteran una blanca. Las flechas junto a las teclas cambian de octava, las de arriba mueven el cursor y **Última nota** retira la ultima entrada.
 - **Dedo en el pentagrama**: mantenlo un momento y una lupa sobre el dedo muestra la nota. Desliza hasta la altura y el tiempo y levanta: solo entonces se escribe. Un segundo dedo la suelta.
 
+**Manuscrito** en la misma barra (en el ordenador, en el Command Center: **Escribir a mano**) convierte las notas escritas en notas de verdad. El lapiz o el raton escribe, los dedos siguen desplazando la pagina; una pausa corta termina lo escrito, que es un solo paso al deshacer.
+
+- **En un compas vacio** escribe notas con plicas, corchetes o barras, silencios, alteraciones, puntillos y slashes ritmicos. Los acordes como `Bb7` van encima del pentagrama; `(#11)` detras de uno lo completa.
+- **En musica existente**, una raya o un garabato sobre una nota, una alteracion o un acorde lo borra. Una cabeza a otra altura mueve la nota, una nota o un grupo escrito sustituye lo que hay, y una barra entre dos plicas acorta las notas.
+- **Un puntillo** toma su tiempo de la nota siguiente, que se acorta y se queda. Al final del compas el valor sigue en el siguiente con una ligadura y sustituye alli la musica de los primeros tiempos.
+
+`Escape` descarta lo que aun no se ha leido; si no, termina el modo. Todavia no funciona en tablatura, en pentagramas de bateria ni para el ritmo de los grupos irregulares. Todo se lee en el dispositivo; no se envia nada.
+
 Un toque lleva el cursor a la nota o el silencio mas cercano, deslizar desplaza y dos dedos amplian o mueven la pagina; nada de eso escribe. En cuanto se usa un lapiz, solo escribe el lapiz y los dedos desplazan; **Escribir con los dedos** vuelve atras. **Signos** sale de la entrada de notas y abre las paletas.
 
 La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para compartir: guardar en Archivos, AirDrop, Mail. La impresion abre el dialogo con el papel de la partitura. Abre `.musicxml`, `.xml`, `.mxl` y `.nxn`; los PDF, las imagenes, los archivos de MuseScore y los demas los convierte nex-note en el ordenador. El asistente cumple ordenes sencillas como "transponer a sol mayor", "quitar todas las dinámicas" o "tempo 90"; lo que necesita un proveedor de IA necesita el ordenador.

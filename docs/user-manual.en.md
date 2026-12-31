@@ -112,6 +112,14 @@ Without a pencil, two ways lead to a note; both use the note value chosen above 
 - **Keys**: the piano under the score writes at the cursor and is heard at once. Fingers that land together play a chord; **Chord** adds every further key to the last note. `♭`, `♮` and `♯` apply to the next key: they spell a black key and alter a white one. The arrows beside the keys change the octave, those above them move the cursor, and **Last note** takes back what was entered last.
 - **Finger on the staff**: hold it for a moment and a loupe above the finger shows the note. Slide to the pitch and beat you want and lift: only then is the note written. A second finger lets go of it.
 
+**Handwriting** in the same bar (on a computer in the Command Center: **Write by hand**) turns written notes into real ones. The pencil or the mouse writes, fingers go on scrolling; a short pause ends what you wrote, and it is one undo step.
+
+- **In an empty bar** write notes with stems, flags or beams, rests, accidentals, dots and rhythm slashes. Chord symbols such as `Bb7` go above the staff; `(#11)` behind one adds to it.
+- **In music that is there** a line or a scribble through a note, an accidental or a chord symbol deletes it. A notehead at another height moves the note, a written note or group takes the place of what stands there, and a beam between two stems shortens the notes.
+- **A dot** takes its time from the next note, which becomes shorter and stays. At the end of a bar the value goes on into the next bar with a tie and replaces the music on its first beats.
+
+`Escape` drops what has not been read yet, and otherwise ends handwriting. It does not work on tablature and drum staves yet, nor for the rhythm of tuplets. Everything is read on the device; nothing is sent.
+
 A tap moves the cursor to the nearest note or rest, a swipe scrolls, and two fingers zoom or move the page; none of them writes. As soon as a pencil is used, only the pencil writes and fingers scroll, so a resting hand enters nothing; **Write with fingers** switches back. **Markings** leaves note input and opens the palettes.
 
 The iPad app works without the computer. Every export opens the share sheet: **Save to Files**, AirDrop, Mail. **Print or save as PDF** opens the print dialog with the paper of the score. It opens `.musicxml`, `.xml`, `.mxl` and `.nxn`; PDF, images, MuseScore and other files are converted by nex-note on the computer. The assistant carries out plain orders such as "transpose to G major", "remove all dynamics" or "tempo 90"; what needs an AI provider needs the computer.

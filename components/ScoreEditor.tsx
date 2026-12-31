@@ -92,6 +92,8 @@ import type { DocumentDiagnostic } from '@/src/score-core/commands/apply-documen
 import type { ScoreViewMode } from '@/src/score-session/types';
 import { buildInteractiveEditMap, createEmptyInteractiveEditMap } from '@/src/score-input/edit-map';
 import { keepClick, MAX_WAITING_CLICKS, pointOfWaitingClick, type WaitingClick } from '@/src/score-input/waiting-click';
+import HandwritingLayer from '@/components/HandwritingLayer';
+import type { DrawnRect, InkPlace } from '@/src/score-input/handwriting/gesture';
 import SpanHandles, { type SpanGeometry } from '@/components/SpanHandles';
 import { spanPlaces, type SpanEnd, type SpanPlace } from '@/src/score-core/span-ends';
 import { acceptLongPointerValue } from '@/src/score-input/long-values';
@@ -218,6 +220,9 @@ interface Props {
   selectedNotes: SelectedNote[];
   noteInputMode: boolean;
   pencilOnlyInput?: boolean;
+  /** Notes are written by hand on the page, with a pencil or the mouse. */
+  handwriting?: boolean;
+  onEndHandwriting?: () => void;
   /** Fingers write notes and still scroll and zoom: no pencil is in use on this touch screen. */
   fingerEntry?: boolean;
   /** The next press on the score selects up to there, as with Shift held (MO1). */
@@ -12076,6 +12081,8 @@ export default function ScoreEditor({
   selectedNotes,
   noteInputMode,
   pencilOnlyInput = false,
+  handwriting = false,
+  onEndHandwriting,
   fingerEntry = false,
   extendNextClick = false,
   onExtendedClick,
@@ -12303,6 +12310,41 @@ export default function ScoreEditor({
   const takeBackPreviewRef = useRef<(() => void) | null>(null);
   /** Where the notes of the drawing stand; the notes of a system that stays keep it. */
   const noteGeometryRef = useRef<DrawnNoteGeometry>(new WeakMap());
+  /** The bar and staff that writing by hand belongs to: the staff it is nearest to, at its middle. */
+  const handwritingPlaceOf = useCallback((bounds: DrawnRect): InkPlace | null => {
+    const x = (bounds.x + bounds.right) / 2;
+    let nearest: { overlay: RenderedMeasureLayoutOverlay; staff: StaffDetail; distance: number } | null = null;
+    for (const overlay of measureLayoutOverlaysRef.current) {
+      if (x < overlay.domRect.x || x > overlay.domRect.x + overlay.domRect.width) continue;
+      const middle = overlay.domRect.y + overlay.domRect.height / 2;
+      const staff = findNearestStaffDetail(staffDetailsByMeasureRef.current.get(overlay.measureNumber) ?? [], staffIndexForMeasureId(coreDocument, overlay.measureId), middle);
+      if (!staff) continue;
+      const distance = Math.max(staff.topLineDomY - bounds.bottom, bounds.y - staff.bottomLineDomY, 0);
+      if (distance < 9 * staff.lineDistanceDom && (!nearest || distance < nearest.distance)) nearest = { overlay, staff, distance };
+    }
+    if (!nearest || !coreDocument) return null;
+    const { overlay, staff } = nearest;
+    const part = coreDocument.score.parts.find((entry) => entry.staves.some((candidate) => candidate.measures.some((measure) => measure.id === overlay.measureId)));
+    const partStaff = part?.staves.find((entry) => entry.measures.some((measure) => measure.id === overlay.measureId));
+    const measure = partStaff?.measures.find((entry) => entry.id === overlay.measureId);
+    if (!part || !partStaff || !measure) return null;
+    const { staffIndex } = partStaff;
+    const space = Math.max(staff.lineDistanceDom, 1);
+    const ids = new Set(measure.voices.flatMap((voice) => voice.events.map((event) => event.id)));
+    const eventX = new Map<string, number>();
+    const put = (id: string | null | undefined, domX: number) => { if (id && ids.has(id) && !eventX.has(id)) eventX.set(id, (domX - overlay.domRect.x) / space); };
+    for (const note of renderedNotesRef.current) put(note.coreEntityId, note.domCenter.x);
+    for (const point of getRenderedGhostStaffPoints(renderedGhostGridRef.current, overlay.measureId, staffIndex)) put(point.coreEntityId, point.domX);
+    const voices = measure.voices.filter((voice) => voice.events.length > 0).map((voice) => voice.voiceId);
+    return {
+      bar: {
+        corePartId: part.id, staffIndex, measureId: measure.id, measureNumber: measure.measureNumber,
+        voiceId: voices.length > 0 ? Math.min(...voices) : storedVoiceFor(coreDocument, { corePartId: part.id, staffIndex }, 1),
+        width: overlay.domRect.width / space, eventX,
+      },
+      left: overlay.domRect.x, top: staff.topLineDomY, space,
+    };
+  }, [coreDocument, renderedGhostGridRef]);
   const spanGeometry = useCallback((): SpanGeometry => ({ notes: renderedNotesRef.current, bars: measureLayoutOverlaysRef.current }), []);
   const waitingClicksRef = useRef<Array<{ click: WaitingClick; keys: Pick<PointerEventInit, 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'> }>>([]);
   const cancelGesturesRef = useRef<(() => void) | null>(null);
@@ -16176,7 +16218,9 @@ export default function ScoreEditor({
     // A finger or a pencil gets no `dblclick` from every engine: two taps at one place are one.
     let lastTap: { at: number; x: number; y: number } | null = null;
     let tappedTwiceAt = -Infinity;
+    const writesByHand = (event: Event) => event.target instanceof Element && Boolean(event.target.closest('[data-handwriting]'));
     const dispatchPointerDown = (event: PointerEvent) => {
+      if (writesByHand(event)) return;
       handlePointerDownRef.current?.(event);
       if (event.pointerType === 'mouse' || event.pointerType === '') return;
       const twice = lastTap && event.timeStamp - lastTap.at < 400 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 24;
@@ -16186,7 +16230,7 @@ export default function ScoreEditor({
       handleDoubleClickRef.current?.(event);
     };
     const dispatchDoubleClick = (event: MouseEvent) => {
-      if (event.timeStamp - tappedTwiceAt < 700) return;
+      if (writesByHand(event) || event.timeStamp - tappedTwiceAt < 700) return;
       handleDoubleClickRef.current?.(event);
     };
     window.addEventListener('pointerdown', dispatchPointerDown, true);
@@ -18246,7 +18290,7 @@ export default function ScoreEditor({
           }}
           onBlur={(event) => { if (event.target === event.currentTarget) delete event.currentTarget.dataset.pointerFocus; }}
           onClick={handlePlaybackSeekClick}
-          onPointerMove={handlePointerMove}
+          onPointerMove={handwriting ? undefined : handlePointerMove}
           onPointerLeave={() => {
             if (tabletEntrySessionRef.current) return;
             discardPendingTabletPointerMove();
@@ -18283,6 +18327,9 @@ export default function ScoreEditor({
           // waits for it to equal `data-rendered-revision` waits for the drawing of the last edit.
           data-document-revision={latestDocumentRevision ?? coreDocument?.revision ?? 0}
               />
+              {handwriting && onApplyInlineEntry && onEndHandwriting && (
+                <HandwritingLayer coreDocument={coreDocument} placeOf={handwritingPlaceOf} onApply={onApplyInlineEntry} onEnd={onEndHandwriting} t={text} say={say} />
+              )}
               <div
                 className="pointer-events-none absolute inset-0 z-20"
               >
