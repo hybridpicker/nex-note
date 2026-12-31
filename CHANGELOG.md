@@ -8,6 +8,10 @@ All notable changes to nex-note are documented here.
 
 - **Handwriting**: write notes, rests, accidentals, dots, beams, rhythm slashes and chord symbols on the staff with the Apple Pencil or the mouse, and they become real notes. In music that is there, a line or a scribble deletes, a written note replaces, a dot shortens the next note, and a value that goes over the bar line is tied into the next bar. On the iPad it is a button beside **Notes**, on a computer a command of the Command Center. Everything is read on the device. Tablature, drum staves and the rhythm of tuplets are not supported yet.
 
+### Fixed
+
+- The iPad app opens again when it is built with the iOS 27 SDK. iPadOS stopped it at launch, because it did not use the scene life cycle.
+
 ## 0.1.6 - 2026-12-29 (Public Beta)
 
 ### Fixed

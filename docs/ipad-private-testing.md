@@ -63,6 +63,7 @@ then refuses to launch the app. A paid team's development profile lasts one year
    payload, and writes a Capacitor configuration without `server.url`. It then
    builds the Release configuration, refuses a 7-day profile, installs the app on
    the connected iPad, launches it, and prints the date until which it is valid.
+   It fails when the app does not stay open for five seconds after the launch.
    Pass `--skip-sync` to reuse the existing payload. With several connected iPads,
    set `NEX_NOTE_IPAD_DEVICE` to the one to use.
 

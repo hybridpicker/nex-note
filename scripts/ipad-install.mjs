@@ -8,6 +8,7 @@ import process from 'node:process';
 import {
   earliestDate,
   IPAD_LOCAL_SIGNING_PATH,
+  isProcessRunning,
   parseLocalSigningTeam,
   parseProvisioningProfile,
   selectConnectedIpad,
@@ -69,6 +70,29 @@ function readSigningCertificateExpiration() {
   }
 }
 
+/** `devicectl` reports a launch even when iPadOS stops the app a moment later. */
+function launchAndConfirm(device) {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'nex-note-ipad-'));
+  // What follows the bundle id would be handed to the app, so it comes last.
+  const report = (name, command, ...rest) => {
+    const jsonPath = path.join(tempDir, name);
+    run('xcrun', ['devicectl', 'device', ...command, '--device', device.identifier, '--quiet', '--json-output', jsonPath, ...rest], { capture: true });
+    return JSON.parse(readFileSync(jsonPath, 'utf8')).result;
+  };
+  try {
+    const launched = report('launch.json', ['process', 'launch', '--terminate-existing'], bundleId);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
+    if (!isProcessRunning(report('processes.json', ['info', 'processes']), launched?.process?.processIdentifier)) {
+      throw new Error(
+        'Nex Note is installed, but it stopped right after its launch. The crash report is on the iPad: '
+        + 'xcrun devicectl device info files --domain-type systemCrashLogs --device <iPad>.',
+      );
+    }
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const skipSync = process.argv.includes('--skip-sync');
   const signingPath = path.join(root, IPAD_LOCAL_SIGNING_PATH);
@@ -112,7 +136,7 @@ function main() {
   }
 
   run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', device.identifier, appPath]);
-  run('xcrun', ['devicectl', 'device', 'process', 'launch', '--device', device.identifier, bundleId]);
+  launchAndConfirm(device);
 
   console.log('');
   const validUntil = earliestDate(profile.expiration, readSigningCertificateExpiration());

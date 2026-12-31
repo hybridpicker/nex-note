@@ -151,3 +151,9 @@ export function selectConnectedIpad(devicectlOutput, requestedIdentifier) {
 export function earliestDate(...dates) {
   return new Date(Math.min(...dates.map((date) => date.getTime())));
 }
+
+/** Whether the process of a launch is still in the process list that `devicectl` gives. */
+export function isProcessRunning(processList, processIdentifier) {
+  return Number.isInteger(processIdentifier)
+    && (processList?.runningProcesses ?? []).some((entry) => entry.processIdentifier === processIdentifier);
+}

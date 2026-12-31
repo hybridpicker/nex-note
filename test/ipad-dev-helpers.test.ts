@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { networkInterfaces } from 'node:os';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
   buildIpadAppUrl,
   buildIpadServerHealthUrl,
@@ -8,6 +9,7 @@ import {
   earliestDate,
   injectIpadServerUrl,
   isNexNoteServerHealthPayload,
+  isProcessRunning,
   parseLocalSigningTeam,
   parseProvisioningProfile,
   probeNexNoteServer,
@@ -172,4 +174,16 @@ test('selectConnectedIpad ignores an iPad that is not paired', () => {
   const device = fakeDevice('new', 'iPad', 'disconnected');
   device.connectionProperties.pairingState = 'unsupported';
   assert.throws(() => selectConnectedIpad({ result: { devices: [device] } }), /No connected iPad/);
+});
+
+test('the iPad app has a scene delegate, without which iPadOS 27 stops it at launch', () => {
+  const plist = readFileSync('ios/App/App/Info.plist', 'utf8');
+  assert.match(plist, /<key>UISceneDelegateClassName<\/key>\s*<string>\$\(PRODUCT_MODULE_NAME\)\.SceneDelegate<\/string>/);
+  assert.match(plist, /<key>UISceneStoryboardFile<\/key>\s*<string>Main<\/string>/);
+  assert.match(readFileSync('ios/App/App/AppDelegate.swift', 'utf8'), /class SceneDelegate: UIResponder, UIWindowSceneDelegate/);
+});
+
+test('an app that stopped after its launch is not running', () => {
+  const list = { runningProcesses: [{ processIdentifier: 7 }] };
+  assert.deepEqual([isProcessRunning(list, 7), isProcessRunning(list, 8), isProcessRunning(list, undefined), isProcessRunning(null, 7)], [true, false, false, false]);
 });
