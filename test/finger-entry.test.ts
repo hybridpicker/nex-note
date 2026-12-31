@@ -215,7 +215,7 @@ test('the octave buttons move the keys', () => {
 test('the mode bar offers the way back from the pencil to the fingers', () => {
   const bar = (pencilInUse: boolean) => {
     let renderer: ReturnType<typeof create>;
-    act(() => { renderer = create(React.createElement(TouchModeBar, { writing: true, pencilInUse, onWrite() {}, onMark() {}, onWriteWithFingers() {} })); });
+    act(() => { renderer = create(React.createElement(TouchModeBar, { writing: true, handwriting: false, pencilInUse, onWrite() {}, onHandwriting() {}, onMark() {}, onWriteWithFingers() {} })); });
     return renderer!.root;
   };
   assert.equal(bar(false).findAllByProps({ 'data-testid': 'write-with-fingers' }).length, 0);

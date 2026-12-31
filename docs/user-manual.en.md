@@ -114,7 +114,7 @@ Without a pencil, two ways lead to a note; both use the note value chosen above 
 
 **Handwriting** in the same bar (on a computer in the Command Center: **Write by hand**) turns written notes into real ones. The pencil or the mouse writes, one finger scrolls, two fingers zoom. The staves are shown larger meanwhile, and the zoom goes back afterwards; far zoomed out, less is recognized. A short pause ends what you wrote, and it is one undo step.
 
-- **In an empty bar** write notes with stems, flags or beams, rests, accidentals, dots and rhythm slashes. Chord symbols such as `Bb7` go above the staff; `(#11)` behind one adds to it, and `C△7` becomes `Cmaj7`. What you write one after another follows each other, also after a rest that you write yourself. Stay between the barlines.
+- **In an empty bar** write notes with stems, flags or beams, rests, accidentals, dots and rhythm slashes. Chord symbols such as `Bb7` go above the staff; `(#11)` behind one adds to it, and `C△7` or `Cj7` becomes `Cmaj7`. You can also write the heads first and add stems, flags or beams afterwards. What you write one after another follows each other, also after a rest that you write yourself. Stay between the barlines.
 - **In music that is there** a line or a scribble through a note, an accidental or a chord symbol deletes it. A notehead at another height moves the note, a written note or group takes the place of what stands there, and a beam between two stems shortens the notes.
 - **A dot** takes its time from the next note, which becomes shorter and stays. At the end of a bar the value goes on into the next bar with a tie and replaces the music on its first beats.
 

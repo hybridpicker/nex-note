@@ -79,13 +79,17 @@ interface InkChord { text: string; name: string; x: number; direction?: Directio
 
 const unitsOf = (event: InkEvent) => event.base * (event.dots ? 1.5 : 1);
 
-/** "CT7", "FH7" and "Co7" of the recogniser as the score writes them. */
+/** "CT7", "FH7", "Co7" and "Cj7" of the recogniser as the score writes them. */
 export function chordTextFromInk(text: string) {
   return text
-    .replace(/^([A-G][b#]?)T7?/, '$1maj7')
+    .replace(/^([A-G][b#]?)(?:-|mi(?!n)|min(?=6))/, '$1m')
+    .replace(/^([A-G][b#]?)(?:m|min)\(?(?:T|maj|M)7?\)?(?=$|\/|[b#(])/, '$1m(maj7)')
+    .replace(/^([A-G][b#]?)(?:T|j|M(?=11))(?=9|11|13)/, '$1maj')
+    .replace(/^([A-G][b#]?)(?:T7?|j7)/, '$1maj7')
+    .replace(/^([A-G][b#]?)H9/, '$1m9b5')
     .replace(/^([A-G][b#]?)H7?/, '$1m7b5')
     .replace(/^([A-G][b#]?)o/, '$1dim')
-    .replace(/^([A-G][b#]?)-/, '$1m')
+    .replace(/^([A-G][b#]?)(?:7\+|\+7)/, '$1aug7')
     .replace(/^([A-G][b#]?)\+/, '$1aug');
 }
 
@@ -178,12 +182,30 @@ export function planHandwriting(
     .filter((direction) => direction.kind === 'harmony' && direction.value);
   const chords: InkChord[] = harmonies.map((direction) => ({ text: direction.value!, name: direction.value!, x: xAtTick(tickOf(direction)) - 0.6, direction }));
 
-  const rhythmUntil = (events: Array<{ event: InkEvent; tick: number; units: number }>, end: number) => (
-    events.filter((entry) => entry.tick < end).map((entry) => `${entry.event.type}${entry.units}`).join(' ')
-  );
-  const resume = place.resume?.measureId === measure.id && place.resume.rhythm === rhythmUntil(before, place.resume.tick) ? place.resume.tick : null;
-  const bar = { events: [...printed], beams, ties: [] as unknown[], chords: [...chords], total: capacity, capacity, mayRunOver: true, writtenUntil: resume };
+  // The score joins rests that follow each other: only their sum up to `end` counts.
+  const rhythmUntil = (events: Array<{ event: InkEvent; tick: number; units: number }>, end: number) => {
+    const rhythm: Array<{ type: string; units: number }> = [];
+    for (const { event, tick, units } of events.filter((entry) => entry.tick < end)) {
+      const previous = rhythm[rhythm.length - 1];
+      const length = event.type === 'rest' ? Math.min(units, end - tick) : units;
+      if (event.type === 'rest' && previous?.type === 'rest') previous.units += length; else rhythm.push({ type: event.type, units: length });
+    }
+    return rhythm.map((entry) => `${entry.type}${entry.units}`).join(' ');
+  };
+  const resume = place.resume?.measureId === measure.id && place.resume.rhythm === rhythmUntil(before.length > 0 ? before : [{ event: printed[0]!, tick: 0, units: capacity }], place.resume.tick) ? place.resume.tick : null;
+  const inBar = printed.flatMap((event, index): InkEvent[] => {
+    const from = before[index]?.tick ?? 0;
+    if (resume === null || event.type !== 'rest' || resume <= from || resume >= from + unitsOf(event)) return [event];
+    // A rest that was written by hand and joined with the empty rest of the bar: the next value begins inside it.
+    const next = printed[index + 1]?.x ?? Math.max(place.width - 1, event.x + 2);
+    const pieces = (units: number) => { const parts: number[] = []; for (let left = units; left > 0;) { const part = Object.keys(TYPES).map(Number).reverse().find((value) => value <= left); if (!part) break; parts.unshift(part); left -= part; } return parts; };
+    const parts = [...pieces(resume - from), ...pieces(from + unitsOf(event) - resume)];
+    return parts.map((base, place) => ({ type: 'rest', base, dots: 0, x: event.x + ((next - event.x) * place) / parts.length, beams: [], strokes: [] }));
+  });
+  const bar = { events: inBar, beams, ties: [] as unknown[], chords: [...chords], total: capacity, capacity, mayRunOver: true, writtenUntil: resume };
   const result = pencilEdit(bar, strokes, recognizer) as { did: string[]; lost: number; last: InkEvent | null };
+
+  if (result.did.length === 0) return nothing('nothing-read');
 
   // What changed, as edits of the score.
   const commands: ScoreCommand[] = [];
@@ -322,6 +344,8 @@ export function planHandwriting(
     commands.unshift({ type: 'removeDirection', text: direction.value!, measureNumber: direction.measureNumber, kind: 'harmony', corePartId: part.id, directionId: direction.id });
   }
 
+  // A stem drawn to a note that has one already is read, and changes nothing.
+  if (commands.length === 0 && result.did.length > 0 && result.lost === 0 && result.did.every((did) => did === 'stem')) return { commands, problem: null, runsOver: false, end: null };
   if (commands.length === 0) return nothing(result.did.includes('no room') ? 'no-room' : 'nothing-read');
   return { commands, problem: result.did.includes('no room') ? 'no-room' : result.lost > 0 ? 'partly-read' : null, runsOver: tick > capacity, end: endOfWriting() };
 }

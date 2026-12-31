@@ -91,7 +91,7 @@ Sin lapiz hay dos maneras de escribir una nota, ambas con la duracion elegida so
 
 **Manuscrito** en la misma barra (en el ordenador, en el Command Center: **Escribir a mano**) convierte las notas escritas en notas de verdad. El lapiz o el raton escribe, un dedo desplaza la pagina y dos dedos amplian. Los pentagramas se muestran mas grandes entretanto y despues vuelve el zoom anterior; con un zoom muy pequeno se reconoce peor. Una pausa corta termina lo escrito, que es un solo paso al deshacer.
 
-- **En un compas vacio** escribe notas con plicas, corchetes o barras, silencios, alteraciones, puntillos y slashes ritmicos. Los acordes como `Bb7` van encima del pentagrama; `(#11)` detras de uno lo completa, y `C△7` pasa a ser `Cmaj7`. Lo que escribes seguido va seguido, tambien despues de un silencio escrito a mano. Quedate entre las barras de compas.
+- **En un compas vacio** escribe notas con plicas, corchetes o barras, silencios, alteraciones, puntillos y slashes ritmicos. Los acordes como `Bb7` van encima del pentagrama; `(#11)` detras de uno lo completa, y `C△7` o `Cj7` pasa a ser `Cmaj7`. Tambien puedes escribir primero las cabezas y despues plicas, corchetes o barras. Lo que escribes seguido va seguido, tambien despues de un silencio escrito a mano. Quedate entre las barras de compas.
 - **En musica existente**, una raya o un garabato sobre una nota, una alteracion o un acorde lo borra. Una cabeza a otra altura mueve la nota, una nota o un grupo escrito sustituye lo que hay, y una barra entre dos plicas acorta las notas.
 - **Un puntillo** toma su tiempo de la nota siguiente, que se acorta y se queda. Al final del compas el valor sigue en el siguiente con una ligadura y sustituye alli la musica de los primeros tiempos.
 
