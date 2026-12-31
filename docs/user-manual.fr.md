@@ -232,6 +232,19 @@ nex-note prend en charge Ollama, Claude, Gemini et Benchmark. Les modeles Ollama
 
 La bibliotheque stocke les partitions dans le stockage local du navigateur. Vous pouvez ouvrir, marquer en favori, filtrer, consulter les statistiques, supprimer une partition ou tout effacer. Recent Files donne un acces rapide aux fichiers recents.
 
+## Les memes partitions sur tous les appareils
+
+L'app iPad et les apps pour Mac, Windows et Linux peuvent synchroniser leurs bibliotheques par un dossier commun. La version navigateur ne le peut pas.
+
+1. Sur le premier appareil, choisissez **Les mêmes partitions sur tous les appareils …** dans la bibliotheque ou sur l'ecran d'accueil, puis un dossier, par exemple un nouveau dossier dans iCloud Drive.
+2. Faites de meme sur chaque autre appareil avec **le meme dossier**.
+
+Nex Note synchronise ensuite tout seul: a l'ouverture, peu apres chaque modification et toutes les dix secondes. Le delai depend du fournisseur du dossier. Une partition ouverte est aussi mise a jour, mais pas pendant que vous ecrivez ou ecoutez.
+
+- Si vous modifiez une partition sur deux appareils a la fois, **les deux versions** restent. La plus ancienne porte le nom de son appareil, par exemple `Valse (iPad)`.
+- Corbeille et favoris valent partout. Seul ce que vous supprimez definitivement est supprime ailleurs.
+- Les partitions se trouvent dans le dossier `Nex Note Sync`, donc aussi chez son fournisseur. **Arrêter** laisse tout en place.
+
 ## Export et sauvegarde
 
 | Fonction | Resultat |

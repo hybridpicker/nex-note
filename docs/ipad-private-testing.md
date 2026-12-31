@@ -187,6 +187,8 @@ again and press Run once in Xcode. This does not affect a standalone build.
   interface such as a Spark amp as an audio input, but detection through it, the
   automatic amp choice and the AudioWorklet sample tap in WKWebView have not been
   run on the device yet.
+- The shared folder for the scores (`NativeSyncPlugin.swift`) is chosen with the Files dialog and remembered as
+  a bookmark. A file that iCloud has not downloaded yet is asked for and read in a later run.
 - Do not add an automatic reload-on-resume that discards unsaved score state.
   Fast Refresh updates code while preserving component state when possible.
 

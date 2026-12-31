@@ -352,6 +352,15 @@ Before publishing a tagged release or distributing desktop artifacts, verify:
 
 Signing, notarization and public binary packaging are handled by the Release pipeline (`docs/release.md`). Remaining before a final (non-beta) release: final icon validation and stronger hardening around local debug endpoints.
 
+## Synchronized libraries
+
+The decision is `docs/adr/0005-scores-synchronized-through-a-shared-folder.md`.
+
+- `lib/score-sync.ts` decides what is sent, received and kept twice. It knows only a folder and a library, so `test/score-sync.test.ts` runs three devices through random orders of changes.
+- `lib/sync-folder.ts` reaches the folder: `electron/sync-folder.cjs` in the desktop apps, `ios/App/App/NativeSyncPlugin.swift` on the iPad. The page never learns the path, and only names of the form `<score>.<device>.json` are read or written.
+- `hooks/useScoreSync.ts` runs it: at the start, two seconds after a change of the library, every ten seconds while the window is visible, and when the app comes to the front or leaves it. The open score is replaced only while nobody writes, plays or has ink that is not read yet.
+- `e2e/score-sync.spec.ts` runs two windows with one folder between them. Choosing a real iCloud folder is checked by hand.
+
 ## AI keys
 
 Terms follow `GLOSSARY.md`; the relay decision is `docs/adr/0003-session-keys-relayed-by-server.md`.

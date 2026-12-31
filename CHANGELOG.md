@@ -7,6 +7,7 @@ All notable changes to nex-note are documented here.
 ### Added
 
 - **Handwriting**: write notes, rests, accidentals, dots, beams, rhythm slashes and chord symbols on the staff with the Apple Pencil or the mouse, and they become real notes. In music that is there, a line or a scribble deletes, a written note replaces, a dot shortens the next note, and a value that goes over the bar line is tied into the next bar. Notes written one after another follow each other, and the staves are shown larger meanwhile; two fingers zoom. On the iPad it is a button beside **Notes**, on a computer a command of the Command Center. Chord symbols are read in the usual spellings (`C△7`, `Cmaj7`, `Cj7`, `C-7`, `Cø7`, `C7alt`, `C6/9` …). What cannot be read is left out, with a message. Everything is read on the device. Tablature, drum staves and the rhythm of tuplets are not supported yet.
+- **The same scores on every device**: choose a folder that your devices share, for example in iCloud Drive, and the libraries of the iPad and desktop apps keep each other up to date, the open score too. It is off until you choose a folder. A score changed on two devices at once stays in both versions, and only what you delete for good is deleted elsewhere. Not in the browser.
 
 ### Fixed
 

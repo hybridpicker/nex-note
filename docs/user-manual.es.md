@@ -230,6 +230,19 @@ nex-note admite Ollama, Claude, Gemini y Benchmark. Los modelos Ollama se eligen
 
 La Biblioteca guarda partituras en el almacenamiento local del navegador. Puedes abrir, marcar favoritos, filtrar, ver estadisticas, borrar una partitura o limpiar todo. Recent Files da acceso rapido a archivos recientes.
 
+## Las mismas partituras en todos los dispositivos
+
+La app del iPad y las apps para Mac, Windows y Linux pueden igualar sus bibliotecas mediante una carpeta compartida. La version del navegador no puede.
+
+1. En el primer dispositivo, elige **Las mismas partituras en todos los dispositivos …** en la biblioteca o en la pantalla de inicio y una carpeta, por ejemplo una nueva en iCloud Drive.
+2. Haz lo mismo en cada dispositivo y elige **la misma carpeta**.
+
+Despues Nex Note sincroniza solo: al abrir la app, poco despues de cada cambio y cada diez segundos. La rapidez depende del proveedor de la carpeta. Tambien se actualiza una partitura abierta, pero no mientras escribes o escuchas.
+
+- Si cambias una partitura en dos dispositivos a la vez, quedan **ambas versiones**. La mas antigua lleva el nombre de su dispositivo, por ejemplo `Vals (iPad)`.
+- Papelera y favoritos valen en todas partes. Solo se borra en otros lo que tu borras definitivamente.
+- Las partituras estan en la carpeta `Nex Note Sync`, y por tanto tambien en poder de su proveedor. **Detener** deja todo donde esta.
+
 ## Exportar y guardar
 
 | Funcion | Resultado |

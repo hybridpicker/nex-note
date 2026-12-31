@@ -31,6 +31,7 @@ const { createAskClaude, registerAskClaudeIpc } = require('./ask-claude.cjs');
 const { appPort, waitForFreePort } = require('./app-origin.cjs');
 const { createCloseGuard } = require('./close-guard.cjs');
 const { createScoreFiles } = require('./score-files.cjs');
+const { createSyncFolder, registerSyncFolderIpc } = require('./sync-folder.cjs');
 const { createAppTexts } = require('./app-texts.cjs');
 const { createLibraryRescue } = require('./library-rescue.cjs');
 const {
@@ -1200,6 +1201,13 @@ const scoreFiles = createScoreFiles({
 });
 ipcMain.handle('nex-note:choose-score-file', (_event, payload) => scoreFiles.choose(payload));
 ipcMain.handle('nex-note:write-score-file', (_event, payload) => scoreFiles.write(payload));
+
+registerSyncFolderIpc(ipcMain, createSyncFolder({
+  dialog,
+  getWindow: () => (hasLiveMainWindow() ? mainWindow : null),
+  userDataPath: app.getPath('userData'),
+  text: appTexts.text,
+}));
 
 // Scores that versions with a random port left behind (electron/library-rescue.cjs).
 const libraryRescue = createLibraryRescue({

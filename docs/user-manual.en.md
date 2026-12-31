@@ -402,6 +402,19 @@ Opening a file whose name is already in the Library never replaces an edited sco
 
 `File > Project folder…` chooses a folder that receives an additional `.nxn` copy of every score you edit, in a subfolder `nex-note-projects`. The same dialog changes the folder or stops using it. The Library does not depend on that folder. Browsers may ask you to allow access again after a restart; Safari, Firefox and the iPad app cannot write into a folder.
 
+## The Same Scores on Every Device
+
+The iPad app and the apps for Mac, Windows and Linux can keep their libraries alike through a folder they share. The browser version cannot.
+
+1. On the first device, choose **Same scores on every device …** in the library or on the start screen, and pick a folder, for example a new one in iCloud Drive.
+2. Do the same on every other device and pick **the same folder**.
+
+From then on Nex Note synchronizes by itself: when the app opens, shortly after every change, and every ten seconds. How soon a change arrives depends on the provider of the folder. An open score is updated too, but not while you write or listen.
+
+- If you change a score on two devices at once, **both versions** stay. The older one gets the name of its device, such as `Waltz (iPad)`.
+- Trash and favorites count everywhere. Only what you delete for good yourself is deleted elsewhere.
+- The scores are in the folder `Nex Note Sync`, and so also with the provider of that folder. **Stop** leaves everything where it is.
+
 ## Export and Save
 
 | Feature | Result |

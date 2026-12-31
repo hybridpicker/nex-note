@@ -3,6 +3,8 @@
 import StartKeysQuestion from '@/components/StartKeysQuestion';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAppDialog } from '@/components/AppDialog';
+import LibrarySync from '@/components/LibrarySync';
+import type { ScoreSync } from '@/hooks/useScoreSync';
 import type { FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
 import StartIcon from '@/components/StartIcon';
@@ -29,6 +31,8 @@ type WelcomeScreenProps = {
   fileMenuItems: FileMenuItem[];
   onCommands: (shortcutsOnly: boolean) => void;
   onReportBug?: () => void;
+  /** Missing where there is no way to a shared folder, as in a browser. */
+  sync?: ScoreSync | null;
 };
 
 const sections = ['recent', 'library', 'favorites', 'templates', 'trash'] as const;
@@ -121,7 +125,7 @@ export default function WelcomeScreen({
   onFilesSelected,
   onOpenLibraryScore,
   importStatus,
-  onSettings, onCreateScore, fileMenuItems, onCommands, onReportBug,
+  onSettings, onCreateScore, fileMenuItems, onCommands, onReportBug, sync,
 }: WelcomeScreenProps) {
   const { t, locale } = useI18n();
   const { ask, dialog } = useAppDialog();
@@ -272,6 +276,7 @@ export default function WelcomeScreen({
             ))}
           </div>
         </div>
+        {sync && (section === 'recent' || section === 'library') && <LibrarySync sync={sync} ask={ask} />}
         {section === 'recent' && !scores.length && <StartKeysQuestion />}
         {section === 'library' && scores.length > 0 && (
           <div className="start-filters">

@@ -14,12 +14,16 @@ import {
   withoutFileEnding,
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
+import LibrarySync from '@/components/LibrarySync';
+import type { ScoreSync } from '@/hooks/useScoreSync';
 import { useI18n } from '@/lib/i18n';
 
 interface Props {
   currentScoreId?: string | null;
   dense?: boolean;
   onOpenScore: (score: LibraryScore) => Promise<void> | void;
+  /** Missing where there is no way to a shared folder, as in a browser. */
+  sync?: ScoreSync | null;
 }
 
 function formatRelativeTime(timestamp: number, t: ReturnType<typeof useI18n>['t']) {
@@ -117,7 +121,7 @@ export function buildEmbeddedScorePreviewUrl(score: LibraryScore, scoreDataUrl: 
   return `/nex-note-app?${params.toString()}`;
 }
 
-export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScore }: Props) {
+export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScore, sync }: Props) {
   const { t } = useI18n();
   const { ask, dialog } = useAppDialog();
   const [items, setItems] = useState<LibraryScore[]>([]);
@@ -277,11 +281,13 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
   if (items.length === 0) {
     return (
       <div className="rounded-3xl border border-dashed border-gray-200 bg-white/80 p-6 text-center">
+        {dialog}
         <p className="text-sm font-medium text-gray-700">{t('library.emptyTitle')}</p>
         <p className="mt-2 text-xs leading-5 text-gray-500">
           {t('library.emptyDescription')}
         </p>
         {trashButton && <div className="mt-3">{trashButton}</div>}
+        {sync && <div className="mt-3 flex justify-center"><LibrarySync sync={sync} ask={ask} /></div>}
       </div>
     );
   }
@@ -305,6 +311,8 @@ export default function ScoreLibrary({ currentScoreId, dense = false, onOpenScor
           </button>
         </div>
       </div>
+
+      {sync && <div className="mt-2"><LibrarySync sync={sync} ask={ask} /></div>}
 
       <div className={`grid gap-2 ${dense ? 'mt-4 grid-cols-2' : 'mt-5 grid-cols-4'}`}>
         <div className="rounded-2xl bg-stone-100 px-3 py-2">

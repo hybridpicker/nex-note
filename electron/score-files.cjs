@@ -84,4 +84,4 @@ function createScoreFiles({ dialog, getWindow, userDataPath, documentsPath, text
   };
 }
 
-module.exports = { createScoreFiles, formatOf, safeBaseName };
+module.exports = { createScoreFiles, formatOf, safeBaseName, writeWhole };

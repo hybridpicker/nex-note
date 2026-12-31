@@ -480,6 +480,19 @@ Recent Files zeigt zuletzt geoeffnete Dateien fuer schnellen Zugriff. Browser-Sp
 
 Nex-note verwendet fuer schnelles Wiedereroeffnen eine `.nxn` Arbeitskopie im gewaehlten Projektordner `nex-note-projects`. Die Library speichert nur Metadaten und den Dateinamen dieser Arbeitskopie; der eigentliche `.nxn` Projektzustand liegt als Datei im gewaehlten Ordner. Wenn du den Projektordner verschiebst oder loeschst, bleiben Originaldateien unveraendert; nex-note muss sie dann beim naechsten Oeffnen wieder importieren oder konvertieren.
 
+## Gleiche Noten auf allen Geraeten
+
+Die iPad-App und die Apps fuer Mac, Windows und Linux koennen ihre Bibliotheken ueber einen gemeinsamen Ordner abgleichen. Im Browser geht das nicht.
+
+1. Auf dem ersten Geraet in der Bibliothek oder auf dem Startbildschirm **Gleiche Noten auf allen Geraeten …** antippen und einen Ordner waehlen, zum Beispiel einen neuen Ordner in iCloud Drive.
+2. Auf jedem weiteren Geraet dasselbe tun und **denselben Ordner** waehlen.
+
+Danach gleicht Nex Note von selbst ab: beim Oeffnen der App, kurz nach jeder Aenderung und alle zehn Sekunden. Wie schnell es ankommt, haengt vom Anbieter des Ordners ab. Auch eine offene Partitur wird aktualisiert, aber nicht, waehrend du schreibst oder abspielst.
+
+- Aenderst du eine Partitur auf zwei Geraeten gleichzeitig, bleiben **beide Fassungen**. Die aeltere bekommt den Namen ihres Geraets, zum Beispiel `Walzer (iPad)`.
+- Papierkorb und Favoriten gelten ueberall. Endgueltig geloescht wird nur, was du selbst endgueltig loeschst.
+- Die Partituren liegen im Ordner `Nex Note Sync` und damit auch beim Anbieter des Ordners. **Beenden** laesst alles, wo es ist.
+
 ## Export und Speichern
 
 | Funktion | Ergebnis |

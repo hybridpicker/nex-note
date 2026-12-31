@@ -128,6 +128,7 @@ import {
   readLibraryScoreXml,
   resolveLibraryScoreId,
   saveLibraryScore,
+  withoutFileEnding,
   setLibraryScoreFile,
   touchLibraryScore,
   type LibraryScore,
@@ -135,6 +136,7 @@ import {
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
+import { useScoreSync } from '@/hooks/useScoreSync';
 import { BEAM_MODES } from './BeamGlyph';
 import ContextMenu, { type ContextMenuItem } from './ContextMenu';
 import { NOTE_MARKS, PLAYING_MARKS, noteMarkTitleKey } from '@/lib/note-marks';
@@ -2197,7 +2199,15 @@ export default function Home({ searchParams }: HomeProps) {
     }
   }, [ask, t]);
 
+  /** Set while a version from another device takes the place of the open score; what is written meanwhile waits here. */
+  const replacingOpenRef = useRef<{ music: string | null } | null>(null);
+  const lastEditAtRef = useRef(0);
   offerToLibraryRef.current = (music) => {
+    lastEditAtRef.current = Date.now();
+    if (replacingOpenRef.current) {
+      replacingOpenRef.current.music = music;
+      return;
+    }
     // While another score is being loaded the identity is null; the load offers its music itself.
     if (music && scoreIdentityRef.current) scoreAutosave.offer({ ...scoreIdentityRef.current, xml: music });
   };
@@ -2904,6 +2914,42 @@ export default function Home({ searchParams }: HomeProps) {
     });
     return true;
   }, [initialLeftNotationSidebarCollapsed, initialWorkspaceCollapsed, loadFromNxn, loadXml, mayLeaveScore, stop, t]);
+
+  const scoreSync = useScoreSync({
+    enabled: !embedConfig.enabled,
+    beforeRun: () => scoreAutosave.flush(),
+    open: {
+      id: () => scoreIdentityRef.current?.id ?? null,
+      // Not while somebody writes or listens.
+      mayReplace: () => !scoreAutosave.hasUnwrittenMusic && Date.now() - lastEditAtRef.current > 3_000
+        && playbackState !== 'playing' && !document.querySelector('[data-testid="handwriting-ink"]'),
+      async replace({ name, xml: music }, store) {
+        const identity = scoreIdentityRef.current;
+        if (!identity) return store();
+        const replacing: { music: string | null } = { music: null };
+        replacingOpenRef.current = replacing;
+        let stored = false;
+        try {
+          stored = await store();
+        } finally {
+          replacingOpenRef.current = null;
+        }
+        if (!stored || scoreIdentityRef.current?.id !== identity.id) {
+          if (replacing.music) scoreAutosave.offer({ ...identity, xml: replacing.music });
+          return stored;
+        }
+        // Written in the moment the other version came: it stays as a score of its own.
+        if (replacing.music) await saveLibraryScore({ id: createRandomId(), name: identity.name, xml: replacing.music });
+        scoreIdentityRef.current = { id: identity.id, name };
+        clearSelection();
+        loadXml(music);
+        setFilename(name);
+        showScoreStatusBriefly(t('sync.replaced', { name: withoutFileEnding(name) }));
+        return true;
+      },
+    },
+    onConflict: (names) => showScoreStatusBriefly(t('sync.conflict', { name: names.map(withoutFileEnding).join(', ') })),
+  });
 
   const handleLibraryOpen = useCallback(async (score: LibraryScore) => { await openLibraryScore(score); }, [openLibraryScore]);
 
@@ -6918,6 +6964,7 @@ export default function Home({ searchParams }: HomeProps) {
             onFileSelected={handleSelectedFile}
             onFilesSelected={handleSelectedFiles}
             onOpenLibraryScore={handleLibraryOpen}
+            sync={scoreSync}
             importStatus={importStatus}
             onSettings={() => setSettingsOpen(true)}
             onCreateScore={handleCreateNewScore}
@@ -7399,6 +7446,7 @@ export default function Home({ searchParams }: HomeProps) {
                       currentScoreId={currentScoreId}
                       dense
                       onOpenScore={handleLibraryOpen}
+                      sync={scoreSync}
                     />
                   </div>
                 )}

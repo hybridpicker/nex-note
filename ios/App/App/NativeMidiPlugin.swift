@@ -7,6 +7,7 @@ class NexNoteBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NativeMidiPlugin())
         bridge?.registerPluginInstance(NativeFilesPlugin())
+        bridge?.registerPluginInstance(NativeSyncPlugin())
     }
 }
 

@@ -85,6 +85,18 @@ contextBridge.exposeInMainWorld('nexNoteAgentFiles', {
   },
 });
 
+// The folder that keeps the libraries of several devices alike (electron/sync-folder.cjs).
+const syncFolderCall = (action, payload) => ipcRenderer.invoke('nex-note:sync-folder', { action, ...payload });
+contextBridge.exposeInMainWorld('nexNoteSyncFolder', {
+  platform: process.platform,
+  status() { return syncFolderCall('status'); },
+  choose() { return syncFolderCall('choose'); },
+  forget() { return syncFolderCall('forget'); },
+  list() { return syncFolderCall('list'); },
+  read(name) { return syncFolderCall('read', { name: String(name) }); },
+  write(name, data) { return syncFolderCall('write', { name: String(name), data: String(data) }); },
+});
+
 contextBridge.exposeInMainWorld('nexNoteElectron', {
   isElectron: true,
   onMenuCommand(callback) {

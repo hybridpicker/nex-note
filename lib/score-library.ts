@@ -53,6 +53,9 @@ export interface SaveLibraryScoreInput {
 }
 
 const KEY = 'nex-note:score-library';
+/** Scores deleted for good, so that a shared folder does not bring them back. */
+const DELETED_KEY = 'nex-note:deleted-scores';
+const MAX_DELETED = 2000;
 
 let store: ScoreStore<LibraryScore> | null | undefined;
 /** The list of this window when `localStorage` cannot take it; the store has it as well. */
@@ -312,9 +315,63 @@ export async function setLibraryScoresTrashed(ids: string[], trashed: boolean) {
 
 /** Delete for good. Only from the trash, after the user has said so. */
 export async function deleteLibraryScores(ids: string[]) {
+  await dropLibraryScores(ids);
+  try {
+    localStorage.setItem(DELETED_KEY, JSON.stringify([...new Set([...getDeletedScoreIds(), ...ids])].slice(-MAX_DELETED)));
+  } catch { /* Without room for the note another device may bring the score back; nothing is lost. */ }
+}
+
+async function dropLibraryScores(ids: string[]) {
   const gone = new Set(ids);
   await getStore()?.remove(ids);
   persistList(readList().filter((item) => !gone.has(item.id)));
+}
+
+export function getDeletedScoreIds(): string[] {
+  if (!canUseStorage()) return [];
+  try {
+    const ids = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Every entry, those in the trash too. */
+export function getAllLibraryScores(): LibraryScore[] {
+  return readList();
+}
+
+/**
+ * Put in a version from another device. `unchanged` is asked right before the write whether the entry
+ * is still the one the version was compared with. The file and the times of this device stay.
+ */
+export async function putSyncedScore(
+  id: string,
+  version: { entry: Pick<LibraryScore, 'name' | 'format' | 'favorite' | 'trashedAt' | 'createdAt' | 'updatedAt'>; xml: string },
+  unchanged: (entry: LibraryScore | undefined) => boolean,
+): Promise<boolean> {
+  const existing = readList().find((item) => item.id === id);
+  const scoreStore = getStore();
+  if (!scoreStore || !unchanged(existing)) return false;
+  const { name, format, favorite, trashedAt, createdAt, updatedAt } = version.entry;
+  const entry: LibraryScore = {
+    ...(existing ?? { lastOpenedAt: updatedAt }),
+    id, name, format, favorite, trashedAt, createdAt, updatedAt,
+    xml: '',
+    contentHash: hashScoreXml(version.xml),
+    ...summarizeXml(version.xml),
+  };
+  await scoreStore.write([{ entry, xml: version.xml }]);
+  persistList([...readList().filter((item) => item.id !== id), entry]);
+  return true;
+}
+
+/** Another device deleted the score for good. */
+export async function removeSyncedScore(id: string, unchanged: (entry: LibraryScore | undefined) => boolean): Promise<boolean> {
+  if (!unchanged(readList().find((item) => item.id === id))) return false;
+  await dropLibraryScores([id]);
+  return true;
 }
 
 /** The name of a score as a card shows it: without the ending of the file it came from. */
