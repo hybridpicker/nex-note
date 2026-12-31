@@ -25,7 +25,7 @@ export function pencilEdit(bar, raws, R) {
   const dur = (e) => e.base * (e.dots ? 1.5 : 1);
   const unbeam = (e) => { for (const q of e.beams ?? []) { const N = bar.events.filter((o) => o !== e && o.beams.includes(q)); if (N.length < 2) { N.forEach((o) => { o.beams = o.beams.filter((v) => v !== q); }); bar.beams = bar.beams.filter((v) => v !== q); } } e.beams = []; };
   /** nearest event; each one owns the space halfway to its neighbours, the last one up to the bar line */
-  const target = (x) => { const E = bar.events, i = E.reduce((p, q, k) => (Math.abs(q.x - x) < Math.abs(E[p].x - x) ? k : p), 0), d = x - E[i].x; return !E.length || (d < 0 && i === 0 && d < -3) ? -1 : i; };
+  const target = (x) => { const E = bar.events, i = E.reduce((p, q, k) => (Math.abs(q.x - x) < Math.abs(E[p].x - x) ? k : p), 0), d = x - E[i].x; return !E.length || (d < 0 && i === 0 && d < -3 && E[0].type !== 'rest') ? -1 : i; }; // the rest of an empty bar stands in its middle
   const FIT = [[64, 0], [32, 1], [32, 0], [16, 1], [16, 0], [8, 1], [8, 0], [4, 1], [4, 0], [2, 0]];
   /** put written events W in place of what starts at event i; shorter leaves rests, longer takes from what follows */
   let written_ = null; // the last value written in this go: the next one follows it
@@ -73,6 +73,14 @@ export function pencilEdit(bar, raws, R) {
   /** put W where it was written; clearly behind a longer note it takes the end of that note instead of replacing it */
   function place(x, W) {
     let i = target(x); const E = bar.events, after = written_ ? E.indexOf(written_) + 1 : 0;
+    // rests at the end of a bar are room to write in: the next value follows what was written last,
+    // else the last note, unless it stands right on one of the rests
+    let open = E.length; while (open > 0 && E[open - 1].type === 'rest') open--;
+    if (!after && open > 0 && i === open - 1 && open < E.length && x - E[i].x > 1.3) i = open;
+    if (!after && i >= open && open < E.length) {
+      let tick = 0; const next = bar.writtenUntil == null ? -1 : E.findIndex((q) => { const here = tick === bar.writtenUntil; tick += dur(q); return here; });
+      if (next >= open) i = next; else if (Math.abs(E[i].x - x) > 0.9) i = open;
+    }
     // written in one go: the next value follows the last one while only rests lie between them
     if (after > 0 && i >= after && E.slice(after, i + 1).every((q) => q.type === 'rest')) i = after;
     if (after > 0 && after === E.length && bar.total > bar.capacity && x - E[after - 1].x > 1.3) return append(W);
@@ -180,7 +188,7 @@ export function pencilEdit(bar, raws, R) {
   }
   const gapTo = (p, q) => Math.min(...p.s.map((a) => Math.min(...q.s.map((c) => Math.hypot(a[0] - c[0], a[1] - c[1])))));
   let rest = items, lost = 0; const lostRaws = [];
-  if (bar.events.every((e) => e.type === 'rest')) {
+  if (!bar.writtenUntil && bar.events.every((e) => e.type === 'rest')) {
     const o = R.readBar(raws, { capacity: bar.capacity, complete: false, printed: bar.chords ?? [] });
     const known = new Set([...o.chords.flatMap((c) => c.raws)]);
     if (o.events.length > 1 && o.events.every((e) => e.conf >= 0.3)) {
@@ -192,7 +200,7 @@ export function pencilEdit(bar, raws, R) {
         bar.events.push(...fill); bar.beams = [...m.values()]; bar.total = Math.max(sum, bar.capacity); did.push('write');
         for (const c of o.chords) { const n = { text: c.text, name: c.name, x: c.x, conf: c.conf, raws: [] }; bar.chords.push(n); touched.add(n); did.push('chord ' + c.text); }
         for (const q of o.ties) if (q.tie) { const a = W[o.events.indexOf(q.from)]; if (a) a.tie = true; }
-        return { did, touched, lost: 0, lostRaws: [] };
+        return { did, touched, lost: 0, lostRaws: [], last: W[W.length - 1] };
       }
     }
   }
@@ -209,8 +217,8 @@ export function pencilEdit(bar, raws, R) {
   for (const t of rest) { const m = groups.filter((g) => g.some((q) => reach(t, q) || reach(q, t) || t.b.x0 - q.b.x1 < 0.35 && q.b.x0 - t.b.x1 < 0.35 && t.b.y0 - q.b.y1 < 0.35 && q.b.y0 - t.b.y1 < 0.35)); const g = [t, ...m.flat()]; for (const q of m) groups.splice(groups.indexOf(q), 1); groups.push(g); }
   // hasty beamed notes: stems and a beam with the heads standing off belong together
   for (const g of groups.slice()) {
-    if (!groups.includes(g) || g.filter((t) => stemLike(t) || verticalRun(resample(t.s), 1.2)).length < 2) continue; const b = box(g.flatMap((t) => t.s));
-    for (const q of groups.slice()) if (q !== g && q.every(dotLike)) { const c = box(q.flatMap((t) => t.s)); if (c.cx > b.x0 - 1.8 && c.cx < b.x1 + 1.8 && Math.min(Math.abs(c.cy - b.y0), Math.abs(c.cy - b.y1)) < 2) { g.push(...q); groups.splice(groups.indexOf(q), 1); } }
+    if (!groups.includes(g) || g.filter((t) => stemLike(t) || (t.b.h > 1.5 && t.b.w < 0.35 * t.b.h) || verticalRun(resample(t.s), 1.2)).length < 2) continue; const b = box(g.flatMap((t) => t.s));
+    for (const q of groups.slice()) if (q !== g && q.every((t) => dotLike(t) || (t.b.w < 1.6 && t.b.h < 1.2))) { /* a head may be a mere dash */ const c = box(q.flatMap((t) => t.s)); if (c.cx > b.x0 - 1.8 && c.cx < b.x1 + 1.8 && Math.min(Math.abs(c.cy - b.y0), Math.abs(c.cy - b.y1)) < 2) { g.push(...q); groups.splice(groups.indexOf(q), 1); } }
   }
   groups.sort((p, q) => box(p.flatMap((t) => t.s)).x0 - box(q.flatMap((t) => t.s)).x0);
   for (const C of groups) {
@@ -223,5 +231,5 @@ export function pencilEdit(bar, raws, R) {
     if (C.every((t) => straight(t) || scribble(t)) && C.map(remove).some(Boolean)) continue; // crossed out
     lost++; lostRaws.push(...C.map((t) => t.raw));
   }
-  return { did, touched, lost, lostRaws };
+  return { did, touched, lost, lostRaws, last: written_ };
 }

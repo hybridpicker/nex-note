@@ -7,8 +7,8 @@ import {
 } from '@/src/score-input/finger-gesture';
 
 interface Actions {
-  /** Take hold of a note under the finger. False when there is no place for one. */
-  hold: (event: PointerEvent) => boolean;
+  /** Take hold of a note under the finger. False when there is no place for one. Without it fingers only move and zoom. */
+  hold?: (event: PointerEvent) => boolean;
   /** Let go of the note that this pointer holds, without writing it. */
   drop: (pointerId: number) => void;
   tap: (point: { clientX: number; clientY: number }) => void;
@@ -57,7 +57,7 @@ export function useFingerEntry(
       }
       if (act?.type === 'hold') {
         const { id, x, y } = act.finger;
-        const taken = actionsRef.current.hold(new PointerEvent('pointerdown', {
+        const taken = actionsRef.current.hold?.(new PointerEvent('pointerdown', {
           pointerId: id, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y, bubbles: true, cancelable: true,
         }));
         if (taken) setHolding(act.finger);
@@ -71,7 +71,7 @@ export function useFingerEntry(
       if (event.target instanceof Element && event.target.closest(CONTROLS)) return;
       take(fingerDown(state, fingerOf(event)));
       window.clearTimeout(timer);
-      if (state.phase === 'pressing') timer = window.setTimeout(() => take(fingerRested(state)), HOLD_MS);
+      if (state.phase === 'pressing' && actionsRef.current.hold) timer = window.setTimeout(() => take(fingerRested(state)), HOLD_MS);
     };
     const handleMove = (event: PointerEvent) => {
       if (event.pointerType === 'touch') take(fingerMove(state, fingerOf(event)));

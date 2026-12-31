@@ -432,8 +432,15 @@ export function createRecognizer(json, textJson) {
       const near = words.filter((w) => w.some((t) => s.b.x0 - t.b.x1 < 1.5 && t.b.x0 - s.b.x1 < 1.5 && s.b.y0 - t.b.y1 < 1 && t.b.y0 - s.b.y1 < 1));
       if (near.length) { near[0].push(s, ...near.slice(1).flat()); for (const w of near.slice(1)) words.splice(words.indexOf(w), 1); } else words.push([s]);
     }
-    // a sign of the symbol that hangs a little lower still belongs to it
-    for (const s of all) if (s.b.y1 >= -0.75 && s.b.y1 < -0.2 && s.b.h < 2.2) { const w = words.find((q) => q.some((t) => s.b.x0 - t.b.x1 < 0.6 && t.b.x0 - s.b.x1 < 0.6 && Math.min(s.b.y1, t.b.y1) - Math.max(s.b.y0, t.b.y0) > 0.3)); if (w) w.push(s); }
+    // signs of the symbol that hang a little lower still belong to it, and hold together what stands on both sides of them
+    const beside = (s, t, gap) => s.b.x0 - t.b.x1 < gap && t.b.x0 - s.b.x1 < gap;
+    const low = all.filter((s) => s.b.y1 >= -0.75 && s.b.y1 < -0.2 && s.b.h < 2.2).sort((a, b) => b.b.h - a.b.h), hung = new Set();
+    for (const s of low) {
+      const w = words.find((q) => q.some((t) => beside(s, t, 0.6) && (Math.min(s.b.y1, t.b.y1) - Math.max(s.b.y0, t.b.y0) > 0.3 || (hung.has(t) && s.b.h < 0.5 && s.b.w < 2 && beside(s, t, 0) && s.b.y0 < t.b.y1 + 0.3))));
+      if (!w) continue;
+      w.push(s); hung.add(s);
+      for (const q of words.filter((o) => o !== w && o.some((t) => beside(s, t, 1.5) && Math.min(s.b.y1, t.b.y1) - Math.max(s.b.y0, t.b.y0) > 0.3))) { w.push(...q); words.splice(words.indexOf(q), 1); }
+    }
     for (const w of words.sort((p, q) => Math.min(...p.map((s) => s.b.x0)) - Math.min(...q.map((s) => s.b.x0)))) {
       const b = box(w.flatMap((s) => s.P)); if (b.h < 0.9 || w.length > 14) continue;
       const groups = split(w.slice(), rateText, TEXT.length - 1, 4, 0.45, 4, 6, 9, sameLetter).map((g) => ({ ...g, b: box(g.strokes.flatMap((s) => s.P)) })).sort((p, q) => p.b.x0 - q.b.x0);

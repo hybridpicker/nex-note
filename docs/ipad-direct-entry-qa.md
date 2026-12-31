@@ -1,6 +1,6 @@
 # Physical iPad Direct-Entry QA
 
-Updated: 2026-07-29
+Updated: 2026-12-31
 
 ## Purpose
 
@@ -29,6 +29,21 @@ app was started; browser tests cover the logic, only a hand can judge the feel.
 5. Rest the hand on the screen and write with the pencil. Only the pencil writes,
    from its very first stroke, and the keyboard disappears. **Write with
    fingers** brings it back.
+
+## Handwriting with the Pencil
+
+1. Choose **Handwriting**. The staves grow; **Notes** or **Markings** brings the
+   old zoom back.
+2. Write four quarters into an empty bar, the first one at its left edge, with a
+   short stop after each. They stand on beats 1 to 4 without rests between them.
+3. Write beamed eighths over a quarter, `C△7` above the staff, a dot behind a
+   note, and scribble over a note. Undo takes back one step each.
+4. Scroll with one finger and zoom with two. No ink appears. Rest the hand on the
+   screen while writing: the page stays where it is.
+
+Seen so far (2026-12-31, iPad Air 13-inch (M2), iPadOS 27.2.1): the owner wrote a
+strike, a half note, beamed eighths and `C△7`. The last two were misread; both
+are fixed and in `test/handwriting.test.ts`, but not yet repeated on the device.
 
 ## Required device matrix
 

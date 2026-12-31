@@ -280,6 +280,19 @@ Instrument Record (`MIC REC`, `hooks/useMicrophonePitchInput.ts`) has two input 
 - **Verification status:** the tracker is covered by synthetic signals only (second harmonic stronger than the fundamental, the same note twice without silence, a legato change, a distorted signal, B1 at 44.1 and 48 kHz, 50 and 60 Hz hum, a noise burst). In headless Chromium the Blob-URL worklet delivered every sample and a plucked oscillator tone was written about 70 ms after its attack. Not verified: the real amp, the automatic Spark choice (the amp's USB device name has not been seen), Electron and the iPad with a USB amp, and detection while the window is hidden.
 - **Known limit of the attack rule:** on synthetic plucks an equal-force re-pick 180 to 250 ms later rises 1.8× to 2.3×, right at the threshold, and under heavy synthetic distortion only about 1.1×. Same-note repeats on compressed or distorted presets are therefore the first thing to check with a real take before tuning `attackRatio`.
 
+### Handwriting
+
+Pencil or mouse strokes become score commands in `src/score-input/handwriting/`; `components/HandwritingLayer.tsx` collects the ink.
+
+- **`recognizer.ts`** reads strokes. Two small networks name single signs (`signs-model.json`) and chord letters (`letters-model.json`); geometry finds heads, stems, beams and the order in the bar. Everything is measured in staff spaces, so the size of the writing beside the staff matters: on the recorded test bars, twice the size left no bar read in full. This is why handwriting raises the zoom to a staff space of 18.5 px (`HANDWRITING_STAFF_SPACE_PX`).
+- **`pencil-edit.ts`** changes a bar that has music in it: strike, move, replace, dot, beam. Rests at the end of a bar are room to write in; the next value follows the one written last (`HandwritingEnd`), not the rest it happens to stand on.
+- **`read-handwriting.ts`** turns the bar into commands. An unchanged rhythm gives single edits, a changed one a `pasteContent` over the changed notes, which splits at barlines and ties.
+- **`gesture.ts`** sorts strokes into bars and says how long to wait for the next one. `addInkPoint` drops points that Safari on the iPad reports twice (`getCoalescedEvents`); without it a stroke jumps back and forth and is misread.
+- **Models:** only weights trained on generated signs and on the CC BY 4.0 datasets named in `NOTICE` may be committed. The training scripts are not part of this repository.
+- **Tests:** `test/handwriting.test.ts` (with a few strokes written on an iPad) and `e2e/handwriting.spec.ts`. The browser tests send synthetic pen events; the feel of the Pencil needs `docs/ipad-direct-entry-qa.md`.
+
+Not supported yet: tablature, percussion staves and the rhythm of tuplets.
+
 Not chosen now: AmpBench publishing its detected notes as a virtual MIDI source, which the existing MIDI input would pick up unchanged. It would work on macOS only (a CoreMIDI virtual source has no counterpart for the iPad app or the Linux app), it needs two apps running at the same time, and AmpBench's tracker serves a tuner: it smooths, holds a value for 1.5 s and measures phase for tenths of a cent, which costs latency and hides the repeated attacks note entry needs. Nothing here stands in its way: such notes would arrive as ordinary MIDI note-ons, and because an amp sends sounding pitch, the MIDI path would only need the same `notationMidisForInstrument` step to write guitar notation.
 
 ## Testing

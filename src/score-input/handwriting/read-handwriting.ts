@@ -24,9 +24,14 @@ export interface HandwritingBar {
   /** Width of the bar and the places of its notes and rests by event id, in staff spaces. */
   width: number;
   eventX: ReadonlyMap<string, number>;
+  /** Where the last writing by hand in this bar ended: the next one goes on there. */
+  resume?: HandwritingEnd | null;
 }
 
-export type HandwritingProblem = 'nothing-read' | 'tablature' | 'percussion' | 'tuplet' | 'no-room' | 'no-bar';
+/** The end of what was written, in 64ths, and the rhythm before it: after an undo it does not count. */
+export interface HandwritingEnd { measureId: string; tick: number; rhythm: string }
+
+export type HandwritingProblem = 'nothing-read' | 'partly-read' | 'tablature' | 'percussion' | 'tuplet' | 'no-room' | 'no-bar';
 
 export interface HandwritingPlan {
   /** One undo step; empty when nothing was understood. */
@@ -35,6 +40,7 @@ export interface HandwritingPlan {
   problem: HandwritingProblem | null;
   /** The music goes on in the next bar. */
   runsOver: boolean;
+  end: HandwritingEnd | null;
 }
 
 export type HandwritingRecognizer = ReturnType<typeof createRecognizer>;
@@ -94,7 +100,7 @@ export function planHandwriting(
   strokes: InkStroke[],
   recognizer: HandwritingRecognizer,
 ): HandwritingPlan {
-  const nothing = (problem: HandwritingProblem): HandwritingPlan => ({ commands: [], problem, runsOver: false });
+  const nothing = (problem: HandwritingProblem): HandwritingPlan => ({ commands: [], problem, runsOver: false, end: null });
   const part = document.score.parts.find((entry) => entry.id === place.corePartId);
   const staff = part?.staves.find((entry) => entry.staffIndex === place.staffIndex);
   const measure = staff?.measures.find((entry) => entry.id === place.measureId);
@@ -172,8 +178,12 @@ export function planHandwriting(
     .filter((direction) => direction.kind === 'harmony' && direction.value);
   const chords: InkChord[] = harmonies.map((direction) => ({ text: direction.value!, name: direction.value!, x: xAtTick(tickOf(direction)) - 0.6, direction }));
 
-  const bar = { events: [...printed], beams, ties: [] as unknown[], chords: [...chords], total: capacity, capacity, mayRunOver: true };
-  const result = pencilEdit(bar, strokes, recognizer) as { did: string[]; lost: number };
+  const rhythmUntil = (events: Array<{ event: InkEvent; tick: number; units: number }>, end: number) => (
+    events.filter((entry) => entry.tick < end).map((entry) => `${entry.event.type}${entry.units}`).join(' ')
+  );
+  const resume = place.resume?.measureId === measure.id && place.resume.rhythm === rhythmUntil(before, place.resume.tick) ? place.resume.tick : null;
+  const bar = { events: [...printed], beams, ties: [] as unknown[], chords: [...chords], total: capacity, capacity, mayRunOver: true, writtenUntil: resume };
+  const result = pencilEdit(bar, strokes, recognizer) as { did: string[]; lost: number; last: InkEvent | null };
 
   // What changed, as edits of the score.
   const commands: ScoreCommand[] = [];
@@ -181,6 +191,11 @@ export function planHandwriting(
   let tick = 0;
   const after = written.map((event) => { const at = tick; tick += unitsOf(event); return { event, tick: at, units: unitsOf(event) }; });
   const total = Math.max(tick, capacity);
+  const endOfWriting = (): HandwritingEnd | null => {
+    const last = after.find((entry) => entry.event === result.last);
+    const end = last ? last.tick + last.units : capacity;
+    return end < capacity ? { measureId: measure.id, tick: end, rhythm: rhythmUntil(after, end) } : null;
+  };
   const stands = (index: number, old: number) => {
     const now = after[index]; const was = before[old];
     return Boolean(now && was && now.event === was.event && Math.abs(now.tick - was.tick) < 1e-6 && Math.abs(now.units - was.units) < 1e-6
@@ -308,5 +323,5 @@ export function planHandwriting(
   }
 
   if (commands.length === 0) return nothing(result.did.includes('no room') ? 'no-room' : 'nothing-read');
-  return { commands, problem: result.did.includes('no room') ? 'no-room' : result.lost > 0 ? 'nothing-read' : null, runsOver: tick > capacity };
+  return { commands, problem: result.did.includes('no room') ? 'no-room' : result.lost > 0 ? 'partly-read' : null, runsOver: tick > capacity, end: endOfWriting() };
 }

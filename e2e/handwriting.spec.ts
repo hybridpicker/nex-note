@@ -83,7 +83,10 @@ const FIRST = 'G4:quarter A4:quarter B4:quarter D5:quarter';
 
 test('the mouse strikes a note out, and one undo brings it back', async ({ page }) => {
   await boot(page);
+  const printed = await drawing(page);
   await openHandwriting(page);
+  // A hand needs larger staves than the page has.
+  await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
   const { heads, space } = await drawing(page);
   await drawWithMouse(page, line([heads[1]!.x - 1.2 * space, heads[1]!.y + 0.5 * space], [heads[1]!.x + 1.2 * space, heads[1]!.y - 0.5 * space]));
   await expect(page.getByTestId('handwriting-ink')).toHaveCount(1);
@@ -93,6 +96,7 @@ test('the mouse strikes a note out, and one undo brings it back', async ({ page 
   await expect.poll(async () => (await music(page))[0]).toBe(FIRST);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('handwriting-layer')).toHaveCount(0);
+  await expect.poll(async () => (await measureDrawing(page)).space).toBeCloseTo(printed.space, 0);
 });
 
 test.describe('on a touch screen', () => {
@@ -102,6 +106,7 @@ test.describe('on a touch screen', () => {
     await boot(page);
     await page.getByTestId('handwriting-toggle').click();
     await expect(page.getByTestId('handwriting-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
     const { heads, space, top } = await drawing(page);
     const from = heads[3]!.x; const room = heads[4]!.x - from;
     const at = (part: number, y: number, dx = 0): Point => [from + room * part + dx * space, top + y * space];
@@ -124,5 +129,36 @@ test.describe('on a touch screen', () => {
 
     await page.getByTestId('pencil-focus-toggle').click();
     await expect(page.getByTestId('handwriting-layer')).toHaveCount(0);
+  });
+
+  test('notes written one after another follow each other without rests between them', async ({ page }) => {
+    await boot(page);
+    await page.getByTestId('handwriting-toggle').click();
+    await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
+    for (const [index, y] of [3, 2.5, 2, 1.5].entries()) {
+      const now = await drawing(page);
+      const x = index === 0 ? now.heads[3]!.x + 0.6 * (now.heads[4]!.x - now.heads[3]!.x) : now.heads[3 + index]!.x + 3.5 * now.space;
+      const at = ([dx, dy]: Point): Point => [x + dx * now.space, now.top + (y + dy) * now.space];
+      await drawWithPen(page, head(0, 0).map(at));
+      await drawWithPen(page, line([0.55, 0], [0.6, -3.4]).map(at));
+      const written = ['G4', 'A4', 'B4', 'C5'].slice(0, index + 1).map((name) => `${name}:quarter`).join(' ');
+      await expect.poll(async () => (await music(page))[1]!.replace(/( r:\w+)+$/, '')).toBe(written);
+    }
+  });
+
+  test('two fingers zoom while the pencil writes by hand', async ({ page }) => {
+    await boot(page);
+    await page.getByTestId('handwriting-toggle').click();
+    await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
+    const before = await drawing(page);
+    await page.evaluate(() => {
+      const layer = document.querySelector('[data-handwriting]')!;
+      const send = (type: string, pointerId: number, clientX: number) => layer.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', clientX, clientY: 420 }));
+      send('pointerdown', 11, 500); send('pointerdown', 12, 700);
+      for (let step = 1; step <= 10; step += 1) { send('pointermove', 11, 500 - 6 * step); send('pointermove', 12, 700 + 6 * step); }
+      send('pointerup', 11, 440); send('pointerup', 12, 760);
+    });
+    await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(before.space * 1.2);
+    await expect(page.getByTestId('handwriting-ink')).toHaveCount(0);
   });
 });

@@ -1688,6 +1688,8 @@ interface ScoreViewCommandDetail {
 const ZOOM_PRESETS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
 const MIN_ZOOM = 25;
 const MAX_ZOOM = 500;
+/** Distance of the staff lines while somebody writes by hand: 3.5 mm on an iPad. */
+const HANDWRITING_STAFF_SPACE_PX = 18.5;
 
 /** Takes a number while it is typed, as soon as it is one the view can have; `Enter` and `Escape` give the keys back to the score. */
 function ZoomField({ percent, onZoom, label }: { percent: number; onZoom: (percent: number) => void; label: string }) {
@@ -12182,6 +12184,8 @@ export default function ScoreEditor({
   const [viewMode, setViewMode] = useState<ScoreViewMode>(sessionViewMode ?? 'continuous-vertical');
   const [zoomPercent, setZoomPercent] = useState(() => clamp(sessionZoomPercent ?? 100, MIN_ZOOM, MAX_ZOOM));
   const zoomPercentRef = useRef(zoomPercent);
+  /** The zoom that writing by hand set, and the one to go back to. */
+  const handwritingZoomRef = useRef<{ before: number; larger: number } | null>(null);
   const beforeLayoutRef = useRef<{ navigator: boolean; zoom: number; fitted: number | null } | null>(null);
   zoomPercentRef.current = zoomPercent;
   /** Pixels for one unit of the engraver; ten units are one staff space. */
@@ -12343,6 +12347,7 @@ export default function ScoreEditor({
         width: overlay.domRect.width / space, eventX,
       },
       left: overlay.domRect.x, top: staff.topLineDomY, space,
+      hasRoom: measure.voices.every((voice) => voice.events.length === 0 || voice.events[voice.events.length - 1]!.kind === 'rest'),
     };
   }, [coreDocument, renderedGhostGridRef]);
   const spanGeometry = useCallback((): SpanGeometry => ({ notes: renderedNotesRef.current, bars: measureLayoutOverlaysRef.current }), []);
@@ -12406,9 +12411,10 @@ export default function ScoreEditor({
 
   useEffect(() => {
     if (!onSessionZoomPercentChange) return;
-    // The zoom that fits the pages of the layout mode lasts as long as the mode: the score keeps the one from before.
+    // The zoom of the layout mode and of writing by hand lasts as long as the mode: the score keeps the one from before.
     const before = beforeLayoutRef.current;
-    const own = before && zoomPercent === before.fitted ? before.zoom : zoomPercent;
+    const byHand = handwritingZoomRef.current;
+    const own = before && zoomPercent === before.fitted ? before.zoom : byHand && zoomPercent === byHand.larger ? byHand.before : zoomPercent;
     if (lastEmittedSessionZoomPercentRef.current === own) return;
     lastEmittedSessionZoomPercentRef.current = own;
     onSessionZoomPercentChange(own);
@@ -12669,6 +12675,34 @@ export default function ScoreEditor({
     setNavigatorVisible(before.navigator);
     setZoomPercent((current) => (current === before.fitted ? before.zoom : current));
   }, [layoutMode]);
+
+  // A hand writes larger than the page is printed, and the size of a sign beside the staff tells what
+  // it is. So writing by hand shows larger staves; leaving it puts the zoom back, unless it was changed.
+  useLayoutEffect(() => {
+    if (!handwriting) return undefined;
+    const viewport = viewportRef.current;
+    const canvas = containerRef.current;
+    const spaces = [...staffDetailsByMeasureRef.current.values()].flat().map((staff) => staff.lineDistanceDom).filter((space) => space > 0);
+    if (!viewport || !canvas || spaces.length === 0) return undefined;
+    const before = zoomPercentRef.current;
+    const wanted = clamp(Math.ceil((HANDWRITING_STAFF_SPACE_PX / Math.min(...spaces)) * renderedZoomRef.current), MIN_ZOOM, MAX_ZOOM);
+    if (wanted <= before) return undefined;
+    const keepPlace = () => {
+      const box = viewport.getBoundingClientRect();
+      pendingZoomAnchorRef.current = captureZoomAnchor({ clientX: box.left + box.width / 4, clientY: box.top + box.height / 3 }, {
+        canvas: canvas.getBoundingClientRect(), measures: measureLayoutOverlaysRef.current, zoom: renderedZoomRef.current,
+      });
+    };
+    keepPlace();
+    handwritingZoomRef.current = { before, larger: wanted };
+    setZoomPercent(wanted);
+    return () => {
+      handwritingZoomRef.current = null;
+      if (zoomPercentRef.current !== wanted) return;
+      keepPlace();
+      setZoomPercent(before);
+    };
+  }, [handwriting]);
 
   const adjustZoom = useCallback((delta: number) => {
     setZoomPercent((current) => clamp(current + delta, MIN_ZOOM, MAX_ZOOM));
@@ -15796,6 +15830,8 @@ export default function ScoreEditor({
     const handleWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
+        // Ink that is not read yet belongs to the drawing under it.
+        if (inkPendingRef.current) return;
         const wanted = readZoomWheel(event);
         const current = pinchRef.current?.zoom ?? zoomPercentRef.current;
         const next = clamp(wanted.factor ? current * wanted.factor : current + (wanted.step ?? 0) * ZOOM_STEP, MIN_ZOOM, MAX_ZOOM);
@@ -16169,6 +16205,9 @@ export default function ScoreEditor({
     viewportRef.current?.setAttribute('data-playback-time-ms', playbackPlayhead ? String(playbackPlayhead.currentTimeMs) : '');
   }, [playbackActive, playbackPlayhead]);
 
+  // While a pencil writes by hand, fingers only scroll and zoom.
+  const inkPendingRef = useRef(false);
+  useFingerEntry(viewportRef, handwriting, { drop: () => undefined, tap: () => undefined }, viewportShown);
   const holdingFinger = useFingerEntry(viewportRef, fingerEntry && !inputByDurationMode, {
     hold: (event) => {
       const box = containerRef.current?.getBoundingClientRect();
@@ -18328,7 +18367,7 @@ export default function ScoreEditor({
           data-document-revision={latestDocumentRevision ?? coreDocument?.revision ?? 0}
               />
               {handwriting && onApplyInlineEntry && onEndHandwriting && (
-                <HandwritingLayer coreDocument={coreDocument} placeOf={handwritingPlaceOf} onApply={onApplyInlineEntry} onEnd={onEndHandwriting} t={text} say={say} />
+                <HandwritingLayer coreDocument={coreDocument} placeOf={handwritingPlaceOf} onApply={onApplyInlineEntry} onEnd={onEndHandwriting} inkPendingRef={inkPendingRef} t={text} say={say} />
               )}
               <div
                 className="pointer-events-none absolute inset-0 z-20"
