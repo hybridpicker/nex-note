@@ -72,6 +72,7 @@ soft velocity ([review](https://www.soundonsound.com/reviews/cinematic-studio-st
 ## Limits
 
 - Not on the iPad and in Safari, which cannot send MIDI. The section is hidden there.
+- With the playing style **Interpreted** the other program gets the velocity, timing and length of the interpretation, but no vibrato.
 - The export as audio uses the sounds of Nex Note for all parts.
 - Notes heard while writing are the sounds of Nex Note.
 - The delay of the DAW's own audio buffer is not known to Nex Note. Offsets can make up for it.

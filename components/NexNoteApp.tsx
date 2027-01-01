@@ -110,6 +110,7 @@ import type { PageSetup } from '@/src/layout/page-setup';
 import { removeBreaks, writtenBreaksOf } from '@/src/layout/written-breaks';
 import SparkleIcon from '@/components/SparkleIcon';
 import { PlaybackMixerPanel } from '@/components/PlaybackMixer';
+import { keepPlayingStyle, readPlayingStyle, type PlayingStyle } from '@/lib/interpretation';
 import { keepMixer, ofParts, readMixer, type MixerState } from '@/lib/playback-mixer';
 import { useMidiRecording } from '@/hooks/useMidiRecording';
 import { useMidiOutput } from '@/hooks/useMidiOutput';
@@ -881,6 +882,9 @@ export default function Home({ searchParams }: HomeProps) {
   const [notePanel, setNotePanel] = useState<'rhythm' | 'record' | null>(null);
   const [mixerOpen, setMixerOpen] = useState(true);
   const [masterVolume, setMasterVolumeState] = useState(1);
+  const [playingStyle, setPlayingStyleState] = useState<PlayingStyle>('interpreted');
+  useEffect(() => { setPlayingStyleState(readPlayingStyle()); }, []);
+  const choosePlayingStyle = useCallback((style: PlayingStyle) => { keepPlayingStyle(style); setPlayingStyleState(style); }, []);
   const [followPlayback, setFollowPlayback] = useState(true);
   const [recordSlot, setRecordSlot] = useState<HTMLElement | null>(null);
   const [bottomBarSlot, setBottomBarSlot] = useState<HTMLElement | null>(null);
@@ -1347,7 +1351,7 @@ export default function Home({ searchParams }: HomeProps) {
   const {
     playbackState, currentMeasure, currentBeat, totalBeats, secondsAtBeat, midiLoading,
     ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes, setTempo, resetTempo, tempoOverride, hasMidi, playbackError, playbackCursorTarget, playhead,
-    metronomeEnabled, setMetronomeEnabled, setMixer, setMidiRoutes, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
+    metronomeEnabled, setMetronomeEnabled, setMixer, setPlayingStyle, setMidiRoutes, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile, transport: playbackTransport,
   } = usePlayback({ coreDocument, selectedNoteRef: playbackSelectedNoteRef, selectedMeasureNumbers: agentLoopBars ?? (selectedMeasureNumbers.length ? selectedMeasureNumbers : rangeMeasureNumbers), sampleBank: playbackSampleBank });
   const midiOutput = useMidiOutput({ scoreId: currentScoreId, onRoutes: setMidiRoutes });
   const { openScore: openMidiRouting, connect: connectMidiOutput } = midiOutput;
@@ -3021,6 +3025,7 @@ export default function Home({ searchParams }: HomeProps) {
   useEffect(() => { setMixer(heardMixer); }, [heardMixer, setMixer]);
   useEffect(() => { if (currentScoreId) keepMixer(currentScoreId, heardMixer); }, [currentScoreId, heardMixer]);
   useEffect(() => { setMasterVolume(masterVolume); }, [masterVolume, setMasterVolume]);
+  useEffect(() => { setPlayingStyle(playingStyle); }, [playingStyle, setPlayingStyle]);
 
   /** The view the score had before the layout mode showed its pages. */
   const viewBeforeLayoutRef = useRef<ScoreViewModeCommand | null>(null);
@@ -6744,6 +6749,7 @@ export default function Home({ searchParams }: HomeProps) {
             { label: 'settings.microphone', on: microphoneInputEnabled, toggle: handleToggleMicrophoneInput },
           ]}
           playback={[
+            { label: 'mixer.style.interpreted', on: playingStyle === 'interpreted', toggle: () => choosePlayingStyle(playingStyle === 'interpreted' ? 'written' : 'interpreted') },
             { label: 'toolbar.follow', on: followPlayback, toggle: () => setFollowPlayback((on) => !on) },
             { label: 'settings.metronome', on: metronomeEnabled, toggle: () => setMetronomeEnabled((on) => !on) },
             { label: 'settings.loop', on: loopEnabled, toggle: () => setLoop(!loopEnabled) },
@@ -7417,7 +7423,7 @@ export default function Home({ searchParams }: HomeProps) {
                 onApplyCommands={handleApplyCommands}
               />
             ) : workspaceMode === 'playback' && coreDocument ? (
-              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} readLevels={readLevels} onSoundChange={choosePartSound} onClose={() => setMixerOpen(false)} midi={midiOutput} onOpenMaps={() => setExpressionMapsOpen(true)} />
+              mixerOpen && <PlaybackMixerPanel parts={coreDocument.score.parts} state={mixerState} onChange={setMixerState} masterVolume={masterVolume} onMasterVolumeChange={setMasterVolumeState} playingStyle={playingStyle} onPlayingStyleChange={choosePlayingStyle} readLevels={readLevels} onSoundChange={choosePartSound} onClose={() => setMixerOpen(false)} midi={midiOutput} onOpenMaps={() => setExpressionMapsOpen(true)} />
             ) : notePanel && coreDocument && !printView ? (
               <AdvancedNoteInput
                 view={notePanel}

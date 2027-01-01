@@ -313,20 +313,23 @@ export interface ShapedSound { connect(target: AudioNode): void; disconnect(): v
 /** Plays a sample in the shape of a note. `seconds` is real time. */
 export function startShapedSample(ac: BaseAudioContext, buffer: AudioBuffer, when: number, options: {
   gain: number; seconds: number; shape: NoteShape; scale: number; destination: AudioNode; loop?: { loopStart: number; loopEnd: number };
+  /** For a sample of another pitch, one with silence before the sound, and how long the string is stopped (seconds). */
+  rate?: number; offset?: number; release?: number;
 }): ShapedSound {
-  const { shape, scale, gain: level, seconds, destination, loop } = options;
+  const { shape, scale, gain: level, seconds, destination, loop, rate = 1, offset = 0 } = options;
   const startAt = Math.max(ac.currentTime, when);
   const how = ATTACKS[shape.attack ?? 'struck'];
   const source = ac.createBufferSource();
   const envelope = ac.createGain();
   source.buffer = buffer;
   if (loop) Object.assign(source, { loop: true, ...loop });
-  if (shape.pitch) schedulePitch(source.playbackRate, 1, shape.pitch, startAt, scale);
+  if (shape.pitch) schedulePitch(source.playbackRate, rate, shape.pitch, startAt, scale);
+  else if (rate !== 1) source.playbackRate.value = rate;
 
   const skip = shape.attack && shape.attack !== 'tapped' ? clamp((shape.sounding ?? 0) / scale, how.skip, LATEST_SKIP_SECONDS) : how.skip;
   const peak = level * how.gain;
   const end = startAt + Math.max(0.03, seconds);
-  const release = shape.joined ? JOINED_RELEASE_SECONDS : shape.damp === 'dead' ? 0.04 : RELEASE_SECONDS;
+  const release = shape.joined ? JOINED_RELEASE_SECONDS : shape.damp === 'dead' ? 0.04 : options.release ?? RELEASE_SECONDS;
   envelope.gain.setValueAtTime(0.0001, startAt);
   envelope.gain.linearRampToValueAtTime(peak, startAt + how.attack);
   if (shape.damp === 'palm') {
@@ -352,7 +355,7 @@ export function startShapedSample(ac: BaseAudioContext, buffer: AudioBuffer, whe
   }
   source.connect(first);
   envelope.connect(destination);
-  source.start(startAt, skip);
+  source.start(startAt, offset + skip);
   source.stop(Math.max(end, startAt + 0.36) + release + 0.05);
   const disconnect = () => { for (const node of new Set([source, first, envelope])) try { node.disconnect(); } catch { /* Already disconnected. */ } };
   source.onended = disconnect;

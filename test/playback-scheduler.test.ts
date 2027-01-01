@@ -215,6 +215,21 @@ test('a part with a MIDI output leaves as messages at the time its sound would b
     act(() => api.stop());
     assert.equal(offs().length, ons().length, 'stop ends every note');
 
+    // Interpreted, the other program gets the touch and the timing of the player too.
+    const written = ons().map(({ data }) => data[2]);
+    messages.length = 0;
+    context.currentTime = 100;
+    act(() => api.setPlayingStyle('interpreted'));
+    await act(async () => { await api.play(0); });
+    for (let time = 100.05; time < 101; time += 0.05) {
+      context.currentTime = time;
+      await act(async () => { await wait(30); });
+    }
+    const between = ons()[1]!.at - ons()[0]!.at;
+    assert.ok(between !== 500 && Math.abs(between - 500) <= 40, `second note after ${between} ms`);
+    assert.notDeepEqual(ons().map(({ data }) => data[2]), written);
+    act(() => { api.stop(); api.setPlayingStyle('written'); });
+
     // Without a route the part has its own sound again.
     messages.length = 0;
     act(() => api.setMidiRoutes(new Map()));

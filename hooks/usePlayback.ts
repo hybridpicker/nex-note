@@ -53,6 +53,8 @@ import { allowRemoteSoundfontFallback } from '@/lib/soundfont-source';
 import { SWITCH_LEAD_MS, createMidiClock, createMidiOutputPlayer, type MidiOutputPlayer, type MidiOutputPort } from '@/lib/midi-output';
 import { earliestMs, type ExpressionMap } from '@/lib/expression-map';
 import { performNote, planNotes, type NotePlan } from '@/lib/playing-marks';
+import { interpretNotes, playedShape, type PlayedNote, type PlayingStyle } from '@/lib/interpretation';
+import { SAMPLED_GUITAR, guitarTake, hasGuitarTake, kindOf, loadGuitarTakes, startGuitarNote, type GuitarTake } from '@/lib/guitar-samples';
 import { schedulePitch, shapeNotes, startShapedSample, type NoteShape } from '@/lib/string-techniques';
 
 const LOCAL_SOUNDFONT_OPTIONS = {
@@ -169,6 +171,15 @@ interface MidiPlan {
   notes: NotePlan[];
   /** How loud each part is at a quarter of the score, for the controller of its map. */
   loudness: Map<string, (quarters: number) => number>;
+}
+
+/** How the notes of a rendering are played, by their index. */
+interface Performance {
+  coreDocument: ScoreDocumentModel | null;
+  /** Null when the notes are played as they are written. */
+  notes: PlayedNote[] | null;
+  /** The recordings of the electric guitar. */
+  guitar: Map<number, GuitarTake>;
 }
 
 interface ParsedMidi {
@@ -1311,6 +1322,15 @@ export function usePlayback(options?: {
     if (bus) applyMixerToPartBuses(bus, (partId) => channelGainFactor(state, partId));
     for (const partId of midiRoutesRef.current.keys()) if (channelGainFactor(state, partId) <= 0) midiPlayerRef.current?.stop(partId);
   }, []);
+  // Exactly as written until the app chooses.
+  const playingStyleRef = useRef<PlayingStyle>('written');
+  const performancesRef = useRef<WeakMap<ParsedMidi, Partial<Record<PlayingStyle, Performance>>>>(new WeakMap());
+  /** As a musician would play the score, or exactly as it is written. Takes effect with the next notes. */
+  const setPlayingStyle = useCallback((style: PlayingStyle) => {
+    playingStyleRef.current = style;
+    const parsed = parsedMidiRef.current;
+    if (parsed && audioCtxRef.current) void loadGuitar(audioCtxRef.current, parsed);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const midiRoutesRef = useRef<ReadonlyMap<string, PlayedMidiRoute>>(new Map());
   const midiPlayerRef = useRef<MidiOutputPlayer | null>(null);
   const midiPlanRef = useRef<MidiPlan | null>(null);
@@ -1707,6 +1727,7 @@ export function usePlayback(options?: {
       return;
     }
     soundfontsToLoad(parsed).forEach((soundfont) => preloadPlayer(soundfont));
+    if (parsed.notes.some(playsOnSampledGuitar)) void loadGuitar(getAc(), parsed);
   }
 
   /** Percussion plays on the synthesized kit, except under the e2e loader (which records it). */
@@ -1841,7 +1862,8 @@ export function usePlayback(options?: {
   }
 
   function playersReady(parsed: ParsedMidi) {
-    return Boolean(sampleBankRef.current) || [...soundfontsToLoad(parsed)].every((soundfont) => playersRef.current.has(soundfont));
+    return Boolean(sampleBankRef.current) || ([...soundfontsToLoad(parsed)].every((soundfont) => playersRef.current.has(soundfont))
+      && [...performanceOf(parsed).guitar.values()].every(hasGuitarTake));
   }
 
   async function ensurePlaybackPlayers(parsed: ParsedMidi) {
@@ -1853,7 +1875,7 @@ export function usePlayback(options?: {
       await Promise.all([...sampleFilenames].map((filename) => ensureSampleBuffer(filename)));
       return;
     }
-    await Promise.all([...soundfontsToLoad(parsed)].map((soundfont) => ensurePlayer(soundfont)));
+    await Promise.all([...[...soundfontsToLoad(parsed)].map((soundfont) => ensurePlayer(soundfont)), loadGuitar(getAc(), parsed)]);
   }
 
   // ── Timeline and transport ──────────────────────────────────────────────────
@@ -1935,6 +1957,57 @@ export function usePlayback(options?: {
     };
   }
 
+  // ── Interpretation ──────────────────────────────────────────────────────────
+
+  /** How a rendering is played in the chosen style; worked out once, and again before Play when the score is another (`fresh`). */
+  function performanceOf(parsed: ParsedMidi, fresh = false): Performance {
+    const style = playingStyleRef.current;
+    const coreDocument = coreDocumentRef.current;
+    const known = performancesRef.current.get(parsed);
+    const ready = known?.[style];
+    if (ready && (!fresh || ready.coreDocument === coreDocument)) return ready;
+    const timeline = getTimeline(parsed);
+    const sampled = parsed.notes.some(playsOnSampledGuitar);
+    const plans = style === 'interpreted' || sampled ? planNotes(parsed.notes, coreDocument, timeline) : [];
+    const notes = style === 'interpreted' ? interpretNotes(parsed.notes, plans, timeline) : null;
+    const guitar = new Map<number, GuitarTake>();
+    const turns = new Map<string, number>();
+    if (sampled) {
+      parsed.notes.forEach((note, index) => {
+        if (!playsOnSampledGuitar(note)) return;
+        const attack = note.shape?.attack ?? notes?.[index]?.attack;
+        const kind = kindOf(notes?.[index]?.velocity ?? note.velocity, {
+          // No finger strikes the string at a pull-off: it sounds on, like a slide.
+          hammered: attack === 'hammered' || attack === 'tapped',
+          staccato: !note.shape && Boolean(plans[index]?.marks.some((mark) => mark === 'staccato' || mark === 'staccatissimo')),
+        });
+        const place = `${note.partId}:${note.midi >> 1}:${kind}`;
+        const turn = turns.get(place) ?? 0;
+        turns.set(place, turn + 1);
+        const take = guitarTake(note.midi, kind, turn);
+        if (take) guitar.set(index, take);
+      });
+    }
+    const performed = { coreDocument, notes, guitar };
+    performancesRef.current.set(parsed, { ...known, [style]: performed });
+    return performed;
+  }
+
+  /** The loader of the e2e tests records what every instrument plays; it stays in the place of the guitar too. */
+  function playsOnSampledGuitar(note: MidiNote) {
+    return note.soundfont === SAMPLED_GUITAR && !note.percussion && !sampleBankRef.current && !hasE2eInstrumentLoader();
+  }
+
+  /** Without its recordings the guitar plays the sound of FluidR3, which is loaded in any case. */
+  async function loadGuitar(ac: BaseAudioContext, parsed: ParsedMidi) {
+    try {
+      const { guitar } = performanceOf(parsed, true);
+      if (guitar.size) await loadGuitarTakes(ac, guitar.values());
+    } catch (err) {
+      dbg.warn('playback', 'the recordings of the electric guitar are not available:', err);
+    }
+  }
+
   // ── MIDI output ─────────────────────────────────────────────────────────────
   // Parts with a route are played by another program or a device (lib/midi-output.ts). They run on the
   // same clock as the sounds and the playhead: a note leaves when its audio time is heard.
@@ -2002,16 +2075,16 @@ export function usePlayback(options?: {
     return Math.max(0, ...[...midiRoutesRef.current.values()].map((route) => (earliestMs(route.map) + SWITCH_LEAD_MS) / 1000));
   }
 
-  function sendMidiNote(route: PlayedMidiRoute, note: MidiNote, index: number, startAt: number, scale: number, ac: AudioContext) {
+  function sendMidiNote(route: PlayedMidiRoute, note: MidiNote, index: number, startAt: number, scale: number, ac: AudioContext, interpreted?: PlayedNote) {
     const plan = route.map && parsedMidiRef.current ? midiPlanOf(parsedMidiRef.current).notes[index] : undefined;
-    const played = performNote(plan ?? { marks: ['long'], bound: false }, route.map, note.duration);
+    const played = performNote(plan ?? { marks: ['long'], bound: false }, route.map, interpreted?.duration ?? note.duration);
     if (!played) return;
     const loopEnd = loopRef.current?.end ?? Number.POSITIVE_INFINITY;
     if (midiClockRef.current.messageMs(startAt) == null) readMidiClock(ac);
     const onMs = midiClockRef.current.messageMs(startAt)!;
     midiPlayerRef.current ??= createMidiOutputPlayer();
     midiPlayerRef.current.note({
-      port: route.port, part: note.partId ?? '', channel: route.channel, key: note.midi, velocity: note.velocity * 127, slot: played.slot,
+      port: route.port, part: note.partId ?? '', channel: route.channel, key: note.midi, velocity: (interpreted?.velocity ?? note.velocity) * 127, slot: played.slot,
       onMs, offMs: onMs + (Math.min(played.seconds, loopEnd - note.time) / scale) * 1000,
     });
   }
@@ -2033,7 +2106,9 @@ export function usePlayback(options?: {
   // Every SCHEDULER_TICK_MS (worker timer) hand the notes and clicks of the next LOOKAHEAD_S to
   // the audio graph at their exact AudioContext time. Creating all nodes at once crashes the
   // AudioContext on long pieces, so only the window is scheduled.
-  function startNoteAt(note: MidiNote, index: number, startAt: number, scale: number, ac: BaseAudioContext, file?: AudioFileStage) {
+  function startNoteAt(note: MidiNote, index: number, writtenAt: number, scale: number, ac: BaseAudioContext, rendition: Performance, file?: AudioFileStage) {
+    const played = rendition.notes?.[index];
+    const startAt = writtenAt + (played?.delay ?? 0);
     const openHiHat = file?.openHiHat ?? openHiHatRef;
     const multiplicity = Math.max(1, note.multiplicity ?? 1);
     const mixFactor = channelGainFactor(mixerRef.current, note.partId);
@@ -2041,13 +2116,15 @@ export function usePlayback(options?: {
     // An audio file has the sounds of Nex Note alone: what the other program plays is not in reach.
     const route = file ? undefined : midiRoutesRef.current.get(note.partId ?? '');
     if (route) {
-      sendMidiNote(route, note, index, startAt, scale, ac as AudioContext);
+      sendMidiNote(route, note, index, startAt, scale, ac as AudioContext, played);
       return;
     }
-    const velocityGain = velocityToGain(note.velocity) * Math.sqrt(multiplicity);
+    const velocityGain = velocityToGain(played?.velocity ?? note.velocity) * Math.sqrt(multiplicity);
     const sampleBank = sampleBankRef.current;
     const bus = getPlaybackBus(ac);
-    const noteSeconds = (note.shape?.seconds ?? note.duration) / scale;
+    const loopEnd = file ? undefined : loopRef.current?.end;
+    const noteSeconds = (note.shape?.seconds ?? Math.min(played?.duration ?? note.duration, loopEnd != null ? loopEnd - note.time : Number.POSITIVE_INFINITY)) / scale;
+    const shape = played ? playedShape(note.shape, played, noteSeconds, scale) : note.shape;
     let handle: unknown;
     let handleDuration = noteSeconds;
     // Estimated peak of the note at gain 1, and whether it fades by itself (level planner).
@@ -2061,14 +2138,14 @@ export function usePlayback(options?: {
       const buffer = sampleBuffersRef.current.get(filename);
       if (!buffer) {
         dbg.warn('playback', `skip local template sample ${filename} because it is not loaded`);
-        probeAudio({ midi: note.midi, partId: note.partId ?? null, scoreSeconds: note.time, idealAc: startAt, startAc: startAt, nowAc: ac.currentTime, skipped: true });
+        probeAudio({ midi: note.midi, partId: note.partId ?? null, scoreSeconds: note.time, idealAc: writtenAt, startAc: writtenAt, nowAc: ac.currentTime, skipped: true });
         return;
       }
       partBus = bus ? partBusFor(bus, note.partId) : null;
       const gain = clampNoteGain(velocityGain * (partBus ? 1 : mixFactor));
       const destination = partBus?.input ?? ac.destination;
-      handle = note.shape
-        ? startShapedSample(ac, buffer, startAt, { gain, seconds: noteSeconds, shape: note.shape, scale, destination })
+      handle = shape
+        ? startShapedSample(ac, buffer, startAt, { gain, seconds: noteSeconds, shape, scale, destination })
         : startAudioSample(ac, buffer, startAt, gain, destination);
       handleDuration = buffer.duration;
       samplePeak = cachedBufferPeak(buffer);
@@ -2086,7 +2163,7 @@ export function usePlayback(options?: {
       const player = (file?.players ?? playersRef.current).get(soundfont);
       if (!player) {
         dbg.warn('playback', `skip note ${midiName(note.midi)} because ${soundfont} is not loaded`);
-        probeAudio({ midi: note.midi, partId: note.partId ?? null, scoreSeconds: note.time, idealAc: startAt, startAc: startAt, nowAc: ac.currentTime, skipped: true });
+        probeAudio({ midi: note.midi, partId: note.partId ?? null, scoreSeconds: note.time, idealAc: writtenAt, startAc: writtenAt, nowAc: ac.currentTime, skipped: true });
         return;
       }
       partBus = bus && !e2ePlayersRef.current.has(player) ? partBusFor(bus, note.partId) : null;
@@ -2095,9 +2172,13 @@ export function usePlayback(options?: {
       const gain = clampNoteGain(velocityGain * (partBus ? 1 : mixFactor));
       const buffers = (player as { buffers?: Record<number, AudioBuffer> }).buffers;
       const sample = buffers?.[note.midi];
-      if (note.shape && sample) {
+      const take = rendition.guitar.get(index);
+      const guitar = take ? startGuitarNote(ac, take, startAt, { gain, seconds: noteSeconds, shape, scale, destination: partBus?.input ?? musicDestination(ac) }) : null;
+      if (guitar) {
+        handle = guitar;
+      } else if (shape && sample) {
         handle = startShapedSample(ac, sample, startAt, {
-          gain, seconds: noteSeconds, shape: note.shape, scale, loop, destination: partBus?.input ?? musicDestination(ac),
+          gain, seconds: noteSeconds, shape, scale, loop, destination: partBus?.input ?? musicDestination(ac),
         });
       } else {
         handle = startPlaybackNote(player, note.midi, startAt, {
@@ -2107,9 +2188,9 @@ export function usePlayback(options?: {
         });
         if (partBus && !routeHandleTo(handle, partBus.input)) partBus = null;
         const tone = (handle as { oscillator?: OscillatorNode } | undefined)?.oscillator;
-        if (note.shape?.pitch && tone) schedulePitch(tone.frequency, midiToFrequency(note.midi), note.shape.pitch, startAt, scale);
+        if (shape?.pitch && tone) schedulePitch(tone.frequency, midiToFrequency(note.midi), shape.pitch, startAt, scale);
       }
-      samplePeak = sample ? cachedBufferPeak(sample) : NOMINAL_SAMPLE_PEAK;
+      samplePeak = guitar ? cachedBufferPeak(guitar.buffer) : sample ? cachedBufferPeak(sample) : NOMINAL_SAMPLE_PEAK;
       decaying = !isSustainingSoundfont(soundfont);
     }
     if (bus && handle) {
@@ -2127,8 +2208,9 @@ export function usePlayback(options?: {
       midi: note.midi,
       partId: note.partId ?? null,
       scoreSeconds: note.time,
-      idealAc: startAt,
-      startAc: Math.max(startAt, ac.currentTime),
+      // The place in the score: how late the player is there on purpose is no fault of the clock.
+      idealAc: writtenAt,
+      startAc: Math.max(writtenAt, ac.currentTime - (played?.delay ?? 0)),
       nowAc: ac.currentTime,
     });
     if (isStoppablePlaybackHandle(handle)) {
@@ -2176,6 +2258,7 @@ export function usePlayback(options?: {
       dbg.warn('playback', `scheduler was ${(shift * 1000).toFixed(0)} ms late; transport moved later to keep sound and playhead together`);
     }
 
+    const rendition = performanceOf(parsed);
     for (;;) {
       const loop = loopRef.current;
       let i = nextNoteIdxRef.current;
@@ -2183,7 +2266,7 @@ export function usePlayback(options?: {
         const note = parsed.notes[i]!;
         const noteAcTime = originAcTimeRef.current + note.time / scale;
         if (noteAcTime > scheduleUntilAc || (loop && note.time >= loop.end - 0.01)) break;
-        startNoteAt(loop ? untilEnd(note, loop.end) : note, i, noteAcTime, scale, ac);
+        startNoteAt(loop ? untilEnd(note, loop.end) : note, i, noteAcTime, scale, ac, rendition);
         i++;
       }
       nextNoteIdxRef.current = i;
@@ -2240,12 +2323,14 @@ export function usePlayback(options?: {
       }));
     }
 
+    await loadGuitar(ac, parsed);
+    const rendition = performanceOf(parsed);
     let next = 0;
     const schedule = (from: number, until: number) => {
       for (; next < parsed.notes.length; next += 1) {
         const note = parsed.notes[next]!;
         if (note.time / scale >= until) break;
-        startNoteAt(note, next, note.time / scale, scale, ac, file);
+        startNoteAt(note, next, note.time / scale, scale, ac, rendition, file);
       }
       commitMasterLevel(ac, from, until);
     };
@@ -3006,7 +3091,7 @@ export function usePlayback(options?: {
     midiLoading, hasMidi, playbackError, tempoOverride, playbackCursorTarget, playhead, currentTimeMs, isPaused,
     metronomeEnabled, setMetronomeEnabled,
     loadMidi, ensureMidiLoaded, preloadMidi, prewarm, prepareToPlay, play, pause, stop, seek, seekToCursorTarget, startFromNote, previewNote, previewNotes,
-    setTempo, resetTempo, setMixer, setMidiRoutes, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile,
+    setTempo, resetTempo, setMixer, setPlayingStyle, setMidiRoutes, setMasterVolume, readLevels, loopEnabled, setLoop, renderAudioFile,
     transport: transportRef.current,
   };
 }

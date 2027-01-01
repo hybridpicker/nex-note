@@ -1,7 +1,7 @@
 /** A made-up bar for each technique, on a guitar at 120 quarters a minute: every bar lasts two seconds. */
 const TYPES: Record<number, string> = { 1: '16th', 2: 'eighth', 4: 'quarter', 8: 'half', 16: 'whole' };
 const PITCHES: Record<string, [step: string, octave: number, string: number, fret: number]> = {
-  G3: ['G', 3, 3, 0], A3: ['A', 3, 3, 2], B3: ['B', 3, 3, 4], C4: ['C', 4, 3, 5], E4: ['E', 4, 1, 0],
+  G3: ['G', 3, 3, 0], A3: ['A', 3, 3, 2], B3: ['B', 3, 3, 4], C4: ['C', 4, 3, 5], D4: ['D', 4, 2, 3], E4: ['E', 4, 1, 0],
 };
 
 export function guitarNote(name: string, sixteenths: number, technical = '', notations = '', before = '') {

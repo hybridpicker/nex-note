@@ -63,6 +63,8 @@ test('bends, slides, hammer-ons and the other techniques are heard with the real
   const vibrato = Array.from({ length: 20 }, (_, index) => pitch('vibrato', 0.6 + index * 0.02));
   expect(Math.max(...vibrato) - Math.min(...vibrato)).toBeGreaterThan(0.25);
   expect(level('palm', 0.5, 0.8)).toBeLessThan(level('plain', 0.5, 0.8) - 10);
-  expect(level('dead', 0.3, 0.8)).toBeLessThan(level('plain', 0.3, 0.8) - 25);
+  // Against its own stroke: how fast a plain note fades depends on the guitar.
+  expect(level('dead', 0.3, 0.8)).toBeLessThan(level('dead', 0, 0.1) - 20);
+  expect(level('dead', 0.3, 0.8)).toBeLessThan(level('plain', 0.3, 0.8) - 15);
   expect(level('ring', 1, 1.5)).toBeGreaterThan(level('plain', 0.5, 0.9) - 12);
 });

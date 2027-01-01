@@ -192,6 +192,7 @@ nex-note-dev score.mxl          # open a file in the running instance
 - **Menus and shortcuts:** the native menu bar is hidden, so the in-app File/Edit/View menus stay visible and the main process handles the file, zoom, find and command-center shortcuts itself (editing keys stay with the page). Shortcut labels show Ctrl/Alt.
 - **Files:** the installer registers MIME types for `.nxn`, `.mscz`, `.mxl` and Guitar Pro; files opened from the file manager or the command line are delivered once the renderer is ready.
 - **Playback samples:** `npm run soundfonts:fetch` (run by the installer) downloads the FluidR3_GM instruments (described as MIT by the fetch script; the upstream licence is to be confirmed, see `NOTICE`; about 53 MB) into `public/soundfonts`; playback uses them first, then the remote host, then oscillator tones.
+- **Electric guitar:** its recordings are in the repository (`public/instruments/electric-guitar`, CC0). `scripts/build-guitar-samples.py` builds them anew from the source; its header says how.
 - **Export:** File > Export PDF… (Ctrl+Shift+E) writes a vector A4 PDF (tagged, fonts embedded) through Chromium `printToPDF`; File > Export All Parts (ZIP) writes one single-part MusicXML per part.
 - **Notation font:** Bravura (SMuFL) is the default; View > Notation Font offers Petaluma and Gonville, applied at next start.
 - **Mixer and MIDI:** the toolbar "Mixer" sets volume, mute and solo per part; the MIDI port list is re-read every 3 seconds and on window focus because Chromium does not reliably report ALSA/PipeWire hotplug.

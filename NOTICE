@@ -30,6 +30,13 @@ Third-party content shipped with the applications:
   text and copyright holder could not be verified from the repository or its
   installed packages and are to be confirmed by the owner.
 
+- Electric guitar recordings (public/instruments/electric-guitar). Taken from
+  "Black And Green Guitars" by Karoryfer Lecolds, recorded by Brian Wood
+  (https://github.com/sfzinstruments/karoryfer.black-and-green-guitars),
+  dedicated to the public domain under CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/). Selected, levelled and
+  compressed by scripts/build-guitar-samples.py.
+
 - Handwriting models (src/score-input/handwriting/*-model.json). The model for
   notes and rests was trained on signs generated for this project, with letters
   of the UJI Pen Characters set as counter-examples; the model for chord symbols

@@ -87,6 +87,18 @@ metronome, audition ─► dry input (×5) ────────────�
   vibrato), a start without the pick (hammer-on, pull-off, slide), or a damped or ringing string. A note that
   takes over a string starts its sample where the string has got to. `e2e/guitar-techniques.spec.ts` measures
   pitch and level in the exported audio. The MIDI output and the exported MIDI file do not have the shapes.
+- **Interpretation** (`lib/interpretation.ts`). When the style is *Interpreted* (the default of the app, kept per
+  device), `interpretNotes` gives each note a velocity (phrase arc of ±1.4 dB, weight of the beat, melody over
+  chord), a delay of 0 to 40 ms, a length and sometimes a vibrato. The tempo map does not change and a delay is
+  never negative, so the scheduler, the playhead, the metronome and the loop know nothing of it; the sync probe
+  reports the written time. Only sets without a vibrato in the recording get one (measured: violin 19 to 23
+  cents, cello 9 to 14, flute and bassoon about 10; guitar, trumpet, trombone and contrabass next to none). `usePlayback` plays as
+  written until the app calls `setPlayingStyle`. 4,096 notes take about 10 ms, once per rendering.
+- **Electric guitar** (`lib/guitar-samples.ts`). `public/instruments/electric-guitar` has one pack per second pitch
+  (40 to 86, 7.4 MB in all, in the repository) with three strengths, hammer-ons, staccato and releases, all on the
+  level of the FluidR3 guitar, so loudness comes from the velocity alone. Only the recordings a score needs are
+  decoded. If one is missing, the FluidR3 guitar plays. A pull-off has no recording: it sounds on without the pick.
+  Auditions of single notes still use FluidR3.
 - **Long notes** (`lib/sample-loop.ts`). Every sample is about 3.1 s long without loop points.
   After an instrument loads, sustaining instruments (strings, winds, brass, organ, choir) get a
   baked constant-power crossfade loop (loopEnd 3.0 s, crossfade 0.3 s, loopStart near 1.0 s,

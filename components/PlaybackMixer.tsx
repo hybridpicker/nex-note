@@ -7,6 +7,7 @@ import { MidiOutputSection, PartMidiOutput } from '@/components/PartMidiOutput';
 import type { MidiOutputControls } from '@/hooks/useMidiOutput';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { resolvePartInstrumentId, SOUND_CHOICES, soundChoiceOf } from '@/lib/midi-instruments';
+import type { PlayingStyle } from '@/lib/interpretation';
 import { findOutput } from '@/lib/midi-output';
 import type { PartNode } from '@/src/score-core/model/types';
 import {
@@ -25,6 +26,9 @@ interface PlaybackMixerProps {
   onChange: (state: MixerState) => void;
   masterVolume?: number;
   onMasterVolumeChange?: (volume: number) => void;
+  /** As a musician would play the score, or exactly as it is written. */
+  playingStyle?: PlayingStyle;
+  onPlayingStyleChange?: (style: PlayingStyle) => void;
   /** Another instrument is to play the part. */
   onSoundChange?: (part: PartNode, soundId: string) => void;
   /** Peaks of a part, left and right, while it plays. */
@@ -84,11 +88,24 @@ function LevelMeter({ partId, readLevels }: { partId: string; readLevels: NonNul
   );
 }
 
-function MixerRows({ parts, state, onChange, readLevels, masterVolume, onMasterVolumeChange, onSoundChange, midi, onOpenMaps }: PlaybackMixerProps) {
+function MixerRows({ parts, state, onChange, playingStyle, onPlayingStyleChange, readLevels, masterVolume, onMasterVolumeChange, onSoundChange, midi, onOpenMaps }: PlaybackMixerProps) {
   const { t } = useI18n();
   const patch = (partId: string, change: Partial<MixerChannel>) => onChange(updateChannel(state, partId, change));
   return (
     <>
+      {playingStyle && onPlayingStyleChange && (
+        <section className="border-b border-nex-border py-4" aria-label={t('mixer.style')}>
+          <h3 className="mb-2 text-[15px] font-semibold text-nex-ink">{t('mixer.style')}</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {(['interpreted', 'written'] as const).map((style) => (
+              <button key={style} type="button" aria-pressed={playingStyle === style} title={t(`mixer.style.${style}.hint`)} onClick={() => onPlayingStyleChange(style)}
+                className={`min-h-9 rounded-lg border px-2 py-1 text-sm transition-colors ${playingStyle === style ? 'border-nex-accent font-semibold text-nex-accent' : 'border-nex-border text-nex-ink hover:bg-nex-surface'}`}>
+                {t(`mixer.style.${style}`)}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {parts.map((part, index) => {
         const channel = getChannel(state, part.id);
         const name = part.name || part.id;

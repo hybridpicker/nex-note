@@ -58,6 +58,7 @@ Artikulation, spielt die nächstliegende.
 ## Grenzen
 
 - Die iPad-App und Safari können kein MIDI senden. Der Bereich ist dort ausgeblendet.
+- Mit der Spielweise **Interpretiert** bekommt das andere Programm Anschlagstärke, Timing und Tonlängen der Interpretation, aber kein Vibrato.
 - Der Audio-Export und die Töne beim Noteneingeben verwenden immer die Klänge von Nex Note.
 - Beginnt die Wiedergabe mitten in einem Tremolo oder Triller, setzt die Stimme erst mit der nächsten Note ein.
 - Plug-ins (VST) lassen sich nicht direkt in Nex Note laden, und MIDI 2.0 wird nicht unterstützt.
