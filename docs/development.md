@@ -59,6 +59,8 @@ The window listens on `/api/local-agent/live` (server-sent events) only when the
 
 `integrations/claude-desktop/tools.ts` has the tools and the instructions, without a word about who uses them. `server.ts` offers them in three ways: as an MCP server (no words behind the file), one by one (`call`, with the schemas from `tools`), and in a loop with a model over chat/completions (`ask`, `ask-model.ts`). `node dist/claude-desktop/bundle/server.mjs help` lists them. The key of a service is read from `NEX_NOTE_MODEL_KEY` only, never from the command line, and goes only to the address of `--url`, which must be https unless it is this computer.
 
+The desktop app brings this server along: `electron:prep` bundles it into `electron/vendor/nex-note-agent.mjs`, and while the switch is on `electron/agent-launcher.cjs` writes a copy and the launcher `nex-note-agent` into the user-data folder. The launcher runs it in the app's own runtime (on macOS the helper app, which has no Dock item). The settings show the text that connects each program (`integrations/claude-desktop/setup.ts`, also printed by `setup`). Not on Windows yet.
+
 ### Extension for Claude Desktop
 
 `integrations/claude-desktop` is a local MCP server (stdio) that passes its tools on to `/api/local-agent`. Claude plans the edits in the user's own Claude account; no provider key is involved, and the extension offers neither `plan_score_commands` nor `export_score`, which writes beside the server and is of no use in the packaged app.

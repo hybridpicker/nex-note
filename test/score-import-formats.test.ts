@@ -19,6 +19,7 @@ test('file names are classified by their extension, whatever the case', () => {
   assert.equal(classifyScoreImport('scan.jpeg'), 'image');
   assert.equal(classifyScoreImport('song.musicxml'), 'xml');
   assert.equal(classifyScoreImport('song.mxl'), 'mxl');
+  assert.equal(classifyScoreImport('tune.abc'), 'abc');
   assert.equal(classifyScoreImport('song.mscz'), 'mscz');
   assert.equal(classifyScoreImport('song.mscx'), 'musescore-cli');
   assert.equal(classifyScoreImport('chor.capx'), 'musescore-cli');

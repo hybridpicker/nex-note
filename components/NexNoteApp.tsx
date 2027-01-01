@@ -45,6 +45,8 @@ import ScoreInspector from '@/components/ScoreInspector';
 import type { CommandCenterAction } from '@/components/CommandCenter';
 import ClaudeDesktopSettings from '@/components/ClaudeDesktopSettings';
 import SettingsDialog from '@/components/SettingsDialog';
+import AbcTextDialog from '@/components/AbcTextDialog';
+import { abcToMusicXml, looksLikeAbc } from '@/lib/abc-import';
 import MenuIcon from '@/components/MenuIcon';
 import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
@@ -552,6 +554,10 @@ function isLegacyXmlFilename(name: string) {
   return /\.(xml|musicxml)$/i.test(name);
 }
 
+function isAbcFilename(name: string) {
+  return /\.abc$/i.test(name);
+}
+
 function isMidiFilename(name: string) {
   return /\.(mid|midi)$/i.test(name);
 }
@@ -946,6 +952,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [selectMoreOpen, setSelectMoreOpen] = useState(false);
   const [transposeOpen, setTransposeOpen] = useState(false);
   const [insertBarsOpen, setInsertBarsOpen] = useState(false);
+  const [abcTextOpen, setAbcTextOpen] = useState(false);
   // One part of the score, looked at and printed alone; the music is that of the score.
   const [viewedPartId, setViewedPartId] = useState('');
   const [printAllParts, setPrintAllParts] = useState(false);
@@ -2601,6 +2608,18 @@ export default function Home({ searchParams }: HomeProps) {
         return;
       }
 
+      // Read in the app, so it works on the iPad too.
+      if (!isMultiImageImport && isAbcFilename(file.name)) {
+        const abc = await file.text();
+        const tune = (() => { try { return abcToMusicXml(abc); } catch { return null; } })();
+        if (!tune) throw new Error(t('import.notAbc', { name: file.name }));
+        const saved = handleXmlFileLoaded(tune.xml, file.name, { cacheNativeProject: Boolean(projectDirectory) });
+        addRecentFile(file.name, file.size, { libraryScoreId: saved.id, importedName: saved.name });
+        if (tune.unevenBars.length) void ask({ title: t('abcText.label'), body: t('abcText.uneven', { bars: tune.unevenBars.join(', ') }), actions: [{ id: 'ok', label: t('abcText.ok'), kind: 'primary' }] });
+        recordBugReportEvent('workspace', 'import-file:success', { originalFilename: file.name, importedFilename: file.name, format: 'abc' });
+        return;
+      }
+
       const form = new FormData();
       if (isMultiImageImport) {
         for (const imagePage of files) {
@@ -2763,11 +2782,31 @@ export default function Home({ searchParams }: HomeProps) {
         openingRef.current.draw();
       }
     }
-  }, [aiProviderRequestSettings, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, mayLeaveScore, ollamaModel, provider, t]);
+  }, [aiProviderRequestSettings, ask, getImportProjectDirectory, handleNxnFileLoaded, handleXmlFileLoaded, locale, mayLeaveScore, ollamaModel, provider, t]);
 
   const handleSelectedFile = useCallback(async (file: File) => {
     await handleSelectedFiles([file]);
   }, [handleSelectedFiles]);
+
+  const openAbcText = useCallback((text: string) => {
+    const title = /^\s*T:\s*(.+)$/m.exec(text)?.[1]?.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) || 'ABC';
+    void handleSelectedFiles([new File([text], `${title}.abc`, { type: 'text/vnd.abc' })]);
+  }, [handleSelectedFiles]);
+
+  // A tune pasted on the start screen opens. Over an open score, pasting belongs to the notes.
+  useEffect(() => {
+    if (xml) return;
+    const paste = (event: ClipboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (event.defaultPrevented || target?.closest('input, textarea, [contenteditable="true"]') || document.querySelector('[aria-modal="true"]')) return;
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      if (!looksLikeAbc(text)) return;
+      event.preventDefault();
+      openAbcText(text);
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  }, [openAbcText, xml]);
 
   // A file dropped anywhere opens, also over an open score: unhandled, the browser would leave the
   // app for the file (FB2). The start screen has a drop area of its own.
@@ -4538,6 +4577,7 @@ export default function Home({ searchParams }: HomeProps) {
           copySelection();
           break;
         case 'edit:paste':
+          if (!xml) { void electronApi.performNativeEditCommand('paste'); break; }
           if (runNativeClipboardCommand('paste')) break;
           pasteClipboard();
           break;
@@ -4762,6 +4802,14 @@ export default function Home({ searchParams }: HomeProps) {
         shortcut: 'Cmd O',
         group: t('command.group.file'),
         onRun: handleOpenFilePicker,
+      },
+      {
+        id: 'open-abc-text',
+        title: t('abcText.title'),
+        description: t('abcText.description'),
+        group: t('command.group.file'),
+        keywords: ['abc notation paste clipboard text chat einfuegen zwischenablage'],
+        onRun: () => setAbcTextOpen(true),
       },
       {
         id: 'save',
@@ -6070,6 +6118,11 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: handleOpenFilePicker,
       },
       {
+        id: 'open-abc-text',
+        label: t('abcText.title'),
+        onRun: () => setAbcTextOpen(true),
+      },
+      {
         id: 'save',
         label: t('menu.save'),
         shortcut: 'Cmd S',
@@ -6711,6 +6764,15 @@ export default function Home({ searchParams }: HomeProps) {
           onApply={(setup) => {
             handlePageSetup(setup);
             setPageSetupOpen(false);
+          }}
+        />
+      )}
+      {abcTextOpen && (
+        <AbcTextDialog
+          onClose={() => setAbcTextOpen(false)}
+          onOpen={(text) => {
+            setAbcTextOpen(false);
+            openAbcText(text);
           }}
         />
       )}

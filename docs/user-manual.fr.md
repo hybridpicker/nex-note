@@ -19,7 +19,7 @@ nex-note est un editeur MusicXML concu pour des flux proches de MuseScore. Vous 
 | Fichiers recents | Rouvre les derniers fichiers importes. |
 | Bibliotheque | Ouvre les partitions stockees localement. |
 
-Formats pris en charge: `.musicxml`, `.xml`, `.mxl`, `.pdf`, `.mscz` et `.mscx`, fichiers GuitarPro (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`) et projets `.nxn`. L'import PDF necessite Audiveris; un PDF de plusieurs pages est lu en entier, et en cas d'echec la premiere page est importee avec un avertissement. Les pages sans portees, comme une page de titre, sont ignorees et nommees dans l'avertissement. Les fichiers Sibelius, Finale et Dorico doivent d'abord etre exportes en MusicXML. Les imports MSCZ/GuitarPro et plusieurs exports avancés utilisent MuseScore CLI.
+Formats pris en charge: `.musicxml`, `.xml`, `.mxl`, `.abc`, `.pdf`, `.mscz` et `.mscx`, fichiers GuitarPro (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`) et projets `.nxn`. L'import PDF necessite Audiveris; un PDF de plusieurs pages est lu en entier, et en cas d'echec la premiere page est importee avec un avertissement. Les pages sans portees, comme une page de titre, sont ignorees et nommees dans l'avertissement. Les fichiers Sibelius, Finale et Dorico doivent d'abord etre exportes en MusicXML. Les imports MSCZ/GuitarPro et plusieurs exports avancés utilisent MuseScore CLI.
 
 ## Nouvelle partition
 
@@ -101,7 +101,7 @@ Sans crayon, deux chemins menent a la note, avec la duree choisie au-dessus des 
 
 Un toucher place le curseur sur la note ou le silence le plus proche, un balayage fait defiler, deux doigts zooment ou deplacent la page; rien de cela n'ecrit. Des qu'un crayon est utilise, lui seul ecrit et les doigts font defiler; **Écrire avec les doigts** revient en arriere. **Signes** quitte la saisie et ouvre les palettes.
 
-L'application iPad fonctionne sans l'ordinateur. Chaque export ouvre le menu de partage: enregistrer dans Fichiers, AirDrop, Mail. L'impression ouvre sa boite de dialogue avec le papier de la partition. Elle ouvre `.musicxml`, `.xml`, `.mxl` et `.nxn`; les PDF, les images, les fichiers MuseScore et les autres sont convertis par nex-note sur l'ordinateur. L'assistant execute les consignes simples comme "transposer en sol majeur", "supprimer toutes les nuances" ou "tempo 90"; ce qui demande un fournisseur d'IA demande l'ordinateur.
+L'application iPad fonctionne sans l'ordinateur. Chaque export ouvre le menu de partage: enregistrer dans Fichiers, AirDrop, Mail. L'impression ouvre sa boite de dialogue avec le papier de la partition. Elle ouvre `.musicxml`, `.xml`, `.mxl`, `.abc` et `.nxn`; les PDF, les images, les fichiers MuseScore et les autres sont convertis par nex-note sur l'ordinateur. L'assistant execute les consignes simples comme "transposer en sol majeur", "supprimer toutes les nuances" ou "tempo 90"; ce qui demande un fournisseur d'IA demande l'ordinateur.
 
 ### Clavier et souris
 
@@ -226,7 +226,7 @@ Chaque modification apparaît aussitôt dans la fenêtre ouverte, et un seul **A
 
 ## Autres agents IA
 
-Codex, Gemini CLI, Kimi CLI, Claude Code, opencode et tout autre programme MCP peuvent faire la même chose que Claude Desktop. Activez le réglage ci-dessus ; `node server.mjs setup codex` (ou `gemini`, `kimi`, `claude`, `opencode`, `other`) affiche ensuite la ligne ou les réglages de connexion. Le fichier `server.mjs` est créé par `npm run claude:extension` dans `dist/claude-desktop/bundle`. Un modèle seul fonctionne aussi : `node server.mjs ask --model <nom> "…"` utilise Ollama sur cet ordinateur ; `--url` et la variable `NEX_NOTE_MODEL_KEY` servent pour DeepSeek, Kimi, Gemini ou un autre service compatible OpenAI. Ce qu’un agent lit est envoyé au fournisseur de son modèle ; seul un modèle exécuté sur cet ordinateur garde tout ici.
+Codex, Gemini CLI, Kimi CLI, Claude Code, opencode et tout autre programme MCP peuvent faire la même chose que Claude Desktop. Activez le réglage ci-dessus ; **Connecter un programme** donne ensuite le texte à copier. Un modèle seul fonctionne aussi : la ligne avec `ask --model <nom> "…"` utilise Ollama sur cet ordinateur ; `--url` et la variable `NEX_NOTE_MODEL_KEY` servent pour DeepSeek, Kimi, Gemini ou un autre service compatible OpenAI. Ce qu’un agent lit est envoyé au fournisseur de son modèle ; seul un modèle exécuté sur cet ordinateur garde tout ici.
 
 ## Fournisseurs AI et benchmarks
 
@@ -256,7 +256,8 @@ Nex Note synchronise ensuite tout seul: a l'ouverture, peu apres chaque modifica
 | Save as library score | Sauvegarde dans la bibliotheque locale. |
 | Save project `.nxn` | Telecharge un projet nex-note editable. |
 | Exporter → MusicXML | Telecharge `.mxl`. Avec une partie sur la page, le menu a deux entrees : la partie seule, dans un fichier a elle, et la partition complete. |
-| Exporter → Notation ABC | Telecharge `.abc`. |
+| Exporter → Notation ABC | Telecharge `.abc` avec tous les instruments et toutes les voix. |
+| Ouvrir un texte ABC | Transforme en partition une melodie ecrite en texte, par exemple par un chat. Sur l'ecran d'accueil, il suffit de la coller. |
 | Exporter → Pack de travail | Cree un pack JSON. |
 | Print view / Print score | Ouvre l'aperçu page ou l'impression navigateur. |
 
@@ -286,4 +287,4 @@ En mode debug, `Report bug` exporte un bundle avec partition, etat runtime, acti
 
 ## Limites connues
 
-La qualite AI depend du fournisseur et du modele. Le PDF depend d'Audiveris. MSCZ, GuitarPro, MIDI et meilleur ABC dependent de MuseScore CLI. Certains signes sont visuels pour la lecture. Les presets Sibelius et Finale ne couvrent pas toutes les touches de ces logiciels, par exemple celles des filtres et des tetes de note; voir [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+La qualite AI depend du fournisseur et du modele. Le PDF depend d'Audiveris. MSCZ, GuitarPro et MIDI dependent de MuseScore CLI. Certains signes sont visuels pour la lecture. Les presets Sibelius et Finale ne couvrent pas toutes les touches de ces logiciels, par exemple celles des filtres et des tetes de note; voir [keyboard-shortcuts.md](./keyboard-shortcuts.md).

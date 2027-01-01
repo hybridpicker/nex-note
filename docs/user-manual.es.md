@@ -19,7 +19,7 @@ nex-note es un editor MusicXML para flujos de trabajo cercanos a MuseScore. Pued
 | Archivos recientes | Reabre archivos importados recientemente. |
 | Biblioteca | Abre partituras guardadas localmente. |
 
-Formatos admitidos: `.musicxml`, `.xml`, `.mxl`, `.pdf`, `.mscz` y `.mscx`, GuitarPro (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`) y proyectos `.nxn`. La importacion PDF necesita Audiveris; un PDF de varias paginas se lee completo y, si eso falla, se importa la primera pagina con un aviso. Las paginas sin pentagramas, como una portada, se omiten y el aviso las nombra. Los archivos de Sibelius, Finale y Dorico deben exportarse antes como MusicXML. MSCZ, GuitarPro, MIDI y algunos exports usan MuseScore CLI.
+Formatos admitidos: `.musicxml`, `.xml`, `.mxl`, `.abc`, `.pdf`, `.mscz` y `.mscx`, GuitarPro (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`) y proyectos `.nxn`. La importacion PDF necesita Audiveris; un PDF de varias paginas se lee completo y, si eso falla, se importa la primera pagina con un aviso. Las paginas sin pentagramas, como una portada, se omiten y el aviso las nombra. Los archivos de Sibelius, Finale y Dorico deben exportarse antes como MusicXML. MSCZ, GuitarPro, MIDI y algunos exports usan MuseScore CLI.
 
 ## Crear una partitura
 
@@ -99,7 +99,7 @@ Sin lapiz hay dos maneras de escribir una nota, ambas con la duracion elegida so
 
 Un toque lleva el cursor a la nota o el silencio mas cercano, deslizar desplaza y dos dedos amplian o mueven la pagina; nada de eso escribe. En cuanto se usa un lapiz, solo escribe el lapiz y los dedos desplazan; **Escribir con los dedos** vuelve atras. **Signos** sale de la entrada de notas y abre las paletas.
 
-La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para compartir: guardar en Archivos, AirDrop, Mail. La impresion abre el dialogo con el papel de la partitura. Abre `.musicxml`, `.xml`, `.mxl` y `.nxn`; los PDF, las imagenes, los archivos de MuseScore y los demas los convierte nex-note en el ordenador. El asistente cumple ordenes sencillas como "transponer a sol mayor", "quitar todas las dinámicas" o "tempo 90"; lo que necesita un proveedor de IA necesita el ordenador.
+La app del iPad funciona sin el ordenador. Cada exportacion abre el menu para compartir: guardar en Archivos, AirDrop, Mail. La impresion abre el dialogo con el papel de la partitura. Abre `.musicxml`, `.xml`, `.mxl`, `.abc` y `.nxn`; los PDF, las imagenes, los archivos de MuseScore y los demas los convierte nex-note en el ordenador. El asistente cumple ordenes sencillas como "transponer a sol mayor", "quitar todas las dinámicas" o "tempo 90"; lo que necesita un proveedor de IA necesita el ordenador.
 
 ### Teclado y raton
 
@@ -224,7 +224,7 @@ Cada cambio aparece al instante en la ventana abierta, y un solo **Deshacer** lo
 
 ## Otros agentes de IA
 
-Codex, Gemini CLI, Kimi CLI, Claude Code, opencode y cualquier otro programa con MCP pueden hacer lo mismo que Claude Desktop. Activa el ajuste anterior; `node server.mjs setup codex` (o `gemini`, `kimi`, `claude`, `opencode`, `other`) muestra la línea o los ajustes para conectarlo. El archivo `server.mjs` lo crea `npm run claude:extension` en `dist/claude-desktop/bundle`. También sirve un modelo solo: `node server.mjs ask --model <nombre> "…"` usa Ollama en este ordenador; con `--url` y la variable `NEX_NOTE_MODEL_KEY` usa DeepSeek, Kimi, Gemini u otro servicio compatible con OpenAI. Lo que lee un agente se envía al proveedor de su modelo; solo un modelo que se ejecuta en este ordenador lo deja aquí.
+Codex, Gemini CLI, Kimi CLI, Claude Code, opencode y cualquier otro programa con MCP pueden hacer lo mismo que Claude Desktop. Activa el ajuste anterior; **Conectar un programa** muestra después el texto para copiar. También sirve un modelo solo: la línea con `ask --model <nombre> "…"` usa Ollama en este ordenador; con `--url` y la variable `NEX_NOTE_MODEL_KEY` usa DeepSeek, Kimi, Gemini u otro servicio compatible con OpenAI. Lo que lee un agente se envía al proveedor de su modelo; solo un modelo que se ejecuta en este ordenador lo deja aquí.
 
 ## Proveedores AI y benchmarks
 
@@ -254,7 +254,8 @@ Despues Nex Note sincroniza solo: al abrir la app, poco despues de cada cambio y
 | Save as library score | Guarda en la biblioteca local. |
 | Save project `.nxn` | Descarga un proyecto editable. |
 | Exportar → MusicXML | Descarga `.mxl`. Con una parte en la pagina el menu tiene dos entradas: la parte sola, como archivo propio, y la partitura completa. |
-| Exportar → Notacion ABC | Descarga `.abc`. |
+| Exportar → Notacion ABC | Descarga `.abc` con todos los instrumentos y voces. |
+| Abrir texto ABC | Convierte en partitura una melodia escrita como texto, por ejemplo por un chat. En la pantalla de inicio basta con pegarla. |
 | Exportar → Paquete de practica | Crea un pack JSON. |
 | Print view / Print score | Abre vista de pagina o impresion del navegador. |
 
@@ -284,4 +285,4 @@ En modo debug, `Report bug` exporta un paquete con partitura, estado runtime, ac
 
 ## Limites conocidos
 
-La calidad AI depende del proveedor y modelo. PDF depende de Audiveris. MSCZ, GuitarPro, MIDI y mejor ABC dependen de MuseScore CLI. Algunos signos son solo visuales para playback. Los presets de Sibelius y Finale no cubren todas las teclas de esos programas, por ejemplo las de filtros y cabezas de nota; ver [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+La calidad AI depende del proveedor y modelo. PDF depende de Audiveris. MSCZ, GuitarPro y MIDI dependen de MuseScore CLI. Algunos signos son solo visuales para playback. Los presets de Sibelius y Finale no cubren todas las teclas de esos programas, por ejemplo las de filtros y cabezas de nota; ver [keyboard-shortcuts.md](./keyboard-shortcuts.md).

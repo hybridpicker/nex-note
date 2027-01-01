@@ -7,8 +7,9 @@
 // Each start of the app makes a new secret. It is never logged and never handed to the window.
 //
 // IPC (via ipcMain.handle, renderer side in electron/preload.cjs as window.nexNoteAgentAccess):
-//   nex-note:agent-access:get           -> { ok, on }
-//   nex-note:agent-access:set  { on }   -> { ok, on }
+//   nex-note:agent-access:get           -> { ok, on, launcher? }
+//   nex-note:agent-access:set  { on }   -> { ok, on, launcher? }
+// `launcher` is the program that agents start (electron/agent-launcher.cjs), only while the switch is on.
 
 const { randomBytes } = require('node:crypto');
 const fs = require('node:fs/promises');
@@ -19,9 +20,10 @@ const AGENT_CONNECTION_FILENAME = 'agent-connection.json';
 const CHANNELS = Object.freeze({ get: 'nex-note:agent-access:get', set: 'nex-note:agent-access:set' });
 
 /** `onChange` hears whether an agent is allowed: once the server starts, and after each use of the switch. */
-function createAgentConnection({ userDataPath, fsImpl = fs, onChange = () => {} }) {
+function createAgentConnection({ userDataPath, fsImpl = fs, onChange = () => {}, writeLauncher = async () => null }) {
   const filePath = path.join(userDataPath, AGENT_CONNECTION_FILENAME);
   let serverUrl = null;
+  let launcher = null;
   let queue = Promise.resolve();
 
   // One after the other, so two quick clicks end as the last one says.
@@ -40,6 +42,13 @@ function createAgentConnection({ userDataPath, fsImpl = fs, onChange = () => {} 
     }
   }
 
+  const state = (on) => ({ ok: true, on, ...(on && launcher ? { launcher } : {}) });
+
+  /** Without it the switch works all the same; only the settings have nothing to copy. */
+  async function renewLauncher() {
+    launcher = await Promise.resolve(writeLauncher(filePath)).catch(() => null);
+  }
+
   async function write() {
     await fsImpl.mkdir(userDataPath, { recursive: true });
     const temp = `${filePath}.${process.pid}.tmp`;
@@ -56,22 +65,22 @@ function createAgentConnection({ userDataPath, fsImpl = fs, onChange = () => {} 
       return exclusive(async () => {
         serverUrl = url;
         const on = await isOn();
-        if (on) await write();
+        if (on) { await write(); await renewLauncher(); }
         onChange(on);
       });
     },
     async get() {
       if (!serverUrl) return { ok: false, on: false };
-      return { ok: true, on: await isOn() };
+      return state(await isOn());
     },
     set(on) {
       return exclusive(async () => {
         if (!serverUrl) return { ok: false, on: false };
         try {
           if (!on) await fsImpl.rm(filePath, { force: true });
-          else if (!(await isOn())) await write();
+          else if (!(await isOn())) { await write(); await renewLauncher(); }
           onChange(Boolean(on));
-          return { ok: true, on: Boolean(on) };
+          return state(Boolean(on));
         } catch {
           return { ok: false, on: await isOn() };
         }

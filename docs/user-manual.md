@@ -145,7 +145,7 @@ Ohne Stift fuehren zwei Wege zur Note; beide verwenden den Notenwert, der ueber 
 
 Tippen setzt die Marke auf die naechste Note oder Pause, Wischen blaettert, zwei Finger zoomen oder verschieben die Seite; nichts davon schreibt. Sobald ein Stift benutzt wird, schreibt nur noch der Stift und die Finger blaettern, damit eine aufliegende Hand nichts eingibt; **Mit Fingern schreiben** schaltet zurueck. **Zeichen** beendet die Noteneingabe und oeffnet die Paletten.
 
-Die iPad-App arbeitet ohne den Computer. Jeder Export oeffnet das Teilen-Menue: **In Dateien sichern**, AirDrop, Mail. **Drucken oder als PDF sichern** oeffnet den Druckdialog mit dem Papier der Partitur. Sie oeffnet `.musicxml`, `.xml`, `.mxl` und `.nxn`; PDF, Bilder, MuseScore- und andere Dateien wandelt nex-note am Computer um. Der Assistent fuehrt klare Anweisungen aus, zum Beispiel "nach G-Dur transponieren", "alle Dynamikzeichen entfernen" oder "Tempo 90"; was einen KI-Anbieter braucht, braucht den Computer.
+Die iPad-App arbeitet ohne den Computer. Jeder Export oeffnet das Teilen-Menue: **In Dateien sichern**, AirDrop, Mail. **Drucken oder als PDF sichern** oeffnet den Druckdialog mit dem Papier der Partitur. Sie oeffnet `.musicxml`, `.xml`, `.mxl`, `.abc` und `.nxn`; PDF, Bilder, MuseScore- und andere Dateien wandelt nex-note am Computer um. Der Assistent fuehrt klare Anweisungen aus, zum Beispiel "nach G-Dur transponieren", "alle Dynamikzeichen entfernen" oder "Tempo 90"; was einen KI-Anbieter braucht, braucht den Computer.
 
 ### Tastatur und Maus
 
@@ -447,10 +447,9 @@ Nex Note muss laufen; ist nur sein Fenster geschlossen, oeffnet es sich wieder, 
 Codex, Gemini CLI, Kimi CLI, Claude Code, opencode und jedes andere Programm, das MCP spricht, koennen in Nex Note dasselbe wie Claude Desktop. Auch ein Modell ohne so ein Programm kann mitarbeiten, ob in Ollama auf diesem Computer oder bei DeepSeek, Kimi, Google oder einem anderen Dienst mit OpenAI-kompatibler Schnittstelle.
 
 1. **Einstellungen > KI-Assistent > KI-Agenten dürfen in Nex Note arbeiten** einschalten.
-2. Noetig sind Node.js ab Version 18 und die Datei `server.mjs`. Solange sie nicht mit der App kommt, baut sie `npm run claude:extension` im Quellcode nach `dist/claude-desktop/bundle`.
-3. `node server.mjs setup codex` (oder `gemini`, `kimi`, `claude`, `opencode`, `other`) gibt die Zeile oder die Einstellungen aus, die das Programm verbinden.
+2. Unter **Programm verbinden** dein Programm waehlen und den Text kopieren. Dort steht auch, ob er in eine Einstellungsdatei oder ins Terminal gehoert. Sonst muss nichts installiert werden.
 
-Ohne so ein Programm: `node server.mjs ask --model <Name> "Schreib eine zweite Stimme fuer die Violine in Takt 1 bis 8"` nimmt Ollama auf diesem Computer. Fuer einen Dienst kommt `--url` dazu, zum Beispiel `https://api.deepseek.com`, `https://api.moonshot.ai/v1` oder `https://generativelanguage.googleapis.com/v1beta/openai`, und der Schluessel in die Umgebungsvariable `NEX_NOTE_MODEL_KEY`. Das Modell muss Werkzeuge aufrufen koennen.
+Ohne so ein Programm **Nur ein Modell** waehlen: Die kopierte Zeile mit `ask --model <Name> "…"` laesst ein Modell in Ollama auf diesem Computer die Aufgabe erledigen. Fuer einen Dienst kommt `--url` dazu, zum Beispiel `https://api.deepseek.com`, `https://api.moonshot.ai/v1` oder `https://generativelanguage.googleapis.com/v1beta/openai`, und der Schluessel in die Umgebungsvariable `NEX_NOTE_MODEL_KEY`. Das Modell muss Werkzeuge aufrufen koennen. Unter Windows gibt es diesen Abschnitt noch nicht.
 
 Was ein Agent aus einer Partitur liest, geht an den Anbieter seines Modells. Nur bei einem Modell, das auf diesem Computer laeuft, bleibt es hier; bei den Cloud-Modellen von Ollama nicht.
 
@@ -515,7 +514,8 @@ Danach gleicht Nex Note von selbst ab: beim Oeffnen der App, kurz nach jeder Aen
 | Exportieren → MusicXML | Laedt eine `.mxl` Datei herunter. Mit einer Stimme auf der Seite hat das Menue zwei Eintraege: die Stimme allein als eigene Datei und die ganze Partitur. |
 | Exportieren → MIDI | Sichert den Klang der Partitur als `.mid`, Wiederholungen ausgespielt; nutzt MuseScore CLI oder den eigenen Klang. Mit einer gezeigten Stimme gibt es auch die MIDI-Datei dieser Stimme allein. |
 | Exportieren → Audio | Schreibt die Partitur, wie sie abgespielt wird, als `.wav`: gleiche Instrumente, Lautstaerke, Stumm und Solo aus dem Mixer, notiertes Tempo. Hoechstens 40 Minuten. |
-| Exportieren → ABC-Notation | Laedt `.abc`; nutzt MuseScore CLI oder internen Fallback. |
+| Exportieren → ABC-Notation | Laedt `.abc` mit allen Instrumenten und Stimmen, Akkordsymbolen und Liedtext. Tabulatur bleibt weg. |
+| ABC-Text oeffnen | Macht aus einer als Text geschriebenen Melodie, zum Beispiel aus einem Chat, eine Partitur. Auf der Startseite genuegt Einfuegen. Der Text rund um die Noten wird weggelassen; Takte, die nicht zur Taktart passen, werden genannt. |
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
 | Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. `Cmd/Ctrl+P` druckt die Seiten; `Escape` oder **Zurück zur Bearbeitung** verlaesst die Druckansicht. |
 
@@ -580,7 +580,7 @@ Doctor Mode und Visual Debug helfen bei Note-Input-, Rhythmus-, Layout- und Sema
 | AI | Qualitaet haengt vom Provider/Modell ab; riskante Aenderungen sollten ueber Preview geprueft werden. |
 | PDF/Bild-Import | Benoetigt Audiveris und kann bei komplexen Scans oder Fotos fehlschlagen. Mehrseitige PDFs werden komplett gelesen; gelingt das nicht, wird Seite 1 importiert und ein Hinweis angezeigt. Seiten ohne Notensysteme, etwa ein Titelblatt, werden uebersprungen und im Hinweis genannt. Passwortgeschuetzte PDFs werden mit Begruendung abgelehnt. Titel und Liedtext werden nur gelesen, wenn in Audiveris unter Tools > Languages eine Sprache installiert ist. |
 | Sibelius/Finale/Dorico-Dateien | `.sib`, `.musx` und `.dorico` lassen sich nicht direkt oeffnen; dort als MusicXML exportieren. |
-| MSCZ/GuitarPro/ABC/MIDI | Benoetigt MuseScore CLI fuer beste Ergebnisse. |
+| MSCZ/GuitarPro/MIDI | Benoetigt MuseScore CLI fuer beste Ergebnisse. |
 | MuseScore CLI Roundtrip | Der Harness unterscheidet nex-note Exportfehler von lokalen MuseScore-Abstuerzen. Auf der aktuellen macOS-Testmaschine stuerzt MuseScore 4.7.3 teils auch bei Source-Baseline-Konvertierungen mit `mutex lock failed` ab; MSCZ-Paritaet bleibt deshalb ein akzeptiertes Alpha-Limit bis zur Pruefung auf einer stabilen MuseScore-Installation. |
 | Playback | Manche Notationszeichen sind je nach Engine visuell, aber nicht zwingend hoerbar. |
 | Keyboard | Die Sibelius- und Finale-Presets decken nicht jede Taste dieser Programme ab, zum Beispiel nicht die fuer Filter und Notenkoepfe; siehe [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md). |

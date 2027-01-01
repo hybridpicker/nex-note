@@ -25,6 +25,7 @@ const {
 } = require('./channel.cjs');
 const { createReleaseUpdateController } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
+const { writeAgentLauncher } = require('./agent-launcher.cjs');
 const { createAgentConnection, createAgentWindowOpener, registerAgentConnectionIpc } = require('./agent-connection.cjs');
 const { createAgentFiles, registerAgentFilesIpc } = require('./agent-files.cjs');
 const { createAskClaude, registerAskClaudeIpc } = require('./ask-claude.cjs');
@@ -97,6 +98,7 @@ const drawWhileCovered = () => {
 };
 const agentConnection = createAgentConnection({
   userDataPath: app.getPath('userData'),
+  writeLauncher: (connectionFile) => writeAgentLauncher({ userDataPath: app.getPath('userData'), connectionFile }),
   onChange: (on) => {
     agentAllowed = on;
     drawWhileCovered();
@@ -129,6 +131,7 @@ const SUPPORTED_OPEN_EXTENSIONS = new Set([
   '.mxl',
   '.xml',
   '.musicxml',
+  '.abc',
   '.mscz',
   '.mscx',
   '.mid',
@@ -422,7 +425,7 @@ async function openFilesWithNativeDialog() {
       { name: appTexts.text('projectFiles'), extensions: ['nxn'] },
       { name: 'MusicXML', extensions: ['mxl', 'xml', 'musicxml'] },
       { name: appTexts.text('imageFiles'), extensions: ['pdf', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'webp', 'bmp', 'heic', 'heif'] },
-      { name: appTexts.text('importFiles'), extensions: ['mscz', 'mscx', 'mid', 'midi', 'kar', 'gp', 'gp3', 'gp4', 'gp5', 'gp6', 'gpx', 'gtp', 'ptb', 'cap', 'capx', 'mei', 'ove', 'scw', 'bww'] },
+      { name: appTexts.text('importFiles'), extensions: ['abc', 'mscz', 'mscx', 'mid', 'midi', 'kar', 'gp', 'gp3', 'gp4', 'gp5', 'gp6', 'gpx', 'gtp', 'ptb', 'cap', 'capx', 'mei', 'ove', 'scw', 'bww'] },
       { name: appTexts.text('allFiles'), extensions: ['*'] },
     ],
   });
@@ -521,7 +524,7 @@ function buildApplicationMenuTemplate() {
       { type: 'separator' },
       menuCommand('edit:cut', { label: say('cut'), accelerator: 'CommandOrControl+X', enabled: menuState.hasSelection }),
       menuCommand('edit:copy', { label: say('copy'), accelerator: 'CommandOrControl+C', enabled: menuState.hasSelection }),
-      menuCommand('edit:paste', { label: say('paste'), accelerator: 'CommandOrControl+V', enabled: menuState.hasScore }),
+      menuCommand('edit:paste', { label: say('paste'), accelerator: 'CommandOrControl+V', enabled: true }),
       menuCommand('edit:duplicateSelection', { label: say('duplicate'), accelerator: 'CommandOrControl+D', enabled: menuState.hasSelection }),
       menuCommand('edit:deleteSelectedNote', { label: say('deleteNote'), accelerator: 'Delete', enabled: menuState.hasSelection }),
       { type: 'separator' },

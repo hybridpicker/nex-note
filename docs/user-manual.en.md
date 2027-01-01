@@ -46,7 +46,7 @@ The start screen appears whenever no score is open. **New score** starts a blank
 
 The search box filters scores by title or format. In Templates, it filters the four quick starts by name. The gear opens the settings with language, keyboard preset, AI status, providers and models; the search field at the top finds commands. In the Browser Preview only cloud providers with session keys are available.
 
-Supported import formats include `.musicxml`, `.xml`, `.mxl`, `.pdf`, image files (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif`), `.mscz` and `.mscx`, GuitarPro files (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), MIDI (`.mid`, `.midi`, `.kar`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`), and `.nxn` project files. PDF/image import needs Audiveris; a PDF with several pages is read completely, and if that fails the first page is imported with a notice. Pages without staves, such as a title page, are skipped and named in a notice. Password-protected PDFs are refused with a reason. MSCZ, GuitarPro, MIDI, the other notation formats, and best-effort ABC workflows depend on MuseScore CLI. Sibelius, Finale and Dorico files cannot be opened directly; export MusicXML from those programs.
+Supported import formats include `.musicxml`, `.xml`, `.mxl`, `.abc`, `.pdf`, image files (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.webp`, `.bmp`, `.heic`, `.heif`), `.mscz` and `.mscx`, GuitarPro files (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gp6`, `.gpx`, `.gtp`), MIDI (`.mid`, `.midi`, `.kar`), Capella (`.cap`, `.capx`), Power Tab (`.ptb`), MEI, Overture (`.ove`), and `.nxn` project files. PDF/image import needs Audiveris; a PDF with several pages is read completely, and if that fails the first page is imported with a notice. Pages without staves, such as a title page, are skipped and named in a notice. Password-protected PDFs are refused with a reason. MSCZ, GuitarPro, MIDI and the other notation formats depend on MuseScore CLI; ABC does not. Sibelius, Finale and Dorico files cannot be opened directly; export MusicXML from those programs.
 
 Opening a file never changes it: nex-note works on its own copy in the Library. Use Save As to write a file. Opened files appear in Recent and the Library with their original format.
 
@@ -122,7 +122,7 @@ Without a pencil, two ways lead to a note; both use the note value chosen above 
 
 A tap moves the cursor to the nearest note or rest, a swipe scrolls, and two fingers zoom or move the page; none of them writes. As soon as a pencil is used, only the pencil writes and fingers scroll, so a resting hand enters nothing; **Write with fingers** switches back. **Markings** leaves note input and opens the palettes.
 
-The iPad app works without the computer. Every export opens the share sheet: **Save to Files**, AirDrop, Mail. **Print or save as PDF** opens the print dialog with the paper of the score. It opens `.musicxml`, `.xml`, `.mxl` and `.nxn`; PDF, images, MuseScore and other files are converted by nex-note on the computer. The assistant carries out plain orders such as "transpose to G major", "remove all dynamics" or "tempo 90"; what needs an AI provider needs the computer.
+The iPad app works without the computer. Every export opens the share sheet: **Save to Files**, AirDrop, Mail. **Print or save as PDF** opens the print dialog with the paper of the score. It opens `.musicxml`, `.xml`, `.mxl`, `.abc` and `.nxn`; PDF, images, MuseScore and other files are converted by nex-note on the computer. The assistant carries out plain orders such as "transpose to G major", "remove all dynamics" or "tempo 90"; what needs an AI provider needs the computer.
 
 ### Keyboard and mouse
 
@@ -391,10 +391,9 @@ Nex Note has to be running; if only its window is closed, it opens again as soon
 Codex, Gemini CLI, Kimi CLI, Claude Code, opencode and every other program that speaks MCP can do the same in Nex Note as Claude Desktop. A model without such a program works too, whether it runs in Ollama on this computer or at DeepSeek, Kimi, Google or another service with an OpenAI-compatible interface.
 
 1. Switch on **Settings > AI assistant > AI agents may work in Nex Note**.
-2. Node.js 18 or newer and the file `server.mjs` are needed. Until it comes with the app, `npm run claude:extension` in the source code builds it in `dist/claude-desktop/bundle`.
-3. `node server.mjs setup codex` (or `gemini`, `kimi`, `claude`, `opencode`, `other`) prints the line or the settings that connect the program.
+2. Under **Connect a program** choose yours and copy the text. It says whether it belongs into a settings file or into the terminal. Nothing else has to be installed.
 
-Without such a program: `node server.mjs ask --model <name> "Write a second voice for the violin in bars 1 to 8"` uses Ollama on this computer. For a service add `--url`, for example `https://api.deepseek.com`, `https://api.moonshot.ai/v1` or `https://generativelanguage.googleapis.com/v1beta/openai`, and put its key into the environment variable `NEX_NOTE_MODEL_KEY`. The model has to be able to call tools.
+Without such a program choose **Only a model**: the copied line with `ask --model <name> "…"` lets a model in Ollama on this computer do the task. For a service add `--url`, for example `https://api.deepseek.com`, `https://api.moonshot.ai/v1` or `https://generativelanguage.googleapis.com/v1beta/openai`, and put its key into the environment variable `NEX_NOTE_MODEL_KEY`. The model has to be able to call tools. On Windows this section is not there yet.
 
 What an agent reads of a score goes to the provider of its model. Only a model that runs on this computer keeps it here; the cloud models of Ollama do not.
 
@@ -438,7 +437,8 @@ From then on Nex Note synchronizes by itself: when the app opens, shortly after 
 | Export → MusicXML | Downloads `.mxl`. With a part on the page the menu has two entries: the part alone, as a file of its own, and the full score. |
 | Export → MIDI | Saves the sound of the score as `.mid`, repeats played out, using MuseScore CLI or the app's own rendering. With a part on the page, the part alone is offered too. |
 | Export → Audio | Writes the score as it is played as `.wav`: the same instruments, volume, mute and solo as in the mixer, at the written tempo. 40 minutes at most. |
-| Export → ABC notation | Downloads `.abc` using MuseScore CLI or fallback exporter. |
+| Export → ABC notation | Downloads `.abc` with every instrument and voice, chord symbols and lyrics. Tablature is left out. |
+| Open ABC text | Turns a tune written as text, for example by a chat, into a score. On the start screen pasting it is enough. The words around the tune are left out, and bars that do not fit the time signature are named. |
 | Export → Practice pack | Creates a JSON practice pack. |
 | Print view / Print score | Opens page preview or browser print. The preview shows the pages as they are printed. `Cmd/Ctrl+P` prints them; `Escape` or **Back to edit view** leaves the preview. |
 
@@ -468,4 +468,4 @@ In debug mode, `Report bug` exports a bundle with score data, runtime state, rec
 
 ## Known Limits
 
-AI quality depends on the selected provider and model. PDF/image import depends on Audiveris, which reads printed music, not handwriting. Titles and lyrics are read only when a language is installed in Audiveris under Tools > Languages. MSCZ, GuitarPro, MIDI, and best ABC output depend on MuseScore CLI. The roundtrip harness now separates nex-note export failures from local MuseScore crashes; on the current macOS test machine, MuseScore 4.7.3 can still abort on source-baseline conversions with `mutex lock failed`, so MSCZ parity remains an accepted alpha limitation until verified on a stable MuseScore install. Some notation marks may be visual-only for playback. The Sibelius and Finale keyboard presets do not cover every key of those programs, for example those for filters and noteheads; see [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+AI quality depends on the selected provider and model. PDF/image import depends on Audiveris, which reads printed music, not handwriting. Titles and lyrics are read only when a language is installed in Audiveris under Tools > Languages. MSCZ, GuitarPro and MIDI depend on MuseScore CLI. The roundtrip harness now separates nex-note export failures from local MuseScore crashes; on the current macOS test machine, MuseScore 4.7.3 can still abort on source-baseline conversions with `mutex lock failed`, so MSCZ parity remains an accepted alpha limitation until verified on a stable MuseScore install. Some notation marks may be visual-only for playback. The Sibelius and Finale keyboard presets do not cover every key of those programs, for example those for filters and noteheads; see [keyboard-shortcuts.md](./keyboard-shortcuts.md).

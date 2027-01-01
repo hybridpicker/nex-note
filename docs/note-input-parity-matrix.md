@@ -38,8 +38,8 @@ Current local dependency usage:
 - `opensheetmusicdisplay` is installed and used by `components/ScoreEditor.tsx` and `components/ScorePreview.tsx` as the score renderer.
 - `VexFlow` is present transitively through OSMD (`package-lock.json` pins `vexflow@1.2.93`). nex-note reads OSMD/VexFlow-derived geometry, but commit identity is kept in the core model.
 - `@coderline/alphatab` is installed and used by `lib/alphatab-guitar-pro-import.ts` as a Guitar Pro fallback/import source.
-- MuseScore CLI is integrated through `lib/musescore-cli.ts`, `lib/musescore-roundtrip-smoke.ts`, import conversion routes, MIDI export, ABC export, and release smoke tests.
-- ABC export exists through `lib/abc-export.ts` and `/api/export-abc`; `abcjs` is not installed.
+- MuseScore CLI is integrated through `lib/musescore-cli.ts`, `lib/musescore-roundtrip-smoke.ts`, import conversion routes, MIDI export, and release smoke tests.
+- ABC goes out through `lib/abc-export.ts` and `/api/export-abc` and comes in through `lib/abc-import.ts` in the app itself; both share `lib/abc-notation.ts`, and `test/abc.test.ts` sends every fixture out and back. `abcjs` is not installed.
 - Verovio, LilyPond, and music21 are not installed.
 
 The broader editor/source review, including Smoosic and Denemo, is recorded in

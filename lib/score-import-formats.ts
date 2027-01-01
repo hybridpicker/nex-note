@@ -7,6 +7,8 @@ export type ScoreImportKind =
   | 'nxn'
   | 'xml'
   | 'mxl'
+  /** Read in the app itself (`lib/abc-import.ts`). */
+  | 'abc'
   | 'mscz'
   /** Read by the MuseScore command line and converted to MusicXML. */
   | 'musescore-cli'
@@ -36,6 +38,7 @@ export const SCORE_IMPORT_FORMATS: readonly ScoreImportFormat[] = [
   { extension: 'mxl', kind: 'mxl', label: 'Compressed MusicXML' },
   { extension: 'xml', kind: 'xml', label: 'MusicXML' },
   { extension: 'musicxml', kind: 'xml', label: 'MusicXML' },
+  { extension: 'abc', kind: 'abc', label: 'ABC notation' },
   { extension: 'mscz', kind: 'mscz', label: 'MuseScore' },
   { extension: 'mscx', kind: 'musescore-cli', label: 'MuseScore (uncompressed)' },
   { extension: 'mid', kind: 'midi', label: 'MIDI' },
@@ -72,7 +75,6 @@ const EXPORT_ADVICE: Record<string, string> = {
   dorico: 'Dorico projects cannot be read directly. In Dorico choose File > Export > MusicXML and open the .musicxml file.',
   nwc: 'NoteWorthy files cannot be read directly. Export MusicXML from NoteWorthy Composer and open that file.',
   ly: 'LilyPond sources cannot be read directly. Open the engraved PDF instead, or convert with a LilyPond-to-MusicXML tool.',
-  abc: 'ABC files cannot be imported yet. Convert the tune to MusicXML (for example with abc2xml) and open that file.',
   krn: 'Humdrum files cannot be read directly. Convert to MusicXML (for example with Verovio or music21) and open that file.',
   kern: 'Humdrum files cannot be read directly. Convert to MusicXML (for example with Verovio or music21) and open that file.',
 };

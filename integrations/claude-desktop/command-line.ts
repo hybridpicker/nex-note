@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { askModel } from './ask-model';
 import type { createNexNote } from './nex-note';
+import { AGENT_CLIENTS, CLIENT_NAMES, setupText } from './setup';
 import { INSTRUCTIONS, TOOLS } from './tools';
 
 const HELP = `Nex Note for AI agents. Nex Note must be running, with AI agents allowed under Settings > AI assistant.
@@ -34,19 +35,14 @@ export async function callTool(nexNote: ReturnType<typeof createNexNote>, name: 
   return tool.run(nexNote, read.data);
 }
 
-function setup(client: string | undefined) {
-  const file = process.argv[1]!;
-  const command = `nex-note -- node ${JSON.stringify(file)}`;
-  const ways: Record<string, string> = {
-    codex: `codex mcp add ${command}\n\nor in ~/.codex/config.toml (a drawn page or a PDF can take longer than the 60 seconds Codex waits):\n\n[mcp_servers.nex-note]\ncommand = "node"\nargs = [${JSON.stringify(file)}]\ntool_timeout_sec = 120`,
-    gemini: `in ~/.gemini/settings.json:\n\n${JSON.stringify({ mcpServers: { 'nex-note': { command: 'node', args: [file] } } }, null, 2)}`,
-    kimi: `kimi mcp add --transport stdio ${command}`,
-    claude: `Claude Code:\nclaude mcp add ${command}\n\nClaude Desktop: open nex-note.mcpb with a double click.`,
-    opencode: `opencode mcp add ${command}\n\nopencode works with DeepSeek, Kimi, Ollama and many other models.`,
-    other: `Most clients with MCP take this:\n\n${JSON.stringify({ mcpServers: { 'nex-note': { command: 'node', args: [file] } } }, null, 2)}`,
-  };
-  if (client && ways[client]) return ways[client];
-  return Object.entries(ways).map(([name, text]) => `== ${name}\n${text}`).join('\n\n');
+function setup(wanted: string | undefined) {
+  // Started by the app's launcher, or as a file with Node.js.
+  const start = process.env.NEX_NOTE_AGENT_LAUNCHER ? [process.env.NEX_NOTE_AGENT_LAUNCHER] : ['node', process.argv[1]!];
+  const told = AGENT_CLIENTS.filter((client) => client === wanted);
+  return (told.length ? told : AGENT_CLIENTS).map((client) => {
+    const { where, text } = setupText(client, start);
+    return `== ${CLIENT_NAMES[client] ?? (client === 'model' ? 'A model without a program (Ollama; --url for DeepSeek, Kimi, Gemini …)' : 'Other programs with MCP')}${where ? `, in ${where}` : ''}\n${text}`;
+  }).join('\n\n');
 }
 
 export async function runCommandLine(words: string[], nexNote: ReturnType<typeof createNexNote>, print: (text: string) => void = (text) => console.log(text)): Promise<number> {

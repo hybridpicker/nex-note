@@ -96,6 +96,10 @@ test('Claude Desktop reads and edits the open score once the user allows it', as
     expect(read.measures[0].staves[0].voices[1]).toBe('0/4 quarter C4, 1/4 quarter D4, 2/4 quarter E4, 3/4 quarter F4');
     expect((await tool('describe_score_commands')).text).toContain('"type":"setTitle"');
 
+    // Every other program starts the launcher that the settings name; the app's own runtime is enough for it.
+    const launcher = path.join(path.dirname(connectionFile), 'nex-note-agent');
+    expect(execFileSync(launcher, ['call', 'list_open_scores'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } as unknown as NodeJS.ProcessEnv })).toContain(scoreKey);
+
     const preview = (await tool('preview_score_commands', { scoreKey, explanation: 'title and a longer note', commands: [
       { type: 'setTitle', title: 'Written by Claude' },
       { type: 'changeNotePitch', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4, step: 'G', octave: 4, alter: 0 },

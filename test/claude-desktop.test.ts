@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { POST as callRoute } from '@/app/api/local-agent/route';
 import { connectionFiles, createNexNote } from '@/integrations/claude-desktop/nex-note';
+import { AGENT_CLIENTS, setupText } from '@/integrations/claude-desktop/setup';
 import { TOOLS } from '@/integrations/claude-desktop/tools';
 import type { LiveEdit } from '@/src/nex-note/agent/live-edit';
 import { readMeasures } from '@/src/nex-note/agent/read-measures';
@@ -15,6 +17,7 @@ import { storeScoreSession } from '@/src/nex-note/server/score-session-cache';
 import { applyDocumentCommands, buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
 
 const require = createRequire(import.meta.url);
+const { writeAgentLauncher } = require('../electron/agent-launcher.cjs');
 const { AGENT_CONNECTION_FILENAME, CHANNELS, createAgentConnection, registerAgentConnectionIpc } = require('../electron/agent-connection.cjs');
 
 const note = (step: string, octave: number, extra = '', before = '') => `<note>${before}<pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration>${extra.includes('<tie ') ? '<tie type="start"/>' : ''}<voice>1</voice><type>quarter</type>${extra.replace('<tie type="start"/>', '')}</note>`;
@@ -94,6 +97,33 @@ test('the switch of the desktop app: off without a file, private when on, anothe
 
   assert.deepEqual(await restarted.set(false), { ok: true, on: false });
   assert.equal(existsSync(file), false);
+});
+
+test('the launcher runs the server of the app, holds no secret, and is there only while it is offered', { skip: process.platform === 'win32' }, async () => {
+  const userDataPath = join(folder(), "it's a profile");
+  const bundledServer = join(folder(), 'server.mjs');
+  writeFileSync(bundledServer, 'console.log(JSON.stringify([process.argv.slice(2), process.env.NEX_NOTE_AGENT_FILE, process.env.NEX_NOTE_AGENT_LAUNCHER]))');
+  const connection = createAgentConnection({ userDataPath, writeLauncher: (connectionFile: string) => writeAgentLauncher({ userDataPath, connectionFile, bundledServer, executable: process.execPath }) });
+  await connection.serverStarts('http://127.0.0.1:27417');
+  const launcher = join(userDataPath, 'nex-note-agent');
+  assert.equal(existsSync(launcher), false, 'nothing is written before the user allows it');
+  assert.deepEqual(await connection.set(true), { ok: true, on: true, launcher });
+  assert.equal(statSync(launcher).mode & 0o777, 0o700);
+  assert.deepEqual(JSON.parse(execFileSync(launcher, ['ask', 'two words'], { encoding: 'utf8' })), [['ask', 'two words'], connection.filePath, launcher]);
+  const { secret } = JSON.parse(readFileSync(connection.filePath, 'utf8'));
+  assert.ok(!readFileSync(launcher, 'utf8').includes(secret));
+  assert.deepEqual(await connection.set(false), { ok: true, on: false });
+  assert.equal(await writeAgentLauncher({ userDataPath, connectionFile: 'x', bundledServer: join(userDataPath, 'missing') }), null);
+});
+
+test('what the settings offer to copy is right for the shell, for JSON and for TOML', () => {
+  const launcher = "/Users/a b/it's/nex-note-agent";
+  for (const client of AGENT_CLIENTS) {
+    const { where, text } = setupText(client, [launcher]);
+    if (text.startsWith('{')) assert.deepEqual(JSON.parse(text), { mcpServers: { 'nex-note': { command: launcher } } });
+    else if (where) assert.match(text, /command = "\/Users\/a b\/it's\/nex-note-agent"/);
+    else assert.equal(execFileSync('sh', ['-c', `printf %s ${text.match(/'.*agent'/)![0]}`], { encoding: 'utf8' }), launcher);
+  }
 });
 
 test('only the page of the app reaches the switch, and it never sees the secret', async () => {

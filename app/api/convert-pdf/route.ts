@@ -82,8 +82,8 @@ export async function POST(req: NextRequest) {
   const lower = singleFile.name.toLowerCase();
   const origExt = lower.split('.').pop() ?? 'tmp';
   const kind = classifyScoreImport(lower);
-  // A .nxn project is read in the app itself and never reaches the converters.
-  const fmt = kind === 'nxn' ? 'unsupported' : kind;
+  // A .nxn project and an ABC tune are read in the app itself and never reach the converters.
+  const fmt = kind === 'nxn' || kind === 'abc' ? 'unsupported' : kind;
 
   if (fmt === 'unsupported') {
     return NextResponse.json({ error: describeUnsupportedScoreImport(singleFile.name) }, { status: 415 });

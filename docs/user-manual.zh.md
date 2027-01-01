@@ -19,7 +19,7 @@ nex-note 是面向 MuseScore 类工作流的 MusicXML 编辑器。你可以导�
 | 最近文件 | 重新打开最近导入的文件。 |
 | 乐谱库 | 打开本地保存的乐谱。 |
 
-支持格式包括 `.musicxml`、`.xml`、`.mxl`、`.pdf`、`.mscz` 和 `.mscx`、GuitarPro 文件（`.gp`、`.gp3`、`.gp4`、`.gp5`、`.gp6`、`.gpx`、`.gtp`）、Capella（`.cap`、`.capx`）、Power Tab（`.ptb`）、MEI、Overture（`.ove`）和 `.nxn` 项目文件。PDF 导入需要 Audiveris；多页 PDF 会完整读取，失败时只导入第一页并给出提示。没有五线谱的页面（例如标题页）会被跳过，并在提示中列出。Sibelius、Finale 和 Dorico 文件需要先在原软件中导出为 MusicXML。MSCZ、GuitarPro、MIDI 以及最佳 ABC 导出依赖 MuseScore CLI。
+支持格式包括 `.musicxml`、`.xml`、`.mxl`、`.abc`、`.pdf`、`.mscz` 和 `.mscx`、GuitarPro 文件（`.gp`、`.gp3`、`.gp4`、`.gp5`、`.gp6`、`.gpx`、`.gtp`）、Capella（`.cap`、`.capx`）、Power Tab（`.ptb`）、MEI、Overture（`.ove`）和 `.nxn` 项目文件。PDF 导入需要 Audiveris；多页 PDF 会完整读取，失败时只导入第一页并给出提示。没有五线谱的页面（例如标题页）会被跳过，并在提示中列出。Sibelius、Finale 和 Dorico 文件需要先在原软件中导出为 MusicXML。MSCZ、GuitarPro、MIDI 依赖 MuseScore CLI。
 
 ## 创建新乐谱
 
@@ -99,7 +99,7 @@ Find/Go to 可从底部按钮或 `Cmd/Ctrl+F` 打开，支持小节号和 `p2` �
 
 轻点把光标移到最近的音符或休止符，滑动滚动，双指缩放或移动页面；这些都不会写入音符。一旦使用铅笔，就只有铅笔书写，手指用于浏览；**用手指书写** 可切换回来。**标记** 退出音符输入并打开符号面板。
 
-iPad 应用无需电脑即可使用。每次导出都会打开共享菜单：存储到“文件”、隔空投送、邮件。打印会按乐谱的纸张打开打印对话框。可以打开 `.musicxml`、`.xml`、`.mxl` 和 `.nxn`；PDF、图片、MuseScore 及其他文件由电脑上的 nex-note 转换。助手可以执行简单的指令，例如“移调到 G 大调”、“删除所有力度记号”或“速度 90”；需要 AI 提供商的请求则需要电脑。
+iPad 应用无需电脑即可使用。每次导出都会打开共享菜单：存储到“文件”、隔空投送、邮件。打印会按乐谱的纸张打开打印对话框。可以打开 `.musicxml`、`.xml`、`.mxl`、`.abc` 和 `.nxn`；PDF、图片、MuseScore 及其他文件由电脑上的 nex-note 转换。助手可以执行简单的指令，例如“移调到 G 大调”、“删除所有力度记号”或“速度 90”；需要 AI 提供商的请求则需要电脑。
 
 ### 键盘和鼠标
 
@@ -224,7 +224,7 @@ AI 标签页会打开聊天面板，用自然语言处理乐谱工作。你可�
 
 ## 其他 AI 智能体
 
-Codex、Gemini CLI、Kimi CLI、Claude Code、opencode 以及其他支持 MCP 的程序，都能像 Claude Desktop 一样在 Nex Note 中工作。先开启上述开关，再运行 `node server.mjs setup codex`（或 `gemini`、`kimi`、`claude`、`opencode`、`other`），即可得到连接所需的命令或设置。`server.mjs` 由 `npm run claude:extension` 生成，位于 `dist/claude-desktop/bundle`。也可以直接使用模型：`node server.mjs ask --model <名称> "…"` 使用本机的 Ollama；加上 `--url` 并设置环境变量 `NEX_NOTE_MODEL_KEY`，可使用 DeepSeek、Kimi、Gemini 或其他兼容 OpenAI 的服务。智能体读取的内容会发送给其模型的提供方；只有在本机运行的模型才会把内容留在本机。
+Codex、Gemini CLI、Kimi CLI、Claude Code、opencode 以及其他支持 MCP 的程序，都能像 Claude Desktop 一样在 Nex Note 中工作。先开启上述开关，再在 **连接程序** 中选择程序并复制所示内容。也可以直接使用模型：带有 `ask --model <名称> "…"` 的命令使用本机的 Ollama；加上 `--url` 并设置环境变量 `NEX_NOTE_MODEL_KEY`，可使用 DeepSeek、Kimi、Gemini 或其他兼容 OpenAI 的服务。智能体读取的内容会发送给其模型的提供方；只有在本机运行的模型才会把内容留在本机。
 
 ## AI 提供方和 Benchmark
 
@@ -254,7 +254,8 @@ iPad 应用与 Mac、Windows、Linux 应用可以通过共用文件夹保持乐�
 | Save as library score | 保存到本地 Library。 |
 | Save project `.nxn` | 下载可编辑的 nex-note 项目。 |
 | 导出 → MusicXML | 下载 `.mxl`。页面上显示分谱时，菜单有两项：单独的分谱文件和完整总谱。 |
-| 导出 → ABC 记谱 | 下载 `.abc`。 |
+| 导出 → ABC 记谱 | 下载包含所有乐器和声部的 `.abc`。 |
+| 打开 ABC 文本 | 将以文本写成的旋律（例如来自聊天）转换为乐谱。在开始页面直接粘贴即可。 |
 | 导出 → 练习包 | 创建 JSON 练习包。 |
 | Print view / Print score | 打开页面预览或浏览器打印。 |
 
@@ -284,4 +285,4 @@ Debug 模式下，`Report bug` 会导出包含乐谱、运行状态、最近操�
 
 ## 已知限制
 
-AI 质量取决于提供方和模型。PDF 导入依赖 Audiveris。MSCZ、GuitarPro、MIDI 和最佳 ABC 输出依赖 MuseScore CLI。部分记谱符号对播放可能只是视觉效果。Sibelius 和 Finale 预设并未覆盖这些软件的全部按键，例如过滤器和符头的按键；见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
+AI 质量取决于提供方和模型。PDF 导入依赖 Audiveris。MSCZ、GuitarPro、MIDI 依赖 MuseScore CLI。部分记谱符号对播放可能只是视觉效果。Sibelius 和 Finale 预设并未覆盖这些软件的全部按键，例如过滤器和符头的按键；见 [keyboard-shortcuts.md](./keyboard-shortcuts.md)。
