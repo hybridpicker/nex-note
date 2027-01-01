@@ -155,6 +155,10 @@ test('the list of fields is as new as the command type', async () => {
 
 test('a model over chat/completions works with the tools, sees its mistakes, and its key stays out of the errors', async () => {
   assert.doesNotMatch(JSON.stringify(functionTools()), /\$ref|\$schema/);
+  for (const { function: { name, parameters } } of functionTools()) {
+    assert.equal(parameters.additionalProperties, false, name);
+    assert.doesNotMatch(JSON.stringify(parameters), /9007199254740991/, name);
+  }
   const sent: Array<{ messages: Array<Record<string, unknown>>; tools: unknown[] }> = [];
   const turns = [
     { role: 'assistant', content: null, reasoning_content: 'kept', tool_calls: [{ id: 'a', type: 'function', function: { name: 'get_measures', arguments: '{"startMeasureNumber":1}' } }, { id: 'b', type: 'function', function: { name: 'get_measures', arguments: '{broken' } }] },

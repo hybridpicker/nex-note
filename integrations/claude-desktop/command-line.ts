@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { askModel } from './ask-model';
 import type { createNexNote } from './nex-note';
 import { AGENT_CLIENTS, CLIENT_NAMES, setupText } from './setup';
@@ -22,8 +21,12 @@ const HELP = `Nex Note for AI agents. Nex Note must be running, with AI agents a
 
 /** The tools as chat/completions wants them. */
 export const functionTools = () => TOOLS.map(({ name, about }) => {
-  const { $schema: _schema, ...parameters } = zodToJsonSchema(z.object(about.inputSchema ?? {}), { strictUnions: true }) as Record<string, unknown>;
-  return { type: 'function' as const, function: { name, description: about.description, parameters } };
+  const { $schema: _schema, ...parameters } = z.toJSONSchema(z.object(about.inputSchema ?? {}), {
+    target: 'draft-7', io: 'input',
+    // zod writes the largest safe integer as the limit of every whole number; a model learns nothing from it.
+    override: ({ jsonSchema }) => { if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum; },
+  });
+  return { type: 'function' as const, function: { name, description: about.description, parameters: { ...parameters, additionalProperties: false } } };
 });
 
 /** Checks the input as the MCP server does, so that every way in says the same. */

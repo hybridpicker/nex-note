@@ -7,6 +7,7 @@ All notable changes to nex-note are documented here.
 ### Fixed
 
 - The updater of the desktop apps reads its version file with `js-yaml` 4.3.3, which closes a known weakness: a crafted file could overload the app. The build tools `glob`, `minimatch` and `tar` are patched too.
+- The server for AI agents checks its input with `zod` 4, which closes another weakness: very large input could use up the memory.
 
 ## 0.1.7 - 2027-01-01 (Public Beta)
 
