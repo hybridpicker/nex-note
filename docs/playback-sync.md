@@ -159,8 +159,8 @@ delay the engine reports in the last quarter of the recording (since 2026-12-29)
 milliseconds. The resolution is one frame. Crossing times of the playhead are interpolated
 between frames, also across a barline on the same system (the line glides into the next
 measure's first note), so `frameGaps` reports main-thread stalls separately. Drift is the
-least-squares slope without the run's first onset: that note is on screen from the moment Play is
-pressed, and its timing is reported as `start`. An onset scheduled in the look-ahead but cut off
+least-squares slope without the run's first onset, whose timing is reported as `start`. At that onset the
+playhead is judged by when it sets off, because it waits there from the moment Play is pressed. An onset scheduled in the look-ahead but cut off
 by Stop is neither heard nor counted.
 
 ```
@@ -275,5 +275,19 @@ Known limits:
 
 - The very first start on a Linux device has no kept delay: the picture is late by up to some 40 ms, less and less
   over 10 s.
-- The first note is on screen while its sound is still on the way (27 to 80 ms early, on macOS too). The budget for the
-  maximum counts it, so a scenario can exceed 34 ms by that note alone.
+- Until 2027-01-01 the first note lit up while its sound was still on the way (see the next update).
+
+### Update 2027-01-01: the first note waits for its sound
+
+In all twelve runs of small, dense and structure, the note furthest from its sound was the first one: it lit up
+when Play was pressed, 16 to 31 ms before it was heard (up to 49 ms in other runs, and by the whole delay of a Bluetooth output).
+The transport now says whether anything is heard yet (`sounding`), and the highlight waits for it. The playhead still
+shows at once where it starts. The probe judges it at the first note by the moment it sets off, no longer by the moment
+it is there.
+
+Highlight max in ms, Mac, headless Chrome, three runs: small 7.9 / 7 / 9.6, dense 9.2 / 9.3 / 9.2, structure
+8.6 / 8 / 8.8. That is half a frame, the limit at 60 Hz.
+
+The small score no longer judges the drift of the highlight, only that of the playhead. Its notes are exactly 30 frames
+apart. In one of three runs the highlight changed from 9 ms early to 7 ms late in the middle of the score, which
+reads as 56 ms/min, while the playhead stayed at 0. The long score judges the highlight.

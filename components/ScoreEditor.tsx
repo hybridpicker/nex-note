@@ -16104,7 +16104,10 @@ export default function ScoreEditor({
       const onsetLocation = onsetPosition?.playing && onsetPosition.generation === position.generation
         ? onsetPosition.location
         : location;
-      const onset = activeGeometry.onsetAt(onsetLocation.measureNumber, onsetLocation.positionWholes);
+      // The playhead shows at once where it starts; the first note lights up with its sound.
+      const onset = onsetPosition?.sounding
+        ? activeGeometry.onsetAt(onsetLocation.measureNumber, onsetLocation.positionWholes)
+        : null;
       const onsetKey = onset ? `${onsetLocation.spanIndex}:${onset.key}` : null;
       if (onsetKey !== activeOnsetKey) {
         activeOnsetKey = onsetKey;

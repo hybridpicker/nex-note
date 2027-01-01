@@ -496,6 +496,24 @@ function playheadReachedAt(
   return null;
 }
 
+/**
+ * When a playhead that waits on the first note sets off. It is there from the moment Play is pressed, so its
+ * arrival says nothing. Null when it does not wait, as before a rest.
+ */
+function playheadLeavesAt(frames: SyncProbeFrame[], reachedIndex: number, frameInterval: number) {
+  const waiting = frames[reachedIndex]?.playhead;
+  if (!waiting) return null;
+  const next = frames.findIndex((frame, index) => index > reachedIndex && frame.playhead != null
+    && (Math.abs(frame.playhead.x - waiting.x) > 0.05 || frame.playhead.measureNumber !== waiting.measureNumber));
+  const moved = frames[next];
+  const after = frames[next + 1];
+  if (next <= reachedIndex + 1 || !moved?.playhead || !after?.playhead || after.playhead.x <= moved.playhead.x
+    || after.playhead.measureNumber !== waiting.measureNumber) return null;
+  // Its pace between the next two frames leads back to the moment it stood still.
+  const msPerPixel = (after.t - moved.t) / (after.playhead.x - moved.playhead.x);
+  return moved.t + frameInterval - (moved.playhead.x - waiting.x) * msPerPixel;
+}
+
 export function analyzePlaybackSync(
   recording: SyncProbeRecording,
   expected: ExpectedOnset[] | null,
@@ -571,7 +589,8 @@ export function analyzePlaybackSync(
         const startFrame = frames.findIndex((frame) => frame.t + frameInterval >= audibleAt - 2000);
         const reached = playheadReachedAt(frames, Math.max(frameCursor, startFrame), onset.measureNumber, x, frameInterval);
         if (reached && Math.abs(reached.at - audibleAt) < 2000) {
-          playheadOffset = reached.at - audibleAt;
+          const at = group === firstAudible ? playheadLeavesAt(frames, reached.index, frameInterval) ?? reached.at : reached.at;
+          playheadOffset = at - audibleAt;
           frameCursor = Math.max(0, reached.index - 1);
         }
       }

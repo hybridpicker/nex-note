@@ -86,6 +86,8 @@ export interface PlaybackPlayheadSnapshot extends PlaybackCursorTarget {
 export interface PlaybackTransportPosition {
   /** True while sound is playing; false shows the stopped/paused position. */
   playing: boolean;
+  /** False from Play until the first sound reaches the ear, while the position waits at the start of the run. */
+  sounding: boolean;
   /** Score seconds the listener hears now (or the stopped/paused position). */
   scoreSeconds: number;
   location: PlaybackLocation;
@@ -1885,6 +1887,10 @@ export function usePlayback(options?: {
 
   /** Score seconds the listener hears at performance time `atMs`, or null when not playing. */
   function audibleScoreSeconds(atMs?: number) {
+    return audiblePosition(atMs)?.scoreSeconds ?? null;
+  }
+
+  function audiblePosition(atMs?: number) {
     const ac = audioCtxRef.current;
     const parsed = parsedMidiRef.current;
     if (!ac || !parsed || !isPlayingRef.current) return null;
@@ -1893,7 +1899,10 @@ export function usePlayback(options?: {
     const pass = loopPassesRef.current.find((entry) => entry.endAc > audible);
     const heard = (audible - (pass?.originAc ?? originAcTimeRef.current)) * scale;
     // Before the first note is heard the playhead waits at the start of the run.
-    return Math.max(runStartScoreRef.current, Math.min(heard, parsed.durationSeconds));
+    return {
+      scoreSeconds: Math.max(runStartScoreRef.current, Math.min(heard, parsed.durationSeconds)),
+      sounding: heard >= runStartScoreRef.current - 1e-6,
+    };
   }
 
   /** The selected bars, or without a selection the whole score. */
@@ -1940,12 +1949,13 @@ export function usePlayback(options?: {
         const parsed = parsedMidiRef.current;
         if (!parsed) return null;
         const timeline = getTimeline(parsed);
-        const heard = audibleScoreSeconds(atMs);
+        const heard = audiblePosition(atMs);
         const playing = heard != null;
-        const scoreSeconds = heard ?? clampScoreSeconds(resumeScoreTimeRef.current, parsed);
+        const scoreSeconds = heard?.scoreSeconds ?? clampScoreSeconds(resumeScoreTimeRef.current, parsed);
         const location = timeline.locate(scoreSeconds);
         return {
           playing,
+          sounding: heard?.sounding ?? false,
           scoreSeconds,
           location,
           timeline,

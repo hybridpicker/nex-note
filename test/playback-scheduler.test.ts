@@ -85,6 +85,10 @@ test('notes start exactly at their timeline time; a blocked main thread moves th
     assert.deepEqual(fakes.starts.map((start) => start.note), [60]);
     const origin = fakes.starts[0]!.when;
     assert.ok(origin > 100 && origin <= 100.02, `first note ${origin}`);
+    // Play was pressed, but the first note is still on its way to the ear.
+    assert.equal(api.transport.read()?.playing, true);
+    assert.equal(api.transport.read()?.sounding, false);
+    assert.equal(api.transport.read((origin + 0.001) * 1000)?.sounding, true);
 
     // The audio clock runs on, but the main thread is blocked for 1.2 s: the next notes are due.
     context.currentTime = 101.2;

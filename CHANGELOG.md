@@ -6,6 +6,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- The first note lights up with its sound. It lit up as soon as you pressed Play, which was clearly too early with Bluetooth headphones.
 - The updater of the desktop apps reads its version file with `js-yaml` 4.3.3, which closes a known weakness: a crafted file could overload the app. The build tools `glob`, `minimatch` and `tar` are patched too.
 - The server for AI agents checks its input with `zod` 4, which closes another weakness: very large input could use up the memory.
 

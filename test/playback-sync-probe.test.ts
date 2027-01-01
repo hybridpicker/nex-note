@@ -96,6 +96,13 @@ test('drift leaves out the start onset, which is on screen from the moment Play 
   assert.equal(stats.maxAbs, 15);
 });
 
+test('a playhead that waits on the first note is judged by when it sets off', () => {
+  // It stands on the note from 100 ms before the sound, and has to leave with it.
+  assert.ok(Math.abs(analyzePlaybackSync(syntheticRecording(0), expected).perOnset[0]!.playheadOffsetMs!) <= 1);
+  const late = analyzePlaybackSync(syntheticRecording(40), expected).perOnset[0]!.playheadOffsetMs!;
+  assert.ok(Math.abs(late - 40) <= 1, `sets off ${late} ms after the sound`);
+});
+
 test('a playhead crossing at a barline on the same system is interpolated between frames', () => {
   // Onsets at 0, 0.5 s (measure 1) and 1, 1.5 s (measure 2). The frame grid is 7 ms off the
   // onsets, so a crossing credited to the next whole frame would read up to a frame late.
