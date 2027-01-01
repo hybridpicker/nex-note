@@ -217,10 +217,14 @@ AI 标签页会打开聊天面板，用自然语言处理乐谱工作。你可�
 电脑上的 Claude 应用可以替你在 Nex Note 中工作，使用你的 Claude 账户，无需 API 密钥：查找、打开和新建乐谱，写入和修改音符，查看排好的页面，播放和导出。
 
 1. 双击打开 `nex-note.mcpb`，在 Claude Desktop 中安装扩展。
-2. 在 Nex Note 桌面应用中打开 **设置 > AI 助手**，开启 **允许 Claude 在 Nex Note 中工作**。默认关闭。
+2. 在 Nex Note 桌面应用中打开 **设置 > AI 助手**，开启 **允许 AI 智能体在 Nex Note 中工作**。默认关闭。
 3. 向 Claude 提出要求，例如："打开我的圆舞曲，做一份高一个全音的副本，检查页面，然后给我 PDF。"
 
 每次更改会立即显示在打开的窗口中，一次 **撤销** 即可还原。Claude 只打开乐谱库中的乐谱，并先把当前乐谱保存到库中。导出的文件（PDF、MusicXML、MIDI、音频、ABC、分谱）放在“下载”文件夹，绝不替换已有文件。只有在你要求时，Claude 才会覆盖你用“另存为”选择的文件。Claude 读取的乐谱内容、页面图片和乐谱库中的名称会作为对话的一部分发送给 Anthropic。**帮助 > 询问 Claude…**（`Cmd/Ctrl+Alt+C`）会在 Claude Desktop 中打开新对话，并已写好所选小节；消息由你自己发送。Nex Note 必须正在运行；如果只是窗口已关闭，Claude 需要时窗口会自动重新打开。关闭此开关后，Claude 不再从 Nex Note 获得任何内容。浏览器版和 iPad 版没有此开关。
+
+## 其他 AI 智能体
+
+Codex、Gemini CLI、Kimi CLI、Claude Code、opencode 以及其他支持 MCP 的程序，都能像 Claude Desktop 一样在 Nex Note 中工作。先开启上述开关，再运行 `node server.mjs setup codex`（或 `gemini`、`kimi`、`claude`、`opencode`、`other`），即可得到连接所需的命令或设置。`server.mjs` 由 `npm run claude:extension` 生成，位于 `dist/claude-desktop/bundle`。也可以直接使用模型：`node server.mjs ask --model <名称> "…"` 使用本机的 Ollama；加上 `--url` 并设置环境变量 `NEX_NOTE_MODEL_KEY`，可使用 DeepSeek、Kimi、Gemini 或其他兼容 OpenAI 的服务。智能体读取的内容会发送给其模型的提供方；只有在本机运行的模型才会把内容留在本机。
 
 ## AI 提供方和 Benchmark
 

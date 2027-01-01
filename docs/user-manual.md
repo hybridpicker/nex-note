@@ -425,7 +425,7 @@ Lokale Chat-Kommandos:
 Die Claude-App auf deinem Computer kann fuer dich in Nex Note arbeiten, mit deinem Claude-Konto und ohne API-Key: Partituren finden, oeffnen und anlegen, Noten schreiben und aendern, die fertigen Seiten ansehen, abspielen und exportieren.
 
 1. `nex-note.mcpb` mit einem Doppelklick oeffnen und die Erweiterung in Claude Desktop installieren.
-2. In der Desktop-App von Nex Note unter **Einstellungen > KI-Assistent** den Schalter **Claude darf in Nex Note arbeiten** einschalten. Am Anfang ist er aus.
+2. In der Desktop-App von Nex Note unter **Einstellungen > KI-Assistent** den Schalter **KI-Agenten dürfen in Nex Note arbeiten** einschalten. Am Anfang ist er aus.
 3. Claude einen Auftrag geben, zum Beispiel: "Oeffne meinen Walzer, mach eine Kopie einen Ton hoeher fuer Klarinette, pruefe die Seiten und gib mir ein PDF."
 
 | Claude kann | Gut zu wissen |
@@ -441,6 +441,18 @@ Die Claude-App auf deinem Computer kann fuer dich in Nex Note arbeiten, mit dein
 Was Claude aus einer Partitur liest, die Bilder der Seiten und die Namen in deiner Library gehen als Teil deines Gespraechs mit Claude an Anthropic. macOS fragt eventuell einmal, ob Nex Note den Ordner Downloads benutzen darf. Mit **Hilfe > Claude fragen…** (`Cmd/Ctrl+Alt+C`) springst du von der Partitur in ein neues Gespraech in Claude Desktop. Die markierten Takte stehen schon im Text; du schreibst weiter und schickst ihn selbst ab.
 
 Nex Note muss laufen; ist nur sein Fenster geschlossen, oeffnet es sich wieder, sobald Claude es braucht. Ist der Schalter aus, bekommt Claude nichts mehr aus Nex Note. Im Browser und auf dem iPad gibt es den Schalter nicht.
+
+## Andere KI-Agenten
+
+Codex, Gemini CLI, Kimi CLI, Claude Code, opencode und jedes andere Programm, das MCP spricht, koennen in Nex Note dasselbe wie Claude Desktop. Auch ein Modell ohne so ein Programm kann mitarbeiten, ob in Ollama auf diesem Computer oder bei DeepSeek, Kimi, Google oder einem anderen Dienst mit OpenAI-kompatibler Schnittstelle.
+
+1. **Einstellungen > KI-Assistent > KI-Agenten dürfen in Nex Note arbeiten** einschalten.
+2. Noetig sind Node.js ab Version 18 und die Datei `server.mjs`. Solange sie nicht mit der App kommt, baut sie `npm run claude:extension` im Quellcode nach `dist/claude-desktop/bundle`.
+3. `node server.mjs setup codex` (oder `gemini`, `kimi`, `claude`, `opencode`, `other`) gibt die Zeile oder die Einstellungen aus, die das Programm verbinden.
+
+Ohne so ein Programm: `node server.mjs ask --model <Name> "Schreib eine zweite Stimme fuer die Violine in Takt 1 bis 8"` nimmt Ollama auf diesem Computer. Fuer einen Dienst kommt `--url` dazu, zum Beispiel `https://api.deepseek.com`, `https://api.moonshot.ai/v1` oder `https://generativelanguage.googleapis.com/v1beta/openai`, und der Schluessel in die Umgebungsvariable `NEX_NOTE_MODEL_KEY`. Das Modell muss Werkzeuge aufrufen koennen.
+
+Was ein Agent aus einer Partitur liest, geht an den Anbieter seines Modells. Nur bei einem Modell, das auf diesem Computer laeuft, bleibt es hier; bei den Cloud-Modellen von Ollama nicht.
 
 ## AI Provider und Benchmarks
 

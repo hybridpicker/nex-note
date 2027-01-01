@@ -2,14 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { packXmlToMxl } from '@/lib/mxl-utils';
-import { SCORE_COMMAND_REFERENCE } from '@/lib/score-command-reference';
+import { AGENT_COMMAND_REFERENCE } from '@/src/nex-note/agent/command-reference';
 import type { AiProviderRequestSettings } from '@/lib/ai-model-settings';
 import type { ProviderName } from '@/lib/ai-provider-config';
 import { applyDocumentCommands, buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
-import { readMeasures } from '@/src/nex-note/agent/read-measures';
-import { buildAiScoreContext } from '@/src/nex-note/context/build-ai-score-context';
+import { checkCommands } from '@/src/nex-note/agent/check-commands';
+import { changedBars, describeSelection, readMeasures } from '@/src/nex-note/agent/read-measures';
+import { describeScore, findingsOf, otherChanges } from '@/src/nex-note/agent/score-overview';
 import { runAiCommandPipeline } from '@/src/nex-note/pipeline/run-ai-command-pipeline';
-import { repairCommandBatch } from '@/src/nex-note/repair/repair-command-batch';
 import type { WindowActionName } from '@/src/nex-note/agent/live-action';
 import { ACTIONS_WITHOUT_SCORE } from '@/src/nex-note/agent/live-action';
 import { actInLiveWindow, applyInLiveWindow, listLiveScores } from '@/src/nex-note/server/live-windows';
@@ -60,25 +60,25 @@ function createPreview(input: Omit<Preview, 'id' | 'createdAt'>) {
   return preview;
 }
 
-function collectAffectedMeasures(commands: Array<Record<string, unknown>>) {
-  const measures = new Set<number>();
-  for (const command of commands) {
-    for (const key of ['measureNumber', 'startMeasureNumber', 'endMeasureNumber']) {
-      const value = command[key];
-      if (typeof value === 'number' && Number.isFinite(value)) measures.add(value);
-    }
-    const range = command.range;
-    if (range && typeof range === 'object') {
-      for (const endpoint of ['start', 'end']) {
-        const measure = (range as Record<string, unknown>)[endpoint];
-        if (measure && typeof measure === 'object') {
-          const value = (measure as Record<string, unknown>).measureNumber;
-          if (typeof value === 'number' && Number.isFinite(value)) measures.add(value);
-        }
-      }
-    }
+const numberOf = (value: unknown) => (typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value);
+
+/** A list, one command alone, or either as the text that some models send in place of it. */
+function readCommandList(value: unknown): unknown[] {
+  if (typeof value === 'string') {
+    try { return readCommandList(JSON.parse(value)); } catch { throw new LocalAgentError('invalid_commands', 'commands is a text that is no JSON. Send a list of objects: [{"type":"setTitle","title":"Waltz"}].'); }
   }
-  return [...measures].sort((a, b) => a - b);
+  if (Array.isArray(value)) return value.map((entry) => { try { return typeof entry === 'string' ? JSON.parse(entry) as unknown : entry; } catch { return entry; } });
+  return value && typeof value === 'object' ? [value] : [];
+}
+
+/** [1, 2, 3, 7] as "1-3, 7". */
+function barRanges(bars: readonly number[]) {
+  const ranges: Array<[number, number]> = [];
+  for (const bar of bars) {
+    const last = ranges.at(-1);
+    if (last && last[1] === bar - 1) last[1] = bar; else ranges.push([bar, bar]);
+  }
+  return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`)).join(', ');
 }
 
 export class LocalAgentError extends Error {
@@ -95,7 +95,7 @@ export function listOpenScores() {
 
 /** Every command with an example, as this version of the app knows them. */
 export function describeScoreCommands() {
-  return { reference: SCORE_COMMAND_REFERENCE };
+  return { reference: AGENT_COMMAND_REFERENCE };
 }
 
 /** Has an open window do something that is no edit: open, save, export, play, show. */
@@ -138,26 +138,29 @@ export async function runLocalAgentTool(params: {
   const state = buildDocumentState(session.xml);
 
   if (params.tool === 'get_score_summary') {
-    const context = buildAiScoreContext(state, session.selection as never);
+    if (!state.coreDocument) throw new LocalAgentError('score_unreadable', 'This score cannot be read.', 422);
     return {
-      score: { scoreKey: session.scoreKey, revision: session.revision, ...context.summary },
-      tonalAndMeterSummary: context.attributeHints ?? {},
-      diagnostics: context.diagnostics,
-      capabilities: context.capabilities,
-      selection: context.selection ?? null,
+      scoreKey: session.scoreKey,
+      revision: session.revision,
+      score: describeScore(state.coreDocument),
+      problems: findingsOf(state.diagnostics),
+      selected: describeSelection(state.coreDocument, session.selection),
     };
   }
 
   if (params.tool === 'get_selection') {
-    return { scoreKey: session.scoreKey, revision: session.revision, selection: session.selection ?? null };
+    return { scoreKey: session.scoreKey, revision: session.revision, selected: state.coreDocument ? describeSelection(state.coreDocument, session.selection) : [] };
   }
 
   if (params.tool === 'get_measures') {
-    const { startMeasureNumber: start, endMeasureNumber: end = start } = args;
+    const start = numberOf(args.startMeasureNumber);
+    const end = args.endMeasureNumber == null ? start : numberOf(args.endMeasureNumber);
     if (typeof start !== 'number' || typeof end !== 'number' || !(end >= start)) {
       throw new LocalAgentError('invalid_measures', 'startMeasureNumber is required, and endMeasureNumber must not be smaller.');
     }
     if (!state.coreDocument) throw new LocalAgentError('score_unreadable', 'This score cannot be read bar by bar.', 422);
+    const last = state.coreDocument.score.parts[0]?.staves[0]?.measures.at(-1)?.measureNumber ?? 0;
+    if (start > last) throw new LocalAgentError('invalid_measures', `The score ends with bar ${last}.`);
     const partId = typeof args.partId === 'string' && args.partId ? args.partId : undefined;
     const music = readMeasures(state.coreDocument, { startMeasureNumber: start, endMeasureNumber: end, partId, withIds: args.withIds === true });
     if (music.parts.length === 0) throw new LocalAgentError('unknown_part', 'The score has no such part. get_measures without partId names them.', 404);
@@ -165,7 +168,7 @@ export async function runLocalAgentTool(params: {
   }
 
   if (params.tool === 'validate_score') {
-    return { scoreKey: session.scoreKey, revision: session.revision, findings: state.diagnostics };
+    return { scoreKey: session.scoreKey, revision: session.revision, findings: findingsOf(state.diagnostics) };
   }
 
   if (params.tool === 'plan_score_commands') {
@@ -195,42 +198,51 @@ export async function runLocalAgentTool(params: {
   }
 
   if (params.tool === 'preview_score_commands') {
-    const commands = Array.isArray(args.commands) ? args.commands : [];
-    const repaired = repairCommandBatch(commands);
-    if (repaired.validCommands.length === 0 && commands.length > 0) {
-      throw new LocalAgentError('invalid_commands', 'No supported score commands remained after validation.');
+    const commands = readCommandList(args.commands);
+    if (commands.length === 0) throw new LocalAgentError('invalid_commands', 'commands must be a list with at least one command.');
+    if (!state.coreDocument) throw new LocalAgentError('score_unreadable', 'This score cannot be read bar by bar.', 422);
+    const checked = checkCommands(state.coreDocument, commands);
+    if (checked.problems.length > 0) {
+      const told = checked.problems.map((entry) => `Command ${entry.command} (${entry.type}): ${entry.problem}`);
+      throw new LocalAgentError('invalid_commands', `There is no preview, and the score is as it was. Mend ${told.length === 1 ? 'this command' : 'these commands'} and send the whole list again.\n${told.join('\n')}`);
     }
-    const execution = applyDocumentCommands(state, repaired.validCommands);
-    const blocking = execution.diagnostics.filter((finding) => finding.level === 'error');
+    const execution = applyDocumentCommands(state, checked.commands);
+    const blocking = execution.diagnostics.filter((finding) => finding.level === 'error' || finding.code.endsWith('_rejected'));
     if (blocking.length > 0) {
-      throw new LocalAgentError('validator_rejected', `Preview rejected by score validation: ${blocking.map((item) => item.message).join('; ')}`);
+      throw new LocalAgentError('validator_rejected', `There is no preview, and the score is as it was: ${[...new Set(blocking.map((item) => item.message))].join('; ')}`);
     }
-    const affectedMeasures = collectAffectedMeasures(execution.appliedCommands as unknown as Array<Record<string, unknown>>);
+    if (scoreFingerprint(execution.xml) === scoreFingerprint(state.xml)) {
+      throw new LocalAgentError('no_effect', 'There is no preview: these commands change nothing. The score is like this already, or has nothing of the kind there. Read the bars again with get_measures.');
+    }
+    const changed = changedBars(state.coreDocument, execution.coreDocument!);
     const preview = createPreview({
       scoreKey: session.scoreKey,
       revision: session.revision,
       fingerprint: scoreFingerprint(session.xml),
-      commands: execution.appliedCommands,
-      requiresConfirmation: execution.appliedCommands.length > 0,
-      affectedMeasures,
+      commands: checked.commands,
+      requiresConfirmation: true,
+      affectedMeasures: changed.bars,
       explanation: typeof args.explanation === 'string' ? args.explanation : 'Validated semantic score-command preview.',
     });
+    const other = otherChanges(state.coreDocument, execution.coreDocument!);
+    const shown = changed.bars.slice(0, PREVIEWED_MEASURES);
     return {
       previewId: preview.id,
       scoreKey: session.scoreKey,
       revision: session.revision,
-      requiresConfirmation: preview.requiresConfirmation,
-      affectedMeasures,
-      changesScore: scoreFingerprint(execution.xml) !== scoreFingerprint(session.xml),
-      droppedCommands: repaired.droppedCommands,
-      before: { revision: session.revision, bytes: Buffer.byteLength(session.xml) },
-      after: { revision: execution.revision, bytes: Buffer.byteLength(execution.xml), diagnostics: execution.diagnostics },
-      music: affectedMeasures.length > 0 && execution.coreDocument
-        ? readMeasures(execution.coreDocument, {
-          startMeasureNumber: affectedMeasures[0],
-          endMeasureNumber: Math.min(affectedMeasures[affectedMeasures.length - 1], affectedMeasures[0] + PREVIEWED_MEASURES - 1),
-        }).measures
+      requiresConfirmation: true,
+      changesScore: true,
+      /** Every bar that reads otherwise afterwards, also those no command names. */
+      changedMeasures: barRanges(changed.bars),
+      ...(other.length ? { otherChanges: other } : {}),
+      // Something the two lists do not know, for example the colour of a note.
+      ...(!other.length && !changed.bars.length ? { otherChanges: ['a sign or a look that get_measures does not tell; see_page shows it after the change'] } : {}),
+      ...(checked.withoutEffect.length ? { commandsWithoutEffect: checked.withoutEffect } : {}),
+      newProblems: findingsOf(execution.diagnostics, state.diagnostics),
+      music: shown.length
+        ? readMeasures(execution.coreDocument!, { startMeasureNumber: shown[0], endMeasureNumber: shown.at(-1)!, only: { bars: shown, staves: changed.staves } }).measures
         : [],
+      ...(changed.bars.length > shown.length ? { musicStopsAtMeasure: shown.at(-1) } : {}),
       expiresInMs: PREVIEW_TTL_MS,
     };
   }

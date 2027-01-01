@@ -2880,6 +2880,9 @@ function fingerClipboard(part: PartNode, tabStaffIndex: number, clip: ScoreClipb
   // No staff of a file has such a number.
   const twinStaff = (staffIndex: number) => -1 - staffIndex;
   const twinId = (id: string) => `${id}:tab`;
+  // Files of MuseScore have the tablature in voice 5, under voice 1 of the notation: a second voice 1 would double it.
+  const tabVoices = [...new Set(part.staves.find((staff) => staff.staffIndex === tabStaffIndex)?.measures.flatMap((measure) => measure.voices.map((voice) => voice.voiceId)) ?? [])];
+  const twinVoice = (voiceId: number) => (tabVoices.includes(voiceId) ? voiceId : tabVoices.find((voice) => inputVoiceOf(voice) === inputVoiceOf(voiceId)) ?? voiceId);
   for (const lane of lanes.filter((mapping) => linked || mapping.targetStaffIndex === tabStaffIndex)) {
     const entries = clip.timeline.filter((entry) => entry.sourceStaffIndex === lane.sourceStaffIndex && entry.sourceVoiceId === lane.sourceVoiceId);
     const written = linked ? copyDocument(entries).map((entry) => {
@@ -2917,7 +2920,7 @@ function fingerClipboard(part: PartNode, tabStaffIndex: number, clip: ScoreClipb
     for (const grace of [...(clip.graceNotes ?? [])]) {
       if (ids.has(grace.eventId)) clip.graceNotes!.push({ ...grace, id: twinId(grace.id), eventId: twinId(grace.eventId) });
     }
-    lanes.push({ sourceStaffIndex: twinStaff(lane.sourceStaffIndex), sourceVoiceId: lane.sourceVoiceId, targetStaffIndex: tabStaffIndex, targetVoiceId: lane.targetVoiceId });
+    lanes.push({ sourceStaffIndex: twinStaff(lane.sourceStaffIndex), sourceVoiceId: lane.sourceVoiceId, targetStaffIndex: tabStaffIndex, targetVoiceId: twinVoice(lane.targetVoiceId) });
   }
   return true;
 }

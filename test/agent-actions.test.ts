@@ -188,7 +188,7 @@ test('with two apps the library is one, and a score opens in the app that has it
   await nexNote.createScore({ title: 'New' });
   assert.deepEqual(calls.slice(2), ['2000 open_library_score', '2000 see_page', '2000 create_score']);
   await assert.rejects(nexNote.openFromLibrary('elsewhere'), /no such score/);
-  await assert.rejects(createNexNote([join(folder(), 'none.json')], send).library(), /switch on "Claude may work in Nex Note"/);
+  await assert.rejects(createNexNote([join(folder(), 'none.json')], send).library(), /switch on "AI agents may work in Nex Note"/);
 });
 
 test('exports land in Downloads under a safe name and never over a file', async () => {

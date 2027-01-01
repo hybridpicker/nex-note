@@ -217,10 +217,14 @@ Si no hay proveedor configurado, si una llamada falla o si la solicitud coincide
 La aplicación Claude de tu ordenador puede trabajar por ti en Nex Note, con tu cuenta de Claude y sin clave API: buscar, abrir y crear partituras, escribir y cambiar notas, mirar las páginas terminadas, reproducir y exportar.
 
 1. Abre `nex-note.mcpb` con doble clic e instala la extensión en Claude Desktop.
-2. En la aplicación de escritorio de Nex Note, abre **Ajustes > Asistente de IA** y activa **Claude puede trabajar en Nex Note**. Al principio está desactivado.
+2. En la aplicación de escritorio de Nex Note, abre **Ajustes > Asistente de IA** y activa **Los agentes de IA pueden trabajar en Nex Note**. Al principio está desactivado.
 3. Pide algo a Claude, por ejemplo: «Abre mi vals, haz una copia un tono más arriba, revisa las páginas y dame un PDF».
 
 Cada cambio aparece al instante en la ventana abierta, y un solo **Deshacer** lo revierte. Claude solo abre partituras de la biblioteca; antes guarda en ella la partitura abierta. Los archivos exportados (PDF, MusicXML, MIDI, audio, ABC, partes) van a la carpeta Descargas y nunca sustituyen a otro. Claude solo sobrescribe el archivo elegido con Guardar como si se lo pides. Lo que Claude lee de una partitura, las imágenes de sus páginas y los nombres de tu biblioteca se envían a Anthropic como parte de tu conversación. **Ayuda > Preguntar a Claude…** (`Cmd/Ctrl+Alt+C`) abre una conversación nueva en Claude Desktop con los compases seleccionados ya escritos; el mensaje lo envías tú. Nex Note debe estar en marcha; si solo está cerrada su ventana, se abre de nuevo cuando Claude la necesita. Con el ajuste desactivado, Claude no recibe nada más de Nex Note. Las versiones de navegador y iPad no tienen este ajuste.
+
+## Otros agentes de IA
+
+Codex, Gemini CLI, Kimi CLI, Claude Code, opencode y cualquier otro programa con MCP pueden hacer lo mismo que Claude Desktop. Activa el ajuste anterior; `node server.mjs setup codex` (o `gemini`, `kimi`, `claude`, `opencode`, `other`) muestra la línea o los ajustes para conectarlo. El archivo `server.mjs` lo crea `npm run claude:extension` en `dist/claude-desktop/bundle`. También sirve un modelo solo: `node server.mjs ask --model <nombre> "…"` usa Ollama en este ordenador; con `--url` y la variable `NEX_NOTE_MODEL_KEY` usa DeepSeek, Kimi, Gemini u otro servicio compatible con OpenAI. Lo que lee un agente se envía al proveedor de su modelo; solo un modelo que se ejecuta en este ordenador lo deja aquí.
 
 ## Proveedores AI y benchmarks
 

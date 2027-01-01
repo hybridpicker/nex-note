@@ -28,7 +28,7 @@ OpenAI uses the official JavaScript/TypeScript SDK and Responses API. The model 
 
 ## Local Codex/Agent Interface
 
-`/api/local-agent` is an authenticated localhost HTTP tool service. The extension for Claude Desktop (below) puts MCP in front of it. There are two ways to enable it: the switch in the settings of the packaged desktop app, or, for a development server, `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET`.
+`/api/local-agent` is an authenticated localhost HTTP tool service. The server for agents (below) puts MCP in front of it. There are two ways to enable it: the switch in the settings of the packaged desktop app, or, for a development server, `NEX_NOTE_ENABLE_LOCAL_AGENT=true` and a long random `NEX_NOTE_AGENT_SECRET`.
 
 Calls use `Authorization: Bearer <secret>` and JSON containing `tool`, the live `scoreKey`, and tool `arguments`. Tools are `list_open_scores`, `get_score_summary`, `get_selection`, `get_measures`, `describe_score_commands`, `validate_score`, `plan_score_commands`, `preview_score_commands`, `apply_score_preview`, `discard_score_preview`, and `export_score`.
 
@@ -48,6 +48,17 @@ Besides the edits there are actions that the open window carries out: `list_libr
 
 The window listens on `/api/local-agent/live` (server-sent events) only when the switch of the desktop app or the answer of `/api/score-session` says that the agent is on. That route takes only same-origin requests of a browser on this computer. The browser test needs the agent: `NEX_NOTE_ENABLE_LOCAL_AGENT=true NEX_NOTE_AGENT_SECRET=<random> npx playwright test e2e/live-agent.spec.ts --project regression`; without these variables it is skipped.
 
+### How an agent edits
+
+- `get_measures` answers in words ("quarter C5 staccato, half F#4+A4"), and `writeMusic` takes the same words for whole bars (`src/nex-note/agent/write-music.ts`). It exists only for agents and becomes `pasteContent` before the executor sees it. Keep the two in step: what one tells, the other must accept. `test/agent-interface.test.ts` writes every bar of the fixtures back and expects no change.
+- `check-commands.ts` is strict where an agent enters and nowhere else: unknown commands and fields, parts, bars, voices, places and words are refused, each with its number and what to do. One wrong command stops the whole preview. Numbers and lists sent as text are accepted.
+- The fields come from the `ScoreCommand` type. After a change of that type run `node scripts/agent-command-fields.mjs`; a test fails while `command-fields.json` is old.
+- The preview answers with `changedMeasures`, `otherChanges` (title, parts, layout), `newProblems`, `commandsWithoutEffect`, and the music of the changed bars.
+
+### One server for every agent
+
+`integrations/claude-desktop/tools.ts` has the tools and the instructions, without a word about who uses them. `server.ts` offers them in three ways: as an MCP server (no words behind the file), one by one (`call`, with the schemas from `tools`), and in a loop with a model over chat/completions (`ask`, `ask-model.ts`). `node dist/claude-desktop/bundle/server.mjs help` lists them. The key of a service is read from `NEX_NOTE_MODEL_KEY` only, never from the command line, and goes only to the address of `--url`, which must be https unless it is this computer.
+
 ### Extension for Claude Desktop
 
 `integrations/claude-desktop` is a local MCP server (stdio) that passes its tools on to `/api/local-agent`. Claude plans the edits in the user's own Claude account; no provider key is involved, and the extension offers neither `plan_score_commands` nor `export_score`, which writes beside the server and is of no use in the packaged app.
@@ -58,7 +69,7 @@ npm run claude:extension   # dist/claude-desktop/nex-note.mcpb
 
 Install the package with a double click or in Claude Desktop under Settings > Extensions. Raise `version` in `manifest.json` for each package that goes to users. The commands and their examples come from the running app (`lib/score-command-reference.ts`, shared with the assistant's prompt), so the extension needs no update for a new command.
 
-The switch **Claude may work in Nex Note** (Settings > AI assistant, packaged desktop app only) writes `agent-connection.json` with mode 0600 into the user-data folder: the address of the app's server and a random secret that changes at every start (`electron/agent-connection.cjs`). Switching off deletes the file. The server gets its path as `NEX_NOTE_AGENT_FILE` and reads it for each request; the extension looks for it in the folders of Nex Note and Nex Note Dev, or where its own `NEX_NOTE_AGENT_FILE` points, and sends the secret only to `127.0.0.1`.
+The switch **AI agents may work in Nex Note** (Settings > AI assistant, packaged desktop app only) writes `agent-connection.json` with mode 0600 into the user-data folder: the address of the app's server and a random secret that changes at every start (`electron/agent-connection.cjs`). Switching off deletes the file. The server gets its path as `NEX_NOTE_AGENT_FILE` and reads it for each request; the extension looks for it in the folders of Nex Note and Nex Note Dev, or where its own `NEX_NOTE_AGENT_FILE` points, and sends the secret only to `127.0.0.1`.
 
 The test of the whole way starts the desktop app and the packed extension: `npm run build && npm run claude:extension`, then `npx playwright test e2e/claude-desktop-electron.spec.ts --project regression`. It is skipped while either is missing.
 

@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-/** Whether Claude Desktop may read and edit the open scores. Shown only where the app can offer it. */
+/** Whether AI agents (Claude Desktop, Codex, Gemini CLI, a local model …) may read and edit the open scores. Shown only where the app can offer it. */
 export default function ClaudeDesktopSettings({ onChange }: { onChange: () => void }) {
   const { t } = useI18n();
   const [access, setAccess] = useState<AgentAccess | null>(null);
@@ -38,7 +38,7 @@ export default function ClaudeDesktopSettings({ onChange }: { onChange: () => vo
 
   return (
     <section className="mb-7" data-testid="claude-desktop-settings">
-      <h3 className="mb-2 border-b border-nex-border pb-3 text-base font-semibold text-nex-ink">Claude Desktop</h3>
+      <h3 className="mb-2 border-b border-nex-border pb-3 text-base font-semibold text-nex-ink">{t('settings.agents')}</h3>
       {/* Not a SettingsRow: that one keeps so much room for its control that this label pushes the switch into a second line. */}
       <div className="flex min-h-12 items-center justify-between gap-6 py-1.5">
         <label className="text-sm text-nex-ink" htmlFor="setting-claude-desktop">{t('settings.claudeDesktop')}</label>

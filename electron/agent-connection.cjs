@@ -1,6 +1,6 @@
 'use strict';
 
-// The switch "Claude may work in Nex Note" of the desktop app. While it is on,
+// The switch "AI agents may work in Nex Note" of the desktop app. While it is on,
 // <userData>/agent-connection.json (mode 0600) holds the address of the app's own server and a random
 // secret; the package for Claude Desktop (integrations/claude-desktop) reads both from there, and the
 // server checks the secret against the same file (lib/local-agent-access.ts). Off means: no file.

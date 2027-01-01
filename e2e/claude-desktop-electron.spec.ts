@@ -18,7 +18,7 @@ test.skip(!fs.existsSync('.next/standalone/server.js') || !fs.existsSync(PACKAGE
 const note = (step: string) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>`;
 const XML = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${['C', 'D', 'E', 'F'].map(note).join('')}</measure></part></score-partwise>`;
 
-const SWITCH = 'Claude may work in Nex Note';
+const SWITCH = 'AI agents may work in Nex Note';
 type Answer = { text: string; isError: boolean; image?: { data: string; mimeType: string }; json: () => Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** The desktop app with a profile of its own, and the packed extension beside it. */
@@ -100,7 +100,7 @@ test('Claude Desktop reads and edits the open score once the user allows it', as
       { type: 'setTitle', title: 'Written by Claude' },
       { type: 'changeNotePitch', measureNumber: 1, staffIndex: 1, voiceId: 1, timestampNum: 0, timestampDen: 4, step: 'G', octave: 4, alter: 0 },
     ] })).json();
-    expect(preview.droppedCommands).toEqual([]);
+    expect(preview.newProblems).toEqual([]);
     await expect(canvas.getByText('Written by Claude')).toHaveCount(0);
     const applied = (await tool('apply_score_preview', { scoreKey, previewId: preview.previewId })).json();
     expect(applied).toMatchObject({ applied: true, live: true });
@@ -167,7 +167,7 @@ test('from the start page Claude writes a score, looks at it, plays, shows, expo
 
     const change = async (key: string, explanation: string, commands: unknown[]) => {
       const preview = (await tool('preview_score_commands', { scoreKey: key, explanation, commands })).json();
-      expect(preview.droppedCommands).toEqual([]);
+      expect(preview.newProblems).toEqual([]);
       return (await tool('apply_score_preview', { scoreKey: key, previewId: preview.previewId })).json();
     };
     const at = (measureNumber: number, beat: number) => ({ corePartId: flute, measureNumber, staffIndex: 1, voiceId: 1, timestampNum: beat, timestampDen: 4 });
@@ -253,7 +253,8 @@ test('from the start page Claude writes a score, looks at it, plays, shows, expo
     // On macOS the app runs on without a window, and opens one when Claude needs it.
     if (process.platform === 'darwin') {
       await Promise.all([page.waitForEvent('close'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())]);
-      expect((await tool('list_open_scores')).text).toContain('no score is open');
+      // The server hears of the closed window a moment later, when its stream ends.
+      await expect.poll(async () => (await tool('list_open_scores')).text).toContain('no score is open');
       expect(app.windows(), 'nothing to do in a window yet').toHaveLength(0);
       const [first, second] = await Promise.all([tool('list_library', { query: 'waltz' }), tool('list_library')]);
       expect([first.json().total, second.json().total]).toEqual([2, 2]);

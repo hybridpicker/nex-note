@@ -8,7 +8,7 @@ const APP_NAMES = ['Nex Note', 'Nex Note Dev'];
 const CONNECTION_FILE = 'agent-connection.json';
 
 export const NOT_REACHABLE = 'Nex Note does not answer. Ask the user to open Nex Note and switch on '
-  + '"Claude may work in Nex Note" under Settings > AI assistant. Then try again.';
+  + '"AI agents may work in Nex Note" under Settings > AI assistant. Then try again.';
 
 interface Connection { url: string; secret: string }
 interface OpenScore { scoreKey: string; name: string; revision: number }
@@ -38,6 +38,13 @@ async function readConnection(file: string): Promise<Connection | null> {
 export function createNexNote(files = connectionFiles(), send: typeof fetch = fetch) {
   /** Which app has a score. The file is read for each call, since every start of the app writes another secret. */
   const home = new Map<string, string>();
+  /** A score that was never saved gets another key with each change: the old key goes on to the new one. */
+  const nextKey = new Map<string, string>();
+  function currentKey(key: string) {
+    let now = key;
+    for (let steps = 0; nextKey.has(now) && steps < 1000; steps += 1) now = nextKey.get(now)!;
+    return now;
+  }
   /** Which app has a score of its library. */
   const libraryHome = new Map<string, string>();
   /** The app that did something last: what needs no score goes there first. */
@@ -130,13 +137,24 @@ export function createNexNote(files = connectionFiles(), send: typeof fetch = fe
       }
       throw new Error(NOT_REACHABLE);
     },
-    async withScore(tool: string, scoreKey: string, args: Record<string, unknown> = {}) {
-      if (!home.has(scoreKey)) await openScores();
-      const file = home.get(scoreKey);
-      if (!file) throw new Error('No open window has this score. Call list_open_scores for the scores that are open now.');
-      const result = await call(file, tool, scoreKey, args);
+    /** Without a key the score that is open, as long as there is only one. */
+    async withScore(tool: string, scoreKey?: string, args: Record<string, unknown> = {}) {
+      let key = scoreKey && home.has(scoreKey) && !nextKey.has(scoreKey) ? scoreKey : null;
+      if (!key) {
+        const scores = await openScores();
+        key = scoreKey && home.has(scoreKey) ? scoreKey : scoreKey && home.has(currentKey(scoreKey)) ? currentKey(scoreKey) : null;
+        if (!key && !scoreKey && scores.length === 1) key = scores[0]!.scoreKey;
+        if (!key) {
+          const open = scores.map((score) => `"${score.scoreKey}" (${score.name})`).join(', ');
+          if (scoreKey) throw new Error(`No open window has this score. ${open ? `Open now: ${open}.` : 'No score is open: list_library and open_library_score, or create_score.'}`);
+          throw new Error(open ? `Several scores are open. Say which with scoreKey: ${open}.` : 'No score is open. Open one with list_library and open_library_score, or start one with create_score.');
+        }
+      }
+      const file = home.get(key)!;
+      const result = await call(file, tool, key, args);
       if (!result) throw new Error(NOT_REACHABLE);
-      // A score that was never saved gets another key with each change.
+      // A copy is another score, not the same one under a new key.
+      if (tool !== 'copy_score' && typeof result.scoreKey === 'string' && result.scoreKey !== key) { nextKey.set(key, result.scoreKey); nextKey.delete(result.scoreKey); }
       return keepHome(file, result);
     },
   };

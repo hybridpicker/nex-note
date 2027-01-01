@@ -369,7 +369,7 @@ When no provider is configured, a provider call fails, or the request matches a 
 The Claude app on your computer can work in Nex Note for you, with your Claude account and without an API key: find, open and create scores, write and change notes, look at the finished pages, play and export.
 
 1. Open `nex-note.mcpb` with a double click and install the extension in Claude Desktop.
-2. In the desktop app of Nex Note, open **Settings > AI assistant** and switch on **Claude may work in Nex Note**. It is off at first.
+2. In the desktop app of Nex Note, open **Settings > AI assistant** and switch on **AI agents may work in Nex Note**. It is off at first.
 3. Ask Claude, for example: "Open my waltz, make a copy a tone higher for clarinet, check the pages and give me a PDF."
 
 | Claude can | Good to know |
@@ -385,6 +385,18 @@ The Claude app on your computer can work in Nex Note for you, with your Claude a
 What Claude reads of a score, the pictures of its pages and the names in your library go to Anthropic as part of your conversation with Claude. macOS may ask once whether Nex Note may use the Downloads folder. **Help > Ask Claude…** (`Cmd/Ctrl+Alt+C`) takes you from the score to a new chat in Claude Desktop. The selected bars are named in the text already; you go on writing and send it yourself.
 
 Nex Note has to be running; if only its window is closed, it opens again as soon as Claude needs it. Switched off, Claude gets nothing more from Nex Note. The browser and iPad versions do not have this switch.
+
+## Other AI Agents
+
+Codex, Gemini CLI, Kimi CLI, Claude Code, opencode and every other program that speaks MCP can do the same in Nex Note as Claude Desktop. A model without such a program works too, whether it runs in Ollama on this computer or at DeepSeek, Kimi, Google or another service with an OpenAI-compatible interface.
+
+1. Switch on **Settings > AI assistant > AI agents may work in Nex Note**.
+2. Node.js 18 or newer and the file `server.mjs` are needed. Until it comes with the app, `npm run claude:extension` in the source code builds it in `dist/claude-desktop/bundle`.
+3. `node server.mjs setup codex` (or `gemini`, `kimi`, `claude`, `opencode`, `other`) prints the line or the settings that connect the program.
+
+Without such a program: `node server.mjs ask --model <name> "Write a second voice for the violin in bars 1 to 8"` uses Ollama on this computer. For a service add `--url`, for example `https://api.deepseek.com`, `https://api.moonshot.ai/v1` or `https://generativelanguage.googleapis.com/v1beta/openai`, and put its key into the environment variable `NEX_NOTE_MODEL_KEY`. The model has to be able to call tools.
+
+What an agent reads of a score goes to the provider of its model. Only a model that runs on this computer keeps it here; the cloud models of Ollama do not.
 
 ## AI Providers and Benchmarks
 

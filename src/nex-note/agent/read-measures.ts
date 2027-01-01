@@ -1,4 +1,5 @@
 import { shownBarNumbers } from '@/src/score-core/bar-numbers';
+import { ORNAMENT_WORDS, TECHNICAL_WORDS, countFraction } from '@/src/nex-note/agent/write-music';
 import type { MeasureNode, NoteEvent, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 
 /** An answer longer than this stops at a bar and says where to read on. */
@@ -12,6 +13,8 @@ interface Marks {
   slurStarts: Set<string>;
   slurStops: Set<string>;
   lyrics: Map<string, string[]>;
+  /** Tremolo, arpeggio and glissando, by the note they begin at. */
+  signs: Map<string, string>;
 }
 
 function collectMarks(document: ScoreDocumentModel): Marks {
@@ -25,7 +28,13 @@ function collectMarks(document: ScoreDocumentModel): Marks {
     const joined = line.syllabic === 'begin' || line.syllabic === 'middle' ? `${line.text}-` : line.text;
     lyrics.set(line.eventId, [...(lyrics.get(line.eventId) ?? []), line.verseNumber > 1 ? `${line.verseNumber}.${joined}` : joined]);
   }
+  const signs = new Map<string, string>();
+  const sign = (id: string | undefined, name: string) => { if (id) signs.set(id, signs.has(id) ? `${signs.get(id)} ${name}` : name); };
+  document.tremolos.forEach((tremolo) => sign(tremolo.eventId, tremolo.type === 'single' ? `tremolo-${tremolo.lines}` : `tremolo-${tremolo.lines}-${tremolo.type}`));
+  document.arpeggios.forEach((arpeggio) => sign(arpeggio.eventId, arpeggio.nonArpeggiate ? 'no-arpeggio' : `arpeggio${arpeggio.direction ? `-${arpeggio.direction}` : ''}`));
+  document.glissandos.forEach((line) => sign(line.startEventId, (line.lineType ?? 'wavy') === 'wavy' ? 'glissando-wavy' : 'glissando'));
   return {
+    signs,
     grace: new Set(document.graceNotes.map((grace) => grace.eventId)),
     tuplets,
     slurStarts: new Set(document.slurs.flatMap((slur) => slur.startEventId ?? [])),
@@ -39,6 +48,16 @@ function pitchName(event: NoteEvent) {
   return event.unpitched ? `drum@${place}` : place;
 }
 
+/** Ornaments, bowing and trill lines, which the model keeps as elements of the file. */
+function writtenSigns(event: TimedEvent) {
+  const xml = (event.preservedXml?.notationChildren ?? []).join('');
+  return [
+    ...[...ORNAMENT_WORDS, ...TECHNICAL_WORDS].filter((name) => new RegExp(`<${name}[\\s/>]`).test(xml)),
+    ...(/<wavy-line\b[^>]*type="start"/.test(xml) ? ['trill-line-start'] : []),
+  ];
+}
+const fingerOf = (event: TimedEvent) => /<fingering\b[^>]*>([^<\s+]+)<\/fingering>/.exec((event.preservedXml?.notationChildren ?? []).join(''))?.[1];
+
 /** The notes that begin together, as one entry: "2/4 quarter. C4+E4+G4 staccato". */
 function describeTogether(events: TimedEvent[], marks: Marks, fermatas: ReadonlySet<string>, withIds: boolean) {
   const [first] = events;
@@ -48,7 +67,7 @@ function describeTogether(events: TimedEvent[], marks: Marks, fermatas: Readonly
   const frets = notes.flatMap((note) => (note.guitar ? `${note.guitar.string}/${note.guitar.fret}` : []));
   const has = (ids: ReadonlySet<string>) => events.some((event) => ids.has(event.id));
   const words = [
-    `${first.timestampNum}/${first.timestampDen}`,
+    countFraction(first.timestampNum, first.timestampDen),
     marks.grace.has(first.id) ? `grace ${length}` : length,
     notes.length ? notes.map((note) => `${pitchName(note)}${note.tieStart ? '~' : ''}`).join('+') : 'rest',
     marks.tuplets.has(first.id) ? `tuplet ${marks.tuplets.get(first.id)}` : '',
@@ -56,6 +75,9 @@ function describeTogether(events: TimedEvent[], marks: Marks, fermatas: Readonly
     events.every((event) => event.silent) ? 'silent' : '',
     frets.length ? `string/fret ${frets.join('+')}` : '',
     ...new Set(events.flatMap((event) => event.articulations ?? [])),
+    ...new Set(events.flatMap((event) => [...writtenSigns(event), ...(marks.signs.get(event.id)?.split(' ') ?? [])])),
+    ...(notes.some(fingerOf) ? [`fingering ${notes.map((note) => fingerOf(note) ?? '-').join('+')}`] : []),
+    ...new Set(notes.flatMap((note) => note.guitar?.techniques ?? [])),
     has(fermatas) ? 'fermata' : '',
     has(marks.slurStarts) ? 'slur-start' : '',
     has(marks.slurStops) ? 'slur-stop' : '',
@@ -67,18 +89,28 @@ function describeTogether(events: TimedEvent[], marks: Marks, fermatas: Readonly
   return words.join(' ');
 }
 
-function describeVoice(events: TimedEvent[], marks: Marks, fermatas: ReadonlySet<string>, withIds: boolean) {
-  const groups: TimedEvent[][] = [];
+/** `gaps` also names the time in which the voice has nothing: without it the lengths would not add up. */
+function describeVoice(events: TimedEvent[], marks: Marks, fermatas: ReadonlySet<string>, withIds: boolean, gaps = true) {
+  if (events.every((event) => event.gap)) return '';
+  const words: string[] = [];
+  let group: TimedEvent[] = [];
+  const close = () => { if (group.length) words.push(describeTogether(group, marks, fermatas, withIds)); group = []; };
+  let reached = 0;
   for (const event of events) {
-    if (event.gap) continue;
-    const before = groups.at(-1);
-    const joins = before && event.kind === 'note' && before[0].kind === 'note' && event.isChord
-      && before[0].timestampNum * event.timestampDen === event.timestampNum * before[0].timestampDen
-      && marks.grace.has(before[0].id) === marks.grace.has(event.id);
-    if (joins) before.push(event);
-    else groups.push([event]);
+    const at = event.timestampNum / event.timestampDen;
+    const [first] = group;
+    const joins = first && event.kind === 'note' && first.kind === 'note' && event.isChord
+      && first.timestampNum * event.timestampDen === event.timestampNum * first.timestampDen
+      && marks.grace.has(first.id) === marks.grace.has(event.id);
+    if (joins) { group.push(event); continue; }
+    close();
+    if (gaps && at > reached + 1e-6) words.push(`${countFraction(Math.round(reached * event.timestampDen), event.timestampDen)} gap ${countFraction(event.timestampNum - Math.round(reached * event.timestampDen), event.timestampDen)}`);
+    if (event.gap) { if (gaps) words.push(`${countFraction(event.timestampNum, event.timestampDen)} gap ${countFraction(event.durationDivisions, event.timestampDen)}`); }
+    else group = [event];
+    reached = Math.max(reached, at + (marks.grace.has(event.id) ? 0 : event.durationDivisions / event.timestampDen));
   }
-  return groups.map((group) => describeTogether(group, marks, fermatas, withIds)).join(', ');
+  close();
+  return words.join(', ');
 }
 
 /** What changes in this bar: key, meter, clefs, repeats. */
@@ -96,10 +128,53 @@ function describeSetting(measure: MeasureNode, staffIndex: number) {
   if (measure.rightEnding) setting.endingEnds = measure.rightEnding.text ?? measure.rightEnding.number;
   if (measure.measureRepeat) setting.repeatsBarsBefore = measure.measureRepeat;
   const signs = measure.directions
-    .map((direction) => ({ at: direction.timestampDen ? `${direction.timestampNum ?? 0}/${direction.timestampDen}` : undefined, kind: direction.kind, text: direction.text, value: direction.value }))
+    .map((direction) => ({ at: direction.timestampDen ? countFraction(direction.timestampNum ?? 0, direction.timestampDen) : undefined, kind: direction.kind, text: direction.text, value: direction.value }))
     .filter((direction) => direction.text || direction.value);
   if (signs.length) setting.signs = signs;
   return setting;
+}
+
+/** A bar as the commands count it, and the number on the page where that is another one. */
+export function barOf(document: ScoreDocumentModel) {
+  const shown = shownBarNumbers(document);
+  return (measureNumber: number) => ({ measureNumber, ...(shown ? { barOnThePage: shown.get(measureNumber) ?? measureNumber } : {}) });
+}
+
+/** The bars of `after` that read otherwise than in `before`, staff by staff. Notes, signs, keys and barlines count, ids do not. */
+export function changedBars(before: ScoreDocumentModel, after: ScoreDocumentModel) {
+  const read = (document: ScoreDocumentModel) => {
+    const marks = collectMarks(document);
+    return new Map(document.score.parts.flatMap((part) => part.staves.flatMap((staff) => staff.measures.map((measure) => [
+      `${part.id} ${staff.staffIndex} ${measure.measureNumber}`,
+      JSON.stringify([describeSetting(measure, staff.staffIndex), measure.voices.map((voice) => [voice.voiceId, describeVoice(voice.events, marks, document.fermataEventIds, false)]).filter(([, music]) => music)]),
+    ] as const))));
+  };
+  const old = read(before);
+  const bars = new Set<number>();
+  const staves = new Set<string>();
+  for (const [key, text] of read(after)) {
+    if (old.get(key) === text) continue;
+    const [part, staff, measureNumber] = key.split(/ (?=\d+ \d+$)| (?=\d+$)/);
+    bars.add(Number(measureNumber));
+    staves.add(`${part} ${staff}`);
+  }
+  return { bars: [...bars].sort((a, b) => a - b), staves };
+}
+
+/** What the user has marked, in the words of `get_measures`: only the marked notes of each bar, with their ids. */
+export function describeSelection(document: ScoreDocumentModel, selection: unknown) {
+  const ids = new Set((selection as { entityIds?: unknown } | null)?.entityIds as string[] | undefined ?? []);
+  const marks = collectMarks(document);
+  const bar = barOf(document);
+  return document.score.parts.flatMap((part) => part.staves.flatMap((staff) => staff.measures.flatMap((measure) => measure.voices.flatMap((voice) => {
+    const marked = voice.events.filter((event) => ids.has(event.id));
+    if (!marked.length) return [];
+    return [{
+      ...bar(measure.measureNumber), corePartId: part.id, partName: part.name, staffIndex: staff.staffIndex, voiceId: voice.voiceId,
+      wholeVoice: marked.length === voice.events.filter((event) => !event.gap).length,
+      music: describeVoice(marked, marks, document.fermataEventIds, true, false),
+    }];
+  }))));
 }
 
 export interface ReadMeasuresRequest {
@@ -109,34 +184,43 @@ export interface ReadMeasuresRequest {
   partId?: string;
   /** With the ids that some commands take. */
   withIds?: boolean;
+  /** Only these bars, and of them only these staves ("part id staffIndex"). */
+  only?: { bars: readonly number[]; staves: ReadonlySet<string> };
 }
 
 /** The notes of some bars, in the words and positions that the score commands use. */
 export function readMeasures(document: ScoreDocumentModel, request: ReadMeasuresRequest) {
   const parts = document.score.parts.filter((part) => !request.partId || part.id === request.partId || part.sourcePartId === request.partId);
   const marks = collectMarks(document);
-  const shown = shownBarNumbers(document);
+  const bar = barOf(document);
   const numbers = (parts[0]?.staves[0]?.measures ?? []).map((measure) => measure.measureNumber);
-  const wanted = numbers.filter((number) => number >= request.startMeasureNumber && number <= request.endMeasureNumber);
+  const wanted = numbers.filter((number) => number >= request.startMeasureNumber && number <= request.endMeasureNumber && (!request.only || request.only.bars.includes(number)));
 
   const measures: Array<Record<string, unknown>> = [];
   let characters = 0;
   let nextMeasureNumber: number | null = null;
   for (const measureNumber of wanted) {
+    // The document keeps a chord symbol with every staff of its part; the page shows it once.
+    const symbols = new Set<string>();
     const staves = parts.flatMap((part) => part.staves.flatMap((staff) => {
       const measure = staff.measures.find((candidate) => candidate.measureNumber === measureNumber);
-      if (!measure) return [];
+      if (!measure || (request.only && !request.only.staves.has(`${part.id} ${staff.staffIndex}`))) return [];
       const voices: Record<string, string> = {};
       for (const voice of measure.voices) {
         const music = describeVoice(voice.events, marks, document.fermataEventIds, request.withIds === true);
         if (music) voices[voice.voiceId] = music;
       }
-      return [{ corePartId: part.id, staffIndex: staff.staffIndex, ...describeSetting(measure, staff.staffIndex), voices }];
+      const { signs, ...setting } = describeSetting(measure, staff.staffIndex) as { signs?: Array<{ at?: string; kind: string; value?: string }> };
+      const shown = signs?.filter((direction) => {
+        if (direction.kind !== 'harmony') return true;
+        const symbol = `${part.id} ${direction.at} ${direction.value}`;
+        return !symbols.has(symbol) && Boolean(symbols.add(symbol));
+      });
+      return [{ corePartId: part.id, staffIndex: staff.staffIndex, ...setting, ...(shown?.length ? { signs: shown } : {}), voices }];
     }));
     const entry = {
-      measureNumber,
-      // Only when a musician counts otherwise: a pickup has no number of its own.
-      ...(shown ? { barOnThePage: shown.get(measureNumber) ?? measureNumber } : {}),
+      // With a second number only when a musician counts otherwise: a pickup has none of its own.
+      ...bar(measureNumber),
       staves,
     };
     characters += JSON.stringify(entry).length;

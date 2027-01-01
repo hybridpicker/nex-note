@@ -3,10 +3,10 @@ import { SOUND_CHOICES } from '@/lib/midi-instruments';
 /** The commands an assistant may write, one per line with an example. The prompts and the agent interface share it. */
 export const SCORE_COMMAND_REFERENCE = `- {"type":"removeArticulations"} — removes all of these at once: dynamics, accents, staccato, tenuto, fermata, octave shifts (8va/8vb). For one kind only, use toggleArticulation or removeDirections
 - {"type":"setArticulationPlacement","articulation":"accent","placement":"below","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — places an existing selected articulation or fermata above/below
-- {"type":"setKey","fifths":N} — key: 0=C,1=G,2=D,3=A,-1=F,-2=Bb,-3=Eb
-- {"type":"transposeDocumentChromatic","semitones":N} — transpose all written notes in the whole score
+- {"type":"setKey","fifths":2} — key: 0=C,1=G,2=D,3=A,-1=F,-2=Bb,-3=Eb
+- {"type":"transposeDocumentChromatic","semitones":2} — transpose all written notes in the whole score
 - {"type":"transposeByInterval","diatonic":2,"chromatic":4,"keys":true,"chordSymbols":true} — the whole score by a named interval (letters and semitones, negative goes down; a major third up is 2 and 4, an octave 7 and 12), with its keys and chord symbols; without "chromatic" the notes move by that many letters within their key
-- {"type":"setTempo","bpm":N}
+- {"type":"setTempo","bpm":96}
 - {"type":"setTitle","title":"..."}
 - {"type":"setSubtitle","subtitle":"..."}
 - {"type":"setArranger","arranger":"..."}
@@ -52,7 +52,7 @@ export const SCORE_COMMAND_REFERENCE = `- {"type":"removeArticulations"} — rem
 - {"type":"removeDirections","kind":"harmony"} — deletes every chord symbol; kind is "harmony", "dynamics", "wedge" or "words"; optional "startMeasureNumber" and "endMeasureNumber" limit it to these bars. To delete chords never use addChords.
 - {"type":"setNotesSilent","silent":true,"notehead":"slash","startMeasureNumber":3} — notes stay written but playback leaves them out; "silent":false plays them again. "notehead":"slash" limits it to rhythm slashes, without it all notes are meant; optional "startMeasureNumber", "endMeasureNumber", "staffIndex" and "corePartId". Use this for muting slashes or notes, never delete them.
 - {"type":"addDynamic","dynamic":"mf","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — pp, p, mp, mf, f, ff, sfz …
-- {"type":"toggleArticulation","articulation":"staccato","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — one command for every note that gets it: staccato, accent, tenuto, marcato; the same again takes it away
+- {"type":"toggleArticulation","articulation":"staccato","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4} — one command for every note that gets it: staccato, staccatissimo, accent, strong-accent (marcato), tenuto; the same again takes it away
 - {"type":"addFermata","measureNumber":8,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4}
 - {"type":"toggleSlur","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4,"stopLocator":{"measureNumber":2,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4}}
 - {"type":"toggleTie","measureNumber":1,"staffIndex":1,"voiceId":1,"timestampNum":0,"timestampDen":4}

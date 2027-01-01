@@ -11,7 +11,7 @@ const { isLocalAppSender } = require('./secure-keys.cjs');
 const ASK_CHANNEL = 'nex-note:agent-access:ask';
 const MAX_TEXT = 300;
 
-/** Only while Claude may work in the app: without the switch it could not answer a question about the score. */
+/** Only while AI agents may work in the app: without the switch it could not answer a question about the score. */
 function createAskClaude({ isAllowed, hasClaude, openExternal }) {
   return async (text) => {
     if (typeof text !== 'string' || text.length > MAX_TEXT || !(await isAllowed()) || !hasClaude()) return { ok: false };

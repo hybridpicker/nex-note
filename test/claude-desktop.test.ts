@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { POST as callRoute } from '@/app/api/local-agent/route';
 import { connectionFiles, createNexNote } from '@/integrations/claude-desktop/nex-note';
+import { TOOLS } from '@/integrations/claude-desktop/tools';
 import type { LiveEdit } from '@/src/nex-note/agent/live-edit';
 import { readMeasures } from '@/src/nex-note/agent/read-measures';
 import { connectLiveWindow, noteLiveWindowScore, settleLiveMessage } from '@/src/nex-note/server/live-windows';
@@ -134,6 +135,24 @@ test('the extension reads, checks and changes the open score with the secret of 
   assert.match(after.measures[0].staves[0].voices[1], /^0\/4 quarter F#5/);
 });
 
+test('the score key: left out with one score, asked for with several, and an old one still leads to the score', async () => {
+  await allowedApp();
+  openScore();
+  const nexNote = createNexNote([process.env.NEX_NOTE_AGENT_FILE!], toRoute);
+  const title = (name: string) => ({ explanation: 'title', commands: [{ type: 'setTitle', title: name }] });
+  const preview = await nexNote.withScore('preview_score_commands', undefined, title('One'));
+  const applied = await nexNote.withScore('apply_score_preview', undefined, { previewId: preview.previewId, confirm: true });
+  assert.equal(applied.scoreKey, 'score-2');
+  noteLiveWindowScore('window-one', { scoreKey: 'score-2', name: 'Test.musicxml', revision: 1 });
+  assert.equal((await nexNote.withScore('get_score_summary', 'score-1')).scoreKey, 'score-2', 'the key before the change');
+
+  storeScoreSession({ scoreKey: 'other', revision: 0, xml: XML, selection: null });
+  connectLiveWindow('window-two', () => {});
+  noteLiveWindowScore('window-two', { scoreKey: 'other', name: 'Other.musicxml', revision: 0 });
+  await assert.rejects(nexNote.withScore('get_score_summary'), /Several scores are open.*"other" \(Other\.musicxml\), "score-2" \(Test\.musicxml\)/);
+  await assert.rejects(nexNote.withScore('get_score_summary', 'nonsense'), /No open window has this score.*Open now/);
+});
+
 test('get_measures: one part, ids on request, wrong questions refused', async () => {
   await allowedApp();
   openScore();
@@ -165,7 +184,7 @@ test('switched off, the extension gets nothing and says what to do', async () =>
   await nexNote.openScores();
   const old = readFileSync(connection.filePath, 'utf8');
   await connection.set(false);
-  await assert.rejects(nexNote.withScore('get_score_summary', 'score-1'), /switch on "Claude may work in Nex Note"/);
+  await assert.rejects(nexNote.withScore('get_score_summary', 'score-1'), /switch on "AI agents may work in Nex Note"/);
 
   // Someone who kept the secret has no use for it, neither now nor after the next switch.
   const kept = join(folder(), 'kept.json');
@@ -197,6 +216,5 @@ test('the extension looks where the desktop app has its data', () => {
 
 test('the manifest names the tools that the server has', () => {
   const manifest = JSON.parse(readFileSync('integrations/claude-desktop/manifest.json', 'utf8'));
-  const server = readFileSync('integrations/claude-desktop/server.ts', 'utf8');
-  assert.deepEqual(manifest.tools.map((tool: { name: string }) => tool.name), [...server.matchAll(/registerTool\('([a-z_]+)'/g)].map((match) => match[1]));
+  assert.deepEqual(manifest.tools.map((tool: { name: string }) => tool.name), TOOLS.map((tool) => tool.name));
 });

@@ -225,6 +225,7 @@ export type LegacyScoreOperation =
     }
   | {
       type: 'addPedalSpan';
+      corePartId?: string;
       staffIndex: number;
       startMeasureNumber: number;
       startTimestampNum: number;
@@ -237,6 +238,7 @@ export type LegacyScoreOperation =
       /** Words with a dashed line to where they end, for example "rit. - - -" or "cresc. - - -". */
       type: 'addTextLine';
       text: string;
+      corePartId?: string;
       staffIndex: number;
       startMeasureNumber: number;
       startTimestampNum: number;
@@ -251,6 +253,7 @@ export type LegacyScoreOperation =
   | {
       type: 'addOttava';
       kind: '8va' | '8vb' | '15ma' | '15mb';
+      corePartId?: string;
       staffIndex: number;
       startMeasureNumber: number;
       startTimestampNum: number;
