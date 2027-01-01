@@ -44,6 +44,13 @@ The wizard (`scripts/setup-release-signing.sh`) walks through:
 
 No credential is written to the repository or a `.env` file. Also needed: `gh auth login`.
 
+On a Mac with Apple silicon the AppImage tool is an Intel program and needs Rosetta
+(`softwareupdate --install-rosetta`); without it the Linux build stops with "Unknown system error -86".
+
+On another Mac the certificate can come from the first one: export only the "Developer ID Application"
+identity from its login keychain as a password-protected `.p12` and import it into the login keychain.
+Apple lets only the Account Holder create a new one.
+
 ## Shipping
 
 ```sh
@@ -53,7 +60,8 @@ npm run ship                   # the real thing
 ```
 
 `npm run ship` requires a clean `devel` equal to `origin/devel`, `origin/main` as its
-ancestor, a public repository and the signing setup. A full run takes about an hour on the
+ancestor, a public repository and the signing setup. Give the changelog its heading first
+(`## Unreleased` becomes `## X.Y.Z - date (Public Beta)`); the script does not. A full run takes about an hour on the
 owner's Mac (merging the universal app alone takes 20–25 minutes, then two notarizations and
 the upload of about 860 MB). Keep the Mac unlocked while it notarizes: a locked screen hides the
 keychain profile, and the script waits up to two hours for it. It then:
