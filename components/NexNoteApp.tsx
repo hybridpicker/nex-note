@@ -45,6 +45,7 @@ import ScoreInspector from '@/components/ScoreInspector';
 import type { CommandCenterAction } from '@/components/CommandCenter';
 import ClaudeDesktopSettings from '@/components/ClaudeDesktopSettings';
 import SettingsDialog from '@/components/SettingsDialog';
+import RecordingDialog from '@/components/RecordingDialog';
 import AbcTextDialog from '@/components/AbcTextDialog';
 import { abcToMusicXml, looksLikeAbc } from '@/lib/abc-import';
 import MenuIcon from '@/components/MenuIcon';
@@ -953,6 +954,7 @@ export default function Home({ searchParams }: HomeProps) {
   const [transposeOpen, setTransposeOpen] = useState(false);
   const [insertBarsOpen, setInsertBarsOpen] = useState(false);
   const [abcTextOpen, setAbcTextOpen] = useState(false);
+  const [recordingOpen, setRecordingOpen] = useState(false);
   // One part of the score, looked at and printed alone; the music is that of the score.
   const [viewedPartId, setViewedPartId] = useState('');
   const [printAllParts, setPrintAllParts] = useState(false);
@@ -4812,6 +4814,14 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => setAbcTextOpen(true),
       },
       {
+        id: 'write-down-recording',
+        title: t('recording.title'),
+        description: t('recording.description'),
+        group: t('command.group.file'),
+        keywords: ['recording audio wav ampbench transcribe melody guitar aufnahme transkribieren'],
+        onRun: () => setRecordingOpen(true),
+      },
+      {
         id: 'save',
         title: t('menu.save'),
         description: t('command.save.description'),
@@ -6123,6 +6133,11 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => setAbcTextOpen(true),
       },
       {
+        id: 'write-down-recording',
+        label: t('recording.title'),
+        onRun: () => setRecordingOpen(true),
+      },
+      {
         id: 'save',
         label: t('menu.save'),
         shortcut: 'Cmd S',
@@ -6764,6 +6779,16 @@ export default function Home({ searchParams }: HomeProps) {
           onApply={(setup) => {
             handlePageSetup(setup);
             setPageSetupOpen(false);
+          }}
+        />
+      )}
+      {recordingOpen && (
+        <RecordingDialog
+          onClose={() => setRecordingOpen(false)}
+          onOpen={(notation, title) => {
+            setRecordingOpen(false);
+            handleXmlFileLoaded(notation.xml, buildNewScoreFilename(title));
+            if (notation.doubtfulBars.length) void ask({ title: t('recording.title'), body: t('recording.check', { bars: notation.doubtfulBars.join(', ') }), actions: [{ id: 'ok', label: t('abcText.ok'), kind: 'primary' }] });
           }}
         />
       )}

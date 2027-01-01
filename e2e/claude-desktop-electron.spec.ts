@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inventMelody, playMelody } from '../test/support/played-melody';
+import { wav24 } from '../test/support/wav24';
 
 const PACKAGE = path.resolve('dist/claude-desktop/nex-note.mcpb');
 test.describe.configure({ timeout: 150_000 });
@@ -78,7 +80,7 @@ test('Claude Desktop reads and edits the open score once the user allows it', as
 
     await connect();
     expect(client.getInstructions()).toContain('list_open_scores');
-    expect((await client.listTools()).tools).toHaveLength(18);
+    expect((await client.listTools()).tools).toHaveLength(20);
     const refused = await tool('list_open_scores');
     expect(refused.isError, 'off until the user allows it').toBe(true);
     expect(refused.text).toContain(SWITCH);
@@ -145,6 +147,36 @@ test('Claude Desktop reads and edits the open score once the user allows it', as
     expect(fs.existsSync(connectionFile)).toBe(false);
   } finally {
     await stop();
+  }
+});
+
+test('Claude writes down a recorded melody and can go on with the score', async () => {
+  const recordings = fs.mkdtempSync(path.join(os.tmpdir(), 'nex-note-takes-'));
+  const before = process.env.NEX_NOTE_AMPBENCH_DIR;
+  process.env.NEX_NOTE_AMPBENCH_DIR = recordings;
+  const sound = playMelody(inventMelody(2, { bars: 4 }), { bpm: 100, offset: 0.5, seed: 2 });
+  fs.writeFileSync(path.join(recordings, 'private name.wav'), wav24(sound.samples, sound.sampleRate));
+  fs.writeFileSync(path.join(recordings, 'Library.json'), JSON.stringify({ recordings: [{
+    id: 'take-1', fileName: 'private name.wav', note: 'private note', createdAt: '2026-01-01T10:00:00Z', duration: 10, grid: { bpm: 100, beatsPerBar: 4, offset: 0.5, firstBar: 1 },
+  }] }));
+  try {
+    const { app, connect, tool, stop } = await start(1);
+    try {
+      await (await flipSwitch(await app.firstWindow())).getByRole('button', { name: 'Done' }).click();
+      await connect();
+      const list = await tool('list_recordings');
+      expect(list.json()).toEqual({ recordings: [{ recordingId: 'take-1', createdAt: '2026-01-01T10:00:00Z', duration: 10, bpm: 100, beatsPerBar: 4 }] });
+      const written = (await tool('write_down_recording', { recordingId: 'take-1', title: 'Evening' })).json();
+      expect(written.heard.bars).toBe(4);
+      const bars = await tool('get_measures', { scoreKey: written.scoreKey, startMeasureNumber: 1, endMeasureNumber: 2 });
+      expect(bars.isError).toBeFalsy();
+      expect((await tool('write_down_recording', { recordingId: 'nothing' })).text).toContain('no such recording');
+    } finally {
+      await stop();
+    }
+  } finally {
+    if (before === undefined) delete process.env.NEX_NOTE_AMPBENCH_DIR; else process.env.NEX_NOTE_AMPBENCH_DIR = before;
+    fs.rmSync(recordings, { recursive: true, force: true });
   }
 });
 

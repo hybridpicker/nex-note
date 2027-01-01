@@ -258,6 +258,7 @@ Nex Note synchronise ensuite tout seul: a l'ouverture, peu apres chaque modifica
 | Exporter → MusicXML | Telecharge `.mxl`. Avec une partie sur la page, le menu a deux entrees : la partie seule, dans un fichier a elle, et la partition complete. |
 | Exporter → Notation ABC | Telecharge `.abc` avec tous les instruments et toutes les voix. |
 | Ouvrir un texte ABC | Transforme en partition une melodie ecrite en texte, par exemple par un chat. Sur l'ecran d'accueil, il suffit de la coller. |
+| Noter un enregistrement | Transforme en partition une melodie a une voix jouee au metronome : un enregistrement d'AmpBench ou un fichier WAV avec son tempo. |
 | Exporter → Pack de travail | Cree un pack JSON. |
 | Print view / Print score | Ouvre l'aperçu page ou l'impression navigateur. |
 

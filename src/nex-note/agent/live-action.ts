@@ -3,6 +3,8 @@ export const WINDOW_ACTIONS = [
   'list_library',
   'open_library_score',
   'create_score',
+  'list_recordings',
+  'write_down_recording',
   'copy_score',
   'save_score',
   'export_file',
@@ -14,7 +16,7 @@ export const WINDOW_ACTIONS = [
 export type WindowActionName = (typeof WINDOW_ACTIONS)[number];
 
 /** The actions that need no open score. The others name the score they are meant for. */
-export const ACTIONS_WITHOUT_SCORE: readonly WindowActionName[] = ['list_library', 'open_library_score', 'create_score'];
+export const ACTIONS_WITHOUT_SCORE: readonly WindowActionName[] = ['list_library', 'open_library_score', 'create_score', 'list_recordings', 'write_down_recording'];
 
 export interface LiveAction {
   id: string;

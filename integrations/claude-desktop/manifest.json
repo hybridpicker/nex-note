@@ -27,6 +27,8 @@
     { "name": "list_library", "description": "Search the scores of the library" },
     { "name": "open_library_score", "description": "Open a score of the library" },
     { "name": "create_score", "description": "Start a new score" },
+    { "name": "list_recordings", "description": "List the recordings of AmpBench on this computer" },
+    { "name": "write_down_recording", "description": "Turn a recorded melody into a score" },
     { "name": "copy_score", "description": "Work on a copy and keep the original" },
     { "name": "save_score", "description": "Save the score, on request also to your file" },
     { "name": "export_file", "description": "Export PDF, MusicXML, MIDI, audio, ABC or parts to Downloads" },

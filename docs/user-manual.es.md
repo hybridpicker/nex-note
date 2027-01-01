@@ -256,6 +256,7 @@ Despues Nex Note sincroniza solo: al abrir la app, poco despues de cada cambio y
 | Exportar → MusicXML | Descarga `.mxl`. Con una parte en la pagina el menu tiene dos entradas: la parte sola, como archivo propio, y la partitura completa. |
 | Exportar → Notacion ABC | Descarga `.abc` con todos los instrumentos y voces. |
 | Abrir texto ABC | Convierte en partitura una melodia escrita como texto, por ejemplo por un chat. En la pantalla de inicio basta con pegarla. |
+| Escribir una grabacion | Convierte en partitura una melodia grabada a una voz con metronomo: una grabacion de AmpBench o un archivo WAV con su tempo. |
 | Exportar → Paquete de practica | Crea un pack JSON. |
 | Print view / Print score | Abre vista de pagina o impresion del navegador. |
 

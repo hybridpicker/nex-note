@@ -137,6 +137,21 @@ export function createNexNote(files = connectionFiles(), send: typeof fetch = fe
       }
       throw new Error(NOT_REACHABLE);
     },
+    /** Recordings belong to the computer, so any running app can list them. */
+    async recordings() {
+      for (const file of inOrder()) {
+        const result = await call(file, 'list_recordings', undefined, {});
+        if (result) return result;
+      }
+      throw new Error(NOT_REACHABLE);
+    },
+    async writeDownRecording(args: Record<string, unknown>) {
+      for (const file of inOrder()) {
+        const result = await call(file, 'write_down_recording', undefined, args);
+        if (result) return keepHome(file, result);
+      }
+      throw new Error(NOT_REACHABLE);
+    },
     /** Without a key the score that is open, as long as there is only one. */
     async withScore(tool: string, scoreKey?: string, args: Record<string, unknown> = {}) {
       let key = scoreKey && home.has(scoreKey) && !nextKey.has(scoreKey) ? scoreKey : null;

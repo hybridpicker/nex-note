@@ -431,6 +431,7 @@ Die Claude-App auf deinem Computer kann fuer dich in Nex Note arbeiten, mit dein
 | Claude kann | Gut zu wissen |
 | --- | --- |
 | In der Library suchen, eine Partitur oeffnen, eine neue anlegen, an einer Kopie arbeiten | Claude oeffnet nur Partituren der Library, keine anderen Dateien. Die offene Partitur wird vorher in der Library gespeichert. |
+| Eine mit AmpBench aufgenommene Melodie aufschreiben | Claude sieht Datum, Laenge, Tempo und Taktart der Aufnahmen, nicht ihre Namen oder Notizen, und nie den Klang selbst. |
 | Die Partitur lesen und aendern | Jede Aenderung steht sofort im offenen Fenster, und ein **Rueckgaengig** nimmt sie zurueck. Auch Claude kann seine letzten Aenderungen zuruecknehmen, solange du danach nichts geaendert hast. |
 | Eine Seite ansehen | Claude bekommt ein Bild der Seite, wie sie gedruckt wird, und findet so gedraengte Takte oder Zeichen, die sich beruehren. |
 | Abspielen, anhalten, stoppen, Takte wiederholen, das Tempo beim Abspielen setzen | Claude selbst hoert nichts. |
@@ -516,6 +517,7 @@ Danach gleicht Nex Note von selbst ab: beim Oeffnen der App, kurz nach jeder Aen
 | Exportieren → Audio | Schreibt die Partitur, wie sie abgespielt wird, als `.wav`: gleiche Instrumente, Lautstaerke, Stumm und Solo aus dem Mixer, notiertes Tempo. Hoechstens 40 Minuten. |
 | Exportieren → ABC-Notation | Laedt `.abc` mit allen Instrumenten und Stimmen, Akkordsymbolen und Liedtext. Tabulatur bleibt weg. |
 | ABC-Text oeffnen | Macht aus einer als Text geschriebenen Melodie, zum Beispiel aus einem Chat, eine Partitur. Auf der Startseite genuegt Einfuegen. Der Text rund um die Noten wird weggelassen; Takte, die nicht zur Taktart passen, werden genannt. |
+| Aufnahme aufschreiben | Macht aus einer aufgenommenen Melodie eine Partitur fuer Gitarre. Am Mac stehen die Aufnahmen aus AmpBench zur Wahl, die zum Metronom gespielt wurden; jede andere WAV-Datei geht auch, wenn du Tempo, Schlaege pro Takt und den Zeitpunkt des ersten Schlags angibst. Nur einstimmig, keine Akkorde. Takte mit schlecht hoerbaren Noten werden genannt. |
 | Exportieren → Uebungspaket | Erstellt ein JSON Practice Pack. |
 | Print view / Print score | Wechselt in Druckansicht bzw. startet Browser-Print. `Cmd/Ctrl+P` druckt die Seiten; `Escape` oder **Zurück zur Bearbeitung** verlaesst die Druckansicht. |
 

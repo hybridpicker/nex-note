@@ -3,6 +3,8 @@
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import ScorePreview from '@/components/ScorePreview';
+import type { AmpBenchTake } from '@/lib/ampbench-takes';
+import { askServer } from '@/lib/ask-server';
 import { getLibraryScore, getLibraryScores, hydrateLibrary, type LibraryScore } from '@/lib/score-library';
 import type { Locale } from '@/lib/i18n';
 import { buildExtractedPartFilename, extractPartMusicXml } from '@/lib/part-extraction';
@@ -14,6 +16,7 @@ import { withBarNumbersOfFile } from '@/src/score-core/bar-numbers';
 import { partViewOf } from '@/src/score-core/part-view';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { buildSemanticSelectionEntries, type SemanticSelectionEntry } from '@/src/score-core/query/note-editor';
+import type { TakeNotation } from '@/src/take/notate-melody';
 import { scoreFingerprint } from '@/src/score-core/score-fingerprint';
 
 type StoredFile = { ok: boolean; name?: string; reason?: string };
@@ -262,6 +265,26 @@ export function useAgentActions(app: AgentApp): {
         const before = now().openedCount;
         if (!(await now().createScore(draft))) throw new ActionRefused('Nex Note could not create the score.');
         return settled(() => now().openedCount !== before);
+      },
+
+      async list_recordings() {
+        const response = await askServer('/api/takes').catch(() => null);
+        const takes = response?.ok ? ((await response.json()) as { takes: AmpBenchTake[] | null }).takes : null;
+        if (!takes) throw new ActionRefused('There are no AmpBench recordings on this computer. The user can open a WAV file with "Write down a recording" in the File menu.');
+        return { recordings: takes.slice(0, 50).map(({ id, ...take }) => ({ recordingId: id, ...take })) };
+      },
+
+      async write_down_recording() {
+        const id = textArg(args, 'recordingId');
+        const title = textArg(args, 'title', 120) || 'Recording';
+        const response = await askServer('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, title }) }).catch(() => null);
+        const answer = await response?.json().catch(() => null) as { notation?: TakeNotation; error?: string } | null | undefined;
+        if (!answer?.notation) throw new ActionRefused(answer?.error ?? 'The recording could not be read.');
+        const { xml, ...about } = answer.notation;
+        await keepOpenScore();
+        const before = now().openedCount;
+        now().loadCopy(xml, buildNewScoreFilename(title));
+        return { ...await settled(() => now().openedCount !== before), heard: about };
       },
 
       async copy_score() {

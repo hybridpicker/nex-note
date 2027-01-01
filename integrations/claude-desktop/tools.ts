@@ -7,6 +7,7 @@ export const INSTRUCTIONS = `Nex Note is a music notation app on this computer. 
 Find the score:
 - One score open: leave scoreKey out, every tool takes that one. Several open: list_open_scores gives the scoreKey of each; ask when the user did not say which.
 - Not open: list_library, then open_library_score. It takes the place of the open score, which is saved to the library first. create_score starts an empty one.
+- The user has played something: list_recordings, then write_down_recording. Look at the bars in "doubtfulBars" with the user, and say what you changed: a strange note may be meant.
 
 Change a score:
 1. Read before you write: get_score_summary, then get_measures for the bars in question. get_selection says what the user has marked ("this bar", "these notes").
@@ -154,6 +155,22 @@ tool('create_score', {
   },
   annotations: ACTS,
 }, (nexNote, input) => nexNote.createScore(input));
+
+tool('list_recordings', {
+  title: 'List recordings',
+  description: 'The recordings of the AmpBench app on this computer that were played to its metronome, newest first: recordingId, date, seconds, tempo and beats in a bar.',
+  annotations: READS,
+}, (nexNote) => nexNote.recordings());
+
+tool('write_down_recording', {
+  title: 'Write down a recording',
+  description: 'Listens to a recording of a melody and opens it as a new score for guitar. The score that is open now is saved to the library and closed. Gives the scoreKey and "heard": "doubtfulBars" are the bars to check first, "behindClickMs" is how late the player was throughout, "swing" the share of the first eighth. Only for one note at a time, not for chords.',
+  inputSchema: {
+    recordingId: z.string().min(1).describe('From list_recordings.'),
+    title: z.string().min(1).max(120).optional(),
+  },
+  annotations: ACTS,
+}, (nexNote, input) => nexNote.writeDownRecording(input));
 
 tool('copy_score', {
   title: 'Work on a copy',
