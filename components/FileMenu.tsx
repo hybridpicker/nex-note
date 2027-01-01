@@ -108,6 +108,13 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
     };
   }, [open]);
 
+  /** Once more after the click has ended, but never away from an entry that has the focus by then. */
+  const focusIfOutside = (index: number) => {
+    window.setTimeout(() => {
+      if (!itemRefs.current.some((element) => element && element === document.activeElement)) itemRefs.current[index]?.focus();
+    }, 0);
+  };
+
   useEffect(() => {
     if (!open) return;
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -115,14 +122,14 @@ export default function FileMenu({ menuId, label, items, standalone: standaloneP
     const index = pendingFocusIndex ?? (focusedIndex >= 0 ? focusedIndex : activeIndex);
     setActiveIndex(index);
     setPendingFocusIndex(null);
-    window.setTimeout(() => itemRefs.current[index]?.focus(), 0);
+    focusIfOutside(index);
   }, [open, pendingFocusIndex]);
 
   useLayoutEffect(() => {
     if (!open) return;
     if (typeof window === 'undefined') return;
     itemRefs.current[activeIndex]?.focus();
-    window.setTimeout(() => itemRefs.current[activeIndex]?.focus(), 0);
+    focusIfOutside(activeIndex);
   }, [activeIndex, open]);
 
   const runItem = (item: FileMenuItem) => {
