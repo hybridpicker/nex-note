@@ -29,7 +29,7 @@ export interface TakeNotation {
 /** A place or a length, counted in 48ths of a beat: sixteenths are 12, eighths of a triplet 16. */
 const BEAT = 48;
 type Division = 'straight' | 'triplet';
-interface Placed { start: number; at: number; until: number; midi: number; legato: boolean; sure: boolean }
+interface Placed { start: number; at: number; until: number; midi: number; legato: boolean; sure: boolean; damped?: boolean }
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
@@ -154,7 +154,7 @@ export function notateMelody(heard: HeardNote[], grid: TakeGrid, title = 'Take',
       last.until = straightened(beatOf(note.end) - shift) * BEAT;
       return;
     }
-    notes.push({ start: note.start, at, until: straightened(beatOf(note.end) - shift) * BEAT, midi: note.midi, legato: note.legato, sure: note.sure });
+    notes.push({ start: note.start, at, until: straightened(beatOf(note.end) - shift) * BEAT, midi: note.midi, legato: note.legato, sure: note.sure, damped: note.damped });
   });
   const barLength = grid.beatsPerBar * BEAT;
   notes.forEach((note, index) => {
@@ -164,7 +164,7 @@ export function notateMelody(heard: HeardNote[], grid: TakeGrid, title = 'Take',
     const heardUntil = Math.max(note.at + unit, Math.ceil((note.until - 6) / (BEAT / 2)) * (BEAT / 2));
     // A player lets go a little early; clearly less than an eighth of silence, or a third of the note, is no rest.
     if (next === undefined) note.until = Math.max(note.at + unit, Math.min(heardUntil, (Math.floor(note.at / barLength) + 1) * barLength));
-    else note.until = next - note.until < Math.max(BEAT * 0.4, (next - note.at) * 0.34) ? next : Math.min(heardUntil, next);
+    else note.until = next - note.until < (note.damped ? BEAT * 0.3 : Math.max(BEAT * 0.4, (next - note.at) * 0.34)) ? next : Math.min(heardUntil, next);
   });
 
   const key = keyOf(played);

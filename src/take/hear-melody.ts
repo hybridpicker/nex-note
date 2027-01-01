@@ -11,6 +11,8 @@ export interface HeardNote {
   legato: boolean;
   /** False when the pitch was not clear or the note hardly stands out: worth a second look. */
   sure: boolean;
+  /** The player was heard to stop the strings at its end, so a rest follows. */
+  damped?: boolean;
 }
 
 const LOWEST_HZ = 60;
@@ -205,5 +207,25 @@ export function hearMelody({ samples, sampleRate }: TakeSound): HeardNote[] {
     if (before && before.midi === note.midi && !note.legato && note.start - before.start < 0.085) Object.assign(before, { end: note.end, sure: before.sure || note.sure });
     else once.push(note);
   }
-  return once.filter((note) => note.end - note.start >= 0.03);
+  // A hand that damps the strings is heard as well, as a murmur of some pitch far below the notes around it: there the music rests.
+  // On a played riff such touches lay 16 to 26 dB under the usual note, and the softest note 11.
+  const levels = once.map((note) => loudness({ samples, sampleRate }, note.start + 0.02, Math.min(note.end, note.start + 0.12)));
+  const usual = median(levels);
+  return once.filter((note, index) => {
+    const length = note.end - note.start;
+    if (length < 0.03 || (length < 0.08 && !note.sure && !note.legato)) return false;
+    if (note.legato || levels[index]! > usual - 13.5) return true;
+    const before = once[index - 1];
+    if (before) { before.end = Math.min(before.end, note.start); before.damped = true; }
+    return false;
+  });
+}
+
+/** In decibels. */
+function loudness({ samples, sampleRate }: TakeSound, from: number, until: number) {
+  let sum = 0;
+  const first = Math.round(from * sampleRate);
+  const last = Math.max(Math.round(until * sampleRate), first + 1);
+  for (let index = first; index < last; index += 1) sum += (samples[index] ?? 0) ** 2;
+  return 10 * Math.log10(sum / (last - first) + 1e-12);
 }

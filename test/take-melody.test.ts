@@ -123,3 +123,16 @@ test('the tablature follows the hand that the camera saw, and every bar stays fu
     }
   }
 });
+
+test('a hand that damps the strings makes a rest, not a note', () => {
+  const grid = { bpm: 100, offset: 0.5, seed: 4 };
+  const melody = [0, 2, 3, 4, 6, 7].map((beat, index) => ({ beat, length: 1, midi: [45, 47, 48, 50, 47, 45][index]! }));
+  const sound = playMelody(melody, grid);
+  const touches = playMelody([1.25, 5.25].map((beat) => ({ beat, length: 0.4, midi: 63 })), grid);
+  touches.samples.forEach((value, index) => { if (index < sound.samples.length) sound.samples[index]! += value * 0.13; });
+  const heard = hearMelody(sound);
+  assert.deepEqual(heard.map((note) => note.midi), melody.map((note) => note.midi));
+  const events = buildDocumentState(writeDownTake(bufferOf(wav24(sound.samples, sound.sampleRate)), { bpm: 100, beatsPerBar: 4, offset: 0.5 }).xml)
+    .coreDocument!.score.parts[0]!.staves[0]!.measures.map((measure) => measure.voices.flatMap((voice) => voice.events).map((event) => event.kind));
+  assert.deepEqual(events, [['note', 'rest', 'note', 'note'], ['note', 'rest', 'note', 'note']]);
+});

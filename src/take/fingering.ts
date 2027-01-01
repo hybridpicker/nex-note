@@ -35,7 +35,7 @@ export function fingerMelody(notes: Played[], hand?: HandTrack): Array<Grip | nu
       }
       let cost = way.cost + move * (seen !== null ? 0.3 : pause > 0.45 ? 0.7 : 1.5) + grip.fret * 0.08;
       // Away from the nut an open string is the exception.
-      if (!grip.fret && (way.position ?? 0) >= 4) cost += 1.6;
+      if (!grip.fret && (seen ?? way.position ?? 0) >= 4) cost += 1.6;
       const last = way.grips.at(-1);
       // A hammer-on or pull-off stays on its string.
       if (note.legato && last && (last.string !== grip.string || (!grip.fret && note.midi > before!.midi))) cost += 8;
