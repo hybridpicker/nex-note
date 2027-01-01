@@ -11,7 +11,7 @@ All notable changes to nex-note are documented here.
 - **Every AI agent can work in Nex Note**: Codex, Gemini CLI, Kimi CLI, Claude Code, opencode and other programs with MCP, and models without one, from Ollama on your computer to DeepSeek, Kimi and Gemini. The switch in the settings is now called **AI agents may work in Nex Note**, and below it is the text that connects each program, ready to copy. Nothing else has to be installed.
 - Agents write whole bars in plain words, the same words in which they read them: notes, chords, tuplets, slurs, articulations, lyrics and frets. Before a change they see every bar and setting it will touch.
 - **ABC notation opens**: a tune written as text, such as the answer of a chat, becomes a score. Paste it on the start screen, choose **Open ABC text**, or open an `.abc` file, on the iPad too. Bars that do not fit the time signature are divided or filled, and named.
-- **Write down a recording**: a melody played to the metronome becomes a score for guitar, with triplets, swing, hammer-ons and key. Choose a recording of AmpBench on the Mac or any WAV file with its tempo. AI agents can do it too and then go on with the score. One note at a time for now; strings that ring into each other are read less surely.
+- **Write down a recording**: a melody played to the metronome becomes a score for guitar, with triplets, swing, hammer-ons and key. Choose a recording of AmpBench on the Mac or any WAV file with its tempo. A tablature staff can come along. AI agents can do it too and then go on with the score. One note at a time for now; strings that ring into each other are read less surely.
 
 ### Fixed
 

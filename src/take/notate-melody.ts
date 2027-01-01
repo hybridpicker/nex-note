@@ -1,5 +1,6 @@
 import { abcKey, keyAlter } from '@/lib/abc-notation';
 import { abcToMusicXml } from '@/lib/abc-import';
+import { fingerMelody, handAround, withTablature, type HandTrack } from './fingering';
 import type { HeardNote } from './hear-melody';
 
 /** Where the metronome's beats lie in the file. */
@@ -21,12 +22,14 @@ export interface TakeNotation {
   /** The share of a beat the first of two eighths takes, when the player swings. */
   swing: number | null;
   key: string;
+  /** With tablature: how many notes have their place on the neck from the hand that the camera saw; the others are a guess. */
+  tablature?: { notesWithHand: number };
 }
 
 /** A place or a length, counted in 48ths of a beat: sixteenths are 12, eighths of a triplet 16. */
 const BEAT = 48;
 type Division = 'straight' | 'triplet';
-interface Placed { at: number; until: number; midi: number; legato: boolean; sure: boolean }
+interface Placed { start: number; at: number; until: number; midi: number; legato: boolean; sure: boolean }
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
@@ -115,7 +118,7 @@ function spell(midi: number, fifths: number, next: number | undefined) {
 }
 
 /** Places the notes on the beats of the metronome and writes them down. */
-export function notateMelody(heard: HeardNote[], grid: TakeGrid, title = 'Take'): TakeNotation {
+export function notateMelody(heard: HeardNote[], grid: TakeGrid, title = 'Take', tablature?: { hand?: HandTrack }): TakeNotation {
   const perBeat = 60 / grid.bpm;
   const beatOf = (seconds: number) => (seconds - grid.offset) / perBeat;
   const played = heard.filter((note) => beatOf(note.start) > -0.5);
@@ -147,11 +150,11 @@ export function notateMelody(heard: HeardNote[], grid: TakeGrid, title = 'Take')
     // Two notes on one place: a slip or a grace note shorter than the grid. The one that lasts is written.
     if (last && at <= last.at) {
       last.sure = false;
-      if (note.end - note.start > played[index - 1]!.end - played[index - 1]!.start) Object.assign(last, { midi: note.midi, until: 0, legato: last.legato });
+      if (note.end - note.start > played[index - 1]!.end - played[index - 1]!.start) Object.assign(last, { start: note.start, midi: note.midi, until: 0, legato: last.legato });
       last.until = straightened(beatOf(note.end) - shift) * BEAT;
       return;
     }
-    notes.push({ at, until: straightened(beatOf(note.end) - shift) * BEAT, midi: note.midi, legato: note.legato, sure: note.sure });
+    notes.push({ start: note.start, at, until: straightened(beatOf(note.end) - shift) * BEAT, midi: note.midi, legato: note.legato, sure: note.sure });
   });
   const barLength = grid.beatsPerBar * BEAT;
   notes.forEach((note, index) => {
@@ -173,8 +176,11 @@ export function notateMelody(heard: HeardNote[], grid: TakeGrid, title = 'Take')
     'X:1', `T:${title.replace(/[\r\n]+/g, ' ')}`, `M:${grid.beatsPerBar}/4`, 'L:1/16', `Q:${swing ? '"Swing" ' : ''}1/4=${Math.round(grid.bpm)}`,
     'V:1 clef=treble-8 name="Guitar"', `K:${abcKey(key.fifths, key.mode)}`, 'V:1', ...lines.map((line, index) => `${line} ${index === lines.length - 1 ? '|]' : '|'}`),
   ].join('\n');
+  const xml = abcToMusicXml(abc).xml;
   return {
-    xml: abcToMusicXml(abc).xml, noteCount: notes.length, bars: lastBar - firstBar,
+    xml: tablature ? withTablature(xml, notes, fingerMelody(notes, tablature.hand)) : xml,
+    ...(tablature ? { tablature: { notesWithHand: notes.filter((note) => tablature.hand && handAround(tablature.hand, note.start) !== null).length } } : {}),
+    noteCount: notes.length, bars: lastBar - firstBar,
     doubtfulBars: [...new Set(notes.filter((note) => !note.sure).map((note) => Math.floor(note.at / barLength) - firstBar + 1))],
     behindClickMs: Math.round(shift * perBeat * 1000), swing: swing ? Math.round(swing * 100) / 100 : null, key: abcKey(key.fifths, key.mode),
   };

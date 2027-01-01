@@ -18,11 +18,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const refusal = rejected(req);
   if (refusal) return refusal;
-  const body = await req.json().catch(() => null) as { id?: unknown; title?: unknown } | null;
+  const body = await req.json().catch(() => null) as { id?: unknown; title?: unknown; tablature?: unknown } | null;
   if (typeof body?.id !== 'string') return NextResponse.json({ error: 'id is required.', code: 'invalid_request' }, { status: 400 });
   const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 120) : 'Recording';
   try {
-    const notation = await writeDownAmpBenchTake(body.id, title);
+    const notation = await writeDownAmpBenchTake(body.id, title, typeof body.tablature === 'boolean' ? body.tablature : undefined);
     return notation
       ? NextResponse.json({ notation })
       : NextResponse.json({ error: 'There is no such recording.', code: 'not_found' }, { status: 404 });

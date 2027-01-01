@@ -299,6 +299,7 @@ Instrument Record (`MIC REC`, `hooks/useMicrophonePitchInput.ts`) has two input 
 
 - **Pitch**: an attack is judged by what it adds to the sound (`newPitches`), so a string that rings on is not taken for the new note. An attack that adds hardly anything is a finger lifting off and writes nothing.
 - **AmpBench**: `lib/ampbench-takes.ts` reads `~/Music/AmpBench/Recordings/Library.json` and never writes there. Only takes with a metronome grid are listed. `/api/takes` answers localhost only and gives no file names, notes or tags. `NEX_NOTE_AMPBENCH_DIR` points tests to another folder.
+- **Tablature**: `fingering.ts` chooses string and fret for a hand that spans four frets and moves little, and adds the staff to the finished MusicXML (staff 2, voice 5). A camera tool beside AmpBench may leave `~/Music/Nex Note/Hands/<recording id>.json` with `{ "version": 1, "hand": [[seconds of the file, fret of the index finger], ...] }`; then the seen hand outweighs the guess and tablature is on by default. No such tool is part of this repository. `NEX_NOTE_HANDS_DIR` points tests to another folder.
 - **WAV by hand**: `components/RecordingDialog.tsx` reads the file in the page, so it needs no server and no AmpBench.
 - **Measured** on invented melodies (`test/support/played-melody.ts`): about 99 % of the notes right in place and pitch when played cleanly, about 95 % when strings ring over, and there the lengths are less reliable. Chords and playing without a metronome are not supported.
 

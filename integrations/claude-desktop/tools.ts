@@ -158,7 +158,7 @@ tool('create_score', {
 
 tool('list_recordings', {
   title: 'List recordings',
-  description: 'The recordings of the AmpBench app on this computer that were played to its metronome, newest first: recordingId, date, seconds, tempo and beats in a bar.',
+  description: 'The recordings of the AmpBench app on this computer that were played to its metronome, newest first: recordingId, date, seconds, tempo and beats in a bar. "hand": a camera saw the fretting hand.',
   annotations: READS,
 }, (nexNote) => nexNote.recordings());
 
@@ -168,6 +168,7 @@ tool('write_down_recording', {
   inputSchema: {
     recordingId: z.string().min(1).describe('From list_recordings.'),
     title: z.string().min(1).max(120).optional(),
+    tablature: loose(z.boolean().optional()).describe('A tablature staff below the notes. Without it: only when a camera saw the hand. "notesWithHand" in the answer counts the notes whose string and fret come from the camera; the others are a guess.'),
   },
   annotations: ACTS,
 }, (nexNote, input) => nexNote.writeDownRecording(input));

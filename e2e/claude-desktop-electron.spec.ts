@@ -165,7 +165,7 @@ test('Claude writes down a recorded melody and can go on with the score', async 
       await (await flipSwitch(await app.firstWindow())).getByRole('button', { name: 'Done' }).click();
       await connect();
       const list = await tool('list_recordings');
-      expect(list.json()).toEqual({ recordings: [{ recordingId: 'take-1', createdAt: '2026-01-01T10:00:00Z', duration: 10, bpm: 100, beatsPerBar: 4 }] });
+      expect(list.json()).toEqual({ recordings: [{ recordingId: 'take-1', createdAt: '2026-01-01T10:00:00Z', duration: 10, bpm: 100, beatsPerBar: 4, hand: false }] });
       const written = (await tool('write_down_recording', { recordingId: 'take-1', title: 'Evening' })).json();
       expect(written.heard.bars).toBe(4);
       const bars = await tool('get_measures', { scoreKey: written.scoreKey, startMeasureNumber: 1, endMeasureNumber: 2 });

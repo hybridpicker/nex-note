@@ -277,7 +277,7 @@ export function useAgentActions(app: AgentApp): {
       async write_down_recording() {
         const id = textArg(args, 'recordingId');
         const title = textArg(args, 'title', 120) || 'Recording';
-        const response = await askServer('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, title }) }).catch(() => null);
+        const response = await askServer('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, title, ...(typeof args.tablature === 'boolean' ? { tablature: args.tablature } : {}) }) }).catch(() => null);
         const answer = await response?.json().catch(() => null) as { notation?: TakeNotation; error?: string } | null | undefined;
         if (!answer?.notation) throw new ActionRefused(answer?.error ?? 'The recording could not be read.');
         const { xml, ...about } = answer.notation;

@@ -7,6 +7,7 @@ import { NextRequest } from 'next/server';
 import { GET, POST } from '@/app/api/takes/route';
 import { buildDocumentState } from '@/src/score-core/commands/apply-document-commands';
 import { listAmpBenchTakes, writeDownAmpBenchTake } from '@/lib/ampbench-takes';
+import { fingerMelody } from '@/src/take/fingering';
 import { hearMelody } from '@/src/take/hear-melody';
 import { readWav } from '@/src/take/wav';
 import { writeDownTake } from '@/src/take/write-down-take';
@@ -64,6 +65,9 @@ test('AmpBench takes are listed without names, and only this computer gets them'
     rmSync(folder, { recursive: true, force: true });
   });
   process.env.NEX_NOTE_AMPBENCH_DIR = folder;
+  const handsBefore = process.env.NEX_NOTE_HANDS_DIR;
+  process.env.NEX_NOTE_HANDS_DIR = folder;
+  t.after(() => { if (handsBefore === undefined) delete process.env.NEX_NOTE_HANDS_DIR; else process.env.NEX_NOTE_HANDS_DIR = handsBefore; });
   assert.equal(await listAmpBenchTakes(), null);
   const sound = playMelody(inventMelody(1, { bars: 2 }), { bpm: 100, offset: 0.5, seed: 1 });
   writeFileSync(path.join(folder, 'secret name.wav'), wav24(sound.samples, sound.sampleRate));
@@ -76,7 +80,7 @@ test('AmpBench takes are listed without names, and only this computer gets them'
 
   const request = (init: { method?: string; body?: string; headers?: Record<string, string> } = {}, host = 'localhost:3000') => new NextRequest(`http://${host}/api/takes`, { ...init, headers: { host, ...init.headers } });
   const list = await GET(request());
-  assert.deepEqual(await list.json(), { takes: [{ id: 'a', createdAt: '2026-01-01T10:00:00Z', duration: 6, bpm: 100, beatsPerBar: 4 }] });
+  assert.deepEqual(await list.json(), { takes: [{ id: 'a', createdAt: '2026-01-01T10:00:00Z', duration: 6, bpm: 100, beatsPerBar: 4, hand: false }] });
   assert.equal((await GET(request({}, 'nex-note.example'))).status, 403);
   assert.equal((await GET(request({ headers: { 'sec-fetch-site': 'cross-site' } }))).status, 403);
 
@@ -85,4 +89,37 @@ test('AmpBench takes are listed without names, and only this computer gets them'
   assert.ok(notation.noteCount > 2);
   assert.equal((await post('outside')).status, 404);
   assert.ok((await writeDownAmpBenchTake('a', 'Evening'))!.xml.includes('Evening'));
+  assert.ok(!notation.xml.includes('<fret>'));
+
+  writeFileSync(path.join(folder, 'a.json'), JSON.stringify({ version: 1, hand: Array.from({ length: 300 }, (_, index) => [index / 30, 7]) }));
+  assert.equal((await listAmpBenchTakes())![0]!.hand, true);
+  const seen = (await writeDownAmpBenchTake('a', 'Evening'))!;
+  assert.equal(seen.tablature!.notesWithHand, seen.noteCount);
+  assert.match(seen.xml, /<fret>/);
+  assert.ok(!(await writeDownAmpBenchTake('a', 'Evening', false))!.xml.includes('<fret>'));
+});
+
+test('the tablature follows the hand that the camera saw, and every bar stays full', () => {
+  const melody = [64, 65, 67, 69].map((midi, index) => ({ start: index * 0.5, midi, legato: index === 1 }));
+  const at = (fret: number) => Array.from({ length: 80 }, (_, index) => [index / 30, fret] as [number, number]);
+  assert.ok(fingerMelody(melody, at(12)).every((grip) => grip!.fret >= 11), 'high on the neck');
+  assert.ok(fingerMelody(melody, at(1)).every((grip) => grip!.fret <= 5), 'near the nut');
+  const slurred = fingerMelody(melody);
+  assert.equal(slurred[0]!.string, slurred[1]!.string);
+  assert.deepEqual(fingerMelody([{ start: 0, midi: 30, legato: false }]), [null]);
+
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const sound = playMelody(inventMelody(seed, { bars: 4 }), { bpm: 100, offset: 0.5, seed });
+    const notation = writeDownTake(bufferOf(wav24(sound.samples, sound.sampleRate)), { bpm: 100, beatsPerBar: 4, offset: 0.5 }, { tablature: {} });
+    const part = buildDocumentState(notation.xml).coreDocument!.score.parts[0]!;
+    assert.equal(part.staves.length, 2);
+    const events = (staff: number) => part.staves[staff]!.measures.map((measure) => measure.voices.flatMap((voice) => voice.events).map((event) => `${event.timestampNum}/${event.timestampDen} ${event.kind === 'note' ? `${event.pitch.step}${event.pitch.alter}${event.pitch.octave}` : event.kind}`));
+    assert.deepEqual(events(1), events(0), `seed ${seed}`);
+    const open = [0, 64, 59, 55, 50, 45, 40];
+    for (const event of part.staves[1]!.measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events))) {
+      if (event.kind !== 'note') continue;
+      const midi = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[event.pitch.step]! + event.pitch.alter + 12 * (event.pitch.octave + 1);
+      assert.equal(open[event.guitar!.string!]! + event.guitar!.fret!, midi);
+    }
+  }
 });

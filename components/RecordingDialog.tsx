@@ -24,6 +24,8 @@ export default function RecordingDialog({ onClose, onOpen }: Props) {
   const [bpm, setBpm] = useState('100');
   const [beats, setBeats] = useState('4');
   const [offset, setOffset] = useState('0');
+  // As long as nobody decides: tablature when a camera saw the hand.
+  const [wantsTab, setWantsTab] = useState<boolean | null>(null);
   const [state, setState] = useState<'idle' | 'reading' | 'failed'>('idle');
 
   useEffect(() => {
@@ -37,6 +39,7 @@ export default function RecordingDialog({ onClose, onOpen }: Props) {
     return () => { open = false; };
   }, []);
 
+  const tablature = wantsTab ?? (!file && Boolean(takes.find((take) => take.id === takeId)?.hand));
   const grid = { bpm: Number(bpm), beatsPerBar: Number(beats), offset: Number(offset) };
   const gridIsGood = grid.bpm >= 20 && grid.bpm <= 400 && Number.isInteger(grid.beatsPerBar) && grid.beatsPerBar >= 1 && grid.beatsPerBar <= 16 && offset.trim() !== '' && Number.isFinite(grid.offset);
   const ready = state !== 'reading' && (file ? gridIsGood : Boolean(takeId));
@@ -47,10 +50,10 @@ export default function RecordingDialog({ onClose, onOpen }: Props) {
     try {
       if (file) {
         const { writeDownTake } = await import('@/src/take/write-down-take');
-        onOpen(writeDownTake(await file.arrayBuffer(), grid, { title: name }), name);
+        onOpen(writeDownTake(await file.arrayBuffer(), grid, { title: name, tablature: tablature ? {} : undefined }), name);
         return;
       }
-      const response = await askServer('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: takeId, title: name }) });
+      const response = await askServer('/api/takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: takeId, title: name, tablature }) });
       if (!response?.ok) throw new Error('unreadable');
       onOpen(((await response.json()) as { notation: TakeNotation }).notation, name);
     } catch {
@@ -61,7 +64,7 @@ export default function RecordingDialog({ onClose, onOpen }: Props) {
   const describe = (take: AmpBenchTake) => {
     const date = new Date(take.createdAt);
     const when = Number.isNaN(date.getTime()) ? '' : `${date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} · `;
-    return `${when}${Math.round(take.duration)} s · ${Math.round(take.bpm)} BPM · ${take.beatsPerBar}/4`;
+    return `${when}${Math.round(take.duration)} s · ${Math.round(take.bpm)} BPM · ${take.beatsPerBar}/4${take.hand ? ` · ${t('recording.withHand')}` : ''}`;
   };
 
   return (
@@ -101,6 +104,7 @@ export default function RecordingDialog({ onClose, onOpen }: Props) {
           </div>
         )}
         <label className="block">{t('recording.name')}<input value={title} maxLength={120} placeholder={t('recording.untitled')} onChange={(event) => setTitle(event.target.value)} className={FIELD} /></label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={tablature} onChange={(event) => setWantsTab(event.target.checked)} />{t('recording.tablature')}</label>
         <p role="status" className="font-normal text-slate-600">{state === 'failed' ? t('recording.failed') : ''}</p>
       </div>
     </ModalPanel>

@@ -440,7 +440,7 @@ From then on Nex Note synchronizes by itself: when the app opens, shortly after 
 | Export → Audio | Writes the score as it is played as `.wav`: the same instruments, volume, mute and solo as in the mixer, at the written tempo. 40 minutes at most. |
 | Export → ABC notation | Downloads `.abc` with every instrument and voice, chord symbols and lyrics. Tablature is left out. |
 | Open ABC text | Turns a tune written as text, for example by a chat, into a score. On the start screen pasting it is enough. The words around the tune are left out, and bars that do not fit the time signature are named. |
-| Write down a recording | Turns a recorded melody into a score for guitar. On the Mac it lists the recordings of AmpBench that were played to its metronome; any WAV file works too when you give tempo, beats in a bar and the time of the first beat. For one note at a time, not for chords. Bars with notes that were hard to hear are named. |
+| Write down a recording | Turns a recorded melody into a score for guitar. On the Mac it lists the recordings of AmpBench that were played to its metronome; any WAV file works too when you give tempo, beats in a bar and the time of the first beat. For one note at a time, not for chords. **With tablature** adds string and fret: as played when a camera beside AmpBench saw the hand, otherwise as a playable guess. Bars with notes that were hard to hear are named. |
 | Export → Practice pack | Creates a JSON practice pack. |
 | Print view / Print score | Opens page preview or browser print. The preview shows the pages as they are printed. `Cmd/Ctrl+P` prints them; `Escape` or **Back to edit view** leaves the preview. |
 
