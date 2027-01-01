@@ -215,7 +215,7 @@ The guitar view lives in the note input toolbar. Enable `Note Input` or press `N
 | Strings | String buttons or `Alt/Option+1...6` choose the active string. |
 | Frets | Fret buttons or number keys set the fret; two digits are accepted as a two-digit fret. |
 | Mini TAB | Shows the active note's stored string/fret data as a compact TAB grid. |
-| Techniques | Hammer-on, pull-off, slide, bend, vibrato, palm mute, let ring, dead note, harmonic, and pick direction can be toggled. |
+| Techniques | Hammer-on, pull-off, slide, bend, vibrato, palm mute, let ring, dead note, harmonic, and pick direction can be toggled. All but the harmonic and the pick direction are heard in the playback and in the exported audio file, not through a MIDI output. Hammer-on, pull-off and slide go to the next note on the same string. |
 
 String, fret, tuning, and guitar techniques are stored as semantic note data. MusicXML import and export preserve them through technical notation so GuitarPro and MuseScore workflows are not reduced to pitch-only data.
 

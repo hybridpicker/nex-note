@@ -333,7 +333,8 @@ function readGuitarTechnical(note: XmlElement): { string: 1 | 2 | 3 | 4 | 5 | 6;
       if (text.includes('gp:dead-note')) techniques.add('dead-note');
     }
   }
-  if (note.getElementsByTagName('slide').length > 0) techniques.add('slide');
+  // The end of a slide belongs to the note before; it is not the start of another.
+  if (Array.from(note.getElementsByTagName('slide')).some((slide) => slide.getAttribute('type') !== 'stop')) techniques.add('slide');
   if (note.getElementsByTagName('wavy-line').length > 0) techniques.add('vibrato');
   // Guitar data needs a real string and fret. Without them the techniques stay in the preserved
   // notation XML: a violin trill line (<wavy-line>) or a hammer-on mark in standard notation must

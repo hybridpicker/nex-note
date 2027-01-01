@@ -12,9 +12,11 @@ All notable changes to nex-note are documented here.
 - Agents write whole bars in plain words, the same words in which they read them: notes, chords, tuplets, slurs, articulations, lyrics and frets. Before a change they see every bar and setting it will touch.
 - **ABC notation opens**: a tune written as text, such as the answer of a chat, becomes a score. Paste it on the start screen, choose **Open ABC text**, or open an `.abc` file, on the iPad too. Bars that do not fit the time signature are divided or filled, and named.
 - **Write down a recording**: a melody played to the metronome becomes a score for guitar, with triplets, swing, hammer-ons and key. Choose a recording of AmpBench on the Mac or any WAV file with its tempo. A tablature staff can come along. AI agents can do it too and then go on with the score. One note at a time for now; strings that ring into each other are read less surely.
+- **Guitar techniques are heard**: bends rise to their pitch, slides glide to the next note, hammer-ons and pull-offs sound on without the pick, and vibrato, tapping, palm mute, dead notes and let ring have a sound of their own, in the playback and in the exported audio file. Parts that play through a MIDI output do not have them yet.
 
 ### Fixed
 
+- A bend from a Guitar Pro file has its full size. A whole step was written as a half step. The end of a slide in a MusicXML file no longer becomes the start of another slide.
 - The ABC export writes every instrument and voice, with chords, naturals, tuplets, slurs, grace notes, lyrics and chord symbols. It wrote only part of them, and a natural sign could be lost. It no longer starts MuseScore, which writes no ABC.
 - A wrong edit command of an agent is refused with the reason and a hint. Before, it was dropped without a word, and one with an unknown part changed the first part.
 - Music pasted into a notation staff whose tablature came from MuseScore no longer doubles the tablature in a second voice.

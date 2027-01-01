@@ -82,6 +82,11 @@ metronome, audition ─► dry input (×5) ────────────�
   six-note chord at mf +0.6 dBFS
   before the level control and −5.7 after; at ff +6.4 / −3.7; with accents and mixer volume 1.5
   +12.1 / −1.9 dBFS (the old chain: −3.9 dBFS straight into the output).
+- **Guitar techniques** (`lib/string-techniques.ts`). Neither renderer carries them, so each played note is
+  led back to its place in the score after the MIDI is read, and gets a shape: a pitch curve (bend, slide,
+  vibrato), a start without the pick (hammer-on, pull-off, slide), or a damped or ringing string. A note that
+  takes over a string starts its sample where the string has got to. `e2e/guitar-techniques.spec.ts` measures
+  pitch and level in the exported audio. The MIDI output and the exported MIDI file do not have the shapes.
 - **Long notes** (`lib/sample-loop.ts`). Every sample is about 3.1 s long without loop points.
   After an instrument loads, sustaining instruments (strings, winds, brass, organ, choir) get a
   baked constant-power crossfade loop (loopEnd 3.0 s, crossfade 0.3 s, loopStart near 1.0 s,

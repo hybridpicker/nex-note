@@ -53,6 +53,7 @@ import { allowRemoteSoundfontFallback } from '@/lib/soundfont-source';
 import { SWITCH_LEAD_MS, createMidiClock, createMidiOutputPlayer, type MidiOutputPlayer, type MidiOutputPort } from '@/lib/midi-output';
 import { earliestMs, type ExpressionMap } from '@/lib/expression-map';
 import { performNote, planNotes, type NotePlan } from '@/lib/playing-marks';
+import { schedulePitch, shapeNotes, startShapedSample, type NoteShape } from '@/lib/string-techniques';
 
 const LOCAL_SOUNDFONT_OPTIONS = {
   soundfont: 'FluidR3_GM' as const,
@@ -138,6 +139,8 @@ interface MidiNote {
   partId?: string;
   /** General MIDI percussion (channel 10): `midi` is a drum key, played by lib/drum-synth.ts. */
   percussion?: boolean;
+  /** A bend, slide, hammer-on or the like (lib/string-techniques.ts); none when it is simply struck. */
+  shape?: NoteShape;
 }
 
 /** What a rendering to a file has of its own, beside the playback that may be running. */
@@ -462,6 +465,15 @@ function cachedBufferPeak(buffer: AudioBuffer | null | undefined) {
   const peak = bufferPeak(buffer, Math.round((buffer.sampleRate || 44100) * 1.0)) || NOMINAL_SAMPLE_PEAK;
   bufferPeakCache.set(buffer, peak);
   return peak;
+}
+
+/** A note of a loop ends with it at the latest. */
+function untilEnd(note: MidiNote, end: number): MidiNote {
+  const left = end - note.time;
+  return {
+    ...note, duration: Math.min(note.duration, left),
+    ...(note.shape?.seconds != null ? { shape: { ...note.shape, seconds: Math.min(note.shape.seconds, left) } } : {}),
+  };
 }
 
 function clampNoteGain(gain: number) {
@@ -1277,6 +1289,8 @@ export function parsePlaybackMidi(
     ? { ratio: swingRatio, unit: swingUnit === '16th' ? '16th' as const : 'eighth' as const, upbeat }
     : null;
   const parsed: ParsedMidi = { rawNotes, notes, tempos, openingTempoFactor: openingFermataFactor(coreDocument), durationSeconds, timeSignatureNumerator, timeSignatureDenominator, swing };
+  shapeNotes(notes, coreDocument, () => playbackTimelineFor(parsed, resolveRenderedMeasureBeatRanges(coreDocument, parsed)))
+    .forEach((shape, index) => { notes[index]!.shape = shape; });
   return { parsed, duplicateSummary };
 }
 
@@ -2033,7 +2047,7 @@ export function usePlayback(options?: {
     const velocityGain = velocityToGain(note.velocity) * Math.sqrt(multiplicity);
     const sampleBank = sampleBankRef.current;
     const bus = getPlaybackBus(ac);
-    const noteSeconds = note.duration / scale;
+    const noteSeconds = (note.shape?.seconds ?? note.duration) / scale;
     let handle: unknown;
     let handleDuration = noteSeconds;
     // Estimated peak of the note at gain 1, and whether it fades by itself (level planner).
@@ -2051,7 +2065,11 @@ export function usePlayback(options?: {
         return;
       }
       partBus = bus ? partBusFor(bus, note.partId) : null;
-      handle = startAudioSample(ac, buffer, startAt, clampNoteGain(velocityGain * (partBus ? 1 : mixFactor)), partBus?.input ?? ac.destination);
+      const gain = clampNoteGain(velocityGain * (partBus ? 1 : mixFactor));
+      const destination = partBus?.input ?? ac.destination;
+      handle = note.shape
+        ? startShapedSample(ac, buffer, startAt, { gain, seconds: noteSeconds, shape: note.shape, scale, destination })
+        : startAudioSample(ac, buffer, startAt, gain, destination);
       handleDuration = buffer.duration;
       samplePeak = cachedBufferPeak(buffer);
     } else if (playsOnDrumSynth(note, ac)) {
@@ -2074,14 +2092,24 @@ export function usePlayback(options?: {
       partBus = bus && !e2ePlayersRef.current.has(player) ? partBusFor(bus, note.partId) : null;
       // Long notes of sustaining instruments loop inside the baked crossfade instead of running out.
       const loop = shouldLoopNote(noteSeconds) ? loopedSamplesRef.current.get(player)?.get(note.midi) : undefined;
-      handle = startPlaybackNote(player, note.midi, startAt, {
-        duration: noteSeconds,
-        gain: clampNoteGain(velocityGain * (partBus ? 1 : mixFactor)),
-        ...(loop ? { loop: true, loopStart: loop.loopStart, loopEnd: loop.loopEnd } : {}),
-      });
-      if (partBus && !routeHandleTo(handle, partBus.input)) partBus = null;
+      const gain = clampNoteGain(velocityGain * (partBus ? 1 : mixFactor));
       const buffers = (player as { buffers?: Record<number, AudioBuffer> }).buffers;
-      samplePeak = buffers?.[note.midi] ? cachedBufferPeak(buffers[note.midi]) : NOMINAL_SAMPLE_PEAK;
+      const sample = buffers?.[note.midi];
+      if (note.shape && sample) {
+        handle = startShapedSample(ac, sample, startAt, {
+          gain, seconds: noteSeconds, shape: note.shape, scale, loop, destination: partBus?.input ?? musicDestination(ac),
+        });
+      } else {
+        handle = startPlaybackNote(player, note.midi, startAt, {
+          duration: noteSeconds,
+          gain,
+          ...(loop ? { loop: true, loopStart: loop.loopStart, loopEnd: loop.loopEnd } : {}),
+        });
+        if (partBus && !routeHandleTo(handle, partBus.input)) partBus = null;
+        const tone = (handle as { oscillator?: OscillatorNode } | undefined)?.oscillator;
+        if (note.shape?.pitch && tone) schedulePitch(tone.frequency, midiToFrequency(note.midi), note.shape.pitch, startAt, scale);
+      }
+      samplePeak = sample ? cachedBufferPeak(sample) : NOMINAL_SAMPLE_PEAK;
       decaying = !isSustainingSoundfont(soundfont);
     }
     if (bus && handle) {
@@ -2155,7 +2183,7 @@ export function usePlayback(options?: {
         const note = parsed.notes[i]!;
         const noteAcTime = originAcTimeRef.current + note.time / scale;
         if (noteAcTime > scheduleUntilAc || (loop && note.time >= loop.end - 0.01)) break;
-        startNoteAt(loop ? { ...note, duration: Math.min(note.duration, loop.end - note.time) } : note, i, noteAcTime, scale, ac);
+        startNoteAt(loop ? untilEnd(note, loop.end) : note, i, noteAcTime, scale, ac);
         i++;
       }
       nextNoteIdxRef.current = i;

@@ -216,7 +216,7 @@ Die Gitarrenansicht sitzt in der Note Input Toolbar. Aktiviere `Note Input` oder
 | Saiten | Saitenbuttons oder `Alt/Option+1...6` waehlen die aktive Saite. |
 | Buende | Bundbuttons oder Zifferntasten setzen den Bund; zwei Ziffern werden als zweistelliger Bund uebernommen. |
 | Mini-TAB | Zeigt die gespeicherten String/Fret-Daten der aktiven Note als TAB-Grid an. |
-| Techniken | Hammer-on, Pull-off, Slide, Bend, Vibrato, Palm Mute, Let Ring, Dead Note, Harmonic und Pick-Richtung koennen getoggelt werden. |
+| Techniken | Hammer-on, Pull-off, Slide, Bend, Vibrato, Palm Mute, Let Ring, Dead Note, Harmonic und Pick-Richtung koennen getoggelt werden. Bis auf Harmonic und Pick-Richtung hört man sie in der Wiedergabe und in der exportierten Audiodatei, nicht über einen MIDI-Ausgang. Hammer-on, Pull-off und Slide führen zur nächsten Note auf derselben Saite. |
 
 String, Bund, Tuning und Gitarrentechniken werden als semantische Notendaten gespeichert. Beim MusicXML-Import und -Export werden sie ueber technische Notation erhalten, damit GuitarPro- und MuseScore-Workflows nicht auf reine Pitch-Daten reduziert werden.
 

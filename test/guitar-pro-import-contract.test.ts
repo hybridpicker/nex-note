@@ -366,7 +366,7 @@ test('alphaTab Guitar Pro fallback preserves advanced TAB techniques through cor
     masterBars: [{ timeSignatureNumerator: 4, timeSignatureDenominator: 4 }],
   });
 
-  assert.match(xml, /<bend>\s*<bend-alter>1<\/bend-alter>\s*<\/bend>/);
+  assert.match(xml, /<bend>\s*<bend-alter>2<\/bend-alter>\s*<\/bend>/);
   assert.match(xml, /<slide type="start"\/>/);
   assert.match(xml, /<other-technical>p\.m\.<\/other-technical>/);
   assert.match(xml, /<other-technical>let ring<\/other-technical>/);
@@ -396,7 +396,7 @@ test('alphaTab Guitar Pro fallback preserves advanced TAB techniques through cor
   assert.ok(techniques.has('harmonic'));
 
   const exported = exportCoreToMusicXml(xml, core);
-  assert.match(exported, /<bend>\s*<bend-alter>1<\/bend-alter>\s*<\/bend>/);
+  assert.match(exported, /<bend>\s*<bend-alter>2<\/bend-alter>\s*<\/bend>/);
   assert.match(exported, /<slide type="start"\/>/);
   assert.match(exported, /<other-technical>p\.m\.<\/other-technical>/);
   assert.match(exported, /<other-technical>let ring<\/other-technical>/);

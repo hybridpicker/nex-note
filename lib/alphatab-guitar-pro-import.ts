@@ -628,7 +628,8 @@ function readBendData(note: AlphaTabNote) {
   );
   if (!note.hasBend && type === 0 && points.length === 0 && maxPointValue <= 0) return null;
   return {
-    alter: Math.max(maxPointValue / 4, type > 0 ? 1 : 0.25),
+    // alphaTab counts in quarter tones, MusicXML in semitones.
+    alter: maxPointValue > 0 ? maxPointValue / 2 : 1,
     typeName: BEND_TYPE_NAMES[type] ?? `Unknown${type}`,
     styleName: BEND_STYLE_NAMES[safeNonNegativeInt(note.bendStyle, 0)] ?? `Unknown${note.bendStyle}`,
     points,
