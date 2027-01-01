@@ -18,6 +18,7 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
+- The updater of the desktop apps reads its version file with `js-yaml` 4.3.3, which closes a known weakness: a crafted file could overload the app. The build tools `glob`, `minimatch` and `tar` are patched too.
 - A bend from a Guitar Pro file has its full size. A whole step was written as a half step. The end of a slide in a MusicXML file no longer becomes the start of another slide.
 - The ABC export writes every instrument and voice, with chords, naturals, tuplets, slurs, grace notes, lyrics and chord symbols. It wrote only part of them, and a natural sign could be lost. It no longer starts MuseScore, which writes no ABC.
 - A wrong edit command of an agent is refused with the reason and a hint. Before, it was dropped without a word, and one with an unknown part changed the first part.
