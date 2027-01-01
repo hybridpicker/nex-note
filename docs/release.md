@@ -61,9 +61,9 @@ npm run ship                   # the real thing
 
 `npm run ship` requires a clean `devel` equal to `origin/devel`, `origin/main` as its
 ancestor, a public repository and the signing setup. Give the changelog its heading first
-(`## Unreleased` becomes `## X.Y.Z - date (Public Beta)`); the script does not. A full run takes about an hour on the
-owner's Mac (merging the universal app alone takes 20–25 minutes, then two notarizations and
-the upload of about 860 MB). Keep the Mac unlocked while it notarizes: a locked screen hides the
+(`## Unreleased` becomes `## X.Y.Z - date (Public Beta)`); the script does not. On the
+owner's Mac the build with both notarizations took 15 to 20 minutes on 2027-01-01; an older or busy Mac can take an
+hour. The upload of about 900 MB comes on top. Keep the Mac unlocked while it notarizes: a locked screen hides the
 keychain profile, and the script waits up to two hours for it. It then:
 
 1. checks out `devel` HEAD in `~/Library/Caches/nex-note/release-build` (no `.env*` copied),
@@ -84,6 +84,13 @@ keychain profile, and the script waits up to two hours for it. It then:
    the next `-dev` version, and updates the AUR clone if `NEX_NOTE_AUR_CLONE` is set.
 
 Options: `--skip-tests`, `--skip-linux`, `--yes`.
+
+Keep the lid open and the Mac on power: asleep, it stops in the middle. Two more things seen on 2027-01-01:
+
+- Started in a terminal with colours forced on (`FORCE_COLOR`), the test of the pre-commit hook fails and stops the build.
+  Start it with `FORCE_COLOR=0 NO_COLOR=1`.
+- After a failed step the script can print its error and still not exit. Look at the end of the output, not only at
+  whether it runs.
 
 If it stops before step 6, nothing public changed; run it again. If it stops during step 6,
 finish the remaining sub-steps by hand in the order above (the tag and the Release must exist

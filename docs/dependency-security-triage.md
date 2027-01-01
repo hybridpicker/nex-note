@@ -1,7 +1,7 @@
 # Dependency security triage
 
 Date: 2026-11-05. **Update, same day: `next` was upgraded from 16.2.11 to 16.4.5** at the owner's request
-(see "Update" at the end). Everything else below is still the triage state of the alerts as read at the start.
+(see "Update" below; the newest state is in the last update). Everything else below is still the triage state of the alerts as read at the start.
 Source: the open Dependabot alerts of `hybridpicker/nex-note`, read with
 `gh api repos/hybridpicker/nex-note/dependabot/alerts` (86 open: 5 critical, 50 high, 25 medium,
 6 low). **Nothing was upgraded** in this triage; it only classifies and recommends. The advisory
@@ -113,6 +113,31 @@ Checked on 45.4.1: `npm test` (2,194), `npm run build`, `electron:refresh`, an u
 (`LSMinimumSystemVersion` 13.0) started on arm64 and under Rosetta (x86_64) with an empty profile, local
 pages answer 200, and the Linux AppImage and tarball build. Not checked: the keychain on a real Electron 45
 run (the Developer App was not started with the owner's profile), Linux at runtime, a signed build.
+
+## Update 2027-01-01: after 0.1.7
+
+On `devel`, not yet in a Release (0.1.7 still has the old versions):
+
+- `js-yaml` 4.3.2 to 4.3.3 (high, uncontrolled resource consumption). The summary above calls it tooling, but
+  `electron-updater` uses it too, and `electron/vendor/electron-updater.cjs` ships in the desktop apps. There it reads
+  `latest-mac.yml` or `latest-linux.yml` of our own GitHub Release, so an attacker would have to replace that file.
+- `zod` 3.25.76 to 4.6.7 (high, GHSA-mrhx-c7xc-m3w5; reported by `npm audit`, not by Dependabot). It checks the input of
+  the server for AI agents. The JSON schemas now come from `z.toJSONSchema`, and `zod-to-json-schema` is gone as a direct
+  dependency. Compared before and after: 20 tools and 1,026 inputs, each through the command line and through MCP; the
+  same ones are taken and refused, only the wording of zod's own messages changed.
+- Build tools: `rimraf` 6.1.7 (brings `glob` 15), and the overrides `minimatch@>=9` 11.0.30 and `tar` 8.2.2. The newest
+  versions were only hours old that day, so slightly older patched ones were taken.
+
+`npm audit --omit=dev` reports 0. `npm audit` still reports 2 (high, development scope): `@anthropic-ai/mcpb` 2.1.2
+requires `zod` 3, and there is no newer version of it. It only packs our own Claude extension.
+GitHub keeps its alerts open until the changes reach `main` with the next Release.
+
+After `npm ci`, Electron is downloaded on first use. Two Electron tests that start at once then collide
+("failed to create … Electron: Operation not permitted"): run one alone first.
+
+Checked: `npm test` (3,273), `npm run build`, the packaged Mac app and its agent server, `claude:extension`,
+`ipad:sync`, `ipad:doctor`, and a signed and notarized Release build without publishing. Not checked: the Linux files at
+runtime, a physical iPad.
 
 ## Not done
 

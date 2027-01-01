@@ -34,7 +34,8 @@ how this is measured, and the budgets the measurement enforces.
 - **Visuals are drawn per frame, outside React** (`components/ScoreEditor.tsx`, playback loop).
   Each animation frame asks `transport.read(frameTime + refreshInterval)` what is heard when the
   frame reaches the screen, then writes the playhead as a compositor `transform`, tints the
-  current onset and follows with scrolling. The loop subscribes to the transport, so it starts
+  current onset and follows with scrolling. From Play until the first sound is heard (`sounding` is false) the
+  playhead waits at the start and no note is tinted. The loop subscribes to the transport, so it starts
   with the sound rather than after React re-renders. React state changes only once per measure,
   as a transition, for the measure display and the e2e state. The toolbar progress bar follows
   the transport the same way.
