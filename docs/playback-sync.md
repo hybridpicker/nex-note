@@ -136,7 +136,8 @@ metronome, audition ─► dry input (×5) ────────────�
   by that order; otherwise by exact name, then the longest contained name ("Violin II" is not
   "Violin I"), and an unnamed percussion track to the only drum part.
 
-None of this has been verified by listening yet.
+The owner approved the sound of the interpretation and of the electric guitar on 2027-01-01. The rest of this
+section has not been verified by listening.
 
 ## Measuring: the sync probe
 
