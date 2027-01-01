@@ -4,6 +4,8 @@ All notable changes to nex-note are documented here.
 
 ## Unreleased
 
+## 0.1.8 - 2027-01-01 (Public Beta)
+
 ### Fixed
 
 - The first note lights up with its sound. It lit up as soon as you pressed Play, which was clearly too early with Bluetooth headphones.
