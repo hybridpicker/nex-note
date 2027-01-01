@@ -16,6 +16,9 @@ test('a recording opens as a score, from AmpBench and from a WAV file', async ({
   });
   await page.goto('/');
   await expect(page.locator('input[type="file"]').first()).toBeAttached();
+  // Tools for a few: the start screen leaves them out, the command search finds them.
+  await expect(page.locator('.start-nav .start-new')).toBeVisible();
+  for (const tool of ['Write down a recording', 'Open ABC text']) await expect(page.getByText(tool)).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByPlaceholder('Search commands, exports, notation tools...').fill('Write down a recording');
   await page.keyboard.press('Enter');

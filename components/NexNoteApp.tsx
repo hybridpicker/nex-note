@@ -6133,11 +6133,6 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => setAbcTextOpen(true),
       },
       {
-        id: 'write-down-recording',
-        label: t('recording.title'),
-        onRun: () => setRecordingOpen(true),
-      },
-      {
         id: 'save',
         label: t('menu.save'),
         shortcut: 'Cmd S',

@@ -246,8 +246,8 @@ export default function WelcomeScreen({
         <button className="start-open-file" onClick={onOpenFile} aria-label={t('welcome.openFile')}>
           <StartIcon name="file" /><span>{t('welcome.openFile')}…</span>
         </button>
-        {/* New and Open are above; what else belongs to files without an open score. */}
-        {fileMenuItems.filter((item) => item.id !== 'new' && item.id !== 'open').map((item) => (
+        {/* New and Open are above; what else belongs to files without an open score. ABC text is a tool for a few, and pasting works here. */}
+        {fileMenuItems.filter((item) => !['new', 'open', 'open-abc-text'].includes(item.id)).map((item) => (
           <button key={item.id} onClick={() => { void item.onRun(); }} aria-label={item.label}><StartIcon name="score" /><span>{item.label}</span></button>
         ))}
         <hr />
