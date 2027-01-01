@@ -4,6 +4,12 @@ All notable changes to nex-note are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- The updater of the desktop apps reads its version file with `js-yaml` 4.3.3, which closes a known weakness: a crafted file could overload the app. The build tools `glob`, `minimatch` and `tar` are patched too.
+
+## 0.1.7 - 2027-01-01 (Public Beta)
+
 ### Added
 
 - **Handwriting**: write notes, rests, accidentals, dots, beams, rhythm slashes and chord symbols on the staff with the Apple Pencil or the mouse, and they become real notes. In music that is there, a line or a scribble deletes, a written note replaces, a dot shortens the next note, and a value that goes over the bar line is tied into the next bar. Notes written one after another follow each other, and the staves are shown larger meanwhile; two fingers zoom. On the iPad it is a button beside **Notes**, on a computer a command of the Command Center. Chord symbols are read in the usual spellings (`C△7`, `Cmaj7`, `Cj7`, `C-7`, `Cø7`, `C7alt`, `C6/9` …). What cannot be read is left out, with a message. Everything is read on the device. Tablature, drum staves and the rhythm of tuplets are not supported yet.
@@ -18,7 +24,6 @@ All notable changes to nex-note are documented here.
 
 ### Fixed
 
-- The updater of the desktop apps reads its version file with `js-yaml` 4.3.3, which closes a known weakness: a crafted file could overload the app. The build tools `glob`, `minimatch` and `tar` are patched too.
 - A bend from a Guitar Pro file has its full size. A whole step was written as a half step. The end of a slide in a MusicXML file no longer becomes the start of another slide.
 - The ABC export writes every instrument and voice, with chords, naturals, tuplets, slurs, grace notes, lyrics and chord symbols. It wrote only part of them, and a natural sign could be lost. It no longer starts MuseScore, which writes no ABC.
 - A wrong edit command of an agent is refused with the reason and a hint. Before, it was dropped without a word, and one with an unknown part changed the first part.
