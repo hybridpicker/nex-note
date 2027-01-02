@@ -1,6 +1,6 @@
 # Manuel utilisateur nex-note
 
-Mis a jour le 2026-12-27. Ce manuel decrit les fonctions utilisateur actuellement disponibles dans nex-note. Les raccourcis clavier et souris sont documentes separement dans [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Mis a jour le 2027-01-02. Ce manuel decrit les fonctions utilisateur actuellement disponibles dans nex-note. Les raccourcis clavier et souris sont documentes separement dans [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Langues: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -80,6 +80,8 @@ Un clic entre les notes d’une mesure, ou sur une ligne de la portee, selection
 
 Find/Go to s'ouvre depuis le pied de page ou `Cmd/Ctrl+F` et accepte des cibles comme un numero de mesure ou `p2`.
 
+**Mises a jour** (Mac et Linux): si vous acceptez la recherche de mises a jour, une barre en bas de la fenetre signale une nouvelle version. Elle reste jusqu'a la mise a jour ou jusqu'a **Plus tard**, qui la masque un jour ou jusqu'au prochain demarrage. Rien n'est telecharge sans votre clic.
+
 ## Saisie de notes
 
 Activez la saisie avec `N` ou le bouton Note Input.
@@ -91,7 +93,16 @@ Sans crayon, deux chemins menent a la note, avec la duree choisie au-dessus des 
 - **Touches**: le piano sous la partition ecrit au curseur et sonne aussitot. Des doigts poses ensemble jouent un accord; **Accord** ajoute chaque touche suivante a la derniere note. `♭`, `♮` et `♯` valent pour la touche suivante: ils nomment une touche noire et alterent une touche blanche. Les fleches a cote des touches changent d'octave, celles du dessus deplacent le curseur et **Dernière note** retire la derniere saisie.
 - **Doigt sur la portee**: maintenez-le un instant, une loupe au-dessus du doigt montre la note. Glissez jusqu'a la hauteur et au temps voulus et levez le doigt: la note n'est ecrite qu'a ce moment. Un second doigt la relache.
 
-**Manuscrit** dans la meme barre (sur un ordinateur dans le Command Center: **Écrire à la main**) transforme les notes ecrites en vraies notes. Le crayon ou la souris ecrit, un doigt fait defiler, deux doigts zooment. Les portees sont agrandies pendant ce temps, puis le zoom revient; avec un zoom tres faible, la reconnaissance est moins bonne. Une courte pause termine la saisie, qui forme une seule etape d'annulation.
+**Manuscrit** dans la meme barre (sur un ordinateur dans le Command Center: **Écrire à la main**) ouvre sous la partition une fenetre d'ecriture avec de grandes mesures qui ne bougent pas pendant que vous ecrivez. Les mesures avec de la musique la montrent, les autres sont vides.
+
+- Ecrivez avec le crayon, la souris ou un doigt tant qu'aucun crayon n'est utilise. Apres une courte pause, les notes lues apparaissent sur votre encre. Chaque mesure est toujours lue en entier: vous pouvez ajouter plus tard une hampe, un point ou une ligature. Les traits rouges n'ont pas pu etre lus.
+- **Dans une mesure avec de la musique**, un point, un trait a travers une note ou une note ecrite change ce qui s'y trouve, comme decrit plus bas pour la page. Le point prend son temps sur la note ou le silence suivant.
+- **Touchez une note**, ecrite ou deja presente, pour changer sa duree, sa hauteur ou son alteration, en faire un slash ou un silence, ou la supprimer. Touchez un symbole d'accord pour le saisir.
+- **Automatique**, **Notes** et **Slashs** indiquent ce que vous ecrivez. Avec **Slashs**, tout ce qui a une tete est un slash rythmique.
+- La fleche retire le dernier trait ou changement, et un long zigzag sur l'encre l'efface.
+- **Insérer** ecrit vos changements dans la partition en une seule etape. Une mesure trop longue est signalee et doit d'abord etre corrigee; une mesure courte est completee par des silences, et les mesures sans encre restent. La derniere mesure reste visible, et de nouvelles mesures s'ajoutent a la fin de la partition.
+
+**Écrire sur la page** dans cette fenetre ecrit directement dans la partition et sert aux corrections. Les portees sont agrandies pendant ce temps, un doigt fait defiler, deux doigts zooment. Une courte pause termine la saisie, qui forme une seule etape d'annulation.
 
 - **Dans une mesure vide**, ecrivez des notes avec hampes, crochets ou ligatures, des silences, des alterations, des points et des slashs rythmiques. Les accords comme `Bb7` se placent au-dessus de la portee; `(#11)` derriere un accord le complete, et `C△7` ou `Cj7` devient `Cmaj7`. Vous pouvez aussi ecrire d'abord les tetes, puis les hampes, crochets ou ligatures. Ce que vous ecrivez a la suite se suit, meme apres un silence ecrit a la main. Restez entre les barres de mesure.
 - **Dans une musique existante**, un trait ou un griffonnage sur une note, une alteration ou un accord le supprime. Une tete a une autre hauteur deplace la note, une note ou un groupe ecrit remplace ce qui s'y trouve, une ligature entre deux hampes raccourcit les notes.

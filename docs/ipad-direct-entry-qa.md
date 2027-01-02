@@ -1,6 +1,6 @@
 # Physical iPad Direct-Entry QA
 
-Updated: 2026-12-31
+Updated: 2027-01-02
 
 ## Purpose
 
@@ -30,9 +30,25 @@ app was started; browser tests cover the logic, only a hand can judge the feel.
    from its very first stroke, and the keyboard disappears. **Write with
    fingers** brings it back.
 
-## Handwriting with the Pencil
+## Handwriting in the writing window
 
-1. Choose **Handwriting**. The staves grow; **Notes** or **Markings** brings the
+1. Choose **Handwriting**. The window opens below the score, one bar before the
+   first empty one, and shows the music of that bar.
+2. Write four slashes the way you always do, then a bar of notes. Nothing moves,
+   the ink stays, and the signs that were read stand on it.
+3. Write an eighth, wait until it is read, then put a dot behind it, close and
+   then farther away. It becomes a dotted eighth and is not chosen by the tap.
+4. In a bar with music write a dot, strike a note out and write another over one.
+   Tap a note and change its pitch and value. The arrow takes back each step.
+5. Rest the hand on the glass while writing. It leaves no ink.
+6. **Insert**: the score has what the window showed, and one undo takes it back.
+
+Not run by hand yet: on 2027-01-02 this state was installed and started on an
+iPad Air 13-inch (M2); the checks above ran only with synthetic pen events.
+
+## Handwriting on the page with the Pencil
+
+1. Choose **Handwriting**, then **Write on the page**. The staves grow; **Notes** or **Markings** brings the
    old zoom back.
 2. Write four quarters into an empty bar, the first one at its left edge, with a
    short stop after each. They stand on beats 1 to 4 without rests between them.

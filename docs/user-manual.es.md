@@ -1,6 +1,6 @@
 # Manual de usuario de nex-note
 
-Actualizado: 2026-12-27. Este manual describe las funciones de usuario disponibles actualmente en nex-note. Los atajos de teclado y raton estan documentados por separado en [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Actualizado: 2027-01-02. Este manual describe las funciones de usuario disponibles actualmente en nex-note. Los atajos de teclado y raton estan documentados por separado en [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Idiomas: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -78,6 +78,8 @@ Un clic entre las notas de un compas, o en una linea del pentagrama, selecciona 
 
 Find/Go to se abre desde abajo o con `Cmd/Ctrl+F` y acepta objetivos como numeros de compas o `p2`.
 
+**Actualizaciones** (Mac y Linux): si aceptas la busqueda de actualizaciones, una barra en la parte inferior de la ventana avisa de una version nueva. Permanece hasta que actualices o elijas **Más tarde**, que la oculta un dia o hasta el proximo inicio. Nada se descarga sin tu clic.
+
 ## Entrada de notas
 
 Activa Note Input con `N` o el boton de la barra.
@@ -89,7 +91,16 @@ Sin lapiz hay dos maneras de escribir una nota, ambas con la duracion elegida so
 - **Teclas**: el piano bajo la partitura escribe en el cursor y suena al instante. Los dedos que tocan a la vez forman un acorde; **Acorde** anade cada tecla siguiente a la ultima nota. `♭`, `♮` y `♯` valen para la tecla siguiente: dan nombre a una tecla negra y alteran una blanca. Las flechas junto a las teclas cambian de octava, las de arriba mueven el cursor y **Última nota** retira la ultima entrada.
 - **Dedo en el pentagrama**: mantenlo un momento y una lupa sobre el dedo muestra la nota. Desliza hasta la altura y el tiempo y levanta: solo entonces se escribe. Un segundo dedo la suelta.
 
-**Manuscrito** en la misma barra (en el ordenador, en el Command Center: **Escribir a mano**) convierte las notas escritas en notas de verdad. El lapiz o el raton escribe, un dedo desplaza la pagina y dos dedos amplian. Los pentagramas se muestran mas grandes entretanto y despues vuelve el zoom anterior; con un zoom muy pequeno se reconoce peor. Una pausa corta termina lo escrito, que es un solo paso al deshacer.
+**Manuscrito** en la misma barra (en el ordenador, en el Command Center: **Escribir a mano**) abre debajo de la partitura una ventana de escritura con compases grandes que no se mueven mientras escribes. Los compases con musica la muestran, los demas estan vacios.
+
+- Escribe con el lapiz, el raton o un dedo mientras no se use un lapiz. Tras una breve pausa, las notas leidas aparecen sobre tu tinta. Cada compas se lee siempre entero: puedes anadir despues una plica, un puntillo o una barra. Los trazos rojos no se han podido leer.
+- **En un compas con musica**, un puntillo, una raya sobre una nota o una nota escrita cambia lo que hay, como se describe abajo para la pagina. El puntillo toma su tiempo de la nota o el silencio siguiente.
+- **Toca una nota**, escrita o ya existente, para cambiar su valor, altura o alteracion, convertirla en slash o silencio, o borrarla. Toca un acorde para teclearlo.
+- **Automático**, **Notas** y **Slashes** indican que escribes. Con **Slashes** todo lo que tiene cabeza es un slash ritmico.
+- La flecha retira el ultimo trazo o cambio, y un zigzag largo sobre la tinta la borra.
+- **Insertar** escribe tus cambios en la partitura como un solo paso. Un compas demasiado largo se indica y hay que corregirlo antes; uno corto se completa con silencios y los compases sin tinta quedan igual. El ultimo compas sigue a la vista, y al final de la partitura se anaden compases nuevos.
+
+**Escribir en la página** en esa ventana escribe directamente en la partitura y sirve para corregir. Los pentagramas se muestran mas grandes entretanto, un dedo desplaza y dos dedos amplian. Una pausa corta termina lo escrito, que es un solo paso al deshacer.
 
 - **En un compas vacio** escribe notas con plicas, corchetes o barras, silencios, alteraciones, puntillos y slashes ritmicos. Los acordes como `Bb7` van encima del pentagrama; `(#11)` detras de uno lo completa, y `C△7` o `Cj7` pasa a ser `Cmaj7`. Tambien puedes escribir primero las cabezas y despues plicas, corchetes o barras. Lo que escribes seguido va seguido, tambien despues de un silencio escrito a mano. Quedate entre las barras de compas.
 - **En musica existente**, una raya o un garabato sobre una nota, una alteracion o un acorde lo borra. Una cabeza a otra altura mueve la nota, una nota o un grupo escrito sustituye lo que hay, y una barra entre dos plicas acorta las notas.

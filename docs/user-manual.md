@@ -1,6 +1,6 @@
 # nex-note Manual
 
-Stand: 2026-12-27. Dieses Manual beschreibt die aktuell verfügbaren Nutzerfunktionen in nex-note. Tastaturkuerzel sind separat in [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md) dokumentiert.
+Stand: 2027-01-02. Dieses Manual beschreibt die aktuell verfügbaren Nutzerfunktionen in nex-note. Tastaturkuerzel sind separat in [keyboard-shortcuts.de.md](./keyboard-shortcuts.de.md) dokumentiert.
 
 Sprachen: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -126,6 +126,8 @@ Du kannst Noten direkt im Score anklicken. Die aktive Note wird markiert und in 
 
 Find/Go to kann per Button oder `Cmd/Ctrl+F` geoeffnet werden. Typische Eingaben sind Taktzahlen, Seitenziele wie `p2`, oder Rehearsal-/Textziele, soweit im Score aufloesbar.
 
+**Updates** (Mac und Linux): Wenn du der Suche nach Updates zustimmst, zeigt eine Leiste unten im Fenster, dass es eine neue Version gibt. Sie bleibt, bis du aktualisierst oder **Später** waehlst; dann ist sie einen Tag oder bis zum naechsten Start weg. Ohne deinen Klick wird nichts geladen.
+
 ## Note Input
 
 ### Touchscreen und iPad
@@ -135,7 +137,16 @@ Ohne Stift fuehren zwei Wege zur Note; beide verwenden den Notenwert, der ueber 
 - **Tasten**: Die Klaviatur unter der Partitur schreibt an der Einfuegemarke und klingt sofort. Finger, die zusammen aufsetzen, spielen einen Akkord; **Akkord** haengt jede weitere Taste an die letzte Note. `♭`, `♮` und `♯` gelten fuer die naechste Taste: Sie benennen eine schwarze Taste und veraendern eine weisse. Die Pfeile neben den Tasten wechseln die Oktave, die darueber bewegen die Marke, und **Letzte Note** nimmt die letzte Eingabe zurueck.
 - **Finger im System**: Kurz halten, dann zeigt eine Lupe ueber dem Finger die Note. Auf Tonhoehe und Schlag schieben und loslassen: Erst dann wird geschrieben. Ein zweiter Finger laesst die Note fallen.
 
-**Handschrift** in derselben Leiste (am Computer im Command Center: **Mit der Hand schreiben**) macht aus geschriebenen Noten echte. Stift oder Maus schreiben, ein Finger blaettert, zwei Finger zoomen. Die Noten werden dafuer groesser gezeigt, danach kommt der alte Zoom zurueck; wer weit hinauszoomt, wird schlechter gelesen. Eine kurze Pause beendet die Eingabe, und sie ist ein Schritt beim Rueckgaengigmachen.
+**Handschrift** in derselben Leiste (am Computer im Command Center: **Mit der Hand schreiben**) oeffnet unter der Partitur ein Schreibfenster mit grossen Takten, die beim Schreiben so bleiben, wie sie sind. Takte mit Musik zeigen sie, die anderen sind leer.
+
+- Es schreibt der Stift, die Maus oder ein Finger, solange kein Stift benutzt wird. Nach einer kurzen Pause stehen die gelesenen Noten auf deiner Tinte. Jeder Takt wird immer als Ganzes gelesen: Hals, Punkt oder Balken kannst du spaeter ergaenzen. Rote Striche wurden nicht erkannt.
+- **In einem Takt mit Musik** aendern ein Punkt, ein Strich durch eine Note oder eine geschriebene Note, was dort steht, so wie unten fuer die Seite beschrieben. Ein Punkt nimmt seine Zeit von der naechsten Note oder Pause.
+- **Tippe auf eine Note**, geschrieben oder schon vorhanden, um Wert, Tonhoehe oder Vorzeichen zu aendern, sie zum Slash oder zur Pause zu machen oder zu loeschen. Tippe auf ein Akkordsymbol, um es zu tippen.
+- **Automatisch**, **Noten** und **Slashes** sagen, was du schreibst. Mit **Slashes** ist alles mit einem Kopf ein Rhythmus-Slash.
+- Der Pfeil nimmt den letzten Strich oder die letzte Aenderung zurueck, ein langes Zickzack ueber die Tinte radiert.
+- **Einfügen** schreibt deine Aenderungen als einen Schritt in die Partitur. Ein zu langer Takt wird genannt und muss erst korrigiert werden; ein kurzer wird mit Pausen gefuellt, Takte ohne Tinte bleiben. Der letzte Takt bleibt sichtbar, dahinter geht es weiter, und am Ende der Partitur kommen neue Takte dazu.
+
+**Auf der Seite schreiben** in diesem Fenster schreibt direkt in die Partitur und ist fuer Korrekturen gedacht. Die Noten werden dafuer groesser gezeigt, ein Finger blaettert, zwei Finger zoomen. Eine kurze Pause beendet die Eingabe, und sie ist ein Schritt beim Rueckgaengigmachen.
 
 - **In einen leeren Takt** schreibst du Noten mit Hals, Faehnchen oder Balken, Pausen, Vorzeichen, Punkte und Rhythmus-Slashes; Akkordsymbole wie `Bb7` stehen ueber dem System, `(#11)` dahinter ergaenzt sie, und `C△7` oder `Cj7` wird zu `Cmaj7`. Koepfe zuerst und Haelse, Faehnchen oder Balken danach geht auch. Was du nacheinander schreibst, folgt aufeinander, auch nach einer Pause, die du selbst schreibst. Bleib dabei zwischen den Taktstrichen.
 - **In vorhandener Musik** loescht ein Strich oder Kritzeln durch eine Note, ein Vorzeichen oder ein Akkordsymbol. Ein Notenkopf auf anderer Hoehe verschiebt die Note, eine geschriebene Note oder Gruppe ersetzt, was dort steht, ein Balken zwischen zwei Haelsen verkuerzt.

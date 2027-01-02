@@ -26,7 +26,7 @@ There is no arbitrary filesystem, shell, URL-fetch, raw XML patch, or unrestrict
 
 An applied change appears at once in the window that has the score open, with a message, and one **Undo** takes it back. If the score changed in the meantime, the change is refused.
 
-Updated: 2026-12-28. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
+Updated: 2027-01-02. This manual covers the current user-facing features in nex-note. Keyboard and mouse shortcuts are documented separately in [keyboard-shortcuts.md](./keyboard-shortcuts.md).
 
 Languages: [Deutsch](./user-manual.md), [English](./user-manual.en.md), [Français](./user-manual.fr.md), [Español](./user-manual.es.md), [中文](./user-manual.zh.md).
 
@@ -86,6 +86,8 @@ The **copyright** line of the dialog stands at the foot of the first page, in pa
 ## Language and Help
 
 The gear in the header opens the settings: **General** (language, keyboard preset), **Note input** (hearing notes, MIDI keyboard, microphone), **Playback** (follow, metronome, repeat, master volume), **Keyboard shortcuts** (preset and the list of all keys) and **AI assistant** (connection, provider, keys and models). A change applies at once. nex-note supports Deutsch, English, Français, Español, and 中文. The selected language is stored locally, restored on the next launch, and updates the UI without a reload. The **Manual** link opens the manual matching the selected language.
+
+**Updates** (Mac and Linux): if you agree to the search for updates, a bar at the bottom of the window shows when a new version is available. It stays until you update or choose **Later**, which hides it for a day or until the next start. Nothing is downloaded without your click, and **Check for Updates…** in the menu looks at once.
 
 All windows, hints and messages of the editor appear in the chosen language. So do the menu bar of the desktop app and the names of the parts in a new score. A score that is opened keeps the names it has.
 
