@@ -166,6 +166,31 @@ test('note-entry audition plays the sounding pitch of a transposing part', async
   }
 });
 
+test('a click on a silent slash is not heard, the piano and the notes beside it are', async () => {
+  const fakes = installAudition();
+  const event = (id: string, silent?: boolean) => ({ id, kind: 'note', hidden: false, silent });
+  const doc = { score: { id: 'score', parts: [{ ...part('P1', 'Flute'), staves: [{
+    id: 'P1-s1', staffIndex: 1, measures: [{ measureNumber: 1, voices: [{ events: [event('slash', true), event('tone')] }] }],
+  }] }] } } as unknown as ScoreDocumentModel;
+  let api!: ReturnType<typeof usePlayback>;
+  function Harness() { api = usePlayback({ coreDocument: doc }); return null; }
+  let root!: ReturnType<typeof create>;
+  const slash = note('B', 4, 'P1', { coreEntityId: 'slash' });
+  const heard = () => fakes.starts.splice(0).map((start) => start.note);
+  try {
+    act(() => { root = create(React.createElement(Harness)); });
+    await act(async () => { await api.previewNotes([slash]); await api.previewNote(slash); });
+    assert.deepEqual(heard(), []);
+    await act(async () => { await api.previewNotes([slash, note('D', 5, 'P1', { coreEntityId: 'tone' })]); });
+    assert.deepEqual(heard(), [74]);
+    await act(async () => { await api.previewNote({ ...slash, step: 'C' }, 'key'); });
+    assert.deepEqual(heard(), [60], 'a piano key sounds while the slash is selected');
+  } finally {
+    if (root) act(() => root.unmount());
+    fakes.restore();
+  }
+});
+
 test('an interrupted context is resumed on statechange only while playback runs', async () => {
   const fakes = installAudition();
   let api!: ReturnType<typeof usePlayback>;

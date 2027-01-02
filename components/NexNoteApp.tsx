@@ -1468,7 +1468,7 @@ export default function Home({ searchParams }: HomeProps) {
   const handlePianoKey = useCallback((pitch: KeyboardPitch, joinsLast: boolean) => {
     if (noteInputMode) { handleTouchKey(pitch, joinsLast); return; }
     const place = selectedNote ?? { measureNumber: 1, staffIndex: 0, voiceId: 1, timestampNum: 0, timestampDen: 1, graphicalNote: null };
-    void previewNote({ ...place, ...pitch, isRest: false });
+    void previewNote({ ...place, ...pitch, isRest: false }, 'key');
   }, [handleTouchKey, noteInputMode, previewNote, selectedNote]);
   const chosenKeys = useMemo(() => new Set(
     (selectedNotes.length ? selectedNotes : selectedNote ? [selectedNote] : []).filter((note) => !note.isRest).map(writtenKey),

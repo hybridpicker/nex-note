@@ -518,6 +518,18 @@ export function resolveAuditionMidi(
   return noteToMidiNumber(note) + (part ? transpositionIn(part, part.staves[0]?.measures.find((measure) => measure.measureNumber === note.measureNumber)).chromatic + (part.capo ?? 0) : 0);
 }
 
+/** True for a written note that playback leaves out, such as a rhythm slash: a click on it is not heard either. */
+export function isSilentNote(
+  note: Pick<SelectedNote, 'coreEntityId' | 'measureNumber'>,
+  coreDocument: ScoreDocumentModel | null | undefined,
+) {
+  if (!note.coreEntityId) return false;
+  return (coreDocument?.score.parts ?? []).some((part) => part.staves.some((staff) => staff.measures.some((measure) => (
+    measure.measureNumber === note.measureNumber
+    && measure.voices.some((voice) => voice.events.some((event) => event.id === note.coreEntityId && event.kind === 'note' && Boolean(event.silent)))
+  ))));
+}
+
 const DURATION_TYPE_QUARTERS: Record<string, number> = {
   maxima: 32, long: 16, breve: 8, whole: 4, half: 2, quarter: 1, eighth: 0.5,
   '16th': 0.25, '32nd': 0.125, '64th': 0.0625, '128th': 0.03125, '256th': 0.015625,
@@ -2969,8 +2981,9 @@ export function usePlayback(options?: {
     return true;
   }
 
-  const previewNote = useCallback(async (note: SelectedNote | null) => {
-    if (!note || note.isRest) return;
+  /** `key`: a key of the piano was pressed; it is heard even while a silent note is selected. */
+  const previewNote = useCallback(async (note: SelectedNote | null, from?: 'key') => {
+    if (!note || note.isRest || (from !== 'key' && isSilentNote(note, coreDocumentRef.current))) return;
     const metric = captureInputMetric();
 
     if (await auditionDrums([note])) return;
@@ -3010,7 +3023,7 @@ export function usePlayback(options?: {
 
   const previewNotes = useCallback(async (notes: SelectedNote[]) => {
     const metric = captureInputMetric();
-    const playableNotes = notes.filter((note) => note && !note.isRest);
+    const playableNotes = notes.filter((note) => note && !note.isRest && !isSilentNote(note, coreDocumentRef.current));
     if (playableNotes.length === 0 || await auditionDrums(playableNotes)) return;
 
     const previewGeneration = ++previewGenerationRef.current;

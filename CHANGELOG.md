@@ -2,6 +2,12 @@
 
 All notable changes to nex-note are documented here.
 
+## Unreleased
+
+### Fixed
+
+- A click on a silent note, such as a rhythm slash, is no longer heard.
+
 ## 0.1.10 - 2027-01-02 (Public Beta)
 
 ### Added
