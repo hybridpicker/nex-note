@@ -97,6 +97,26 @@ contextBridge.exposeInMainWorld('nexNoteSyncFolder', {
   write(name, data) { return syncFolderCall('write', { name: String(name), data: String(data) }); },
 });
 
+// A newer Release and what the user does about it (electron/release-updates.cjs).
+const updateActions = new Set(['download', 'restart', 'check']);
+contextBridge.exposeInMainWorld('nexNoteReleaseUpdate', {
+  get() {
+    return ipcRenderer.invoke('nex-note:release-update:get').catch(() => null);
+  },
+  act(action) {
+    if (!updateActions.has(action)) return Promise.resolve({ ok: false });
+    return ipcRenderer.invoke('nex-note:release-update:act', action).catch(() => ({ ok: false }));
+  },
+  onState(callback) {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, state) => {
+      if (state && typeof state.status === 'string') callback(state);
+    };
+    ipcRenderer.on('nex-note:release-update:state', listener);
+    return () => ipcRenderer.removeListener('nex-note:release-update:state', listener);
+  },
+});
+
 contextBridge.exposeInMainWorld('nexNoteElectron', {
   isElectron: true,
   onMenuCommand(callback) {

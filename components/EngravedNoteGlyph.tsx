@@ -7,6 +7,7 @@ import type { GhostStemDirection } from '@/src/render-bridge/utils/svg-helpers';
 
 type VexFlowNamespace = {
   Flow: {
+    Font: { resolution: number; glyphs: Record<string, { o?: string } | undefined> };
     Accidental: new (type: string) => unknown;
     Formatter: new () => {
       joinVoices: (voices: unknown[]) => { format: (voices: unknown[], width: number) => unknown };
@@ -69,6 +70,27 @@ function loadVexFlow() {
   vexFlowPromise ??= import('vexflow/releases/vexflow-min.js')
     .then((module) => ((module as { default?: VexFlowNamespace }).default ?? module) as VexFlowNamespace);
   return vexFlowPromise;
+}
+
+/** Outlines of the music font as SVG paths, in staff spaces, y down; `code` is the engraver's name of a sign. */
+export async function loadGlyphOutlines(codes: readonly string[]): Promise<Record<string, string>> {
+  const { Font } = (await loadVexFlow()).Flow;
+  // The engraver draws the font at 38 points on staff lines 10 px apart.
+  const scale = (38 * 72) / (Font.resolution * 100) / 10;
+  return Object.fromEntries(codes.map((code) => {
+    const words = (Font.glyphs[code]?.o ?? '').trim().split(/\s+/);
+    let at = 0;
+    const point = () => { const x = Number(words[at++]) * scale; const y = -Number(words[at++]) * scale; return `${x.toFixed(3)} ${y.toFixed(3)}`; };
+    let path = '';
+    while (at < words.length) {
+      const command = words[at++];
+      if (command === 'm') path += `M${point()}`;
+      else if (command === 'l') path += `L${point()}`;
+      // The font names the end of a curve before its handles.
+      else if (command === 'b' || command === 'q') { const end = point(); path += command === 'b' ? `C${point()} ${point()} ${end}` : `Q${point()} ${end}`; }
+    }
+    return [code, path];
+  }));
 }
 
 function colorizeEngraving(svg: SVGSVGElement) {

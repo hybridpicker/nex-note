@@ -23,7 +23,8 @@ test('WF33: French and Spanish texts carry their accents', () => {
       ...Object.values(SHELL[locale]!),
     ];
     // JavaScript counts an accented letter as the edge of a word, so the letters are marked first.
-    const plain = (text: string) => text.replace(/[À-ÿœ]/g, 'ø_');
+    // A placeholder such as {version} is no word of the text.
+    const plain = (text: string) => text.replace(/\{\w+\}/g, '').replace(/[À-ÿœ]/g, 'ø_');
     assert.deepEqual(texts.filter((text) => WITHOUT_ACCENT[locale].test(plain(text))), []);
   }
 });

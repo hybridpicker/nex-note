@@ -44,11 +44,17 @@ function measureDrawing(page: Page) {
   });
 }
 
+/** Handwriting opens in its own window; these tests write directly on the page. */
+async function writeOnPage(page: Page) {
+  await page.getByRole('button', { name: 'Write on the page' }).click();
+  await expect(page.getByTestId('handwriting-layer')).toBeVisible();
+}
+
 async function openHandwriting(page: Page) {
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('handwriting');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('handwriting-layer')).toBeVisible();
+  await writeOnPage(page);
 }
 
 async function drawWithMouse(page: Page, stroke: Point[]) {
@@ -105,6 +111,7 @@ test.describe('on a touch screen', () => {
   test('the pencil writes in an empty bar, dots a printed note and says when it read nothing', async ({ page }) => {
     await boot(page);
     await page.getByTestId('handwriting-toggle').click();
+    await writeOnPage(page);
     await expect(page.getByTestId('handwriting-toggle')).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
     const { heads, space, top } = await drawing(page);
@@ -134,6 +141,7 @@ test.describe('on a touch screen', () => {
   test('notes written one after another follow each other without rests between them', async ({ page }) => {
     await boot(page);
     await page.getByTestId('handwriting-toggle').click();
+    await writeOnPage(page);
     await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
     for (const [index, y] of [3, 2.5, 2, 1.5].entries()) {
       const now = await drawing(page);
@@ -149,6 +157,7 @@ test.describe('on a touch screen', () => {
   test('two fingers zoom while the pencil writes by hand', async ({ page }) => {
     await boot(page);
     await page.getByTestId('handwriting-toggle').click();
+    await writeOnPage(page);
     await expect.poll(async () => (await measureDrawing(page)).space).toBeGreaterThan(17);
     const before = await drawing(page);
     await page.evaluate(() => {

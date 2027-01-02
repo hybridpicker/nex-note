@@ -112,7 +112,15 @@ Without a pencil, two ways lead to a note; both use the note value chosen above 
 - **Keys**: the piano under the score writes at the cursor and is heard at once. Fingers that land together play a chord; **Chord** adds every further key to the last note. `♭`, `♮` and `♯` apply to the next key: they spell a black key and alter a white one. The arrows beside the keys change the octave, those above them move the cursor, and **Last note** takes back what was entered last.
 - **Finger on the staff**: hold it for a moment and a loupe above the finger shows the note. Slide to the pitch and beat you want and lift: only then is the note written. A second finger lets go of it.
 
-**Handwriting** in the same bar (on a computer in the Command Center: **Write by hand**) turns written notes into real ones. The pencil or the mouse writes, one finger scrolls, two fingers zoom. The staves are shown larger meanwhile, and the zoom goes back afterwards; far zoomed out, less is recognized. A short pause ends what you wrote, and it is one undo step.
+**Handwriting** in the same bar (on a computer in the Command Center: **Write by hand**) opens a writing window below the score, with large empty bars that stay as they are while you write.
+
+- Write with the pencil, the mouse, or a finger as long as no pencil is in use. After a short rest of the hand, the notes that were read stand on your ink. Each bar is read as a whole every time, so you can add a stem, a dot or a beam later. Red strokes could not be read.
+- **Tap a note** to change its value, pitch or accidental, to make it a slash or a rest, or to delete it. Tap a chord symbol to type it.
+- **Automatic**, **Notes** and **Slashes** say what you are writing. With **Slashes** everything with a head is a rhythm slash.
+- The arrow takes back the last stroke, and a long zigzag over the ink rubs it out.
+- **Insert** writes the bars into the score, in place of what stands there, as one undo step. A bar that is too long is named and has to be corrected first; a short one is filled with rests, and bars without ink stay. The window goes on with the next bars and adds new ones at the end of the score.
+
+**Write on the page** in that window writes directly into the score, which is meant for corrections in printed music. The staves are shown larger meanwhile, one finger scrolls and two fingers zoom. A short pause ends what you wrote, and it is one undo step.
 
 - **In an empty bar** write notes with stems, flags or beams, rests, accidentals, dots and rhythm slashes. Chord symbols such as `Bb7` go above the staff; `(#11)` behind one adds to it, and `C△7` or `Cj7` becomes `Cmaj7`. You can also write the heads first and add stems, flags or beams afterwards. What you write one after another follows each other, also after a rest that you write yourself. Stay between the barlines.
 - **In music that is there** a line or a scribble through a note, an accidental or a chord symbol deletes it. A notehead at another height moves the note, a written note or group takes the place of what stands there, and a beam between two stems shortens the notes.

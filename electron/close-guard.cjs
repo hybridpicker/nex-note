@@ -1,13 +1,17 @@
 // Asks the page before a window closes. The page writes what is not stored yet and asks the user only
 // if that fails. Quitting is a close like any other: it goes on once the page agrees and stops if not.
+// An update asks first and restarts afterwards (`mayRestart`): its installer must not start before.
 
 const CHANNEL = 'nex-note:close-request';
+// How long the close that a restart leads to needs no second question.
+const RESTART_PASS_MS = 30 * 1000;
 
 function createCloseGuard({ app, dialog, ipcMain, text, seenTimeoutMs = 8000 }) {
   let quitting = false;
   let sequence = 0;
   let open = null;
   const ready = new WeakSet();
+  const passes = new WeakSet();
 
   app.on('before-quit', () => { quitting = true; });
 
@@ -21,9 +25,18 @@ function createCloseGuard({ app, dialog, ipcMain, text, seenTimeoutMs = 8000 }) 
   });
 
   function finish(close) {
-    const { window, timer } = open;
+    const { window, contents, timer, answer } = open;
     clearTimeout(timer);
     open = null;
+    if (answer) {
+      quitting = false;
+      if (close) {
+        passes.add(contents);
+        setTimeout(() => passes.delete(contents), RESTART_PASS_MS).unref?.();
+      }
+      answer(close);
+      return;
+    }
     const resumeQuit = quitting;
     if (!close) {
       quitting = false;
@@ -51,17 +64,30 @@ function createCloseGuard({ app, dialog, ipcMain, text, seenTimeoutMs = 8000 }) 
     }, seenTimeoutMs);
   }
 
+  const canAnswer = (contents) => ready.has(contents) && !contents.isDestroyed() && !contents.isCrashed();
+
+  function ask(window, answer = null) {
+    const contents = window.webContents;
+    sequence += 1;
+    open = { id: sequence, window, contents, timer: null, answer };
+    waitForPage();
+    contents.send(CHANNEL, sequence);
+  }
+
   return {
+    /** Asks the page as for a close, but leaves the window open: true when the app may restart now. */
+    async mayRestart(window) {
+      if (open) return false;
+      if (!canAnswer(window.webContents)) return true;
+      return new Promise((resolve) => { ask(window, resolve); });
+    },
     attach(window) {
       const contents = window.webContents;
       window.on('close', (event) => {
-        if (!ready.has(contents) || contents.isDestroyed() || contents.isCrashed()) return;
+        if (!canAnswer(contents) || passes.has(contents)) return;
         event.preventDefault();
         if (open) return;
-        sequence += 1;
-        open = { id: sequence, window, contents, timer: null };
-        waitForPage();
-        contents.send(CHANNEL, sequence);
+        ask(window);
       });
       // A page that is loaded again has to register again before it can answer.
       contents.on('did-start-navigation', (details) => {

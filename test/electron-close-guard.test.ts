@@ -25,13 +25,14 @@ function desktop(dialogResponse = 0) {
   });
   const asked: string[] = [];
   const dialog = { showMessageBox: async (_window: unknown, options: { message: string }) => { asked.push(options.message); return { response: dialogResponse }; } };
-  createCloseGuard({ app, dialog, ipcMain, text: createAppTexts({ userDataPath: '/nowhere' }).text, seenTimeoutMs: 10 }).attach(window);
+  const guard = createCloseGuard({ app, dialog, ipcMain, text: createAppTexts({ userDataPath: '/nowhere' }).text, seenTimeoutMs: 10 });
+  guard.attach(window);
   const close = () => {
     let prevented = false;
     window.emit('close', { preventDefault: () => { prevented = true; } });
     return prevented;
   };
-  return { app, asked, close, contents, ipcMain, sent, window };
+  return { app, asked, close, contents, guard, ipcMain, sent, window };
 }
 
 test('a window whose page cannot answer closes at once', () => {
@@ -54,6 +55,25 @@ test('quitting goes on when the page agrees and stops when it does not', () => {
   ipcMain.emit('nex-note:close-answer', { sender: contents }, { id: sent[1], close: true });
   assert.equal(window.destroyed, true);
   assert.equal(app.quits, 0);
+});
+
+test('a restart asks first, leaves the window open and then closes without a second question', async () => {
+  const { app, close, contents, guard, ipcMain, sent, window } = desktop();
+  assert.equal(await guard.mayRestart(window), true, 'a page that cannot answer has nothing to ask');
+  ipcMain.emit('nex-note:close-guard-ready', { sender: contents });
+  const refused = guard.mayRestart(window);
+  assert.equal(await guard.mayRestart(window), false, 'one question at a time');
+  ipcMain.emit('nex-note:close-answer', { sender: contents }, { id: sent[0], close: false });
+  assert.equal(await refused, false);
+  assert.equal(close(), true, 'the window is still guarded');
+  ipcMain.emit('nex-note:close-answer', { sender: contents }, { id: sent[1], close: false });
+  const agreed = guard.mayRestart(window);
+  ipcMain.emit('nex-note:close-answer', { sender: contents }, { id: sent[2], close: true });
+  assert.equal(await agreed, true);
+  assert.equal(window.destroyed, false);
+  assert.equal(app.quits, 0);
+  assert.equal(close(), false);
+  assert.equal(sent.length, 3);
 });
 
 test('a page that does not react lets the user decide', async () => {

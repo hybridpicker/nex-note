@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell, utilityProcess } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, safeStorage, shell, utilityProcess } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -23,7 +23,7 @@ const {
   readBuildInfoSync,
   resolveChannel,
 } = require('./channel.cjs');
-const { createReleaseUpdateController } = require('./release-updates.cjs');
+const { CHANNELS: UPDATE_CHANNELS, createReleaseUpdateController, registerReleaseUpdateIpc } = require('./release-updates.cjs');
 const { registerSecureKeyIpc } = require('./secure-keys.cjs');
 const { writeAgentLauncher } = require('./agent-launcher.cjs');
 const { createAgentConnection, createAgentWindowOpener, registerAgentConnectionIpc } = require('./agent-connection.cjs');
@@ -584,14 +584,12 @@ function buildApplicationMenuTemplate() {
   const updateMenuItems = releaseUpdates && releaseUpdates.support !== 'unsupported'
     ? [
         { label: updateLabels.check, click: () => { void releaseUpdates.checkNow(); } },
-        ...(releaseUpdates.support === 'in-app'
-          ? [{
-              label: updateLabels.automatic,
-              type: 'checkbox',
-              checked: releaseUpdates.automaticChecks,
-              click: (item) => { void releaseUpdates.setAutomaticChecks(item.checked); },
-            }]
-          : []),
+        {
+          label: updateLabels.automatic,
+          type: 'checkbox',
+          checked: releaseUpdates.automaticChecks,
+          click: (item) => { void releaseUpdates.setAutomaticChecks(item.checked); },
+        },
       ]
     : [];
 
@@ -1205,6 +1203,8 @@ const scoreFiles = createScoreFiles({
 ipcMain.handle('nex-note:choose-score-file', (_event, payload) => scoreFiles.choose(payload));
 ipcMain.handle('nex-note:write-score-file', (_event, payload) => scoreFiles.write(payload));
 
+registerReleaseUpdateIpc(ipcMain, () => releaseUpdates);
+
 registerSyncFolderIpc(ipcMain, createSyncFolder({
   dialog,
   getWindow: () => (hasLiveMainWindow() ? mainWindow : null),
@@ -1302,7 +1302,14 @@ if (!singleInstanceLock) {
         getWindow: () => mainWindow,
         getLanguage: () => appTexts.language(),
         loadUpdater: () => require('./vendor/electron-updater.cjs'),
+        showWindow: () => ensureMainWindow(),
+        confirmRestart: async () => !hasLiveMainWindow() || closeGuard.mayRestart(mainWindow),
       });
+      releaseUpdates.onStateChanged((state) => {
+        if (hasLiveMainWindow()) mainWindow.webContents.send(UPDATE_CHANNELS.state, state);
+      });
+      powerMonitor.on('resume', () => releaseUpdates.checkIfStale());
+      app.on('browser-window-focus', () => releaseUpdates.checkIfStale());
       releaseUpdates.onPreferencesChanged(() => createApplicationMenu());
     }
     createApplicationMenu();

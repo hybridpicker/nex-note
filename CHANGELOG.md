@@ -2,7 +2,17 @@
 
 All notable changes to nex-note are documented here.
 
-## Unreleased
+## 0.1.9 - 2027-01-02 (Public Beta)
+
+### Added
+
+- **A writing window for handwriting**: **Handwriting** now opens large empty bars below the score. They keep their size and place while you write, your ink stays, and the notes that were read stand on it at once. A bar is always read as a whole, so you can finish a sign later. Tap a note to correct its value, pitch or accidental, or to make it a slash or a rest; tap a chord symbol to type it. Say **Notes** or **Slashes** if you write only one of them. Strokes that could not be read are red, and a long zigzag rubs out. **Insert** puts the bars into the score as one undo step, adds bars at the end if needed, and goes on with the next ones. **Write on the page** is the way it was before, for corrections in printed music.
+- **New versions stay in sight**: when a newer Nex Note is available, a bar at the bottom of the window says so until you update or choose **Later**, which hides it for a day or until the next start. It shows the progress of the download, offers a retry if it fails, and links to what is new. Installations from a package manager on Linux are told too, and updated with yay or pacman. As before, Nex Note looks for new versions only if you agreed, and loads nothing without your click.
+
+### Fixed
+
+- Rhythm slashes drawn fat, to and fro or as two lines, are read as slashes. Before, only a single thin line was.
+- An update that you downloaded and put off with **Later** is now installed when you quit.
 
 ## 0.1.8 - 2027-01-01 (Public Beta)
 

@@ -9,6 +9,7 @@ import type { WrittenAccidental } from '@/src/shared/music/accidentals';
 
 import { pencilEdit } from './pencil-edit';
 import { createRecognizer } from './recognizer';
+import { thinSlashes } from './thick-slash';
 
 /** A place in staff spaces: x from the left edge of the bar, y from the top line of the staff down. */
 export type InkPoint = [x: number, y: number];
@@ -203,7 +204,9 @@ export function planHandwriting(
     return parts.map((base, place) => ({ type: 'rest', base, dots: 0, x: event.x + ((next - event.x) * place) / parts.length, beams: [], strokes: [] }));
   });
   const bar = { events: inBar, beams, ties: [] as unknown[], chords: [...chords], total: capacity, capacity, mayRunOver: true, writtenUntil: resume };
-  const result = pencilEdit(bar, strokes, recognizer) as { did: string[]; lost: number; last: InkEvent | null };
+  // In an empty bar there is nothing to rub out: a fat line is a slash.
+  const ink = before.every(({ event }) => event.type === 'rest') ? thinSlashes(strokes).strokes : strokes;
+  const result = pencilEdit(bar, ink, recognizer) as { did: string[]; lost: number; last: InkEvent | null };
 
   if (result.did.length === 0) return nothing('nothing-read');
 

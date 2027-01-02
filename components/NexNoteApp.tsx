@@ -34,6 +34,8 @@ import SelectUpToHint from '@/components/SelectUpToHint';
 import DrumPads from '@/components/DrumPads';
 import PianoPanel from '@/components/PianoPanel';
 import TouchKeyboard from '@/components/TouchKeyboard';
+import HandwritingPad from '@/components/HandwritingPad';
+import { firstEmptyBar } from '@/src/score-input/handwriting/pad';
 import TouchModeBar from '@/components/TouchModeBar';
 import { usePencilInUse } from '@/hooks/usePencilInUse';
 import { homeOctave, writtenKey, type KeyboardPitch } from '@/src/score-input/touch-keyboard';
@@ -139,6 +141,7 @@ import {
   type LibraryScoreFile,
 } from '@/lib/score-library';
 import { useAppDialog } from '@/components/AppDialog';
+import UpdateNotice from '@/components/UpdateNotice';
 import { ScoreAutosave, type SaveState } from '@/lib/score-autosave';
 import { useScoreSync } from '@/hooks/useScoreSync';
 import { BEAM_MODES } from './BeamGlyph';
@@ -1439,10 +1442,16 @@ export default function Home({ searchParams }: HomeProps) {
   // Writing by hand and note input at the cursor exclude each other: the later one stays.
   useEffect(() => { if (noteInputMode) setHandwritingMode(false); }, [noteInputMode]);
   const handwriting = handwritingMode && !noteInputMode && !printView && workspaceMode === 'write' && Boolean(xml);
-  const endHandwriting = useCallback(() => setHandwritingMode(false), []);
+  /** By hand in a window of its own, or directly on the page. */
+  const [handwritingOnPage, setHandwritingOnPage] = useState(false);
+  const endHandwriting = useCallback(() => { setHandwritingMode(false); setHandwritingOnPage(false); }, []);
+  const showPadBars = useCallback((measureNumber: number) => {
+    window.dispatchEvent(new CustomEvent('nex-note:score-view-command', { detail: { action: 'go-to-measure', measureNumber } }));
+  }, []);
   const toggleHandwriting = useCallback(() => {
     if (!handwriting && noteInputMode) toggleNoteInput();
     if (!handwriting && workspaceMode !== 'write') setWorkspaceMode('write');
+    setHandwritingOnPage(false);
     setHandwritingMode(!handwriting);
   }, [handwriting, noteInputMode, toggleNoteInput, workspaceMode]);
   /** Notes are entered on a touch screen without a pencil: by the fingers on the score and the keys below it. */
@@ -6615,7 +6624,7 @@ export default function Home({ searchParams }: HomeProps) {
       pagesSideBySide={pagesSideBySide}
       onNoteClick={viewOnly ? () => undefined : handleScoreNoteClick}
       pencilOnlyInput={pencilInUse && noteInputMode && !printView}
-      handwriting={!viewOnly && handwriting}
+      handwriting={!viewOnly && handwriting && handwritingOnPage}
       onEndHandwriting={endHandwriting}
       fingerEntry={!viewOnly && fingerEntry}
       extendNextClick={!viewOnly && selectUpTo}
@@ -7094,6 +7103,7 @@ export default function Home({ searchParams }: HomeProps) {
                   <TouchModeBar
                     writing={noteInputMode}
                     handwriting={handwriting}
+                    onPage={handwritingOnPage}
                     onHandwriting={toggleHandwriting}
                     pencilInUse={pencilInUse}
                     onWrite={() => {
@@ -7571,6 +7581,18 @@ export default function Home({ searchParams }: HomeProps) {
         />
       )}
       <div ref={setBottomBarSlot} className="shrink-0" />
+      {handwriting && !handwritingOnPage && coreDocument && (
+        <HandwritingPad
+          key={currentScoreId ?? 'score'}
+          coreDocument={coreDocument}
+          start={selectedNote ?? { corePartId: coreDocument.score.parts.find((part) => part.sourcePartId === viewedPartId)?.id, measureNumber: selectedMeasureNumbers[0] ?? firstEmptyBar(coreDocument) }}
+          pencilInUse={pencilInUse}
+          onApply={applyInlineEntryCommands}
+          onTarget={showPadBars}
+          onWriteOnPage={() => setHandwritingOnPage(true)}
+          onClose={endHandwriting}
+        />
+      )}
       {fingerEntry && workspaceMode === 'write' && (
         <TouchKeyboard
           duration={selectedDuration} dotted={isDotted} accidental={selectedAccidental} chord={chordInputMode}
@@ -7582,6 +7604,7 @@ export default function Home({ searchParams }: HomeProps) {
         />
       )}
       {onDrumStaff && !fingerEntry && !printView && workspaceMode === 'write' && <DrumPads onDrum={handleDrum} active={activeDrum} chord={chordInputMode} />}
+      <UpdateNotice />
     </div>
   );
 }

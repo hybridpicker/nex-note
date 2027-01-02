@@ -14,7 +14,7 @@ Public Beta: always cut from `main`, signed and notarized on the owner's Mac
 | Bundle id | `app.nex-note.desktop` | `app.nex-note.desktop.dev` |
 | macOS | universal, Developer ID, notarized | host arch, unsigned |
 | Linux | AppImage + tarball (AUR `nex-note-bin`), `nex-note` | `linux/install.sh`, `nex-note-dev` |
-| Updates | Update Check against GitHub Releases, after consent | fast-forwards clean `devel` from origin at start and hourly, then rebuilds |
+| Updates | Update Check against GitHub Releases, after consent, shown in the window until the user acts | fast-forwards clean `devel` from origin at start and hourly, then rebuilds |
 | User data | `~/Library/Application Support/Nex Note` | `…/Nex Note Dev` (copied once from `Nex Note` on first start) |
 
 The channel is stamped into `.next/standalone/nex-note-build.json` by
@@ -133,9 +133,26 @@ names must not change without updating it. It shows those buttons only once GitH
 published Release with the files attached (checked on the server, cached for ten minutes; see
 `docs/website.md`, "Release availability"); until then it says "Public Beta – coming soon".
 
+## Update Check
+
+`electron/release-updates.cjs` holds the state (`none`, `available`, `downloading`, `ready`, `error`);
+`components/UpdateNotice.tsx` shows it as a bar at the bottom of the window. The Developer App and
+the Windows test version have neither.
+
+- It checks 15 seconds after the start, every 6 hours, and when the computer wakes or the window gets
+  the focus and the last check is older than an hour (5 minutes if it failed).
+- An automatic check opens no dialog. **Check for Updates…** in the menu answers with one when
+  Nex Note is up to date or the check failed, and brings a dismissed bar back.
+- **Later** hides the bar until the next start, for 24 hours, or until a newer version.
+- Nothing is downloaded without a click. A downloaded update is installed by **Restart and update**,
+  which first asks the page about unsaved work (`mayRestart` in `electron/close-guard.cjs`), or on quit.
+- Linux without AppImage (package manager) reads only the version in `latest-linux.yml` of the newest
+  Release. The bar then points to yay or pacman and offers no download.
+
 ## Privacy
 
 The Update Check asks once ("Check for updates automatically?") and can be switched off in
-the Nex Note menu (macOS) or Help menu (Linux). It sends only the standard HTTP request to
+the Nex Note menu (macOS) or Help menu (Linux). Without consent there is no request, except
+when the user chooses **Check for Updates…**. It sends only the standard HTTP request to
 GitHub; there is no telemetry and no crash reporting. Keep `/datenschutz`
 (`lib/site/legal-copy.ts`) in step with any change here.
