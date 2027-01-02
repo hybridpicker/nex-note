@@ -15,6 +15,7 @@ All notable changes to nex-note are documented here.
 
 - A click on a silent note, such as a rhythm slash, is no longer heard.
 - A repeat with a text such as `x4` or `4x` in its last bar is played that often. It was played twice.
+- Playback reads "D.S.: to B" as written: it passes the words at first, and after the D.S. goes on at the rehearsal mark B. It used to jump back at once.
 - The view that follows playback no longer cuts off the chord symbols, diagrams and endings over the staff.
 
 ## 0.1.10 - 2027-01-02 (Public Beta)

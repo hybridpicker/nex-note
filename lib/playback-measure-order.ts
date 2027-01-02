@@ -109,6 +109,18 @@ interface JumpMarks {
   jump?: 'capo' | 'segno';
   /** What the jump says about its end: "al Fine", "al Coda"; neither where it says nothing. */
   until?: 'fine' | 'coda';
+  /** "D.S.: to B" is no jump but says where a pass after one goes on: the bar with that rehearsal mark. */
+  afterJumpTo?: number;
+}
+
+/** The bar that "D.S.: to B" at `from` leads to: the next one behind it with the rehearsal mark B. */
+function barAfterJump(parts: PartNode[], words: string, from: number) {
+  const name = /^(?:d\. ?[sc]\.?|d[sc]|dal segno|da capo)\s*:\s*to\s+(.+)$/i.exec(words)?.[1]?.trim().toLowerCase();
+  if (!name) return null;
+  const bars = parts.flatMap((part) => part.staves.flatMap((staff) => staff.measures.flatMap((measure, index) => (
+    index > from && measure.directions.some((direction) => direction.kind === 'rehearsal' && (direction.value ?? '').trim().toLowerCase() === name) ? [index] : []
+  ))));
+  return bars.length ? Math.min(...bars) : null;
 }
 
 function readJumpMarks(parts: PartNode[]): JumpMarks[] | null {
@@ -123,7 +135,9 @@ function readJumpMarks(parts: PartNode[]): JumpMarks[] | null {
           else if (direction.kind === 'coda') at().coda = true;
           else if (direction.kind === 'words') {
             const words = (direction.value ?? '').trim();
-            if (/^to coda\b/i.test(words)) at().toCoda = true;
+            const goesOn = barAfterJump(parts, words, index);
+            if (goesOn != null) at().afterJumpTo = goesOn;
+            else if (/^to coda\b/i.test(words)) at().toCoda = true;
             else if (/^fine\b/i.test(words)) at().fine = true;
             else if (/^(d\. ?c\.?|dc\b|da capo\b)/i.test(words)) at().jump = 'capo';
             else if (/^(d\. ?s\.?|ds\b|dal segno\b)/i.test(words)) at().jump = 'segno';
@@ -202,6 +216,8 @@ export function buildJumpOrder(parts: PartNode[] | null | undefined): number[] |
         next = position + 1;
         break;
       }
+      const goesOn = marks[index]?.afterJumpTo;
+      if (goesOn != null && goesOn <= from) index = goesOn - 1;
     }
     position = next < 0 ? base.length : next;
   }
