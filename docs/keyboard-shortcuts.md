@@ -56,6 +56,7 @@ The keys are defined in `lib/workspace-shortcuts.ts` (unit test: `test/workspace
 | `Enter` | search | Find/Go to field |
 | `Cmd/Ctrl+P` | print the pages | score |
 | `Escape` | leave the print view | print view |
+| Arrow keys, `PageUp` / `PageDown`, `Space`, `+` / `-`, `Escape` | turn, play, change the size, leave | stage view |
 | `Escape` | close Find/Go to, otherwise clear the selection | score |
 | `Cmd/Ctrl+0` | zoom to 100 percent | anywhere while nothing is typed and no dialog is open |
 | `Cmd/Ctrl++` / `Cmd/Ctrl+=` | zoom in | anywhere while nothing is typed and no dialog is open |

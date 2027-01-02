@@ -41,7 +41,7 @@ import { getBugReportContext, getBugReportEvents, recordBugReportEvent } from '@
 import { dbg } from '@/lib/debug';
 import { readClientVisualDebugEnabled } from '@/lib/debug-flags';
 import { resolveMusicXmlMetadataDrawOptions } from '@/lib/musicxml-metadata-display';
-import { buildPlaybackGeometry, type PlaybackGeometry, type PlaybackPlayheadPlacement } from '@/lib/playback-geometry';
+import { buildPlaybackGeometry, playbackSystemScrollTop, type PlaybackGeometry, type PlaybackPlayheadPlacement } from '@/lib/playback-geometry';
 import { probeGeometry, probeVisual, selectedNoteMidi, syncProbe } from '@/lib/playback-sync-probe';
 import { formatShortcutHint } from '@/lib/shortcut-hints';
 import { readScoreBars, type ScoreBars } from '@/src/render-bridge/osmd/score-bars';
@@ -12610,7 +12610,9 @@ export default function ScoreEditor({
       nextLeft = placement.x - (viewport.clientWidth / 2);
     }
     if (activeSystemOverlay) {
-      const systemTop = Math.max(activeSystemOverlay.domRect.y - topDockOffset, 0);
+      const { y, height } = activeSystemOverlay.domRect;
+      const endsAbove = systemLayoutOverlaysRef.current.map((entry) => entry.domRect.y + entry.domRect.height).filter((bottom) => bottom <= y);
+      const systemTop = playbackSystemScrollTop({ top: y, bottom: y + height }, endsAbove.length ? Math.max(...endsAbove) : null, viewport.clientHeight, topDockOffset);
       if (lastPlaybackFollowSystemRef.current !== activeSystemOverlay.systemIndex) {
         nextTop = systemTop;
       } else if (placement.y < viewportTop + topDockOffset) {

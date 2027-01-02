@@ -56,6 +56,7 @@ Die Tasten sind in `lib/workspace-shortcuts.ts` definiert (Unit-Test: `test/work
 | `Enter` | Find/Go to Suche ausführen | Find/Go to Suchfeld |
 | `Cmd/Ctrl+P` | Seiten drucken | Score-Viewport |
 | `Escape` | Druckansicht verlassen | Druckansicht |
+| Pfeiltasten, `PageUp` / `PageDown`, `Space`, `+` / `-`, `Escape` | blättern, abspielen, Größe ändern, beenden | Auftrittsmodus |
 | `Escape` | Find/Go to schließen; sonst Measure-/Notenauswahl löschen | Score-Viewport |
 | `Cmd/Ctrl+0` | Zoom auf 100 Prozent setzen | überall, solange nichts getippt wird und kein Dialog offen ist |
 | `Cmd/Ctrl++` / `Cmd/Ctrl+=` | hineinzoomen | überall, solange nichts getippt wird und kein Dialog offen ist |

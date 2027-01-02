@@ -285,6 +285,8 @@ MXL est le format principal pour MuseScore, Finale, Dorico et Sibelius.
 
 ## Mise en page et affichage
 
+**Mode scène** dans le menu `Affichage` ou le Command Center montre seulement la partition en plein ecran, a sa propre taille. Les fleches, les touches de page, une pedale ou un clic tournent par systemes entiers (tiers gauche : retour), Espace lance la lecture, `+` et `-` changent la taille, `Escape` quitte. Rien ne peut y etre modifie.
+
 Zoom, mode d'affichage, Navigator, Find/Go to, Layout Cleanup, sauts de systeme/page, espacement de portee et presets `Compact`, `Balanced`, `Roomy`, `Choir` aident a preparer les pages.
 
 `Deux pages côte à côte` dans la barre d'outils du mode Mise en page place deux pages par rangee. **Distance entre les systèmes** (a droite et dans la mise en page du menu Fichier) fixe en millimetres l'ecart entre la derniere ligne d'un systeme et la premiere du suivant ; les signes entre les deux peuvent demander plus de place. `Automatique` laisse la page decider. La valeur est ecrite dans le fichier MusicXML, et celle d'un fichier d'un autre programme compte aussi. A partir de la deuxieme page, le numero de page figure en bas, du cote exterieur.

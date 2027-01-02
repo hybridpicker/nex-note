@@ -548,6 +548,7 @@ function buildApplicationMenuTemplate() {
       scoreMenuCommand('view:page', { label: say('page'), type: 'checkbox', checked: activeViewMode === 'page' }),
       scoreMenuCommand('view:continuousVertical', { label: say('continuousVertical'), type: 'checkbox', checked: activeViewMode === 'continuous-vertical' }),
       scoreMenuCommand('view:continuousHorizontal', { label: say('continuousHorizontal'), type: 'checkbox', checked: activeViewMode === 'continuous-horizontal' }),
+      scoreMenuCommand('view:stage', { label: say('stageView') }),
       scoreMenuCommand('view:togglePrintView', { label: say(menuState.printView ? 'editView' : 'printView') }),
       {
         label: say('notationFont'),

@@ -15,10 +15,12 @@ interface Props {
   onHandwriting: () => void;
   onMark: () => void;
   onWriteWithFingers: () => void;
+  /** Shows the score alone, to play from. */
+  onStage?: () => void;
 }
 
 /** What a touch on the score does, on every touch screen: write notes or place markings, and with what. */
-export default function TouchModeBar({ writing, handwriting, onPage, pencilInUse, onWrite, onHandwriting, onMark, onWriteWithFingers }: Props) {
+export default function TouchModeBar({ writing, handwriting, onPage, pencilInUse, onWrite, onHandwriting, onMark, onWriteWithFingers, onStage }: Props) {
   const { t } = useI18n();
   const button = (active: boolean) => `min-h-12 shrink-0 rounded-lg px-4 text-sm font-semibold ${active ? 'nex-brand-active' : 'nex-brand-button'}`;
   return (
@@ -33,6 +35,9 @@ export default function TouchModeBar({ writing, handwriting, onPage, pencilInUse
       )}
       {writing && pencilInUse && (
         <button type="button" data-testid="write-with-fingers" className={`ml-auto ${button(false)}`} onClick={onWriteWithFingers}>{t('touch.writeWithFingers')}</button>
+      )}
+      {onStage && !(writing && pencilInUse) && (
+        <button type="button" data-testid="stage-open" className={`ml-auto ${button(false)}`} onClick={onStage}>{t('stage.open')}</button>
       )}
     </div>
   );

@@ -51,6 +51,7 @@ import RecordingDialog from '@/components/RecordingDialog';
 import AbcTextDialog from '@/components/AbcTextDialog';
 import { abcToMusicXml, looksLikeAbc } from '@/lib/abc-import';
 import MenuIcon from '@/components/MenuIcon';
+import StageView, { useStageKeys } from '@/components/StageView';
 import FileMenu, { type FileMenuItem } from '@/components/FileMenu';
 import NexNoteBrand from '@/components/NexNoteBrand';
 import type { AiConnectionState } from '@/components/AiStatus';
@@ -458,6 +459,8 @@ const SMART_OLLAMA_MODEL_IDS = [
   'deepseek-v4-flash:cloud',
 ];
 
+const STAGE_ZOOM_STORAGE_KEY = 'nex-note:stage-zoom';
+const DEFAULT_STAGE_ZOOM = 150;
 const SPREAD_STORAGE_KEY = 'nex-note:pages-side-by-side';
 const PIANO_STORAGE_KEY = 'nex-note:piano-keyboard';
 const INPUT_AUDITION_STORAGE_KEY = 'nex-note:input-audition';
@@ -860,6 +863,10 @@ export default function Home({ searchParams }: HomeProps) {
       ? embedConfig.initialWorkspaceCollapsed ?? embedConfig.scoreOnly
       : true
   );
+  // Before every other hook that hears keys, see there.
+  const stageKeysRef = useStageKeys();
+  const [stageOpen, setStageOpen] = useState(false);
+  const [stageZoom, setStageZoom] = useState(DEFAULT_STAGE_ZOOM);
   const [pencilFocus, setPencilFocus] = useState(false);
   const [handwritingMode, setHandwritingMode] = useState(false);
   const [touchDevice, setTouchDevice] = useState(false);
@@ -3028,6 +3035,26 @@ export default function Home({ searchParams }: HomeProps) {
     recordBugReportEvent('workspace', 'toggle-print-view');
   }, []);
 
+  const handleStageOpen = useCallback(() => {
+    if (!xml) return;
+    if (noteInputMode) toggleNoteInput();
+    setPrintView(false);
+    setCommandCenterOpen(false);
+    setStageZoom(Number(localStorage.getItem(STAGE_ZOOM_STORAGE_KEY)) || DEFAULT_STAGE_ZOOM);
+    setStageOpen(true);
+    // Asked for in the click or key itself; where the system refuses, the view fills the window.
+    if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    recordBugReportEvent('workspace', 'open-stage-view');
+  }, [noteInputMode, toggleNoteInput, xml]);
+  const handleStageLeave = useCallback(() => {
+    setStageOpen(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }, []);
+  const handleStageZoom = useCallback((zoomPercent: number) => {
+    setStageZoom(zoomPercent);
+    localStorage.setItem(STAGE_ZOOM_STORAGE_KEY, String(zoomPercent));
+  }, []);
+
   // A part that is gone has no say: its solo would silence all the others. Undo brings its settings back.
   const mixerParts = coreDocument?.score.parts.map((part) => part.id).join('\n');
   const heardMixer = useMemo(() => (mixerParts == null ? mixerState : ofParts(mixerState, mixerParts.split('\n'))), [mixerParts, mixerState]);
@@ -4644,6 +4671,9 @@ export default function Home({ searchParams }: HomeProps) {
         case 'view:continuousHorizontal':
           dispatchScoreViewCommand('set-view-mode', 'continuous-horizontal');
           break;
+        case 'view:stage':
+          handleStageOpen();
+          break;
         case 'view:togglePrintView':
           handlePrintViewToggle();
           break;
@@ -4941,6 +4971,16 @@ export default function Home({ searchParams }: HomeProps) {
         disabled: !hasScore,
         disabledReason: !hasScore ? scoreRequired : undefined,
         onRun: () => { void handleDownloadPracticePack(); },
+      },
+      {
+        id: 'stage-view',
+        title: t('stage.open'),
+        description: t('stage.description'),
+        group: t('command.group.layout'),
+        keywords: ['performance', 'stage', 'full screen', 'practice', 'Auftritt', 'Vollbild', 'üben'],
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        onRun: handleStageOpen,
       },
       {
         id: 'print-view',
@@ -6554,6 +6594,14 @@ export default function Home({ searchParams }: HomeProps) {
         onRun: () => dispatchScoreViewCommand('set-view-mode', 'continuous-horizontal'),
       },
       {
+        id: 'stage-view',
+        label: t('stage.open'),
+        disabled: !hasScore,
+        disabledReason: !hasScore ? scoreRequired : undefined,
+        separatorBefore: true,
+        onRun: handleStageOpen,
+      },
+      {
         id: 'print-view',
         label: printView ? t('app.editView') : t('app.printView'),
         disabled: !hasScore,
@@ -6580,7 +6628,7 @@ export default function Home({ searchParams }: HomeProps) {
   ]);
 
   const scoreOnlyEmbed = embedConfig.enabled && embedConfig.scoreOnly;
-  const renderScoreEditor = (viewOnly = false) => (
+  const renderScoreEditor = (viewOnly = false, stage = false) => (
     <ScoreEditor
       statusSlotRef={viewOnly ? undefined : setStatusSlot}
       pianoToggle={viewOnly || workspaceMode !== 'write' || fingerEntry || onDrumStaff ? undefined : { open: pianoOpen, onToggle: togglePiano }}
@@ -6611,11 +6659,11 @@ export default function Home({ searchParams }: HomeProps) {
       chordInputMode={viewOnly ? false : chordInputMode}
       currentMeasure={currentMeasure}
       playbackState={playbackState}
-      playbackActive={viewOnly ? false : playbackState === 'playing'}
-      playbackCursorTarget={viewOnly ? null : playbackCursorTarget}
-      playbackPlayhead={viewOnly ? null : playhead}
-      playbackTransport={viewOnly ? null : playbackTransport}
-      followPlayback={!viewOnly && followPlayback}
+      playbackActive={viewOnly && !stage ? false : playbackState === 'playing'}
+      playbackCursorTarget={viewOnly && !stage ? null : playbackCursorTarget}
+      playbackPlayhead={viewOnly && !stage ? null : playhead}
+      playbackTransport={viewOnly && !stage ? null : playbackTransport}
+      followPlayback={(stage || !viewOnly) && followPlayback}
       bottomBarSlot={viewOnly ? undefined : bottomBarSlot}
       navigatorSlot={viewOnly ? undefined : navigatorSlot}
       layoutMode={!viewOnly && workspaceMode === 'layout'}
@@ -6642,10 +6690,10 @@ export default function Home({ searchParams }: HomeProps) {
       onDragStringCommit={viewOnly ? undefined : ({ note, string, fret }) => commitDraggedGuitarString({ note, string, fret })}
       onMeasureSelectionChange={viewOnly ? undefined : handleMeasureSelectionChange}
       clearMeasureSelectionSignal={clearMeasureSelectionSignal}
-      sessionViewMode={session.viewMode}
-      sessionZoomPercent={session.zoomPercent}
-      onSessionViewModeChange={(viewMode) => updateSession({ viewMode })}
-      onSessionZoomPercentChange={(zoomPercent) => updateSession({ zoomPercent })}
+      sessionViewMode={stage ? 'continuous-vertical' : session.viewMode}
+      sessionZoomPercent={stage ? stageZoom : session.zoomPercent}
+      onSessionViewModeChange={stage ? undefined : (viewMode) => updateSession({ viewMode })}
+      onSessionZoomPercentChange={stage ? handleStageZoom : (zoomPercent) => updateSession({ zoomPercent })}
       onRenderStart={handleScoreRenderStart}
       onRenderError={handleScoreRenderError}
       semanticGridReady={!importLifecycle.deferred || ['debugGridReady', 'midiReady'].includes(importLifecycle.phase)}
@@ -6676,6 +6724,24 @@ export default function Home({ searchParams }: HomeProps) {
       <div className="nex-score-only-embed h-screen w-screen overflow-hidden bg-nex-score-bg" data-testid="score-only-embed">
         {renderScoreEditor(true)}
       </div>
+    );
+  }
+
+  if (stageOpen && xml) {
+    return (
+      <>
+        {agentPages}
+        <StageView
+          keysRef={stageKeysRef}
+          playing={playbackState === 'playing'}
+          onPlayPause={() => { if (playbackState === 'playing') pause(); else void handlePlay(); }}
+          onZoom={dispatchScoreViewCommand}
+          onLeave={handleStageLeave}
+          texts={{ label: t('stage.label'), play: t('stage.play'), pause: t('stage.pause'), bigger: t('command.zoomIn.title'), smaller: t('command.zoomOut.title'), leave: t('stage.leave') }}
+        >
+          {renderScoreEditor(true, true)}
+        </StageView>
+      </>
     );
   }
 
@@ -7105,6 +7171,7 @@ export default function Home({ searchParams }: HomeProps) {
                     handwriting={handwriting}
                     onPage={handwritingOnPage}
                     onHandwriting={toggleHandwriting}
+                    onStage={touchDevice ? handleStageOpen : undefined}
                     pencilInUse={pencilInUse}
                     onWrite={() => {
                       endHandwriting();

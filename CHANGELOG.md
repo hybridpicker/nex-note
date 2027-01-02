@@ -4,9 +4,15 @@ All notable changes to nex-note are documented here.
 
 ## Unreleased
 
+### Added
+
+- **Stage view** (View menu, Command Center): the score alone on the whole screen, to play from. Arrow and page keys or a foot pedal turn by whole systems, Space plays, `+` and `-` change the size, Escape leaves. Notes cannot be changed there, and the screen stays on. On a tablet the button stands over the score, and a tap turns: on the left third back, elsewhere on.
+
 ### Fixed
 
 - A click on a silent note, such as a rhythm slash, is no longer heard.
+- A repeat with a text such as `x4` or `4x` in its last bar is played that often. It was played twice.
+- The view that follows playback no longer cuts off the chord symbols, diagrams and endings over the staff.
 
 ## 0.1.10 - 2027-01-02 (Public Beta)
 

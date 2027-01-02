@@ -59,3 +59,12 @@ test('the playhead follows the written order when a rendering did not unroll rep
   // A rendering that played every measure once (3 measures of sound): the written order.
   assert.deepEqual(resolveRenderedMeasureBeatRanges(document, parsedFor([0, 2, 4])).map((range) => range.measureNumber), [1, 2, 3]);
 });
+
+test('a text at the end of a repeat says how often it is played', () => {
+  const played = (value: string, extra: object = {}) => buildPlaybackMeasureOrder([
+    {}, { rightBarline: 'repeat-end', directions: [{ id: 'd', kind: 'words', value, measureNumber: 2 }], ...extra }, {},
+  ])!.filter((bar) => bar === 0).length;
+  for (const text of ['x4', '4x', 'X 4', '4×', '(4x)', '4 times', 'play 4 times', '4 mal']) assert.equal(played(text), 4, text);
+  for (const text of ['dolce', 'x', '4', 'solo 4x swing', 'x1', 'x0']) assert.equal(played(text), 2, text);
+  assert.equal(buildPlaybackMeasureOrder([{ directions: [{ id: 'd', kind: 'words', value: 'x4', measureNumber: 1 }] }, {}]), null, 'no repeat, no count');
+});

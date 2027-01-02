@@ -313,7 +313,7 @@ Die Edit Palette setzt Barlines am Ende des ausgewaehlten Takts:
 | Double | Doppelte Taktlinie. |
 | Final | Schlussstrich. |
 | Start repeat | Wiederholungsanfang. |
-| End repeat | Wiederholungsende. |
+| End repeat | Wiederholungsende. Ein Text wie `x4` oder `4x` im letzten Takt sagt, wie oft gespielt wird; ohne ihn zweimal. |
 
 Segno, Coda, To Coda, Fine, D.C. und D.S. werden mit `Alt/Option+Shift+R` getippt. Die Wiedergabe folgt ihnen: Nach einem Sprung wird keine Wiederholung mehr genommen und nur die letzte Klammer gespielt; `al Fine` uebergeht das Coda-Zeichen, `al Coda` uebergeht Fine. Die Woerter `rit.`, `rall.` und `accel.` veraendern das Tempo bis zur naechsten Tempoangabe, `a tempo` oder `Tempo I`.
 
@@ -543,6 +543,8 @@ Die fortlaufende Ansicht fuellt das Fenster und bricht deshalb an anderen Takten
 MXL ist der wichtigste Rueckweg nach MuseScore, Finale, Dorico oder Sibelius. Fuer Entwickler- und Release-Pruefungen gibt es zusaetzlich `npm run smoke:musescore-roundtrip`; dieser Harness prueft MusicXML, app-style MXL und MSCZ ueber MuseScore CLI und schreibt Diagnose-Artefakte unter `.nex/musescore-roundtrip-smoke-*`.
 
 ## Layout und Ansicht
+
+**Auftrittsmodus** im Menue `Ansicht` oder im Command Center zeigt nur die Noten auf dem ganzen Bildschirm, mit einer eigenen Groesse und der Stimme, die gerade gezeigt wird. Pfeil- und Bildtasten, ein Fusspedal oder ein Klick blaettern um ganze Systeme (linkes Drittel: zurueck), die Leertaste spielt ab, `+` und `-` aendern die Groesse, `Escape` beendet. Aendern laesst sich dort nichts, und der Bildschirm bleibt an.
 
 Der Modus **Layout** zeigt die Seiten in passender Groesse. Links steht der **Navigator** mit einem Bild jeder Seite; ein Klick springt dorthin. In der Werkzeugleiste lassen sich die Raender und die in der Partitur gesetzten Umbrueche einblenden. Bevor eine neue Seite beginnt, ruecken die Systeme enger zusammen; wo Platz ist, stehen sie weiter auseinander. Ab der zweiten Seite steht die Seitenzahl unten aussen. `Alle Umbrüche entfernen` (auch im Command Center) nimmt alle Zeilen- und Seitenumbrueche aus der Partitur, sodass die Takte die Zeilen wieder fuellen; ein Undo holt sie zurueck. Rechts stehen Papierformat, Ausrichtung, Raender (die Kette aendert alle vier gemeinsam), Notengroesse, der Abstand der Notenzeilen in der ganzen Partitur sowie Titel, Untertitel, Komponist und Arrangeur. **Seite einrichten** hat neben Papier, Rändern und Notengröße auch die **Taktzahlen**: am Anfang jedes Systems, über jedem Takt oder keine.
 

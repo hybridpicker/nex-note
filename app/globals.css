@@ -1679,3 +1679,8 @@ summary {
     stroke: #808000;
   }
 }
+
+/* The stage view shows the score alone; its buttons keep clear of the clock of an iPad. */
+.nex-stage .nex-bottom-bar { display: none; }
+.nex-note-native .nex-stage { box-sizing: border-box; padding-top: env(safe-area-inset-top); }
+.nex-stage-controls { top: calc(1rem + env(safe-area-inset-top, 0px)); }

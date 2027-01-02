@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildPlaybackGeometry } from '../lib/playback-geometry.ts';
+import { buildPlaybackGeometry, playbackSystemScrollTop } from '../lib/playback-geometry.ts';
 
 const measures = [
   // System 0: measures 1 and 2 side by side; measure 3 starts system 1.
@@ -63,4 +63,13 @@ test('anchors stay monotonic and positionForX inverts placement', () => {
   assert.equal(clicked.positionForX(1, 190, 1), 0.25);
   assert.equal(clicked.positionForX(1, 90, 1), 0);
   assert.equal(clicked.positionForX(1, 999, 1), 1);
+});
+
+test('the view that follows playback shows what is written over the staff', () => {
+  assert.equal(playbackSystemScrollTop({ top: 180, bottom: 250 }, null, 800), 0, 'the first system: from the top of the sheet');
+  assert.equal(playbackSystemScrollTop({ top: 560, bottom: 640 }, 250, 800), 250, 'from the end of the staves before');
+  assert.equal(playbackSystemScrollTop({ top: 2000, bottom: 2080 }, 900, 800), 1640, 'a gap between pages is not shown whole');
+  assert.equal(playbackSystemScrollTop({ top: 560, bottom: 1000 }, 250, 600), 424, 'a high system comes into view to its last staff');
+  assert.equal(playbackSystemScrollTop({ top: 560, bottom: 1400 }, 250, 600), 536, 'one higher than the view begins at its first staff');
+  assert.equal(playbackSystemScrollTop({ top: 270, bottom: 340 }, 250, 800), 246, 'close systems keep a little room');
 });

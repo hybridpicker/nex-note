@@ -4,7 +4,7 @@
 // sound unroll a score the same way.
 import type { MeasureNode, PartNode } from '@/src/score-core/model/types';
 
-type RepeatMeasure = Pick<MeasureNode, 'leftBarline' | 'rightBarline' | 'leftEnding' | 'rightEnding'>;
+type RepeatMeasure = Pick<MeasureNode, 'leftBarline' | 'rightBarline' | 'leftEnding' | 'rightEnding'> & Partial<Pick<MeasureNode, 'directions'>>;
 
 function parseEndingNumbers(numberString: string | null | undefined): string[] {
   return String(numberString ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
@@ -45,11 +45,26 @@ export function hasRepeatStructure(measures: RepeatMeasure[] | null | undefined)
   )));
 }
 
-/** How often a repeat that ends here is played: twice, or as often as the endings around it say ("1.2." and "3." are three times). */
+/** What a text at the end of a repeat says about how often it is played: "x4", "4x", "(4 times)", "4 mal"; null where none does. */
+function writtenRepeatCount(measure: RepeatMeasure | undefined) {
+  if (measure?.rightBarline !== 'repeat-end') return null;
+  for (const direction of measure.directions ?? []) {
+    if (direction.kind !== 'words') continue;
+    const found = /^\(?\s*(?:play\s+)?(?:[x×]\s*(\d{1,2})|(\d{1,2})\s*(?:[x×]|times|mal|fois|veces))\s*\.?\)?$/i.exec((direction.value ?? '').trim());
+    const count = Number(found?.[1] ?? found?.[2]);
+    if (count >= 2) return count;
+  }
+  return null;
+}
+
+/**
+ * How often a repeat that ends here is played: twice, or as often as the endings around it say ("1.2." and "3." are
+ * three times), or a text at its end ("x4").
+ */
 export function repeatCount(measures: RepeatMeasure[], index: number, endings = buildEndingNumberMap(measures)) {
   let count = 2;
   const take = (numbers: Set<string> | undefined) => { for (const number of numbers ?? []) if (Number(number) > count && Number(number) <= 99) count = Number(number); };
-  if (!endings[index]?.size) return count;
+  if (!endings[index]?.size) return writtenRepeatCount(measures[index]) ?? count;
   for (let at = index; at >= 0 && endings[at]!.size; at -= 1) take(endings[at]);
   for (let at = index; at < endings.length && endings[at]!.size; at += 1) take(endings[at]);
   return count;

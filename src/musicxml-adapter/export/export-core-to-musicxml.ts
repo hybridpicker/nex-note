@@ -1949,7 +1949,7 @@ function writeMeasureContent(
     if (rightBarline === 'repeat-end') {
       const repeat = doc.createElement('repeat');
       repeat.setAttribute('direction', 'backward');
-      // Other programs play a repeat twice unless the file says more: endings "1.2." and "3." make it three times.
+      // Other programs play a repeat twice unless the file says more: endings "1.2." and "3." make it three times, the text "x4" four.
       const { measures } = partNode.staves[0]!;
       const times = repeatCount(measures, measures.findIndex((entry) => entry.measureNumber === measureRef.measureNumber));
       if (times > 2) repeat.setAttribute('times', String(times));

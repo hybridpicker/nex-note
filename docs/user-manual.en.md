@@ -266,7 +266,7 @@ An octave line keeps the sound. Under `8va` the notes are written an octave lowe
 
 ## Barlines, Repeats, and Slashes
 
-The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. An ending named for more than one time, such as `1.2.` before `3.`, is played that often. The Inspector and the Command Center add start/end repeats and first/second endings over the selected bars, and take them away again. Segno, coda, To Coda, Fine, D.C. and D.S. are typed with `Alt/Option+Shift+R`; playback follows them, takes no repeat again after a jump and plays only the last ending; `al Fine` passes the coda sign by, `al Coda` passes Fine by. The words `rit.`, `rall.` and `accel.` slow down or speed up until the next tempo mark, `a tempo` or `Tempo I`. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
+The Edit Palette can set regular, double, final, start repeat, and end repeat barlines at the selected measure. An ending named for more than one time, such as `1.2.` before `3.`, is played that often. A repeat without endings is played as often as a text in its last bar says, such as `x4` or `4x`, and twice without one. The Inspector and the Command Center add start/end repeats and first/second endings over the selected bars, and take them away again. Segno, coda, To Coda, Fine, D.C. and D.S. are typed with `Alt/Option+Shift+R`; playback follows them, takes no repeat again after a jump and plays only the last ending; `al Fine` passes the coda sign by, `al Coda` passes Fine by. The words `rit.`, `rall.` and `accel.` slow down or speed up until the next tempo mark, `a tempo` or `Tempo I`. The Note Input toolbar can insert a rhythmic slash or fill the current measure with slashes (`Cmd/Ctrl+/`).
 
 ## Transposing, Hiding, Bars
 
@@ -462,6 +462,8 @@ Continuous view fills the window, so its lines break at other bars than those of
 MXL is the main round-trip format for MuseScore, Finale, Dorico, and Sibelius. Developer and release checks can also run `npm run smoke:musescore-roundtrip`; that harness checks MusicXML, app-style MXL, and MSCZ through MuseScore CLI and writes diagnostics under `.nex/musescore-roundtrip-smoke-*`.
 
 ## Layout and View
+
+**Stage view** in the `View` menu or the Command Center shows only the score on the whole screen, at a size of its own and with the part that is on the page. Arrow and page keys, a foot pedal or a click turn by whole systems (left third: back), Space plays, `+` and `-` change the size, `Escape` leaves. Nothing can be changed there, and the screen stays on.
 
 The mode **Layout** shows the pages at a size that fits. On the left the **Navigator** shows a picture of every page; a click goes there. The toolbar shows or hides the margins and the breaks written in the score. `Remove all breaks` (also in the Command Center) takes every line and page break out of the score, so that the bars fill the lines again; one undo brings them back. On the right are paper, orientation, margins (the chain changes all four together), staff size, the distance between the staves in the whole score, and title, subtitle, composer and arranger.
 

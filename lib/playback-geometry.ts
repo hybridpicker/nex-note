@@ -38,6 +38,17 @@ export interface PlaybackPlayheadPlacement {
   measureNumber: number;
 }
 
+/**
+ * Where the view stands when playback comes to a system. What is written over the staff (chord symbols, diagrams,
+ * endings, rehearsal marks) belongs to it, so the view begins where the staves before end, or at the top of the sheet.
+ * A wide gap, as between two pages, is not shown whole, and the staves themselves always fit in.
+ */
+export function playbackSystemScrollTop(system: { top: number; bottom: number }, endOfSystemBefore: number | null, viewportHeight: number, dock = 24) {
+  const withSigns = Math.max(endOfSystemBefore ?? 0, system.top - viewportHeight * 0.45);
+  const staffFits = Math.min(system.bottom - viewportHeight + dock, system.top - dock);
+  return Math.max(0, Math.min(Math.max(withSigns, staffFits), system.top - dock));
+}
+
 interface MeasureEntry<T> {
   measure: PlaybackGeometryMeasure;
   anchors: Array<{ positionWholes: number; x: number }>;
