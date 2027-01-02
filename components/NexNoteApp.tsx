@@ -7585,7 +7585,7 @@ export default function Home({ searchParams }: HomeProps) {
         <HandwritingPad
           key={currentScoreId ?? 'score'}
           coreDocument={coreDocument}
-          start={selectedNote ?? { corePartId: coreDocument.score.parts.find((part) => part.sourcePartId === viewedPartId)?.id, measureNumber: selectedMeasureNumbers[0] ?? firstEmptyBar(coreDocument) }}
+          start={selectedNote ?? { corePartId: coreDocument.score.parts.find((part) => part.sourcePartId === viewedPartId)?.id, measureNumber: selectedMeasureNumbers[0] ?? Math.max(1, firstEmptyBar(coreDocument) - 1) }}
           pencilInUse={pencilInUse}
           onApply={applyInlineEntryCommands}
           onTarget={showPadBars}

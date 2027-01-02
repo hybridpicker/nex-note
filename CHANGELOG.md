@@ -2,6 +2,19 @@
 
 All notable changes to nex-note are documented here.
 
+## 0.1.10 - 2027-01-02 (Public Beta)
+
+### Added
+
+- **The writing window shows the music that is there**: its bars stand in the window with their notes and chord symbols, and you can improve them there. Write a dot, a line through a note or another note on them, or tap a note to change its pitch, value, dot or kind. Nothing moves while you write, and **Insert** changes only what you changed. The window opens one bar before the first empty one, and the last bar you inserted stays in sight.
+- The arrow in the writing window also takes back corrections.
+
+### Fixed
+
+- A dot written behind a note that was read already now lengthens it. A short tap of the pencil close to the note chose the note instead, and behind a single slash the dot was lost.
+- A single rhythm slash in an empty bar is shown in the writing window. It was read, but drawn outside the window.
+- A rhythm slash with a flag is read as an eighth or sixteenth slash.
+
 ## 0.1.9 - 2027-01-02 (Public Beta)
 
 ### Added

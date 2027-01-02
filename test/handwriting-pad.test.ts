@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { applyDocumentCommands, buildDocumentState } from '../src/score-core/commands/apply-document-commands.ts';
-import { firstEmptyBar, padBarsOf, padCommands, padStaffAt, readPadBar, rubOut, type PadBar, type PadBox, type PadCorrection, type PadMode } from '../src/score-input/handwriting/pad.ts';
+import { firstEmptyBar, padBarsOf, padCommands, padStaffAt, printedChordsAt, readPadBar, readPrintedBar, rubOut, type PadBar, type PadBox, type PadChordCorrection, type PadCorrection, type PadMode } from '../src/score-input/handwriting/pad.ts';
 import { loadHandwritingRecognizer, type InkStroke } from '../src/score-input/handwriting/read-handwriting.ts';
 
 const line = (from: [number, number], to: [number, number], steps = 16): InkStroke => Array.from({ length: steps + 1 }, (_, index) => [
@@ -26,7 +26,7 @@ function insert(xml: string, measureNumber: number, bars: PadBar[]) {
   const result = applyDocumentCommands(state, padCommands(state.coreDocument!, target, bars));
   assert.deepEqual(result.diagnostics.filter((entry) => entry.code.endsWith('_rejected')), []);
   return buildDocumentState(result.xml).coreDocument!.score.parts[0]!.staves[0]!.measures.map((bar) => (
-    bar.voices[0]!.events.map((event) => `${event.kind === 'rest' ? 'r' : event.notehead === 'slash' ? 'slash' : `${event.pitch.step}${{ 1: '#', [-1]: 'b' }[event.pitch.alter] ?? ''}${event.pitch.octave}`}:${event.durationType}`).join(' ')
+    bar.voices[0]!.events.map((event) => `${event.kind === 'rest' ? 'r' : event.notehead === 'slash' ? 'slash' : `${event.pitch.step}${{ 1: '#', [-1]: 'b' }[event.pitch.alter] ?? ''}${event.pitch.octave}`}:${event.durationType}${event.isDotted ? '.' : ''}`).join(' ')
   ));
 }
 
@@ -98,4 +98,90 @@ test('strokes that touch stay in one bar, and a zigzag rubs out what it covers',
   // A filled head is a small zigzag and stays ink.
   const filled = head(100, 100).map(([x, y]): [number, number] => [(x - 100) * 18 + 110, (y - 100) * 18 + 130]);
   assert.equal(rubOut([stroke(120, 60, 1, 60), filled], 18), null);
+});
+
+const flag = (x: number, y: number) => line([x + 0.6, y - 3.4], [x + 1.6, y - 1.9], 8);
+const eighth = (x: number, y: number) => [...quarter(x, y), flag(x, y)];
+const dot = (x: number, y: number): InkStroke => [[x, y], [x + 0.05, y + 0.06], [x + 0.1, y + 0.02]];
+
+test('a dot written behind a sign that was read lengthens it, near or far, whatever the sign is', async () => {
+  const slash8 = (x: number) => [line([x - 1, 3], [x + 1, 1.1]), line([x - 1, 3], [x - 1, 6]), line([x - 1, 6], [x, 5], 8)];
+  const slash8InTwo = (x: number) => [line([x - 1, 3], [x + 1, 1.1]), [...line([x - 1, 3], [x - 1, 6]), ...line([x - 1, 6], [x, 5], 8)]];
+  for (const away of [1, 1.5, 2.2, 2.8]) {
+    assert.equal(say(await read([...eighth(3, 2.5), dot(3 + away, 2.4)])), '8.@5', `eighth ${away}`);
+    assert.equal(say(await read([...quarter(3, 3), ...eighth(9, 2.5), dot(9 + away, 2.4)])), '16@6 8.@5', `second eighth ${away}`);
+    assert.equal(say(await read([slash(3), dot(3 + away, 2.4)])), 'slash16.', `slash ${away}`);
+    assert.equal(say(await read([...slash8(3), dot(3 + away, 2.4)])), 'slash8.', `eighth slash ${away}`);
+    assert.equal(say(await read([...slash8InTwo(3), dot(3 + away, 2.4)])), 'slash8.', `eighth slash in two strokes ${away}`);
+  }
+});
+
+test('a single slash is shown where it was written', async () => {
+  assert.ok(Math.abs((await read([slash(3)])).events[0]!.x - 3) < 0.2);
+});
+
+/** The bar of the score in the window, 24 spaces wide. */
+async function printed(xml: string, ink: (x: number[]) => InkStroke[], fixes: (bar: PadBar) => PadCorrection[] = () => [], chords: PadChordCorrection[] = []) {
+  const state = buildDocumentState(xml);
+  const target = { corePartId: state.coreDocument!.score.parts[0]!.id, staffIndex: 1, voiceId: 1, measureNumber: 1 };
+  const recognizer = await loadHandwritingRecognizer();
+  const before = readPrintedBar(state.coreDocument!, target, 24, [], recognizer)!;
+  const bar = readPrintedBar(state.coreDocument!, target, 24, ink(before.events.map((event) => event.x)), recognizer, 'auto', fixes(before), chords)!;
+  return { before, bar, after: insert(xml, 1, [bar])[0] };
+}
+const short = (step: string) => note(step, 4).replace('<duration>4', '<duration>2').replace('quarter', 'eighth');
+
+test('a bar with music is shown as it is, and nothing is written without a change', async () => {
+  const { before, bar } = await printed(score([FOUR]), () => []);
+  assert.equal(say(before), '16@6 16@5 16@4 16@6');
+  assert.deepEqual(before.events.map((event) => event.x), [...before.events.map((event) => event.x)].sort((a, b) => a - b));
+  assert.deepEqual(padCommands(buildDocumentState(score([FOUR])).coreDocument!, { corePartId: 'P1', staffIndex: 1, voiceId: 1, measureNumber: 1 }, [bar]), []);
+});
+
+test('ink changes the music that is there: a dot, a line through a note, a note in its place', async () => {
+  const music = score([[short('G'), short('A'), note('B', 4), note('G', 4), note('A', 4)].join('')]);
+  const dotted = await printed(music, (x) => [dot(x[0]! + 1.1, 3)]);
+  assert.equal(say(dotted.bar), '8.@6 4@5 16@4 16@6 16@5');
+  assert.equal(dotted.after, 'G4:eighth. A4:16th B4:quarter G4:quarter A4:quarter');
+  const struck = await printed(score([FOUR]), (x) => [line([x[1]! - 1.2, 3.3], [x[1]! + 1.2, 1.7])]);
+  assert.equal(struck.after, 'G4:quarter r:quarter B4:quarter G4:quarter');
+  const replaced = await printed(score([FOUR]), (x) => quarter(x[2]!, 0));
+  assert.equal(replaced.after, 'G4:quarter A4:quarter F5:quarter G4:quarter');
+  // What is there does not move while somebody writes.
+  assert.deepEqual(dotted.bar.events.map((event) => event.x), dotted.before.events.map((event) => event.x));
+});
+
+test('music goes on in the rests behind it', async () => {
+  const { after } = await printed(score([`${note('G', 4)}${note('A', 4)}<note><rest/><duration>8</duration><voice>1</voice><type>half</type></note>`]), (x) => [slash(x[2]! + 0.5), slash(x[2]! + 5)]);
+  assert.equal(after, 'G4:quarter A4:quarter slash:quarter slash:quarter');
+});
+
+test('a tap changes the music that is there: pitch, value, dot, kind', async () => {
+  const change = (at: number, next: Partial<PadBar['events'][number]> | null) => (bar: PadBar): PadCorrection[] => {
+    const { x, ...event } = bar.events[at]!;
+    return [{ x, event: next && { ...event, ...next } }];
+  };
+  const fixed = async (at: number, next: Partial<PadBar['events'][number]> | null) => (await printed(score([FOUR]), () => [], change(at, next))).after;
+  assert.equal(await fixed(1, { heads: [{ pos: 4, accidental: 'flat' }] }), 'G4:quarter Bb4:quarter B4:quarter G4:quarter');
+  assert.equal(await fixed(1, { dots: 1 }), 'G4:quarter A4:quarter. B4:eighth G4:quarter');
+  assert.equal(await fixed(1, { base: 8 }), 'G4:quarter A4:eighth r:eighth B4:quarter G4:quarter');
+  assert.equal(await fixed(1, { base: 32 }), 'G4:quarter A4:half G4:quarter');
+  assert.equal(await fixed(1, { type: 'slash', heads: [{ pos: 4 }] }), 'G4:quarter slash:quarter B4:quarter G4:quarter');
+  assert.equal(await fixed(1, null), 'G4:quarter r:quarter B4:quarter G4:quarter');
+});
+
+test('chord symbols of the score are shown, changed and taken away', () => {
+  const harmony = '<harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony>';
+  const state = buildDocumentState(score([`${harmony}${rest}`]));
+  const target = { corePartId: state.coreDocument!.score.parts[0]!.id, staffIndex: 1, voiceId: 1, measureNumber: 1 };
+  const shown = printedChordsAt(state.coreDocument!, target, 24);
+  assert.deepEqual(shown.chords.map((chord) => chord.text), ['C']);
+  const names = (chords: PadChordCorrection[]) => {
+    const empty = { events: [], unread: [], total: 0, capacity: 64, ...printedChordsAt(state.coreDocument!, target, 24, chords) };
+    const result = applyDocumentCommands(state, padCommands(state.coreDocument!, target, [empty]));
+    return printedChordsAt(buildDocumentState(result.xml).coreDocument!, target, 24).chords.map((chord) => chord.text);
+  };
+  assert.deepEqual(names([]), ['C']);
+  assert.deepEqual(names([{ x: shown.chords[0]!.x, text: 'Am7' }]), ['Am7']);
+  assert.deepEqual(names([{ x: shown.chords[0]!.x, text: null }]), []);
 });

@@ -41,6 +41,8 @@ const music = (page: Page) => page.evaluate(() => {
     `${entry.querySelector('rest') ? 'r' : entry.querySelector('notehead')?.textContent === 'slash' ? 'slash' : `${entry.querySelector('step')!.textContent}${entry.querySelector('alter')?.textContent === '1' ? '#' : ''}${entry.querySelector('octave')!.textContent}`}:${entry.querySelector('type')?.textContent ?? 'bar'}`
   )).join(' '));
 });
+/** The first bar has music: it is shown before the empty ones. */
+const PRINTED = '16@6 16@5 16@4 16@6';
 const FIRST = 'G4:quarter A4:quarter B4:quarter G4:quarter';
 const SLASHES = 'slash:quarter slash:quarter slash:quarter slash:quarter';
 
@@ -54,18 +56,18 @@ for (const [name, viewport] of [['landscape', { width: 1366, height: 1024 }], ['
       await page.goto('/nex-note-app/');
       await expect(page.locator('[data-testid="score-canvas"] .vf-notehead').first()).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('handwriting-toggle').click();
-      await expect(page.getByTestId('pad-target')).toHaveText('Bar 2');
+      await expect(page.getByTestId('pad-target')).toHaveText('Bar 1');
     });
 
     test('ink stays and is read at once, goes into the score in one step, and the window moves on', async ({ page }, info) => {
       const surface = page.getByTestId('handwriting-surface');
       const before = await surface.boundingBox();
-      await write(page, 0, slash(3));
-      await expect.poll(() => readings(page)).toBe('slash16');
-      await write(page, 0, [slash(8), slash(13), slash(18)].flat());
-      await expect.poll(() => readings(page)).toBe('slash16 slash16 slash16 slash16');
-      await write(page, 1, [...note(3, 0), ...note(8, 1.5)]);
-      await expect.poll(() => readings(page)).toBe('slash16 slash16 slash16 slash16 16@0 16@3');
+      await write(page, 1, slash(3));
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} slash16`);
+      await write(page, 1, [slash(8), slash(13), slash(18)].flat());
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} slash16 slash16 slash16 slash16`);
+      await write(page, 2, [...note(3, 0), ...note(8, 1.5)]);
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} slash16 slash16 slash16 slash16 16@0 16@3`);
       // Nothing moves, and the score is untouched until the writer says so.
       expect(await surface.boundingBox()).toEqual(before);
       await expect(page.getByTestId('handwriting-ink')).toHaveCount(8);
@@ -74,34 +76,66 @@ for (const [name, viewport] of [['landscape', { width: 1366, height: 1024 }], ['
       await page.getByTestId('pad-insert').click();
       await expect.poll(() => music(page)).toEqual([FIRST, SLASHES, 'F#5:quarter C5:quarter r:half']);
       await expect(page.getByTestId('handwriting-ink')).toHaveCount(0);
-      await expect(page.getByTestId('pad-target')).toHaveText('Bar 4');
+      await expect(page.getByTestId('pad-target')).toHaveText('Bar 3');
       await page.keyboard.press('ControlOrMeta+z');
       await expect.poll(() => music(page)).toEqual([FIRST, 'r:bar', 'r:bar']);
     });
 
     test('a tap corrects what was read, and the last stroke can be taken back', async ({ page }, info) => {
-      await write(page, 0, [...note(3, 3), ...note(9, 2)]);
-      await expect.poll(() => readings(page)).toBe('16@6 16@4');
-      await write(page, 0, [[[3, 3]]], 'touch');
+      await write(page, 1, [...note(3, 3), ...note(9, 2)]);
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} 16@6 16@4`);
+      await write(page, 1, [[[3, 3]]], 'touch');
       await expect(page.getByTestId('pad-correction')).toBeVisible();
       await page.getByRole('button', { name: 'Higher' }).click();
       await page.getByRole('button', { name: 'Sharp', exact: true }).click();
       await page.screenshot({ path: info.outputPath('correct.png') });
-      await expect.poll(() => readings(page)).toBe('16@5sharp 16@4');
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} 16@5sharp 16@4`);
       await page.getByRole('button', { name: 'Slash', exact: true }).click();
-      await expect.poll(() => readings(page)).toBe('slash16 16@4');
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} slash16 16@4`);
       await page.getByRole('button', { name: 'Done' }).click();
-      await page.getByTestId('pad-undo').click();
-      await page.getByTestId('pad-undo').click();
-      await expect.poll(() => readings(page)).toBe('slash16');
+      // The arrow takes back the three corrections, then the stem and the head.
+      for (let step = 0; step < 3; step += 1) await page.getByTestId('pad-undo').click();
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} 16@6 16@4`);
+      for (let step = 0; step < 2; step += 1) await page.getByTestId('pad-undo').click();
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} 16@6`);
       await page.getByTestId('pad-clear').click();
       await expect(page.getByTestId('handwriting-ink')).toHaveCount(0);
       await page.getByTestId('pad-close').click();
       await expect(page.getByTestId('handwriting-pad')).toHaveCount(0);
     });
 
+    test('music that is there is shown and changed, with the pencil and with a tap', async ({ page }, info) => {
+      await expect.poll(() => readings(page)).toBe(PRINTED);
+      await expect(page.getByTestId('pad-insert')).toBeDisabled();
+      const [first, second] = await page.getByTestId('pad-event').evaluateAll((events) => events.map((event) => {
+        const head = (event.querySelector('path') as SVGPathElement).getBoundingClientRect();
+        const bar = (document.querySelector('[data-testid="pad-bar"]') as SVGGElement).dataset;
+        const origin = document.querySelector('[data-testid="handwriting-surface"]')!.getBoundingClientRect();
+        return (head.x + head.width / 2 - origin.left - Number(bar.left)) / Number(bar.space);
+      }));
+      await write(page, 0, [[[first! + 1.2, 3], [first! + 1.25, 3.06]]]);
+      await expect.poll(() => readings(page)).toBe('16.@6 8@5 16@4 16@6');
+      await write(page, 0, [[[second!, 2.5]]], 'touch');
+      await page.getByRole('button', { name: 'Higher' }).click();
+      await expect.poll(() => readings(page)).toBe('16.@6 8@4 16@4 16@6');
+      await page.getByRole('button', { name: 'Done' }).click();
+      await page.screenshot({ path: info.outputPath('printed.png') });
+      await page.getByTestId('pad-insert').click();
+      await expect.poll(() => music(page)).toEqual(['G4:quarter B4:eighth B4:quarter G4:quarter', 'r:bar', 'r:bar']);
+      await expect(page.getByTestId('pad-target')).toHaveText('Bar 1');
+    });
+
+    test('an eighth that was read gets its dot', async ({ page }) => {
+      await write(page, 1, [...note(3, 2.5), line([3.6, -0.9], [4.6, 0.6])]);
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} 8@5`);
+      await write(page, 1, [[[4, 2.4]]]);
+      await expect.poll(() => readings(page)).toBe(`${PRINTED} 8.@5`);
+      await page.getByTestId('pad-insert').click();
+      await expect.poll(async () => (await music(page))[1]).toMatch(/^A4:eighth r:/);
+    });
+
     test('a bar that is too long cannot be inserted, and the window says why', async ({ page }) => {
-      await write(page, 0, [3, 7, 11, 15, 19].flatMap(slash));
+      await write(page, 1, [3, 7, 11, 15, 19].flatMap(slash));
       await expect(page.getByTestId('pad-too-long')).toContainText('5 of 4');
       await expect(page.getByTestId('pad-insert')).toBeDisabled();
     });

@@ -9,8 +9,8 @@ import { shownBar } from '@/src/score-core/bar-numbers';
 import type { ScoreDocumentModel } from '@/src/score-core/model/types';
 import { addInkPoint, boundsOf, type DrawnStroke } from '@/src/score-input/handwriting/gesture';
 import {
-  padBarsOf, padCommands, padStaffAt, readPadBar, rubOut,
-  type PadBar, type PadBox, type PadChord, type PadCorrection, type PadEvent, type PadHead, type PadMode, type PadTarget,
+  padBarChanged, padBarsOf, padCommands, padStaffAt, printedChordsAt, readPadBar, readPrintedBar, rubOut,
+  type PadBar, type PadBox, type PadChord, type PadChordCorrection, type PadCorrection, type PadEvent, type PadHead, type PadMode, type PadTarget,
 } from '@/src/score-input/handwriting/pad';
 import { loadHandwritingRecognizer, type HandwritingRecognizer } from '@/src/score-input/handwriting/read-handwriting';
 import type { Clef } from '@/src/score-input/staff-pitch';
@@ -37,13 +37,16 @@ const BELOW = 4.5;
 const ROW = ABOVE + 4 + BELOW;
 const MIN_BAR_SPACES = 24;
 const READ_AFTER_MS = 450;
+/** From here on, in spaces behind the middle of a sign, a tap of the pencil is a dot and no choice of the sign. */
+const DOT_FROM = 0.65;
 const GLYPHS = ['vb', 'v81', 'v1d', 'v7c', 'va5', 'v3c', 'v55', 'v54', 'v9a', 'v3f', 'v8f', 'v18', 'v44', 'v4e', 'v83', 'v79', 'vad'] as const;
 const ACCIDENTAL_GLYPH: Record<string, string> = { sharp: 'v18', flat: 'v44', natural: 'v4e' };
 const DURATION = { 64: '1', 32: '2', 16: '4', 8: '8', 4: '16' } as const;
 const VALUE_KEY: Record<number, TranslationKey> = { 64: 'pad.value.whole', 32: 'pad.value.half', 16: 'pad.value.quarter', 8: 'pad.value.eighth', 4: 'pad.value.sixteenth' };
 
-type ChordCorrection = { x: number; text: string | null };
-interface BarFix { events: PadCorrection[]; chords: ChordCorrection[] }
+interface BarFix { events: PadCorrection[]; chords: PadChordCorrection[] }
+/** One step of the undo arrow: the ink and the corrections before it. */
+interface PadStep { strokes: DrawnStroke[]; fixes: Record<number, BarFix> }
 type Selection = { bar: number; kind: 'event' | 'chord'; x: number };
 const NO_FIX: BarFix = { events: [], chords: [] };
 
@@ -74,7 +77,8 @@ const flagsOf = (base: number) => (base >= 16 ? 0 : base >= 8 ? 1 : base >= 4 ? 
 function Engraved({ bar, glyphs, selected }: { bar: PadBar; glyphs: Record<string, string>; selected: Selection | null }) {
   const slashStem = (event: PadEvent) => event.type !== 'slash' || Boolean(event.stem) || event.base < 16;
   const groups = new Map<number, PadEvent[]>();
-  bar.events.forEach((event) => { if (event.beam !== undefined && event.base < 16 && event.type !== 'rest') groups.set(event.beam, [...(groups.get(event.beam) ?? []), event]); });
+  const events = bar.events.map((event) => (event.look ? { ...event, base: event.look } : event));
+  events.forEach((event) => { if (event.beam !== undefined && event.base < 16 && event.type !== 'rest') groups.set(event.beam, [...(groups.get(event.beam) ?? []), event]); });
   for (const [beam, group] of groups) if (group.length < 2) groups.delete(beam);
   const shapeOf = (event: PadEvent) => {
     const group = event.beam === undefined || event.base >= 16 ? undefined : groups.get(event.beam);
@@ -87,7 +91,8 @@ function Engraved({ bar, glyphs, selected }: { bar: PadBar; glyphs: Record<strin
   };
   return (
     <>
-      {bar.events.map((event, index) => {
+      {events.map((event) => (event.tuplet ? <text key={`t${event.x}`} x={event.x} y={-1.1} fontSize={1.1} fontStyle="italic" fill="#0f172a">{event.tuplet}</text> : null))}
+      {events.map((event, index) => {
         const chosen = selected?.kind === 'event' && Math.abs(selected.x - event.x) < 0.5;
         const colour = chosen ? '#7c3aed' : '#0f172a';
         const dots = (y: number, x: number) => (event.dots ? <circle cx={event.x + x} cy={Math.round(y * 2) % 2 === 0 ? y - 0.5 : y} r={0.2} /> : null);
@@ -151,7 +156,7 @@ function Engraved({ bar, glyphs, selected }: { bar: PadBar; glyphs: Record<strin
   );
 }
 
-const fixed = (bar: PadBar, chords: ChordCorrection[]): PadBar => (chords.length === 0 ? bar : {
+const fixed = (bar: PadBar, chords: PadChordCorrection[]): PadBar => (chords.length === 0 ? bar : {
   ...bar,
   chords: bar.chords.flatMap((chord): PadChord[] => {
     const fix = chords.find((entry) => Math.abs(entry.x - chord.x) < 1);
@@ -171,7 +176,7 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
   const [glyphs, setGlyphs] = useState<Record<string, string>>({});
   const [recognizer, setRecognizer] = useState<HandwritingRecognizer | null>(null);
   const [strokes, setStrokes] = useState<DrawnStroke[]>([]);
-  const [history, setHistory] = useState<DrawnStroke[][]>([]);
+  const [history, setHistory] = useState<PadStep[]>([]);
   const [readStrokes, setReadStrokes] = useState<DrawnStroke[]>([]);
   const [fixes, setFixes] = useState<Record<number, BarFix>>({});
   const [mode, setMode] = useState<PadMode>('auto');
@@ -243,19 +248,30 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
   const strokeIds = useRef(new WeakMap<DrawnStroke, number>());
   const nextId = useRef(1);
   const sorted = useMemo(() => (boxes.length > 0 ? padBarsOf(readStrokes, boxes, SPACE) : []), [boxes, readStrokes]);
+  const cachedDocument = useRef(coreDocument);
   const bars = useMemo<PadBar[]>(() => boxes.map((box, index) => {
-    const capacity = (target && padStaffAt(coreDocument, { ...target, measureNumber: target.measureNumber + index })?.capacity) || 64;
+    if (cachedDocument.current !== coreDocument) { cacheRef.current.clear(); cachedDocument.current = coreDocument; }
+    const here = target && { ...target, measureNumber: target.measureNumber + index };
+    const capacity = (here && padStaffAt(coreDocument, here)?.capacity) || 64;
+    const width = (box.right - box.left) / SPACE;
+    const inBar = ([x, y]: [number, number]): [number, number] => [(x - box.left) / SPACE, (y - box.staffTop) / SPACE];
     const mine = (sorted[index] ?? []).map((at) => readStrokes[at]!);
-    if (!recognizer || mine.length === 0) return { events: [], chords: [], unread: [], total: 0, capacity };
+    if (!recognizer || !here) return { events: [], chords: [], unread: [], total: 0, capacity };
     const fix = fixes[index] ?? NO_FIX;
-    const key = `${capacity}|${mode}|${box.left}|${mine.map((stroke) => {
+    const key = `${here.corePartId}:${here.staffIndex}:${here.measureNumber}|${capacity}|${mode}|${box.left}:${width}|${mine.map((stroke) => {
       if (!strokeIds.current.has(stroke)) strokeIds.current.set(stroke, nextId.current++);
       return strokeIds.current.get(stroke);
-    }).join()}|${JSON.stringify(fix.events)}`;
+    }).join()}|${JSON.stringify(fix)}`;
     let read = cacheRef.current.get(key);
     if (!read) {
       try {
-        read = readPadBar(mine.map((stroke) => stroke.map(([x, y]): [number, number] => [(x - box.left) / SPACE, (y - box.staffTop) / SPACE])), capacity, recognizer, mode, fix.events);
+        const ink = mine.map((stroke) => stroke.map(inBar));
+        read = readPrintedBar(coreDocument, here, width, ink, recognizer, mode, fix.events, fix.chords) ?? undefined;
+        if (!read) {
+          const printed = printedChordsAt(coreDocument, here, width, fix.chords);
+          const written = fixed(readPadBar(ink, capacity, recognizer, mode, fix.events), fix.chords);
+          read = { ...written, chords: [...printed.chords, ...written.chords], removed: printed.removed };
+        }
       } catch (error) {
         console.error('[handwriting]', error);
         read = { events: [], chords: [], unread: mine.map((_, at) => at), total: 0, capacity };
@@ -263,29 +279,31 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
       if (cacheRef.current.size > 60) cacheRef.current.clear();
       cacheRef.current.set(key, read);
     }
-    return fixed(read, fix.chords);
+    return read;
   }), [boxes, coreDocument, fixes, mode, readStrokes, recognizer, sorted, target]);
   const unread = useMemo(() => new Set(bars.flatMap((bar, index) => bar.unread.map((at) => readStrokes[sorted[index]![at]!]!))), [bars, readStrokes, sorted]);
   const readSet = useMemo(() => new Set(readStrokes), [readStrokes]);
 
-  const change = useCallback((next: (current: DrawnStroke[]) => DrawnStroke[]) => {
-    setStrokes((current) => {
-      const after = next(current);
-      if (after !== current) setHistory((steps) => [...steps.slice(-199), current]);
-      return after;
-    });
-  }, []);
+  const state = useRef<PadStep>({ strokes, fixes });
+  const show = useCallback((step: PadStep) => { state.current = step; setStrokes(step.strokes); setFixes(step.fixes); }, []);
+  const change = useCallback((next: Partial<PadStep>) => {
+    const before = state.current;
+    setHistory((steps) => [...steps.slice(-199), before]);
+    show({ ...before, ...next });
+  }, [show]);
+  const steps = useRef(history);
+  steps.current = history;
   const undo = useCallback(() => {
+    const last = steps.current[steps.current.length - 1];
     setSelected(null);
-    setHistory((steps) => {
-      if (steps.length === 0) return steps;
-      setStrokes(steps[steps.length - 1]!);
-      return steps.slice(0, -1);
-    });
-  }, []);
+    if (!last) return;
+    setHistory((all) => all.slice(0, -1));
+    show(last);
+  }, [show]);
+  const changed = strokes.length > 0 || Object.keys(fixes).length > 0;
 
-  const latest = useRef({ bars, boxes, pencilInUse, strokes, undo, onClose, readCurrent: false });
-  latest.current = { bars, boxes, pencilInUse, strokes, undo, onClose, readCurrent: strokes === readStrokes };
+  const latest = useRef({ bars, boxes, pencilInUse, changed, undo, onClose, readCurrent: false });
+  latest.current = { bars, boxes, pencilInUse, changed, undo, onClose, readCurrent: strokes === readStrokes };
 
   useEffect(() => {
     const surface = surfaceRef.current;
@@ -303,7 +321,7 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
         if (x < box.left || x > box.right || y < box.rowTop || y > box.rowBottom) continue;
         const [sx, sy] = [(x - box.left) / SPACE, (y - box.staffTop) / SPACE];
         const bar = latest.current.bars[index];
-        const event = bar?.events.find((entry) => (entry.type === 'note' ? entry.heads : [{ pos: 4 }]).some((note) => Math.abs(entry.x - sx) < 0.8 && Math.abs(note.pos / 2 - sy) < (entry.type === 'note' ? 0.75 : 1.3)));
+        const event = bar?.events.find((entry) => (entry.type === 'note' ? entry.heads : [{ pos: 4 }]).some((note) => sx - entry.x > -0.8 && sx - entry.x < DOT_FROM && Math.abs(note.pos / 2 - sy) < (entry.type === 'note' ? 0.75 : 1.3)));
         if (event) return { bar: index, kind: 'event', x: event.x };
         const chord = bar?.chords.find((entry) => sx > entry.x - 0.4 && sx < entry.x + 1.1 * entry.text.length + 0.4 && sy > -4.2 && sy < -1.6);
         if (chord) return { bar: index, kind: 'chord', x: chord.x };
@@ -344,7 +362,8 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
       if (sign) { setSelected(sign); return; }
       setSelected(null);
       if (fingerOnlyTaps(type)) return;
-      change((current) => rubOut([...current, stroke], SPACE) ?? [...current, stroke]);
+      const all = [...state.current.strokes, stroke];
+      change({ strokes: rubOut(all, SPACE) ?? all });
     };
     const cancel = (event: PointerEvent) => {
       if (event.pointerId !== active?.id) return;
@@ -355,11 +374,11 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
     const key = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || document.querySelector('[role="dialog"]')) return;
       const isUndo = (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z';
-      if (isUndo && latest.current.strokes.length === 0) return;
+      if (isUndo && !latest.current.changed) return;
       if (!isUndo && event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      if (isUndo) latest.current.undo(); else if (latest.current.strokes.length === 0) latest.current.onClose(); else setSelected(null);
+      if (isUndo) latest.current.undo(); else if (!latest.current.changed) latest.current.onClose(); else setSelected(null);
     };
     surface.addEventListener('pointerdown', down);
     surface.addEventListener('pointermove', move);
@@ -383,16 +402,18 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
   showTarget.current = onTarget;
   useEffect(() => { showTarget.current?.(measureNumber); }, [measureNumber]);
 
-  const written = bars.reduce((last, bar, index) => (bar.events.length > 0 || bar.chords.length > 0 ? index + 1 : last), 0);
-  const tooLong = bars.findIndex((bar) => bar.total > bar.capacity);
+  const written = bars.reduce((last, bar, index) => (padBarChanged(bar) ? index + 1 : last), 0);
+  const tooLong = bars.findIndex((bar) => padBarChanged(bar) && bar.total > bar.capacity);
+  const problem = bars.find((bar) => bar.edit?.problem === 'tuplet' || bar.edit?.problem === 'no-room')?.edit?.problem;
   const waiting = strokes !== readStrokes;
-  const clear = () => { change(() => []); setFixes({}); setSelected(null); };
+  const clear = () => { change({ strokes: [], fixes: {} }); setSelected(null); };
   const insert = () => {
     if (!target || written === 0) return;
     const result = onApply(padCommands(coreDocument, target, bars));
     if (!result.ok) { setMessage(result.message ? say(result.message) : t('handwriting.problem.nothingRead')); return; }
-    setStrokes([]); setReadStrokes([]); setHistory([]); setFixes({}); setSelected(null);
-    setMeasureNumber(measureNumber + written);
+    show({ strokes: [], fixes: {} }); setReadStrokes([]); setHistory([]); setSelected(null);
+    // The last bar stays in sight, with the next empty ones behind it.
+    setMeasureNumber(measureNumber + Math.max(written - (boxes.length > 1 ? 1 : 0), 0));
     setMessage(t('pad.inserted'));
   };
 
@@ -402,20 +423,18 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
   const chord = selected?.kind === 'chord' ? nearest(chosenBar?.chords) : undefined;
   const correct = (next: Partial<PadEvent> | null) => {
     if (!selected || !event) return;
-    const { x, ...rest } = event;
+    const { x, look: _look, tuplet: _tuplet, ...rest } = event;
+    // The rhythm of a tuplet stays as it is.
+    if (event.look && next && ('base' in next || 'dots' in next || next.type === 'rest')) { setMessage(t('handwriting.problem.tuplet')); return; }
     const correction: PadCorrection = { x, event: next ? { ...rest, ...next } : null };
-    setFixes((current) => {
-      const fix = current[selected.bar] ?? NO_FIX;
-      return { ...current, [selected.bar]: { ...fix, events: [...fix.events.filter((entry) => Math.abs(entry.x - x) > 0.5), correction] } };
-    });
+    const fix = fixes[selected.bar] ?? NO_FIX;
+    change({ fixes: { ...fixes, [selected.bar]: { ...fix, events: [...fix.events.filter((entry) => Math.abs(entry.x - x) > 0.5), correction] } } });
     if (!next) setSelected(null);
   };
   const correctChord = (text: string | null) => {
     if (!selected || !chord) return;
-    setFixes((current) => {
-      const fix = current[selected.bar] ?? NO_FIX;
-      return { ...current, [selected.bar]: { ...fix, chords: [...fix.chords.filter((entry) => Math.abs(entry.x - chord.x) > 0.5), { x: chord.x, text }] } };
-    });
+    const fix = fixes[selected.bar] ?? NO_FIX;
+    change({ fixes: { ...fixes, [selected.bar]: { ...fix, chords: [...fix.chords.filter((entry) => Math.abs(entry.x - chord.x) > 0.5), { x: chord.x, text }] } } });
     if (!text) setSelected(null);
   };
   const withHeads = (edit: (note: PadHead) => PadHead) => correct({ heads: event!.heads.map(edit) });
@@ -439,7 +458,7 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
         {event ? (
           <div data-testid="pad-correction" className="flex items-center gap-1.5" role="toolbar" aria-label={t('pad.correct')}>
             {([64, 32, 16, 8, 4] as const).map((base) => (
-              <button key={base} type="button" aria-label={t(VALUE_KEY[base]!)} title={t(VALUE_KEY[base]!)} aria-pressed={event.base === base} className={button(event.base === base)} onClick={() => correct({ base, ...(base >= 16 ? { beam: undefined } : {}) })}>
+              <button key={base} type="button" aria-label={t(VALUE_KEY[base]!)} title={t(VALUE_KEY[base]!)} aria-pressed={(event.look ?? event.base) === base} className={button((event.look ?? event.base) === base)} onClick={() => correct({ base, ...(base >= 16 ? { beam: undefined } : {}) })}>
                 <EngravedNoteGlyph duration={DURATION[base]} rest={event.type === 'rest'} className="h-7 w-5" />
               </button>
             ))}
@@ -472,12 +491,12 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
         ) : (
           <>
             <div className="flex shrink-0 items-center gap-1" role="group" aria-label={t('pad.from')}>
-              <button type="button" aria-label={t('pad.earlier')} className={button()} disabled={measureNumber <= 1} onClick={() => setMeasureNumber(measureNumber - 1)}>‹</button>
+              <button type="button" aria-label={t('pad.earlier')} className={button()} disabled={measureNumber <= 1 || changed} onClick={() => setMeasureNumber(measureNumber - 1)}>‹</button>
               <span data-testid="pad-target" className="min-w-20 text-center text-sm font-semibold tabular-nums">{t('pad.bar', { bar: firstBar })}</span>
-              <button type="button" aria-label={t('pad.later')} className={button()} disabled={!head.exists} onClick={() => setMeasureNumber(measureNumber + 1)}>›</button>
+              <button type="button" aria-label={t('pad.later')} className={button()} disabled={!head.exists || changed} onClick={() => setMeasureNumber(measureNumber + 1)}>›</button>
             </div>
             {staves.length > 1 && (
-              <select aria-label={t('pad.staff')} className="h-11 max-w-44 rounded-lg border border-nex-border bg-white px-2 text-sm" value={`${staff.corePartId}:${staff.staffIndex}`} onChange={(pick) => setStaffKey(pick.target.value)}>
+              <select aria-label={t('pad.staff')} className="h-11 max-w-44 rounded-lg border border-nex-border bg-white px-2 text-sm disabled:opacity-40" disabled={changed} value={`${staff.corePartId}:${staff.staffIndex}`} onChange={(pick) => setStaffKey(pick.target.value)}>
                 {staves.map((entry) => <option key={`${entry.corePartId}:${entry.staffIndex}`} value={`${entry.corePartId}:${entry.staffIndex}`}>{entry.name}</option>)}
               </select>
             )}
@@ -493,8 +512,8 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
           <button type="button" data-testid="pad-undo" aria-label={t('pad.undo')} title={t('pad.undo')} className={button()} disabled={history.length === 0} onClick={undo}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
           </button>
-          <button type="button" data-testid="pad-clear" className={button()} disabled={strokes.length === 0} onClick={clear}>{t('pad.clear')}</button>
-          <button type="button" data-testid="pad-insert" className={button(true)} disabled={written === 0 || tooLong >= 0 || waiting} onClick={insert}>{t('pad.insert')}</button>
+          <button type="button" data-testid="pad-clear" className={button()} disabled={!changed} onClick={clear}>{t('pad.clear')}</button>
+          <button type="button" data-testid="pad-insert" className={button(true)} disabled={written === 0 || tooLong >= 0 || Boolean(problem) || waiting} onClick={insert}>{t('pad.insert')}</button>
           <button type="button" data-testid="pad-close" aria-label={t('pad.close')} title={t('pad.close')} className={button()} onClick={onClose}>✕</button>
         </div>
       </div>
@@ -513,7 +532,7 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
               <g key={index} data-testid="pad-bar" data-left={box.left} data-top={box.staffTop} data-space={SPACE} transform={`translate(${box.left} ${box.staffTop}) scale(${SPACE})`}>
                 <path d={`M${(box.right - box.left) / SPACE} 0V4`} stroke="#64748b" strokeWidth={0.12} />
                 <text x={0.2} y={-0.6} fontSize={0.75} fill="#94a3b8">{shownBar(coreDocument, measureNumber + index)}</text>
-                {bar.events.length > 0 && bar.total !== bar.capacity && (
+                {padBarChanged(bar) && bar.events.length > 0 && Math.abs(bar.total - bar.capacity) > 0.01 && (over || !bar.edit) && (
                   <text data-testid={over ? 'pad-too-long' : 'pad-short'} x={(box.right - box.left) / SPACE - 0.5} y={7.9} textAnchor="end" fontSize={0.78} fill={over ? '#b91c1c' : '#64748b'}>
                     {t(over ? 'pad.tooLong' : 'pad.short', { have: +(bar.total / 16).toFixed(2), need: +(bar.capacity / 16).toFixed(2) })}
                   </text>
@@ -535,9 +554,9 @@ export default function HandwritingPad({ coreDocument, start, pencilInUse, onApp
           ))}
           <path ref={livePathRef} fill="none" stroke="#1d4ed8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        {strokes.length === 0 && !message && <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-slate-500">{t('pad.hint')}</p>}
-        {(message || unread.size > 0) && (
-          <p role="status" data-testid="handwriting-message" className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-lg bg-slate-900/90 px-4 py-2 text-center text-sm font-medium text-white">{message ?? t('pad.unread')}</p>
+        {!changed && !message && <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-slate-500">{t('pad.hint')}</p>}
+        {(message || problem || unread.size > 0) && (
+          <p role="status" data-testid="handwriting-message" className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-lg bg-slate-900/90 px-4 py-2 text-center text-sm font-medium text-white">{message ?? t(problem === 'tuplet' ? 'handwriting.problem.tuplet' : problem ? 'handwriting.problem.noRoom' : 'pad.unread')}</p>
         )}
       </div>
     </section>

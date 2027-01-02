@@ -42,7 +42,12 @@ export interface HandwritingPlan {
   /** The music goes on in the next bar. */
   runsOver: boolean;
   end: HandwritingEnd | null;
+  /** The bar as it is now, every sign where it was printed or written, and the strokes nothing came of. */
+  bar?: { events: InkEvent[]; chords: InkChord[]; total: number; capacity: number; lost: InkStroke[] };
 }
+
+/** Changes the bar after the ink was read and before it becomes edits of the score. */
+export type HandwritingCorrection = (bar: { events: InkEvent[]; chords: InkChord[] }) => boolean;
 
 export type HandwritingRecognizer = ReturnType<typeof createRecognizer>;
 
@@ -62,7 +67,7 @@ const TYPES: Record<number, string> = { 64: 'whole', 32: 'half', 16: 'quarter', 
 const ALTER: Record<string, number> = { 'double-sharp': 2, sharp: 1, natural: 0, flat: -1, 'double-flat': -2 };
 
 interface InkHead { pos: number; accidental?: WrittenAccidental; note?: NoteEvent; printed?: { pos: number; accidental?: WrittenAccidental } }
-interface InkEvent {
+export interface InkEvent {
   type: 'note' | 'rest' | 'slash';
   base: number;
   dots: number;
@@ -73,10 +78,12 @@ interface InkEvent {
   stem?: 'up' | 'down';
   stemUp?: boolean;
   tie?: boolean;
+  /** Where the pencil wrote it, before the bar was spaced anew. */
+  at?: number;
   /** The events of the score this one was printed from: a chord has several. */
   source?: TimedEvent[];
 }
-interface InkChord { text: string; name: string; x: number; direction?: DirectionNode }
+export interface InkChord { text: string; name: string; x: number; direction?: DirectionNode }
 
 const unitsOf = (event: InkEvent) => event.base * (event.dots ? 1.5 : 1);
 
@@ -104,8 +111,10 @@ export function planHandwriting(
   place: HandwritingBar,
   strokes: InkStroke[],
   recognizer: HandwritingRecognizer,
+  correct?: HandwritingCorrection,
 ): HandwritingPlan {
-  const nothing = (problem: HandwritingProblem): HandwritingPlan => ({ commands: [], problem, runsOver: false, end: null });
+  let shown: HandwritingPlan['bar'];
+  const nothing = (problem: HandwritingProblem | null): HandwritingPlan => ({ commands: [], problem, runsOver: false, end: null, ...(shown ? { bar: shown } : {}) });
   const part = document.score.parts.find((entry) => entry.id === place.corePartId);
   const staff = part?.staves.find((entry) => entry.staffIndex === place.staffIndex);
   const measure = staff?.measures.find((entry) => entry.id === place.measureId);
@@ -206,7 +215,21 @@ export function planHandwriting(
   const bar = { events: inBar, beams, ties: [] as unknown[], chords: [...chords], total: capacity, capacity, mayRunOver: true, writtenUntil: resume };
   // In an empty bar there is nothing to rub out: a fat line is a slash.
   const ink = before.every(({ event }) => event.type === 'rest') ? thinSlashes(strokes).strokes : strokes;
-  const result = pencilEdit(bar, ink, recognizer) as { did: string[]; lost: number; last: InkEvent | null };
+  const printedX = new Map(printed.map((event) => [event, event.x]));
+  const result = (ink.length > 0 ? pencilEdit(bar, ink, recognizer) : { did: [], lost: 0, lostRaws: [], last: null }) as { did: string[]; lost: number; lostRaws: InkStroke[]; last: InkEvent | null };
+  if (correct) {
+    // Nothing moves while somebody writes: what was printed stays, and what was written stands on its ink.
+    const places = bar.events.map((event) => event.at ?? printedX.get(event) ?? null);
+    bar.events.forEach((event, index) => {
+      const before = index > 0 ? bar.events[index - 1]!.x : -1;
+      const next = places.findIndex((x, at) => at > index && x !== null);
+      const to = next < 0 ? Math.max(place.width - 0.5, before + 2) : places[next]!;
+      event.x = Math.max(places[index] ?? before + (to - before) / ((next < 0 ? places.length : next) - index + 1), before + 0.9);
+    });
+    if (correct(bar)) result.did.push('correct');
+    shown = { events: [...bar.events], chords: [...bar.chords], total: bar.events.reduce((sum, event) => sum + unitsOf(event), 0), capacity, lost: result.lostRaws };
+    if (ink.length === 0 && result.did.length === 0) return nothing(null);
+  }
 
   if (result.did.length === 0) return nothing('nothing-read');
 
@@ -348,7 +371,8 @@ export function planHandwriting(
   }
 
   // A stem drawn to a note that has one already is read, and changes nothing.
-  if (commands.length === 0 && result.did.length > 0 && result.lost === 0 && result.did.every((did) => did === 'stem')) return { commands, problem: null, runsOver: false, end: null };
+  if (commands.length === 0 && result.did.length > 0 && result.lost === 0 && result.did.every((did) => did === 'stem')) return nothing(null);
+  if (commands.length === 0 && result.did.every((did) => did === 'correct')) return nothing(null);
   if (commands.length === 0) return nothing(result.did.includes('no room') ? 'no-room' : 'nothing-read');
-  return { commands, problem: result.did.includes('no room') ? 'no-room' : result.lost > 0 ? 'partly-read' : null, runsOver: tick > capacity, end: endOfWriting() };
+  return { commands, problem: result.did.includes('no room') ? 'no-room' : result.lost > 0 ? 'partly-read' : null, runsOver: tick > capacity, end: endOfWriting(), ...(shown ? { bar: shown } : {}) };
 }

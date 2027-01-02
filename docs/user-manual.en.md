@@ -112,13 +112,14 @@ Without a pencil, two ways lead to a note; both use the note value chosen above 
 - **Keys**: the piano under the score writes at the cursor and is heard at once. Fingers that land together play a chord; **Chord** adds every further key to the last note. `♭`, `♮` and `♯` apply to the next key: they spell a black key and alter a white one. The arrows beside the keys change the octave, those above them move the cursor, and **Last note** takes back what was entered last.
 - **Finger on the staff**: hold it for a moment and a loupe above the finger shows the note. Slide to the pitch and beat you want and lift: only then is the note written. A second finger lets go of it.
 
-**Handwriting** in the same bar (on a computer in the Command Center: **Write by hand**) opens a writing window below the score, with large empty bars that stay as they are while you write.
+**Handwriting** in the same bar (on a computer in the Command Center: **Write by hand**) opens a writing window below the score, with large bars that stay as they are while you write. Bars with music show it, the others are empty.
 
 - Write with the pencil, the mouse, or a finger as long as no pencil is in use. After a short rest of the hand, the notes that were read stand on your ink. Each bar is read as a whole every time, so you can add a stem, a dot or a beam later. Red strokes could not be read.
-- **Tap a note** to change its value, pitch or accidental, to make it a slash or a rest, or to delete it. Tap a chord symbol to type it.
+- **In a bar with music** a dot, a line through a note or a written note changes what stands there, as described below for the page. A dot takes its time from the next note or rest.
+- **Tap a note**, written or already there, to change its value, pitch or accidental, to make it a slash or a rest, or to delete it. Tap a chord symbol to type it.
 - **Automatic**, **Notes** and **Slashes** say what you are writing. With **Slashes** everything with a head is a rhythm slash.
-- The arrow takes back the last stroke, and a long zigzag over the ink rubs it out.
-- **Insert** writes the bars into the score, in place of what stands there, as one undo step. A bar that is too long is named and has to be corrected first; a short one is filled with rests, and bars without ink stay. The window goes on with the next bars and adds new ones at the end of the score.
+- The arrow takes back the last stroke or correction, and a long zigzag over the ink rubs it out.
+- **Insert** writes what you changed into the score as one undo step. A bar that is too long is named and has to be corrected first; a short one is filled with rests, and bars without ink stay. The last bar stays in sight, the window goes on behind it and adds new ones at the end of the score.
 
 **Write on the page** in that window writes directly into the score, which is meant for corrections in printed music. The staves are shown larger meanwhile, one finger scrolls and two fingers zoom. A short pause ends what you wrote, and it is one undo step.
 

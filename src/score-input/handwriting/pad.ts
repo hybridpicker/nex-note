@@ -1,16 +1,16 @@
 import type { ScoreCommand } from '@/lib/score-commands';
 import { isTabStaff } from '@/src/score-core/guitar-octave';
 import { getEffectiveMeasureTimingFromStaff } from '@/src/score-core/measure-timing';
-import type { NoteEvent, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
+import type { DirectionNode, NoteEvent, ScoreDocumentModel, TimedEvent } from '@/src/score-core/model/types';
 import {
   isPercussionStaffAtMeasure, keyFifthsAlterForStep, resolveClefAtMeasure, resolveKeyFifthsAtMeasure, resolveStaffStepPitch,
 } from '@/src/score-input/staff-pitch';
 import type { WrittenAccidental } from '@/src/shared/music/accidentals';
 
 import { boundsOf, groupTouchingStrokes, type DrawnStroke } from './gesture';
-import { chordTextFromInk, type HandwritingRecognizer, type InkStroke } from './read-handwriting';
+import { chordTextFromInk, planHandwriting, type HandwritingProblem, type HandwritingRecognizer, type InkChord, type InkEvent, type InkStroke } from './read-handwriting';
 import { pencilEdit } from './pencil-edit';
-import { thinSlashes } from './thick-slash';
+import { thinSlashes, type SlashFlags } from './thick-slash';
 
 /**
  * The writing window: a few empty bars that keep their size while somebody writes. All the ink of a bar is
@@ -32,8 +32,14 @@ export interface PadEvent {
   tie?: boolean;
   /** Somebody corrected it by hand. */
   corrected?: boolean;
+  /** The written value of a note of a tuplet, whose `base` is what it lasts. */
+  look?: number;
+  tuplet?: number;
 }
-export interface PadChord { text: string; x: number }
+/** A chord symbol; `direction` is the one of the score it comes from. */
+export interface PadChord { text: string; x: number; direction?: DirectionNode }
+/** A chord symbol somebody changed by hand; `null` takes it away. */
+export interface PadChordCorrection { x: number; text: string | null }
 export interface PadBar {
   events: PadEvent[];
   chords: PadChord[];
@@ -42,6 +48,10 @@ export interface PadBar {
   /** Sum of the values, and what the bar holds. */
   total: number;
   capacity: number;
+  /** The bar has music in the score: the ink and the corrections change it, with these commands. */
+  edit?: { commands: ScoreCommand[]; problem: HandwritingProblem | null };
+  /** Chord symbols of the score that were taken away. */
+  removed?: DirectionNode[];
 }
 /** What the writer says is being written: it settles what the shape alone leaves open. */
 export type PadMode = 'auto' | 'notes' | 'slashes';
@@ -54,7 +64,7 @@ const ALTER: Record<string, number> = { 'double-sharp': 2, sharp: 1, natural: 0,
 export const padLength = (event: Pick<PadEvent, 'base' | 'dots'>) => event.base * (event.dots ? 1.5 : 1);
 const CORRECTION_REACH = 1;
 
-interface RawEvent { type: PadEvent['type']; base: number; dots: number; x: number; heads?: Array<{ pos?: number; y?: number; accidental?: WrittenAccidental }>; stemUp?: boolean; stem?: 'up' | 'down'; beams?: unknown[]; tie?: boolean }
+interface RawEvent { type: PadEvent['type']; base: number; dots: number; x: number; heads?: Array<{ pos?: number; y?: number; accidental?: WrittenAccidental }>; stemUp?: boolean; stem?: 'up' | 'down'; beams?: unknown[]; tie?: boolean; at?: number }
 
 function asPadEvents(raw: RawEvent[]): PadEvent[] {
   const beams: unknown[] = [];
@@ -63,16 +73,50 @@ function asPadEvents(raw: RawEvent[]): PadEvent[] {
     const beam = event.beams?.[0];
     if (beam && !beams.includes(beam)) beams.push(beam);
     return {
-      type: event.type, base: event.base, dots: event.dots ? 1 : 0, x: event.x, heads: event.type === 'rest' ? [] : heads,
+      type: event.type, base: event.base, dots: event.dots ? 1 : 0, x: event.at ?? event.x, heads: event.type === 'rest' ? [] : heads,
       stemUp: event.stemUp ?? (heads[0]?.pos ?? 4) > 4, ...(event.type === 'slash' && event.stem ? { stem: event.stem } : {}), ...(beam ? { beam: beams.indexOf(beam) } : {}), ...(event.tie ? { tie: true } : {}),
     };
   });
 }
 
-/** Reads one bar of the window. */
-export function readPadBar(ink: InkStroke[], capacity: number, recognizer: HandwritingRecognizer, mode: PadMode = 'auto', corrections: PadCorrection[] = []): PadBar {
-  if (ink.length === 0) return { events: [], chords: [], unread: [], total: 0, capacity };
-  const { strokes, source } = mode === 'notes' ? { strokes: ink, source: ink.map((stroke) => [stroke]) } : thinSlashes(ink);
+const near = <T extends { x: number }>(list: T[], x: number, reach: number) => list.reduce<T | null>((best, entry) => (Math.abs(entry.x - x) < Math.min(reach, best ? Math.abs(best.x - x) : Infinity) ? entry : best), null);
+
+/**
+ * A dot behind a note, slash or rest is a tiny mark that stands alone. It is taken out of the ink before the signs
+ * are read, so that it is never a part of one, whatever the sign is: a note with a flag, under a beam, or a slash.
+ */
+function dotsOf(ink: InkStroke[]) {
+  const boxes = ink.map((stroke) => boundsOf([stroke]));
+  return ink.filter((stroke, index) => {
+    const box = boxes[index]!;
+    const length = stroke.reduce((sum, [x, y], at) => (at ? sum + Math.hypot(x - stroke[at - 1]![0], y - stroke[at - 1]![1]) : 0), 0);
+    if (Math.hypot(box.right - box.x, box.bottom - box.y) > 0.55 || length > 2.5) return false;
+    const [x, y] = [(box.x + box.right) / 2, (box.y + box.bottom) / 2];
+    // Above the staff it may belong to a letter, and a sign has to stand before it.
+    const gap = (other: InkStroke) => Math.min(...other.map(([ox, oy]) => Math.hypot(ox - x, oy - y)));
+    return y > -4.5 && ink.every((other, at) => at === index || gap(other) > 0.25) && ink.some((other, at) => at !== index && boxes[at]!.x < x - 0.4 && boxes[at]!.right > x - 3.4 && boxes[at]!.bottom > y - 1.5);
+  });
+}
+
+/** The sign on the left of a dot that can have it. */
+function dotHost(events: PadEvent[], dot: InkStroke) {
+  const box = boundsOf([dot]);
+  const [x, y] = [(box.x + box.right) / 2, (box.y + box.bottom) / 2];
+  const host = [...events].reverse().find((event) => x - event.x > 0.5);
+  return host && x - host.x < 3.4 && (host.type === 'note' ? host.heads.some((head) => Math.abs(head.pos / 2 - y) < 1) : y > -0.2 && y < 4.2) ? host : null;
+}
+
+function setFlags(events: Array<{ type: string; x: number; base: number }>, flagged: SlashFlags[]) {
+  for (const { x, count } of flagged) {
+    const slash = near(events, x, 1.2);
+    if (slash?.type === 'slash' && slash.base === 16) slash.base >>= count;
+  }
+}
+
+/** The signs of a bar without music, as the recogniser sees them. */
+function readSigns(ink: InkStroke[], capacity: number, recognizer: HandwritingRecognizer, mode: PadMode) {
+  const flagged: SlashFlags[] = [];
+  const { strokes, source } = mode === 'notes' ? { strokes: ink, source: ink.map((stroke) => [stroke]) } : thinSlashes(ink, flagged);
   const empty = { type: 'rest', base: capacity, dots: 0, x: 1e3, beams: [], strokes: [] };
   const bar = { events: [empty] as RawEvent[], beams: [], ties: [], chords: [] as PadChord[], total: capacity, capacity, mayRunOver: false, writtenUntil: null };
   const edit = pencilEdit(bar, strokes, recognizer) as { lostRaws: InkStroke[]; last: RawEvent | null; did: string[] };
@@ -86,17 +130,179 @@ export function readPadBar(ink: InkStroke[], capacity: number, recognizer: Handw
     events = asPadEvents(read.events);
     if (read.events.length > 0 || read.chords.length > 0) { bar.chords = read.chords; unread = []; }
   }
+  setFlags(events, flagged);
   if (mode === 'slashes') events = events.map((event) => (event.type === 'note' ? { ...event, type: 'slash', heads: [{ pos: 4 }] } : event));
   if (mode === 'notes') events = events.map((event) => (event.type === 'slash' ? { ...event, type: 'note' } : event));
+  return { events, chords: bar.chords, unread: unread.flatMap((stroke) => source[strokes.indexOf(stroke)] ?? []) };
+}
+
+/** Reads one bar of the window. */
+export function readPadBar(ink: InkStroke[], capacity: number, recognizer: HandwritingRecognizer, mode: PadMode = 'auto', corrections: PadCorrection[] = []): PadBar {
+  if (ink.length === 0) return { events: [], chords: [], unread: [], total: 0, capacity };
+  const dots = dotsOf(ink);
+  let read = readSigns(ink, capacity, recognizer, mode);
+  let stray: InkStroke[] = [];
+  // A dot that came to nothing was taken for a part of a sign: the signs are read without it.
+  if (dots.some((dot) => read.unread.includes(dot) || !dotHost(read.events, dot)?.dots)) {
+    read = readSigns(ink.filter((stroke) => !dots.includes(stroke)), capacity, recognizer, mode);
+    stray = dots.filter((dot) => { const host = dotHost(read.events, dot); if (host) host.dots = 1; return !host; });
+  }
+  let { events } = read;
   for (const correction of corrections) {
-    const near = events.reduce<PadEvent | null>((best, event) => (Math.abs(event.x - correction.x) < Math.min(CORRECTION_REACH, best ? Math.abs(best.x - correction.x) : Infinity) ? event : best), null);
-    if (near) events = events.flatMap((event) => (event !== near ? [event] : correction.event ? [{ ...correction.event, x: event.x, corrected: true }] : []));
+    const found = near(events, correction.x, CORRECTION_REACH);
+    if (found) events = events.flatMap((event) => (event !== found ? [event] : correction.event ? [{ ...correction.event, x: event.x, corrected: true }] : []));
   }
   return {
-    events, chords: bar.chords.map(({ text, x }) => ({ text: chordTextFromInk(text), x })), unread: unread.flatMap((stroke) => source[strokes.indexOf(stroke)] ?? []).map((stroke) => ink.indexOf(stroke)),
+    events, chords: read.chords.map(({ text, x }) => ({ text: chordTextFromInk(text), x })), unread: [...read.unread, ...stray].map((stroke) => ink.indexOf(stroke)),
     total: events.reduce((sum, event) => sum + padLength(event), 0), capacity,
   };
 }
+
+/** Every value of a bar gets its share of the width, short ones more than their time. */
+function padPlaces(events: TimedEvent[], width: number) {
+  const columns: TimedEvent[][] = [];
+  for (const event of events) if (event.isChord && columns.length > 0) columns[columns.length - 1]!.push(event); else columns.push([event]);
+  const wide = columns.map(([event]) => Math.sqrt(Math.max(event!.durationDivisions, 1e-3)));
+  const all = wide.reduce((sum, share) => sum + share, 0);
+  const places = new Map<string, number>();
+  let share = 0;
+  columns.forEach((column, index) => {
+    const x = columns.length === 1 && column[0]!.kind === 'rest' ? width / 2 : 2.4 + ((width - 3) * share) / all;
+    column.forEach((event) => places.set(event.id, x));
+    share += wide[index]!;
+  });
+  return places;
+}
+
+/** A value of another length takes its time from what follows, or leaves rests. */
+function resize(events: InkEvent[], index: number, units: number) {
+  const rests = (count: number): InkEvent[] => restsFor(count).map((rest) => ({ type: 'rest', ...rest, x: 0, beams: [], strokes: [] }));
+  let need = units - padLength(events[index]!);
+  const from = events[index]!.x;
+  if (need < 0) events.splice(index + 1, 0, ...rests(-need));
+  while (need > 0 && events[index + 1]) {
+    const next = events[index + 1]!;
+    const left = padLength(next) - need;
+    need = Math.max(0, -left);
+    if (left <= 0) { events.splice(index + 1, 1); continue; }
+    const value = next.type === 'rest' ? null : [64, 32, 16, 8, 4, 2].flatMap((base) => [{ base, dots: 1 }, { base, dots: 0 }]).find((entry) => padLength(entry) <= left);
+    const rest = rests(left - (value ? padLength(value) : 0));
+    events.splice(index + 1, 1, ...(value ? [Object.assign(next, value, value.base >= 16 ? { beams: [] } : {})] : []), ...rest);
+  }
+  // What is new stands between its neighbours.
+  for (let at = index + 1; at < events.length; at += 1) {
+    if (events[at]!.x > 0) continue;
+    const next = events.findIndex((event, place) => place > at && event.x > 0);
+    const before = at > 0 ? events[at - 1]!.x : from;
+    events[at]!.x = next < 0 ? before + 2.2 : before + (events[next]!.x - before) / (next - at + 1);
+  }
+}
+
+/** A bar of the score in the window: what is printed, with the ink and the corrections on it. `null` where the bar is empty. */
+export function readPrintedBar(
+  document: ScoreDocumentModel, target: PadTarget, width: number, ink: InkStroke[], recognizer: HandwritingRecognizer,
+  mode: PadMode = 'auto', corrections: PadCorrection[] = [], chordCorrections: PadChordCorrection[] = [],
+): PadBar | null {
+  const part = document.score.parts.find((entry) => entry.id === target.corePartId);
+  const measure = part?.staves.find((entry) => entry.staffIndex === target.staffIndex)?.measures.find((entry) => entry.measureNumber === target.measureNumber);
+  const graces = new Set(document.graceNotes.map((grace) => grace.eventId));
+  const events = (measure?.voices.find((voice) => voice.voiceId === target.voiceId)?.events ?? []).filter((event) => event.durationDivisions > 0 && !graces.has(event.id));
+  if (!measure || events.every((event) => event.kind === 'rest')) return null;
+  const places = padPlaces(events, width);
+  // Where only a rest stands there is nothing to rub out: a fat line is a slash.
+  const overRest = (stroke: InkStroke) => {
+    const box = boundsOf([stroke]);
+    const x = (box.x + box.right) / 2;
+    const closest = events.reduce((best, event) => (Math.abs(places.get(event.id)! - x) < Math.abs(places.get(best.id)! - x) ? event : best));
+    return closest.kind === 'rest' && mode !== 'notes';
+  };
+  const loose = ink.filter(overRest);
+  const flagged: SlashFlags[] = [];
+  const thin = thinSlashes(loose, flagged);
+  const kept = ink.filter((stroke) => !loose.includes(stroke));
+  const strokes = [...kept, ...thin.strokes];
+  const sources = new Map<InkStroke, InkStroke[]>(kept.map((stroke) => [stroke, [stroke]]));
+  thin.strokes.forEach((stroke, index) => sources.set(stroke, thin.source[index]!));
+  const removed: DirectionNode[] = [];
+  const plan = planHandwriting(document, { ...target, measureId: measure.id, width, eventX: places }, strokes, recognizer, (bar) => {
+    let changed = false;
+    for (const { x, count } of flagged) {
+      const slash = near(bar.events, x, 1.2);
+      if (slash?.type !== 'slash' || slash.source || slash.base !== 16) continue;
+      resize(bar.events, bar.events.indexOf(slash), 16 >> count);
+      slash.base >>= count;
+      changed = true;
+    }
+    bar.events.forEach((event, index) => {
+      if (event.source || !(mode === 'slashes' ? event.type === 'note' : mode === 'notes' && event.type === 'slash')) return;
+      bar.events[index] = { ...event, type: mode === 'slashes' ? 'slash' : 'note', heads: [{ pos: 4 }] };
+      changed = true;
+    });
+    for (const { x, event } of corrections) {
+      const found = near(bar.events, x, CORRECTION_REACH);
+      if (!found) continue;
+      changed = true;
+      let at = bar.events.indexOf(found);
+      const now = event ?? { type: 'rest' as const, base: found.base, dots: found.dots, heads: [], stemUp: false };
+      const length = padLength(now);
+      if (length !== padLength(found)) resize(bar.events, at, length);
+      at = bar.events.indexOf(found);
+      if (now.type === found.type && now.type !== 'rest') {
+        found.heads = now.heads.map((head, index) => ({ ...found.heads?.[index], pos: head.pos, accidental: head.accidental }));
+      } else if (now.type !== found.type) {
+        bar.events[at] = { type: now.type, base: now.base, dots: now.dots, x: found.x, beams: [], strokes: [], ...(now.type === 'rest' ? {} : { heads: now.heads.map((head) => ({ ...head })), stemUp: now.stemUp }) };
+      }
+      if (length !== padLength(found)) Object.assign(bar.events[at]!, { base: now.base, dots: now.dots, ...(now.base >= 16 ? { beams: [] } : {}) });
+    }
+    for (const { x, text } of chordCorrections) {
+      const found = near(bar.chords, x, 1);
+      if (!found || found.direction) continue;
+      changed = true;
+      if (text) found.text = text; else bar.chords.splice(bar.chords.indexOf(found), 1);
+    }
+    return changed;
+  });
+  if (!plan.bar) return null;
+  const tuplets = document.tuplets.filter((tuplet) => tuplet.eventIds.some((id) => places.has(id)));
+  const shown = asPadEvents(plan.bar.events as unknown as RawEvent[]).map((event, index): PadEvent => {
+    const source = plan.bar!.events[index]!.source?.[0];
+    const tuplet = source && tuplets.find((entry) => entry.eventIds.includes(source.id));
+    const look = tuplet && Number(Object.keys(TYPES).find((value) => TYPES[Number(value)] === source.durationType));
+    return { ...event, ...(look ? { look } : {}), ...(tuplet && tuplet.eventIds[0] === source.id ? { tuplet: tuplet.actualNotes ?? tuplet.number } : {}) };
+  });
+  return {
+    events: shown, unread: plan.bar.lost.flatMap((stroke) => sources.get(stroke) ?? []).map((stroke) => ink.indexOf(stroke)), total: plan.bar.total, capacity: plan.bar.capacity,
+    edit: { commands: plan.commands, problem: plan.problem }, ...correctPrintedChords(plan.bar.chords.map(asPadChord), chordCorrections, removed),
+  };
+}
+
+const asPadChord = ({ text, x, direction }: InkChord): PadChord => ({ text: direction ? text : chordTextFromInk(text), x, ...(direction ? { direction } : {}) });
+
+function correctPrintedChords(chords: PadChord[], corrections: PadChordCorrection[], removed: DirectionNode[]) {
+  const left = chords.flatMap((chord): PadChord[] => {
+    const fix = chord.direction && near(corrections, chord.x, 1);
+    if (!fix) return [chord];
+    if (fix.text) return [{ ...chord, text: fix.text }];
+    removed.push(chord.direction!);
+    return [];
+  });
+  return { chords: left, removed };
+}
+
+/** The chord symbols of the score over a bar without notes. */
+export function printedChordsAt(document: ScoreDocumentModel, target: PadTarget, width: number, corrections: PadChordCorrection[] = []) {
+  const part = document.score.parts.find((entry) => entry.id === target.corePartId);
+  const capacity = padStaffAt(document, target)?.capacity ?? 64;
+  const chords = (part?.staves ?? []).flatMap((staff) => staff.measures.filter((measure) => measure.measureNumber === target.measureNumber)).flatMap((measure) => measure.directions)
+    .filter((direction) => direction.kind === 'harmony' && direction.value)
+    .map((direction): PadChord => ({ text: direction.value!, direction, x: 1.8 + ((width - 3) * tickOf(direction)) / capacity }));
+  return correctPrintedChords(chords, corrections, []);
+}
+const tickOf = (event: { timestampNum?: number; timestampDen?: number }) => ((event.timestampNum ?? 0) / Math.max(event.timestampDen ?? 1, 1)) * 64;
+
+/** Something is written in the bar that the score does not have yet. */
+export const padBarChanged = (bar: PadBar) => (bar.edit ? bar.edit.commands.length > 0 : bar.events.length > 0)
+  || Boolean(bar.removed?.length) || bar.chords.some((chord) => (chord.direction ? chord.text !== chord.direction.value : !bar.edit));
 
 /** Where a bar of the window lies, in pixels of the window. */
 export interface PadBox { left: number; right: number; staffTop: number; rowTop: number; rowBottom: number }
@@ -181,12 +387,17 @@ function restsFor(units: number): Array<Pick<PadEvent, 'base' | 'dots'>> {
 export function padCommands(document: ScoreDocumentModel, target: PadTarget, bars: PadBar[]): ScoreCommand[] {
   const commands: ScoreCommand[] = [];
   const end = Math.max(...(document.score.parts[0]?.staves[0]?.measures ?? []).map((measure) => measure.measureNumber));
-  const lastWritten = bars.reduce((last, bar, index) => (bar.events.length > 0 || bar.chords.length > 0 ? target.measureNumber + index : last), 0);
+  const lastWritten = bars.reduce((last, bar, index) => (padBarChanged(bar) ? target.measureNumber + index : last), 0);
   for (let after = end; after < lastWritten; after += 1) commands.push({ type: 'insertMeasureAfter', measureNumber: after });
   bars.forEach((bar, index) => {
     const measureNumber = target.measureNumber + index;
     const at = padStaffAt(document, { ...target, measureNumber });
-    if (!at || (bar.events.length === 0 && bar.chords.length === 0)) return;
+    if (!at || !padBarChanged(bar)) return;
+    for (const direction of bar.removed ?? []) commands.push({ type: 'removeDirection', text: direction.value!, measureNumber, kind: 'harmony', corePartId: target.corePartId, directionId: direction.id } as ScoreCommand);
+    for (const { direction, text } of bar.chords) {
+      if (direction && text !== direction.value) commands.push({ type: 'setHarmonyAt', value: text, measureNumber, staffIndex: target.staffIndex, timestampNum: tickOf(direction), timestampDen: 64, corePartId: target.corePartId });
+    }
+    if (bar.edit) { commands.push(...bar.edit.commands); return; }
     const starts: Array<{ x: number; tick: number }> = [];
     if (bar.events.length > 0) {
       const accidentals = new Map<number, number>();
@@ -227,6 +438,7 @@ export function padCommands(document: ScoreDocumentModel, target: PadTarget, bar
     }
     const taken = new Set<number>();
     for (const chord of bar.chords) {
+      if (chord.direction) continue;
       const near = starts.length > 0 ? starts.reduce((best, entry) => (Math.abs(entry.x - 0.6 - chord.x) < Math.abs(best.x - 0.6 - chord.x) ? entry : best)).tick : 0;
       const free = [near, ...starts.map((entry) => entry.tick).filter((tick) => tick > near)].find((tick) => !taken.has(tick)) ?? near;
       taken.add(free);

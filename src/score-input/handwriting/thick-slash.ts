@@ -42,9 +42,28 @@ function uprightOf(stroke: InkStroke): [InkPoint, InkPoint] | null {
   return height > 1.3 && Math.abs(bottom[0] - top[0]) < 0.35 * height && pathLength(stroke) < 1.3 * height ? [top, bottom] : null;
 }
 
+/** A slash whose stem has flags of its own: the reader only knows slashes under beams. */
+export interface SlashFlags { x: number; count: number }
+
+/** A stem that runs on into its flag in one go, cut at the corner. */
+function flaggedUpright(stroke: InkStroke): { ends: [InkPoint, InkPoint]; far: InkPoint } | null {
+  for (const points of [stroke, [...stroke].reverse()]) {
+    const corner = points.reduce((best, point, index) => (Math.abs(point[1] - points[0]![1]) > Math.abs(points[best]![1] - points[0]![1]) ? index : best), 0);
+    const ends = uprightOf(points.slice(0, corner + 1));
+    const tail = points.slice(corner);
+    const end = tail[tail.length - 1]!;
+    const reach = Math.hypot(end[0] - tail[0]![0], end[1] - tail[0]![1]);
+    if (ends && reach > 0.6 && reach < 2.6 && Math.abs(end[0] - tail[0]![0]) > 0.4 && pathLength(tail) < 1.5 * reach) return { ends, far: points[corner]! };
+  }
+  return null;
+}
+
 /** A slash with a stem is read by its slant, and hands differ much in it: both get the usual shape, joined at the end of the slash. */
-function straightenStems(strokes: Array<{ stroke: InkStroke; source: InkStroke[] }>) {
-  const stems = new Map(strokes.flatMap((entry) => { const ends = uprightOf(entry.stroke); return ends ? [[entry, ends] as const] : []; }));
+function straightenStems(strokes: Array<{ stroke: InkStroke; source: InkStroke[] }>, flagged?: SlashFlags[]) {
+  const cut = new Map(strokes.flatMap((entry) => { const found = !flagged || uprightOf(entry.stroke) ? null : flaggedUpright(entry.stroke); return found ? [[entry, found] as const] : []; }));
+  const stems = new Map(strokes.flatMap((entry) => { const ends = uprightOf(entry.stroke) ?? cut.get(entry)?.ends; return ends ? [[entry, ends] as const] : []; }));
+  const tips = [...stems.values()].flat();
+  const gone = new Set<(typeof strokes)[number]>();
   for (const entry of strokes) {
     if (stems.has(entry) || entry.stroke.length < 2) continue;
     const axis = slashAxis([entry.stroke]);
@@ -65,14 +84,32 @@ function straightenStems(strokes: Array<{ stroke: InkStroke; source: InkStroke[]
     entry.stroke = lineBetween(left, right);
     best.stem.stroke = lineBetween(joint, [joint[0], best.up ? Math.min(best.far[1], joint[1] - 1.6) : Math.max(best.far[1], joint[1] + 1.6)]);
     stems.delete(best.stem as typeof entry);
+    if (!flagged) continue;
+    const { far } = best;
+    const into = best.up ? 1 : -1;
+    const own = cut.get(best.stem as typeof entry);
+    const flags = strokes.filter((other) => {
+      if (other === entry || stems.has(other) || other.stroke.length < 3) return false;
+      const [from, to] = [other.stroke[0]!, other.stroke[other.stroke.length - 1]!];
+      const [root, end] = near(from, far) < near(to, far) ? [from, to] : [to, from];
+      const reach = near(root, end);
+      const along = (root[1] - far[1]) * into;
+      return reach > 0.6 && reach < 2.6 && pathLength(other.stroke) < 1.5 * reach && end[0] - root[0] > 0.3 && Math.abs(root[0] - far[0]) < 0.6 && along > -0.7 && along < 1.8
+        && !tips.some((point) => near(point, far) > 1e-6 && near(point, end) < 0.9);
+    });
+    const count = flags.length + (cut.has(best.stem as typeof entry) ? 1 : 0);
+    if (count === 0 || count > 2) continue;
+    flagged.push({ x, count });
+    for (const flag of flags) gone.add(flag);
   }
+  strokes.splice(0, strokes.length, ...strokes.filter((entry) => !gone.has(entry)));
 }
 
 /**
  * Many people draw a rhythm slash fat: to and fro in one go, or as two lines side by side. The reader knows
  * it as one line, so such ink becomes its middle line. `source` holds the strokes that each stroke came from.
  */
-export function thinSlashes(strokes: InkStroke[]): { strokes: InkStroke[]; source: InkStroke[][] } {
+export function thinSlashes(strokes: InkStroke[], flagged?: SlashFlags[]): { strokes: InkStroke[]; source: InkStroke[][] } {
   const used = new Set<InkStroke>();
   const out: Array<{ stroke: InkStroke; source: InkStroke[] }> = [];
   for (const stroke of strokes) {
@@ -97,6 +134,6 @@ export function thinSlashes(strokes: InkStroke[]): { strokes: InkStroke[]; sourc
     if (!axis) { out.push({ stroke, source }); continue; }
     out.push({ stroke: lineBetween(axis.from, axis.to), source });
   }
-  straightenStems(out);
+  straightenStems(out, flagged);
   return { strokes: out.map((entry) => entry.stroke), source: out.map((entry) => entry.source) };
 }

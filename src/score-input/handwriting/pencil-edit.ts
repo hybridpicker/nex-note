@@ -30,6 +30,7 @@ export function pencilEdit(bar, raws, R) {
   /** put written events W in place of what starts at event i; shorter leaves rests, longer takes from what follows */
   let written_ = null, inkX = 0; // the last value written in this go, and where the pencil wrote it: the next one follows it
   function write(i, W, whole = 0) {
+    for (const e of W) e.at ??= e.x ?? bar.events[i].x; // where the pencil had it: the writing window shows it there
     const E = bar.events, room = E.slice(i).reduce((a, e) => a + dur(e), 0); let want = W.reduce((a, e) => a + dur(e), 0), cut = false;
     if (want - dur(W[W.length - 1]) >= room && W.length > 1) return false; // only the last value may go on over the bar line; more than that was misread
     if (want > room && bar.mayRunOver) { E.slice(i).forEach(unbeam); let x = E[i].x; W.forEach((e, k) => { e.x = x + k * 3; touched.add(e); }); E.splice(i, E.length - i, ...W); bar.total = E.reduce((a, e) => a + dur(e), 0); did.push('write'); written_ = W[W.length - 1]; return true; }
@@ -72,7 +73,7 @@ export function pencilEdit(bar, raws, R) {
   }
   function append(W) { const E = bar.events; let x = E[E.length - 1].x; for (const e of W) { x += 3; e.x = x; E.push(e); touched.add(e); } bar.total = E.reduce((a, q) => a + dur(q), 0); did.push('write'); written_ = W[W.length - 1]; return true; }
   /** put W where it was written; clearly behind a longer note it takes the end of that note instead of replacing it */
-  function place(x, W, end = x) { const n = inkX; inkX = end; if (put(x, W, n)) return true; inkX = n; return false; }
+  function place(x, W, end = x) { for (const e of W) e.at ??= e.x ?? x; const n = inkX; inkX = end; if (put(x, W, n)) return true; inkX = n; return false; }
   function put(x, W, before) {
     let i = target(x); const E = bar.events, after = written_ ? E.indexOf(written_) + 1 : 0;
     // rests at the end of a bar are room to write in: the next value follows what was written last,
@@ -115,7 +116,7 @@ export function pencilEdit(bar, raws, R) {
   /** beams for a run of events: they become 8ths, 16ths or 32nds and what is left of their time turns into rests */
   function beam(N, count, up) {
     const i = bar.events.indexOf(N[0]), base = 8 >> (count - 1), L = Array.from({ length: count }, () => ({ up })); if (N.length < 2 || !base || N.some((e, k) => e.type === 'rest' || bar.events[i + k] !== e)) return false;
-    const old = N.reduce((a, e) => a + dur(e), 0), W = N.map((e) => ({ type: e.type, stem: e.type === 'slash' ? (up ? 'up' : 'down') : undefined, base, dots: 0, heads: e.heads.map((h) => ({ ...h })), beams: L.slice(), strokes: [], conf: 1, stemUp: up }));
+    const old = N.reduce((a, e) => a + dur(e), 0), W = N.map((e) => ({ at: e.at ?? e.x, type: e.type, stem: e.type === 'slash' ? (up ? 'up' : 'down') : undefined, base, dots: 0, heads: e.heads.map((h) => ({ ...h })), beams: L.slice(), strokes: [], conf: 1, stemUp: up }));
     if (base * N.length > old) return false; // beams only make notes shorter
     write(i, W, old); did[did.length - 1] = 'beam'; return true;
   }
@@ -312,7 +313,7 @@ export function pencilEdit(bar, raws, R) {
   for (const C of groups) {
     if (dot(C)) continue;
     if (C.length === 1 && ring(C[0]) && head(C)) continue;
-    if (C.length === 1 && (slashLike(C[0]) || shortSlash(C[0])) && C[0].b.y0 > -0.8 && C[0].b.y1 < 4.8) { const i = target(C[0].b.cx), e = bar.events[i]; if (e?.type === 'rest' && write(i, [{ type: 'slash', base: Math.min(16, e.base), dots: 0, heads: [{ pos: 4 }], beams: [], strokes: [], conf: 1 }])) continue; } // a slash on a rest
+    if (C.length === 1 && (slashLike(C[0]) || shortSlash(C[0])) && C[0].b.y0 > -0.8 && C[0].b.y1 < 4.8) { const i = target(C[0].b.cx), e = bar.events[i]; if (e?.type === 'rest' && write(i, [{ at: C[0].b.cx, type: 'slash', base: Math.min(16, e.base), dots: 0, heads: [{ pos: 4 }], beams: [], strokes: [], conf: 1 }])) continue; } // a slash on a rest
     if (C.length === 1 && !straight(C[0]) && written(C[0]) && sign(C)) continue;
     if (C.length === 1 && (straight(C[0]) || (scribble(C[0]) && !oneStroke(C[0]))) && remove(C[0])) continue;
     if (slashStem(C) || noteStem(C) || accidental(C) || sign(C) || head(C)) continue;
