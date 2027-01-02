@@ -147,7 +147,7 @@ the Windows test version have neither.
 - Nothing is downloaded without a click. A downloaded update is installed by **Restart and update**,
   which first asks the page about unsaved work (`mayRestart` in `electron/close-guard.cjs`), or on quit.
 - Linux without AppImage (package manager) reads only the version in `latest-linux.yml` of the newest
-  Release. The bar then points to yay or pacman and offers no download.
+  Release. The bar then says to update it the way it was installed and offers no download.
 
 ## Privacy
 

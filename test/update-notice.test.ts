@@ -77,6 +77,6 @@ test('"Later" stays in force for a reopened window, but not after a new start', 
 
 test('a package manager installation gets a hint and no update button', async (t) => {
   const view = await open(t, { ...AVAILABLE, mode: 'package-manager' });
-  assert.match(view.text(), /yay or pacman/);
+  assert.match(view.text(), /the way you installed it/);
   assert.deepEqual(view.buttons(), ['Later']);
 });
