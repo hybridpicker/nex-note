@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { musicXmlHasTabClef } from '../components/ScoreEditor.tsx';
+import { musicXmlHasTabClef } from '../src/render-bridge/osmd/tab-clefs.ts';
 import { createNewScoreXml } from '../lib/new-score.ts';
 
 function blankScore(instrumentIds: string[]) {

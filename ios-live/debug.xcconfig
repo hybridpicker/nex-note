@@ -1,0 +1,4 @@
+CAPACITOR_DEBUG = true
+#include? "../ios/signing.local.xcconfig"
+// GOOGLE_CLIENT_ID of the Google Cloud project, see docs/nex-note-live.md. Never committed.
+#include? "google.local.xcconfig"

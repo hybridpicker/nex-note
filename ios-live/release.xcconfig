@@ -1,0 +1,5 @@
+// Release has no other shared settings. The optional local file carries the
+// machine-specific signing team and is never committed.
+#include? "../ios/signing.local.xcconfig"
+// GOOGLE_CLIENT_ID of the Google Cloud project, see docs/nex-note-live.md. Never committed.
+#include? "google.local.xcconfig"

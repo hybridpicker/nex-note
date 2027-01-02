@@ -26,6 +26,7 @@ const SHARED_RUNTIME_FILES = new Set([
 
 const ELECTRON_PREFIXES = ['electron/'];
 const IPAD_PREFIXES = ['ios/', 'native-shell/'];
+const LIVE_PREFIXES = ['ios-live/'];
 const MACOS_XCODE_PREFIXES = ['macos/', 'scripts/macos-'];
 
 // Exit status of `--docs-only-exit-code` when every path is documentation. A distinct value, so a
@@ -47,6 +48,7 @@ function isDocumentationPath(filePath) {
     ...SHARED_RUNTIME_PREFIXES,
     ...ELECTRON_PREFIXES,
     ...IPAD_PREFIXES,
+    ...LIVE_PREFIXES,
     ...MACOS_XCODE_PREFIXES,
   ])) return false;
   return filePath === 'AGENTS.md'
@@ -77,7 +79,11 @@ export function classifyAppSurfaces(paths, options = {}) {
     matchesPrefix(filePath, IPAD_PREFIXES)
     || filePath.startsWith('scripts/ipad-')
     || filePath === 'scripts/configure-ipad-project.mjs'
+    || filePath === 'scripts/prepare-ipad-web.mjs'
   ));
+  // The scripts of the iPad are shared by both apps.
+  const live = ipad && !files.every((filePath) => matchesPrefix(filePath, IPAD_PREFIXES) || isDocumentationPath(filePath))
+    || files.some((filePath) => matchesPrefix(filePath, LIVE_PREFIXES));
   const macosXcode = shared || files.some((filePath) => matchesPrefix(filePath, MACOS_XCODE_PREFIXES));
 
   return {
@@ -87,6 +93,7 @@ export function classifyAppSurfaces(paths, options = {}) {
     web: shared || files.some((filePath) => filePath.startsWith('e2e/') || filePath.startsWith('test/')),
     electron,
     ipad,
+    live,
     macosXcode,
     macosXcodeAvailable: Boolean(options.macosXcodeAvailable),
   };
@@ -114,6 +121,9 @@ export function buildAppSurfacePlan(classification) {
   }
   if (classification.ipad) {
     lines.push('Native iPad: run `npm run ipad:sync` and `npm run ipad:doctor`; smoke-test the paired device for user-visible/native changes.');
+  }
+  if (classification.live) {
+    lines.push('Nex Note Live: run `npm run live:sync` and `npm run live:doctor`; for the stage view, the engraving, `lib/live` or `lib/score-sync.ts` also play a setlist on the paired iPad.');
   }
   if (classification.macosXcode) {
     lines.push(classification.macosXcodeAvailable

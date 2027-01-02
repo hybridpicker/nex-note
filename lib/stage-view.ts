@@ -33,3 +33,31 @@ export function stageTurn(ends: number[], top: number, height: number, direction
   const previous = starts.find((start) => start >= top - height && start < top - 4);
   return Math.max(0, previous ?? top - height * 0.9);
 }
+
+/** True when nothing is left to turn to. */
+export const atLastView = (ends: number[], top: number, height: number) => stageTurn(ends, top, height, 'next') === top;
+
+export interface HalfTurn {
+  /** Where the next view begins. */
+  next: number;
+  /** How much of the view, from its top, shows the next one. The rest is still being played. */
+  height: number;
+  /** How much of that is music: a system that does not fit whole is left out. */
+  shown: number;
+}
+
+/**
+ * The first half of a turn: the upper systems, played already, make room for the next view. Null when there is no
+ * place to cut, such as with one system in the view; then the whole view turns at once.
+ */
+export function halfTurn(ends: number[], top: number, height: number): HalfTurn | null {
+  const next = stageTurn(ends, top, height, 'next');
+  if (next <= top) return null;
+  const cuts = [0, ...ends.slice(0, -1)].filter((start) => start > top + 4 && start < next - 4);
+  if (!cuts.length) return null;
+  const middle = top + height / 2;
+  const cut = cuts.reduce((best, start) => (Math.abs(start - middle) < Math.abs(best - middle) ? start : best));
+  const room = cut - top;
+  const last = ends.filter((end) => end > next && end <= next + room).pop();
+  return last == null ? null : { next, height: room, shown: last - next };
+}

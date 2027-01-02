@@ -40,6 +40,9 @@ interface ScoreVersion {
   xml?: string;
 }
 
+/** What a file says about its version, without the music: enough to choose between versions. */
+export type VersionHead = Omit<ScoreVersion, 'xml'>;
+
 interface SyncFileContent extends ScoreVersion { format: 'nex-note-sync'; version: 1 }
 
 export interface SyncState {
@@ -81,7 +84,7 @@ export interface SyncResult {
 }
 
 export const DELETED = 'deleted';
-const SYNC_FILE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.json$/;
+export const SYNC_FILE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.json$/;
 
 export function newSyncState(device: SyncState['device']): SyncState {
   return { device, scores: {}, files: {} };
@@ -107,7 +110,7 @@ function together(a: Seen, b: Seen): Seen {
   return all;
 }
 
-function parseFile(text: string | null): ScoreVersion | null {
+export function parseFile(text: string | null): ScoreVersion | null {
   if (!text) return null;
   try {
     const file = JSON.parse(text) as SyncFileContent;
@@ -134,6 +137,37 @@ function isLater(a: SyncedEntry, b: SyncedEntry) {
 function copyName(name: string, device: string) {
   const base = withoutFileEnding(name);
   return `${base} (${device})${name.slice(base.length)}`;
+}
+
+/**
+ * The scores all devices end up with, for a reader that never writes. It follows the rules of `syncScores`: what was
+ * seen is replaced, and of versions changed apart the later one keeps the score and the others become copies.
+ */
+export function currentScores(versions: VersionHead[]): Array<{ id: string; entry: SyncedEntry }> {
+  const byId = new Map<string, VersionHead[]>();
+  for (const version of versions) byId.set(version.id, [...(byId.get(version.id) ?? []), version]);
+  const scores: Array<{ id: string; entry: SyncedEntry }> = [];
+  for (const [id, all] of byId) {
+    const open = all.filter((version) => !all.some((other) => hasSeen(other.seen, version.seen) && !hasSeen(version.seen, other.seen)));
+    const entries = open.flatMap(({ entry, device }) => (entry ? [{ entry, device: device.name }] : []));
+    if (!entries.length) continue;
+    const latest = entries.reduce((best, next) => (isLater(next.entry, best.entry) ? next : best));
+    const alike = entries.filter(({ entry }) => entry.contentHash === latest.entry.contentHash);
+    const { trashedAt, ...kept } = latest.entry;
+    scores.push({ id, entry: {
+      ...kept,
+      favorite: alike.some(({ entry }) => entry.favorite),
+      ...(trashedAt && (entries.length > alike.length || alike.every(({ entry }) => entry.trashedAt)) ? { trashedAt } : {}),
+    } });
+    for (const { entry, device } of entries) {
+      if (entry.contentHash === latest.entry.contentHash) continue;
+      const copyId = `${id}-${revisionOf(entry)}`;
+      if (byId.has(copyId) || scores.some((score) => score.id === copyId)) continue;
+      const { trashedAt: _trashedAt, ...copy } = entry;
+      scores.push({ id: copyId, entry: { ...copy, favorite: false, name: copyName(copy.name, device) } });
+    }
+  }
+  return scores;
 }
 
 /** One run. Throws only when the folder itself cannot be read. */

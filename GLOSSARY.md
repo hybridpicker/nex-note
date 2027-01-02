@@ -44,6 +44,16 @@ _Avoid_: Release, public build
 The editor running in a web browser on the website, offered as a secondary way to try Nex Note next to the Release DMG.
 _Avoid_: Web alpha, web app, PWA
 
+## Playing live
+
+**Nex Note Live**:
+The second iPad app, to play from at gigs: it reads the scores of a shared folder, keeps them on the iPad, and never changes them.
+_Avoid_: Viewer, player, live mode (that is the development mode of the iPad editor)
+
+**Stage View**:
+The score alone on the whole screen, turned by whole systems; part of the editor and the reading surface of Nex Note Live.
+_Avoid_: Presentation mode, performance mode
+
 ## Playback
 
 **MIDI Output**:

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { hashScoreXml, type LibraryScore } from '../lib/score-library.ts';
-import { newSyncState, revisionOf, syncScores, type SyncFolder, type SyncLibrary, type SyncState } from '../lib/score-sync.ts';
+import { currentScores, newSyncState, parseFile, revisionOf, syncScores, type SyncFolder, type SyncLibrary, type SyncState } from '../lib/score-sync.ts';
 
 let clock = 1_000;
 
@@ -66,6 +66,12 @@ class Device {
 function pair() {
   const cloud = new Cloud();
   return { cloud, ipad: new Device('iPad', cloud), mac: new Device('Mac', cloud) };
+}
+/** What a reader that never writes makes of the folder. */
+function readerMusic(cloud: Cloud) {
+  const versions = [...cloud.files.values()].map(({ text }) => parseFile(text)!);
+  const music = new Map(versions.flatMap(({ entry, xml }) => (entry ? [[entry.contentHash, xml]] : [])));
+  return currentScores(versions).map(({ entry }) => `${entry.name}${entry.trashedAt ? ' (trash)' : ''}${entry.favorite ? ' *' : ''}: ${music.get(entry.contentHash)}`).sort();
 }
 async function settle(...devices: Device[]) {
   for (let round = 0; round < 6; round += 1) for (const device of devices) await device.sync();
@@ -187,7 +193,14 @@ test('three devices, any order of changes, some of them offline: no change is ev
       else await device.sync().catch(() => {});
     }
     for (const device of devices) { device.offline = false; device.failWrites = false; }
+    // A reader finds what a new device would get, also while versions are apart.
+    const copy = new Cloud();
+    for (const [name, file] of cloud.files) copy.files.set(name, file);
+    const fresh = new Device('Reader', copy);
+    await settle(fresh);
+    assert.deepEqual(readerMusic(cloud), fresh.music(), `seed ${seed}: reader, versions apart`);
     await settle(...devices);
+    assert.deepEqual(readerMusic(cloud), devices[0]!.music(), `seed ${seed}: reader`);
     const all = devices[0]!.music().join('\n');
     for (let mark = 1; mark <= written; mark += 1) assert.ok(all.includes(`<${mark}>`), `seed ${seed}: change ${mark} is lost`);
     for (const device of devices) assert.deepEqual(device.music(), devices[0]!.music(), `seed ${seed}: ${device.name}`);

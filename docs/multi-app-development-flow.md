@@ -12,6 +12,7 @@ surface is considered and the appropriate validation has been run.
 | Electron macOS | Existing local packaged Mac app | `npm run app` | Verified rebuild from the current local `devel` worktree |
 | Electron Linux | Omarchy/Hyprland desktop app (`dist/linux`) | `./linux/install.sh` | Rebuild and reinstall from the worktree (`./linux/update.sh` pulls first) |
 | Native iPad | Private signed standalone iPad app | `npm run ipad:sync`; optional `npm run ipad:dev` | Bundled editor for normal installs; Fast Refresh in explicit live mode |
+| Nex Note Live | Private signed stage app for the iPad, reads only (`docs/nex-note-live.md`) | `npm run live:sync`; `/live/` in a browser | Bundled page; `npm run live:install` |
 | Xcode macOS | Planned private native Mac test app | See `macos-xcode-private-testing-prompt.md` | Must adopt the same Fast Refresh plus native rebuild split |
 
 The native apps are not PWAs. Shared code should remain shared rather than being
@@ -50,6 +51,7 @@ npm run hooks:install
 | React components, global CSS, score editor, hooks, semantic core, shared assets | Next.js, Electron macOS, iPad, and Xcode macOS once implemented |
 | Next.js API, AI providers, import/export, MIDI, conversion | Next.js plus every app that calls the changed route |
 | Electron main process, packaging, updater, file associations | Electron macOS |
+| Stage view, engraving, `lib/live`, `lib/score-sync.ts`, `ios-live/` | Nex Note Live, plus the surfaces that share the file |
 | Capacitor config, iOS project, native bootstrap, app icon, native dependency | Native iPad |
 | Xcode macOS target, Swift shell, entitlements, signing | Xcode macOS |
 | Documentation only | Documentation rendering and link checks |
@@ -107,6 +109,12 @@ when the paired device and signing identity are available. Shared React/CSS code
 is included in the standalone payload by `npm run ipad:sync`. It does not need a
 native rebuild while `npm run ipad:dev` is running; Capacitor packages,
 plist/configuration, icons, signing, and Swift changes do.
+
+### Nex Note Live change
+
+Run `npm run live:sync`, `npm run live:doctor` and `e2e/nex-note-live.spec.ts`, then
+`npm run live:install` and play a setlist in flight mode on the paired iPad. The two
+iPad apps share their scripts; `scripts/ipad-shells.mjs` holds what differs.
 
 ### Xcode macOS change
 

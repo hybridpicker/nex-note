@@ -11,8 +11,11 @@ import {
   resolveIpadPort,
   resolveLanAddress,
 } from './ipad-dev-helpers.mjs';
+import { resolveIpadShell } from './ipad-shells.mjs';
 
 const root = process.cwd();
+const shell = resolveIpadShell();
+const shellArgs = ['--shell', shell.id];
 const capBin = path.join(root, 'node_modules', '.bin', 'cap');
 const nextBin = path.join(root, 'node_modules', '.bin', 'next');
 const syncOnly = process.argv.includes('--sync-only');
@@ -70,17 +73,20 @@ async function main() {
   if (!existsSync(capBin) || !existsSync(nextBin)) {
     throw new Error('Dependencies are missing. Run `npm install` first.');
   }
-  if (!existsSync(path.join(root, 'ios', 'App', 'App.xcodeproj'))) {
-    throw new Error('The iOS project is missing. Run `npm run ipad:init` first.');
+  if (!existsSync(path.join(root, shell.project, 'App', 'App.xcodeproj'))) {
+    throw new Error(`The iOS project in ${shell.project} is missing.`);
+  }
+  if (!syncOnly && !shell.liveDevelopment) {
+    throw new Error(`${shell.name} has no live mode. Open /live/ in a browser, or run \`npm run ${shell.command}:install\`.`);
   }
 
   const xcodeDeveloperDir = resolveXcodeDeveloperDir();
 
   if (syncOnly) {
-    console.log('Building the standalone iPad app bundle.');
+    console.log(`Building the standalone app bundle of ${shell.name}.`);
     ensureSuccess(run(npmCommand, ['run', 'build']), 'Next.js production build');
     ensureSuccess(
-      run(process.execPath, [path.join(root, 'scripts', 'prepare-ipad-web.mjs'), '--bundle']),
+      run(process.execPath, [path.join(root, 'scripts', 'prepare-ipad-web.mjs'), '--bundle', ...shellArgs]),
       'Standalone iPad web bundle',
     );
     ensureSuccess(
@@ -88,13 +94,14 @@ async function main() {
         env: {
           ...process.env,
           NEX_NOTE_IPAD_SERVER_URL: '',
+          NEX_NOTE_IPAD_SHELL: shell.id,
           ...(xcodeDeveloperDir ? { DEVELOPER_DIR: xcodeDeveloperDir } : {}),
         },
       }),
       'Capacitor sync',
     );
     ensureSuccess(
-      run(process.execPath, [path.join(root, 'scripts', 'configure-ipad-project.mjs')]),
+      run(process.execPath, [path.join(root, 'scripts', 'configure-ipad-project.mjs'), ...shellArgs]),
       'iPad project configuration',
     );
     console.log('Standalone native project sync complete. The installed app does not require the Mac server.');
@@ -118,7 +125,7 @@ async function main() {
   );
   ensureSuccess(run(capBin, ['sync', 'ios'], { env: liveReloadEnv }), 'Capacitor sync');
   ensureSuccess(
-    run(process.execPath, [path.join(root, 'scripts', 'configure-ipad-project.mjs')]),
+    run(process.execPath, [path.join(root, 'scripts', 'configure-ipad-project.mjs'), ...shellArgs]),
     'iPad project configuration',
   );
 

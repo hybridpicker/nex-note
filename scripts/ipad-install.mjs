@@ -13,10 +13,12 @@ import {
   parseProvisioningProfile,
   selectConnectedIpad,
 } from './ipad-dev-helpers.mjs';
+import { resolveIpadShell } from './ipad-shells.mjs';
 
 const root = process.cwd();
-const bundleId = 'app.nexnote.ipad';
-const buildRoot = path.join(root, 'ios', 'App', 'build');
+const shell = resolveIpadShell();
+const { bundleId } = shell;
+const buildRoot = path.join(root, shell.project, 'App', 'build');
 const appPath = path.join(buildRoot, 'Build', 'Products', 'Release-iphoneos', 'App.app');
 const developerDir = [
   process.env.DEVELOPER_DIR,
@@ -84,7 +86,7 @@ function launchAndConfirm(device) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
     if (!isProcessRunning(report('processes.json', ['info', 'processes']), launched?.process?.processIdentifier)) {
       throw new Error(
-        'Nex Note is installed, but it stopped right after its launch. The crash report is on the iPad: '
+        `${shell.name} is installed, but it stopped right after its launch. The crash report is on the iPad: `
         + 'xcrun devicectl device info files --domain-type systemCrashLogs --device <iPad>.',
       );
     }
@@ -107,12 +109,12 @@ function main() {
   }
 
   const device = findConnectedIpad();
-  console.log(`Installing Nex Note on ${device.name}.`);
+  console.log(`Installing ${shell.name} on ${device.name}.`);
 
-  if (!skipSync) run(process.execPath, ['scripts/ipad-dev.mjs', '--sync-only']);
+  if (!skipSync) run(process.execPath, ['scripts/ipad-dev.mjs', '--sync-only', '--shell', shell.id]);
 
   run('xcodebuild', [
-    '-project', 'ios/App/App.xcodeproj',
+    '-project', `${shell.project}/App/App.xcodeproj`,
     '-scheme', 'App',
     '-configuration', 'Release',
     '-destination', `id=${device.udid}`,
@@ -140,7 +142,7 @@ function main() {
 
   console.log('');
   const validUntil = earliestDate(profile.expiration, readSigningCertificateExpiration());
-  console.log(`Nex Note is installed and valid until ${validUntil.toISOString().slice(0, 10)}.`);
+  console.log(`${shell.name} is installed and valid until ${validUntil.toISOString().slice(0, 10)}.`);
 }
 
 try {

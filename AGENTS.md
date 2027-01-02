@@ -8,10 +8,12 @@ Nex Note has one shared product core and multiple application surfaces:
 2. the existing Electron macOS app and the Electron Linux app (Omarchy;
    `linux/`, `docs/linux-pro-roadmap.md`);
 3. the native Capacitor iPad app;
-4. the planned Xcode macOS app described in
+4. Nex Note Live, the stage app for the iPad: a second Capacitor shell
+   (`ios-live/`, `docs/nex-note-live.md`) that only reads scores;
+5. the planned Xcode macOS app described in
    `docs/macos-xcode-private-testing-prompt.md`.
 
-The iPad app and the Xcode macOS app are native test shells, not PWAs. Do not
+The iPad apps and the Xcode macOS app are native test shells, not PWAs. Do not
 replace a native app workflow with a PWA, Safari installation, or home-screen
 shortcut.
 
@@ -55,11 +57,14 @@ Before handoff:
 4. For shared user-visible, native-access, dependency, or iPad changes, run
    `npm run ipad:sync` and `npm run ipad:doctor`. When a paired iPad is
    available, launch it and smoke-test the affected flow on the physical device.
-5. Once the Xcode macOS target exists, run its `macos:sync`, `macos:doctor`,
+5. For changes to the stage view, the engraving, `lib/live`, `lib/score-sync.ts`
+   or `ios-live/`, run `npm run live:sync` and `npm run live:doctor`, and play
+   a setlist on the paired iPad. Live never writes a score or a sync file.
+6. Once the Xcode macOS target exists, run its `macos:sync`, `macos:doctor`,
    command-line Xcode build, and real app smoke test for every affected shared
    runtime change.
-6. Run `git diff --check`.
-7. Report which surfaces were verified and explicitly name any surface that
+7. Run `git diff --check`.
+8. Report which surfaces were verified and explicitly name any surface that
    could not be run, with the reason.
 
 Documentation-only work does not require rebuilding every app. Native-only work
@@ -71,6 +76,7 @@ but an affected surface must never be omitted without explanation.
 - Cross-app workflow: `docs/multi-app-development-flow.md`
 - Electron/macOS workflow: `README.md` under “macOS Desktop App”
 - Native iPad workflow: `docs/ipad-private-testing.md`
+- Nex Note Live, the stage app: `docs/nex-note-live.md`
 - Public Beta Releases (signing, `npm run ship`, Release vs. Developer App):
   `docs/release.md`; vocabulary in `GLOSSARY.md`, decisions in `docs/adr/`
 - Public website (nex-note.com): `docs/website.md`

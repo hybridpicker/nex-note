@@ -4,6 +4,7 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { injectIpadServerUrl } from './ipad-dev-helpers.mjs';
+import { resolveIpadShell } from './ipad-shells.mjs';
 
 // CFBundleShortVersionString must be numeric; devel's "0.1.0-dev" becomes "0.1.0".
 function marketingVersion(version) {
@@ -11,20 +12,21 @@ function marketingVersion(version) {
 }
 
 const root = process.cwd();
-const infoPlistPath = path.join(root, 'ios', 'App', 'App', 'Info.plist');
-const projectPath = path.join(root, 'ios', 'App', 'App.xcodeproj', 'project.pbxproj');
+const shell = resolveIpadShell();
+const infoPlistPath = path.join(root, shell.project, 'App', 'App', 'Info.plist');
+const projectPath = path.join(root, shell.project, 'App', 'App.xcodeproj', 'project.pbxproj');
 const appIconPath = path.join(
   root,
-  'ios',
+  shell.project,
   'App',
   'App',
   'Assets.xcassets',
   'AppIcon.appiconset',
   'AppIcon-512@2x.png',
 );
-const sourceIconPath = path.join(root, 'assets', 'app-icon.png');
-const capacitorConfigPath = path.join(root, 'ios', 'App', 'App', 'capacitor.config.json');
-const connectionErrorPath = path.join(root, 'ios', 'App', 'App', 'public', 'connection-error.html');
+const sourceIconPath = path.join(root, shell.icon);
+const capacitorConfigPath = path.join(root, shell.project, 'App', 'App', 'capacitor.config.json');
+const connectionErrorPath = path.join(root, shell.project, 'App', 'App', 'public', 'connection-error.html');
 
 function insertPlistEntries(source) {
   const entries = [];
@@ -55,7 +57,7 @@ function insertPlistEntries(source) {
 
 async function main() {
   const originalPlist = await readFile(infoPlistPath, 'utf8');
-  const configuredPlist = insertPlistEntries(originalPlist);
+  const configuredPlist = shell.permissions ? insertPlistEntries(originalPlist) : originalPlist;
   if (configuredPlist !== originalPlist) {
     await writeFile(infoPlistPath, configuredPlist);
   }
@@ -80,7 +82,7 @@ async function main() {
   }
 
   await copyFile(sourceIconPath, appIconPath);
-  console.log('Configured the generated iOS project for iPad-only private testing.');
+  console.log(`Configured the iOS project of ${shell.name} for iPad-only private testing.`);
 }
 
 main().catch((error) => {

@@ -13,8 +13,10 @@ import {
   resolveIpadPort,
   resolveLanAddress,
 } from './ipad-dev-helpers.mjs';
+import { resolveIpadShell } from './ipad-shells.mjs';
 
 const root = process.cwd();
+const shell = resolveIpadShell();
 let failed = false;
 
 function result(label, ok, detail) {
@@ -44,10 +46,10 @@ function resolveXcodeDeveloperDir() {
 }
 
 async function main() {
-  console.log('Nex Note iPad development doctor');
+  console.log(`${shell.name} iPad development doctor`);
   console.log('');
 
-  const projectExists = existsSync(path.join(root, 'ios', 'App', 'App.xcodeproj'));
+  const projectExists = existsSync(path.join(root, shell.project, 'App', 'App.xcodeproj'));
   result('Native iOS project', projectExists, projectExists ? 'ready' : 'run `npm run ipad:init`');
 
   const xcodeDeveloperDir = resolveXcodeDeveloperDir();
@@ -72,6 +74,12 @@ async function main() {
     result('Long-lived signing team', true, `configured in ${IPAD_LOCAL_SIGNING_PATH}`);
   } else {
     console.log(`○ Long-lived signing team: not configured in ${IPAD_LOCAL_SIGNING_PATH} (a free personal team expires after 7 days)`);
+  }
+
+  if (shell.id === 'live') {
+    const client = path.join(root, shell.project, 'google.local.xcconfig');
+    const ready = existsSync(client) && /^\s*GOOGLE_CLIENT_ID\s*=\s*\S+\.apps\.googleusercontent\.com\s*$/m.test(readFileSync(client, 'utf8'));
+    result('Google client', ready, ready ? `configured in ${shell.project}/google.local.xcconfig` : 'missing; see docs/nex-note-live.md');
   }
 
   const disk = statfsSync(root);
@@ -102,19 +110,9 @@ async function main() {
   ]);
   result('Capacitor packages', packages.status === 0, packages.status === 0 ? 'installed' : 'run `npm install`');
 
-  // Offline playback samples are not in git. Without them the app downloads each instrument from
-  // GitHub at its first Play (about 1.5 s before the first note, measured for a four-part score).
-  const soundfontDirectory = path.join(root, 'public', 'soundfonts', 'FluidR3_GM');
-  const soundfontCount = existsSync(soundfontDirectory)
-    ? readdirSync(soundfontDirectory).filter((name) => name.endsWith('-mp3.js')).length
-    : 0;
-  if (soundfontCount > 0) {
-    result('Offline playback samples', true, `${soundfontCount} instruments in public/soundfonts (bundled by ipad:sync)`);
-  } else {
-    console.log('○ Offline playback samples: missing; run `npm run soundfonts:fetch` before `npm run ipad:sync` so the first Play does not wait for downloads');
-  }
+  if (!shell.leaveOut.includes('soundfonts')) reportSoundfonts();
 
-  if (origin) {
+  if (origin && shell.liveDevelopment) {
     if (await probeNexNoteServer(origin)) {
       result('Live development server', true, `${buildIpadAppUrl(origin)} is Nex Note`);
     } else {
@@ -127,7 +125,21 @@ async function main() {
     console.log('Doctor found required setup work.');
     process.exitCode = 1;
   } else {
-    console.log('The Mac is ready for iPad live development.');
+    console.log(`The Mac is ready for ${shell.name} on the iPad.`);
+  }
+}
+
+function reportSoundfonts() {
+  // Offline playback samples are not in git. Without them the app downloads each instrument from
+  // GitHub at its first Play (about 1.5 s before the first note, measured for a four-part score).
+  const soundfontDirectory = path.join(root, 'public', 'soundfonts', 'FluidR3_GM');
+  const soundfontCount = existsSync(soundfontDirectory)
+    ? readdirSync(soundfontDirectory).filter((name) => name.endsWith('-mp3.js')).length
+    : 0;
+  if (soundfontCount > 0) {
+    result('Offline playback samples', true, `${soundfontCount} instruments in public/soundfonts (bundled by ipad:sync)`);
+  } else {
+    console.log('○ Offline playback samples: missing; run `npm run soundfonts:fetch` before `npm run ipad:sync` so the first Play does not wait for downloads');
   }
 }
 

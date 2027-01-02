@@ -37,6 +37,15 @@ test('iOS-only changes do not force unrelated Electron packaging', () => {
   assert.equal(result.macosXcode, false);
 });
 
+test('Nex Note Live follows the shared core and the shared iPad scripts, not the shell of the editor', () => {
+  assert.equal(classifyAppSurfaces(['lib/score-sync.ts']).live, true);
+  assert.equal(classifyAppSurfaces(['scripts/ipad-install.mjs']).live, true);
+  assert.equal(classifyAppSurfaces(['ios/App/App/Info.plist', 'docs/README.md']).live, false);
+  const own = classifyAppSurfaces(['ios-live/App/App/NexNoteLivePlugin.swift']);
+  assert.deepEqual([own.live, own.ipad, own.electron, own.docsOnly], [true, false, false, false]);
+  assert.match(buildAppSurfacePlan(own).join('\n'), /live:sync/);
+});
+
 test('documentation-only changes do not require application rebuilds', () => {
   const result = classifyAppSurfaces([
     'README.md',

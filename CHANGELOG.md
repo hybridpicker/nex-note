@@ -8,6 +8,9 @@ All notable changes to nex-note are documented here.
 
 - **Stage view** (View menu, Command Center): the score alone on the whole screen, to play from. Arrow and page keys or a foot pedal turn by whole systems, Space plays, `+` and `-` change the size, Escape leaves. Notes cannot be changed there, and the screen stays on. On a tablet the button stands over the score, and a tap turns: on the left third back, elsewhere on.
 
+- **Nex Note Live**, a second iPad app to play from at gigs (private test build): the scores of a Google Drive folder, kept whole on the iPad, with setlists, part and size for each score, two-step turns, a dark look and a gig lock. It only reads. See `docs/nex-note-live.md`.
+- In the stage view a swipe to the side turns too.
+
 ### Fixed
 
 - A click on a silent note, such as a rhythm slash, is no longer heard.
